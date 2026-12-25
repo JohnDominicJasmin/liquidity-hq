@@ -30,6 +30,12 @@ export const OI_WINDOWS: Readonly<Record<string, OIWindow>> = {
   '1w':  { label: '1w',  period: '4h',  samples: 43, ms: 7 * D,  toleranceMs: 4 * H },
   '1M':  { label: '1M',  period: '1d',  samples: 31, ms: 30 * D, toleranceMs: D },
 };
+/* QA's review of #3591: the tolerances (PM's table) equal one sample step, and oiHistChange passes a span AT its tolerance, so a series exactly one sample
+   short passed under the full label. The span check here is strict (tolerance less 1 ms; oiHistChange itself is unchanged for its other callers). And the
+   newest sample must be recent, not older than one step plus the tolerance, so the window is measured back from now and a series that ended hours ago is not
+   read as the latest change. */
+const PERIOD_MS: Record<OIWindow['period'], number> = { '5m': 5 * M, '15m': 15 * M, '30m': 30 * M, '1h': H, '4h': 4 * H, '1d': D };
+const recentEnough = (newest: unknown, w: OIWindow): boolean => { const t = Number(newest); return Number.isFinite(t) && t >= Date.now() - PERIOD_MS[w.period] - w.toleranceMs; };
 const BYBIT_INTERVAL: Record<OIWindow['period'], string> = { '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', '1d': '1d' };
 export const oiWindowFor = (tf: string): OIWindow => OI_WINDOWS[tf] ?? OI_WINDOWS['1h'];
 
@@ -46,7 +52,7 @@ const memory = new Map<string, { at: number; result: Result }>();
 
 export async function readOIWindow(coin: CoinId, tf: string): Promise<Result> {
   const w = oiWindowFor(tf);
-  const tol = w.toleranceMs;
+  const tol = w.toleranceMs - 1;   // strict: a span exactly one sample short fails
   let result: Result = { coin, tf, window: w.label, oiUsd: null, pct: null, pricePct: null, reason: 'failed' };
   const binSym = BINANCE_OI[coin];
   const bbtSym = BYBIT_OI[coin];
@@ -57,7 +63,7 @@ export async function readOIWindow(coin: CoinId, tf: string): Promise<Result> {
         const d = await r.json() as Array<{ sumOpenInterest: string; sumOpenInterestValue?: string; timestamp?: number }>;
         result = { ...result, reason: 'short-window' };
         if (Array.isArray(d) && d.length >= 2) {
-          const change = oiHistChange(d, { ms: w.ms, toleranceMs: tol });
+          const change = recentEnough(d[d.length - 1]?.timestamp, w) ? oiHistChange(d, { ms: w.ms, toleranceMs: tol }) : null;
           const rawUsd = parseFloat(d[d.length - 1].sumOpenInterestValue ?? '');
           result = { ...result, oiUsd: Number.isFinite(rawUsd) ? rawUsd : null, pct: change?.oiPct ?? null, pricePct: change?.pricePct ?? null, reason: change?.oiPct == null ? 'short-window' : 'ok' };
         }
@@ -73,7 +79,7 @@ export async function readOIWindow(coin: CoinId, tf: string): Promise<Result> {
         result = { ...result, reason: 'short-window' };
         if (list.length >= 2) {
           // Bybit is newest first and has no USD value: a percentage only, and no price change (unknown, never flat).
-          const change = oiHistChange(list.slice().reverse().map(x => ({ sumOpenInterest: x.openInterest, timestamp: x.timestamp })), { ms: w.ms, toleranceMs: tol });
+          const change = recentEnough(list[0]?.timestamp, w) ? oiHistChange(list.slice().reverse().map(x => ({ sumOpenInterest: x.openInterest, timestamp: x.timestamp })), { ms: w.ms, toleranceMs: tol }) : null;
           result = { ...result, oiUsd: null, pct: change?.oiPct ?? null, pricePct: null, reason: change?.oiPct == null ? 'short-window' : 'ok' };
         }
       }
