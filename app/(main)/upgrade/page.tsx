@@ -15,6 +15,8 @@ import { getAuthToken } from '@/lib/supabase';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
+import { currentBackMark, useBackCloses } from '@/lib/useBackCloses';
+import { PICKED_PLAN_KEY } from '@/lib/userDraft';
 
 /* #1606: the embedded Whop checkout. Loaded only when a plan is picked (client only), so the Whop SDK is not part of this page's first load. */
 const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
@@ -72,6 +74,7 @@ const PLAN_BUTTON_SHAPE: React.CSSProperties = { width: '100%', minHeight: 76, b
 const PLAN_BUTTON_OUTLINED: React.CSSProperties = { color: 'var(--txt)', background: 'transparent', border: '1px solid var(--bdr3)', outlineOffset: 4 };
 const PLAN_BUTTON_SELECTED: React.CSSProperties = { color: 'var(--txt)', background: 'var(--accent-bg)', border: '1px solid var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent)', outlineOffset: 4 };
 const BILLING_CHOICES_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440 };
+
 
 export default function UpgradePage() {
   const { user, loading, isPro, isTrial, paidLapsed, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
@@ -168,11 +171,16 @@ export default function UpgradePage() {
      clicked mid-navigation. */
   const [redirecting, setRedirecting] = useState<null | CheckoutPlan>(null);
   const isRedirecting = redirecting !== null;
+  const redirectingRef = useRef(false);
+  redirectingRef.current = isRedirecting;
   /* #861: paying is two steps. A plan button no longer navigates - it picks the
      plan, and a panel then asks HOW to pay. One payment method exists today, and
      the panel still shows, so the page does not change shape for the buyer on
      the day a second method is added. */
   const [selectedPlan, setSelectedPlan] = useState<null | CheckoutPlan>(null);
+  /* V2 (navigation plan, 2026-12-25): the checkout panel being OPEN is its own state, apart from the plan picked. Back (or the X, or Escape) closes the panel and the
+     picked plan stays; the pick is also kept for this tab, so coming back from the refund policy finds it picked. */
+  const [panelOpen, setPanelOpen] = useState(false);
   /* #1606: the embedded checkout could not load (Whop's script blocked, network down): the panel shows the hosted link instead. */
   const [embedFailed, setEmbedFailed] = useState(false);
   /* #1606 follow-up: at phone width the embedded checkout gets the full width (owner, "this look squeezed"). Our page gutter, our box padding and Whop's own band and
@@ -271,6 +279,8 @@ export default function UpgradePage() {
     setEmbedFailed(false);
     setBannersDismissed(true);
     setSelectedPlan(plan);
+    setPanelOpen(true);
+    try { sessionStorage.setItem(PICKED_PLAN_KEY, plan); } catch { /* storage blocked: the pick lasts this visit */ }
   }
 
   /* Closing the panel (#861, owner 2026-09-30): an X, and Escape from anywhere
@@ -278,17 +288,21 @@ export default function UpgradePage() {
      keyboard user is not dropped at the top of the page. Not while redirecting:
      the payment page is already loading. */
   const closePanel = useCallback(() => {
-    setSelectedPlan(null);
+    if (redirectingRef.current) return;   // N1: the payment page is already loading
+    setPanelOpen(false);   // V2: the plan stays picked
     const opener = panelOpener.current;
     panelOpener.current = null;
     if (opener?.isConnected) opener.focus();
   }, []);
   useEffect(() => {
-    if (!selectedPlan || isRedirecting) return;
+    if (!panelOpen || isRedirecting) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedPlan, isRedirecting, closePanel]);
+  }, [panelOpen, isRedirecting, closePanel]);
+  /* N1 (PM's review of #3590): `panelOpen` alone. With `&& !isRedirecting` the hook's cleanup ran when Pay started its navigation and took its own Back step a moment
+     later, which a browser may treat as cancelling the way to the checkout. While redirecting, closePanel does nothing. */
+  useBackCloses(panelOpen, closePanel, 'upgrade-checkout');   // V2: Back closes only the checkout
 
   const handleCheckout = () => choosePlan('monthly');
   const handleCheckoutAnnual = () => choosePlan('annual');
@@ -395,6 +409,21 @@ export default function UpgradePage() {
     choosePlan(planFromLink);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planFromLink, user?.id, purchaseReady, isPro]);
+  /* V2: a plan picked earlier in this tab is picked again on return (the panel stays closed); a ?plan= link above wins. */
+  const pickRestored = useRef(false);
+  useEffect(() => {
+    if (pickRestored.current || !queryRead || planFromLink || !user || !purchaseReady || isPro) return;
+    pickRestored.current = true;
+    let kept: string | null = null;
+    try { kept = sessionStorage.getItem(PICKED_PLAN_KEY); } catch { /* storage blocked */ }
+    const plan = parseCheckoutPlan(kept);
+    if (plan && getWhopCheckoutUrl(plan, null)) {
+      setPlansOpen(true);
+      setSelectedPlan(plan);
+      /* N4: back on the checkout's own history step (from the refund policy): the checkout opens again, so Back closes it and a further Back leaves. */
+      if (currentBackMark() === 'lhq-back-upgrade-checkout') setPanelOpen(true);
+    }
+  }, [queryRead, planFromLink, user, purchaseReady, isPro]);
   /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
      the line that says what to do, so nobody is stuck. Signed out, the banner offers sign in and create account instead (142qa2). */
   /* FIRST-HOUR BUG HUNT #5 (PM 2026-12-11): a payment that came back as succeeded (it carries Whop's payment id) and has not unlocked Pro after the whole wait is NOT offered again: the buttons used to return
@@ -424,7 +453,7 @@ export default function UpgradePage() {
 
   const embedded = !!(embed && accountEmail && !embedFailed);
   const embedPhone = embedded && narrow;
-  const methodPanel = selectedPlan && (
+  const methodPanel = selectedPlan && panelOpen && (
     <div
       data-testid="checkout-method-panel"
       data-plan={selectedPlan}
