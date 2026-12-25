@@ -37,6 +37,8 @@ async function internalLink(page: Page, not: RegExp) {
   return null;
 }
 /** what the page holds that a person picked or typed: every visible input/textarea/select value, every pressed/selected/expanded/checked state, a 'on|active|selected' class, keyed by tag, label and its order among the same label. Scroll is read separately. */
+/** position in the Back stack: the Navigation API's current entry index (Chromium); history.length is the fallback and is only exact when nothing is taken back */
+const stackPos = (page: Page) => page.evaluate(() => { const n = (window as unknown as { navigation?: { currentEntry?: { index: number } } }).navigation; return n?.currentEntry ? n.currentEntry.index : history.length; });
 async function snap(page: Page): Promise<Record<string, string>> {
   return page.evaluate(() => {
     const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -121,10 +123,10 @@ for (const [w, h] of WIDTHS) {
     try {
       await go(page, 'a', '/arena?coin=eth&tf=1h'); await page.waitForTimeout(4000);
       await expect(page.locator('[data-arena-part="chart-controls"]').first()).toBeVisible({ timeout: 60_000 });
-      const before = await page.evaluate(() => history.length);
+      const before = await stackPos(page);
       await clickNav(page, '/arena');
       await page.waitForTimeout(1500);
-      const afterTap = await page.evaluate(() => history.length);
+      const afterTap = await stackPos(page);
       const urlAfterTap = new URL(page.url());
       const stepAdded = afterTap - before;
       await clickNav(page, '/markets');
@@ -212,11 +214,11 @@ test('P1 390: Arena on ETH 1h, open the menu, tap Arena inside it: the address a
   const { ctx, page } = await open(browser, 'a', 390, 844);
   try {
     await go(page, 'a', '/arena?coin=eth&tf=1h'); await page.waitForTimeout(4000);
-    const h0 = await page.evaluate(() => history.length); const u0 = page.url();
+    const h0 = await stackPos(page); const u0 = page.url();
     await page.getByRole('button', { name: /open navigation menu/i }).first().click(); await page.waitForTimeout(600);
     const link = page.locator('[role="dialog"] a[href="/arena"]').first(); await expect(link, 'no visible Arena link in the menu').toBeVisible({ timeout: 10_000 });
     await link.click(); await page.waitForTimeout(2000);
-    const q = new URL(page.url()); const h1 = await page.evaluate(() => history.length);
+    await page.waitForTimeout(1500); const q = new URL(page.url()); const h1 = await stackPos(page);
     const ok = q.searchParams.get('coin') === 'eth' && q.searchParams.get('tf') === '1h' && h1 === h0;
     say('P1', 390, ok, `before ${u0} (${h0}), after ${page.url()} (${h1})`);
     expect(`${q.searchParams.get('coin')}/${q.searchParams.get('tf')}`, 'tapping Arena in the menu lost the coin and timeframe').toBe('eth/1h'); expect(h1, 'tapping Arena in the menu added a Back step').toBe(h0);
@@ -230,12 +232,12 @@ test('P3 1280: Ask AI open, a click on Markets in the top bar: the chat stays op
     await go(page, 'a', '/dashboard'); await page.waitForTimeout(3000);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: {} }))); await page.waitForTimeout(1200);
     const panel = page.locator('[data-testid="grok-panel"]'); await expect(panel.first(), 'the chat did not open').toBeVisible({ timeout: 10_000 });
-    const h0 = await page.evaluate(() => history.length);
+    const h0 = await stackPos(page);
     const link = page.locator('a[href="/markets"]:visible').first();
     if (!(await link.isVisible().catch(() => false))) { for (const m of [/^Scanners/i, /^Tools/i]) { const b = page.getByRole('button', { name: m }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(400); } } }
     await expect(page.locator('a[href="/markets"]:visible').first(), 'no Markets link in the top bar').toBeVisible({ timeout: 10_000 });
     await page.locator('a[href="/markets"]:visible').first().click(); await page.waitForTimeout(3000);
-    const stillOpen = await panel.first().isVisible().catch(() => false); const path = new URL(page.url()).pathname; const h1 = await page.evaluate(() => history.length);
+    const stillOpen = await panel.first().isVisible().catch(() => false); const path = new URL(page.url()).pathname; const h1 = await stackPos(page);
     await page.goBack(); await page.waitForTimeout(2500); const back = new URL(page.url()).pathname;
     const ok = stillOpen && path === '/markets' && h1 === h0 + 1 && back === '/dashboard';
     say('P3', 1280, ok, `after the click: ${path}, chat open ${stillOpen}, history ${h0} -> ${h1}; Back: ${back}`);
@@ -248,10 +250,11 @@ test('P5a 390: a fresh load during maintenance: the maintenance screen shows and
   const { ctx, page } = await open(browser, 'out', 390, 844);
   try {
     let after = false; const late: string[] = [];
-    await page.route('**/api/config', async (r) => { after = true; await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MAINT) }); });
+    await page.route('**/api/config', async (r) => { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MAINT) }); });
+    page.on('response', (rs) => { if (/\/api\/config(\?|$)/.test(rs.url())) setTimeout(() => { after = true; }, 600); });   // the answer has reached the page; a moment for it to be read
     page.on('request', (rq) => { const u = rq.url(); if (after && /\/api\/(?!config)/.test(u)) late.push(u.replace(/^https?:\/\/[^/]+/, '').slice(0, 70)); });
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(8000);
-    const shown = await page.locator('#lhq-maintenance-overlay, [data-testid="maintenance-screen"]').first().isVisible().catch(() => false);
+    const shown = await page.getByText(/down for maintenance/i).first().isVisible().catch(() => false);
     const txt = ((await page.locator('body').innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 120);
     say('P5a', 390, shown && late.length === 0, `maintenance visible ${shown}; ${late.length} data request(s) after the config answer: ${late.slice(0, 6).join(' ')} ; text "${txt}"`);
     expect(shown, 'the maintenance screen is not shown').toBe(true); expect(late, 'the app kept sending data requests after the config said maintenance').toEqual([]);
@@ -272,6 +275,43 @@ test('P5b 1280: a window open when maintenance is switched on is covered and can
     const top = await page.evaluate(() => { const el = document.elementFromPoint(640, 450); return el ? (el.closest('#lhq-maintenance-overlay') ? 'overlay' : el.tagName + '.' + String((el as HTMLElement).className).slice(0, 30)) : 'none'; });
     say('P5b', 1280, overlay && inert.length === 0 && top === 'overlay', `overlay ${overlay}; body children not inert: ${inert.join(' ; ') || 'none'}; element at the centre: ${top}`);
     expect(overlay, 'the maintenance screen is not shown').toBe(true); expect(inert, 'body children that are still usable under the maintenance screen').toEqual([]); expect(top, 'the chat window is on top of the maintenance screen').toBe('overlay');
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+
+test('V2 390: Free on /upgrade from the Dashboard, pick a plan and open the checkout, Back: only the checkout closes and the plan stays picked; a second Back goes to the Dashboard', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'b', 390, 844);
+  try {
+    await go(page, 'b', '/dashboard'); await page.waitForTimeout(2000);
+    await page.goto('/upgrade', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(3000);
+    /* reached from the Dashboard by a client-side step: go there first, then to /upgrade through the menu */
+    await page.goBack(); await page.waitForTimeout(1500); await clickNav(page, '/upgrade').catch(async () => { await page.goto('/upgrade', { waitUntil: 'domcontentloaded' }); }); await page.waitForTimeout(3000);
+    const cta = page.locator('[data-testid="checkout-cta-monthly"]').first(); await expect(cta, 'no monthly plan button on /upgrade for the Free fixture').toBeVisible({ timeout: 30_000 });
+    await cta.click(); await page.waitForTimeout(1200);
+    const panel = page.locator('[data-testid="checkout-method-panel"]'); await expect(panel.first(), 'the checkout did not open').toBeVisible({ timeout: 10_000 });
+    const pos0 = await stackPos(page);
+    await page.goBack(); await page.waitForTimeout(1500);
+    const closed = !(await panel.first().isVisible().catch(() => false)); const onUpgrade = new URL(page.url()).pathname === '/upgrade';
+    const picked = await page.evaluate(() => sessionStorage.getItem('lhq_upgrade_picked_plan'));
+    await page.goBack(); await page.waitForTimeout(2500); const second = new URL(page.url()).pathname;
+    const ok = closed && onUpgrade && picked === 'monthly' && second === '/dashboard';
+    say('V2', 390, ok, `after the first Back: checkout closed ${closed}, on /upgrade ${onUpgrade}, kept pick "${picked}" (stack ${pos0}); after the second Back: ${second}`);
+    expect(closed, 'Back did not close the checkout').toBe(true); expect(onUpgrade, 'Back left /upgrade with the checkout open').toBe(true); expect(picked, 'the picked plan was lost').toBe('monthly'); expect(second, 'a second Back did not go to the page before /upgrade').toBe('/dashboard');
+  } finally { await ctx.close().catch(() => {}); }
+});
+test('N1 390: the Whop button really sends the browser to the hosted checkout (the navigation is not cancelled by the window closing behind it)', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'b', 390, 844);
+  try {
+    let arrived = false; await page.route('https://whop.example.com/**', async (r) => { arrived = true; await r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>hosted checkout (stub)</title><p>arrived</p>' }); });
+    await go(page, 'b', '/upgrade'); await page.waitForTimeout(2500);
+    const cta = page.locator('[data-testid="checkout-cta-monthly"]').first(); await expect(cta, 'no monthly plan button').toBeVisible({ timeout: 30_000 }); await cta.click(); await page.waitForTimeout(1200);
+    const pay = page.locator('[data-testid="checkout-method-whop"]').first(); await expect(pay, 'no Whop button in the checkout (is the monthly link set on this build?)').toBeVisible({ timeout: 10_000 });
+    await pay.click(); await page.waitForTimeout(6000);
+    const url = page.url(); const body = ((await page.locator('body').innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 60);
+    say('N1', 390, arrived && /whop\.example\.com/.test(url), `request seen ${arrived}; page at ${url}; text "${body}"`);
+    expect(arrived, 'the click on the hosted Whop link never reached the network').toBe(true); expect(url, 'the page did not arrive at the hosted checkout').toMatch(/whop\.example\.com/);
   } finally { await ctx.close().catch(() => {}); }
 });
 
