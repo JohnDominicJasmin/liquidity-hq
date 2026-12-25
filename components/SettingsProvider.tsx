@@ -133,6 +133,11 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     lastFailedRef.current = null;
     if (idleTimerRef.current) { clearTimeout(idleTimerRef.current); idleTimerRef.current = null; }
     setSaveStatus('saving');
+    /* S4 (PM's review of #3589): ONE ACCOUNT'S SETTINGS ARE NEVER WRITTEN TO ANOTHER. The save remembers whose edit it is; before every attempt it stops when
+       the signed-in user, or the token's own subject, is someone else (an account switched while a retry was waiting). */
+    const forUser = user.id;
+    let accountChanged = false;
+    const otherAccount = () => currentUserRef.current !== forUser;
 
     // getAuthToken(), not a raw getSession() - #1168. Every settings save in
     // the app runs through this (update() debounces into it), so an unbounded
@@ -144,8 +149,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     let permanentRefusal = false;
     async function attemptSave(_attemptNumber: number): Promise<AttemptResult> {
       try {
+        if (otherAccount()) { accountChanged = true; return { failed: true }; }
         const token = await getAuthToken();
         if (!token) return { failed: true };
+        if (otherAccount() || tokenSubject(token) !== forUser) { accountChanged = true; return { failed: true }; }
         // #1202 core: only send a knownAsOf entry for a field this client has
         // actually seen a server-confirmed timestamp for - omitting one for a
         // never-synced field is deliberate, not a gap; see the route's own
@@ -183,8 +190,9 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     const { result } = await retryWithBackoff(attemptSave, {
       maxAttempts: SETTINGS_SAVE_MAX_ATTEMPTS,
       backoffMs: SETTINGS_SAVE_RETRY_BACKOFF_MS,
-      isCancelled: () => permanentRefusal || !!signal?.aborted,
+      isCancelled: () => permanentRefusal || accountChanged || otherAccount() || !!signal?.aborted,
     });
+    if (accountChanged || otherAccount()) { setSaveStatus('idle'); return false; }   // S4: nothing is kept or shown for the other account
 
     /* A save the caller abandoned is neither a success nor a failure to report: no toast, no "Try again" for it (the caller says what happened and keeps the answers). */
     if (signal?.aborted && result.failed) { setSaveStatus('idle'); return false; }
@@ -580,6 +588,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       if (!active) return;
       const back: Partial<UserSettings> = { ...partial, ...(pendingRef.current ?? {}) };
       pendingRef.current = back;
+      // S3: the failed answer arrived after the page was shown again: the normal save runs at once rather than waiting for the next hide and show.
+      if (document.visibilityState === 'visible' && !debounceRef.current) { pendingRef.current = null; void flushRef.current(back); }
     };
     const sendNow = () => {
       const partial = pendingRef.current;
