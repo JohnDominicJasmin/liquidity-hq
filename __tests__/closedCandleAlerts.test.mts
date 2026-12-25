@@ -160,7 +160,10 @@ test('C3. both alert paths and both preview branches judge CLOSED candles', () =
     assert.equal(why, null, `${fn} would judge the forming candle: ${why}`);
   }
   const preview = read('app/api/alerts/preview/route.ts');
-  assert.match(preview, /detectEMASignals\(\s*\n?\s*closedCandles\(/, 'the preview\'s EMA branch does not filter to closed candles');
+  /* RE-ANCHORED 2026-12-25 (#3581): the preview's EMA branch reads `const closedRows = closedCandles(candles, tf);` and hands `closedRows` to detectEMASignals (its age rule uses the same rows). The RULE is the property: whatever the first argument of detectEMASignals is, it is a value made by closedCandles(...) (directly, or through a variable defined as such). */
+  const emaCall = /detectEMASignals\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,/.exec(preview) ?? /detectEMASignals\(\s*(closedCandles\()/.exec(preview);
+  assert.ok(emaCall, 'the preview\'s EMA branch does not call detectEMASignals');
+  if (emaCall![1] !== 'closedCandles(') assert.match(preview, new RegExp(`const ${emaCall![1]}\\s*=\\s*closedCandles\\(`), `the preview's EMA branch hands ${emaCall![1]} to the detector and it is not made by closedCandles(...)`);
   assert.match(preview, /detectStructureSignals\(closedCandles\(/, 'the preview\'s structure branch does not filter to closed candles');
   assert.equal(preview.includes('detectEMASignals(\n          candles,'), false, 'the preview still passes the raw candles somewhere');
 });
