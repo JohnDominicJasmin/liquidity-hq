@@ -513,7 +513,7 @@ export async function sendProWaitingEmail(args: { to: string; why: 'no_account' 
     const res = await brevoCustomerFetch('transactional', c, {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c.text('EMAIL_WAITING_SUBJECT', { app: APP_NAME }), htmlContent: html }),
+      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` }, subject: c.text('EMAIL_WAITING_SUBJECT', { app: APP_NAME }), htmlContent: html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;
@@ -541,7 +541,7 @@ export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale
     const res = await brevoCustomerFetch('transactional', c, {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c.text('EMAIL_FAILED_SUBJECT', { app: APP_NAME }), htmlContent: html }),
+      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` }, subject: c.text('EMAIL_FAILED_SUBJECT', { app: APP_NAME }), htmlContent: html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;
