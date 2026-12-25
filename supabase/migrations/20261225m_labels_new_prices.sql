@@ -1,7 +1,10 @@
 -- NOT PART OF RELEASE v2026.12.25: it belongs to the new prices (feature/new-prices, #1630) and is not on dev; do not run it with this release.
+-- RUN ORDER: BEFORE the deploy of the new prices. Only NEW keys (nothing the live site reads), so it changes nothing visible until the new
+-- version is live. Its partner 20261225n runs AFTER that deploy.
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The new prices (#1630): the new /upgrade page (UPGRADE_OFFER_*, UPGRADE_CMP_*), the member's price in Settings (SETTINGS_SUB_PRICE_*) and the Terms
--- wording PM approved on 25 Dec 2026 (TERMS_SECTION_SUBSCRIPTIONS_BODY). en, ko, zh, ru; ko, zh and ru are AI-drafted. Upserts only. md5(value) per row:
+-- The new prices (#1630): the new /upgrade page (UPGRADE_OFFER_*, UPGRADE_CMP_*) and the member's price in Settings (SETTINGS_SUB_PRICE_*).
+-- en, ko, zh, ru; ko, zh and ru are AI-drafted. Upserts only.
+-- md5(value) per row:
 --   UPGRADE_OFFER_TITLE en 6e014cc579178edc9a580ceee5c8df97
 --   UPGRADE_OFFER_TITLE ko a75b1adc9f9723a1c19575307fc5fb7b
 --   UPGRADE_OFFER_TITLE zh 5ee658476f2449e8c294961e4f0a30de
@@ -182,10 +185,6 @@
 --   SETTINGS_SUB_PRICE_FORTNIGHTLY ko 15dc222099d5dd9a617a5c77a6e26f76
 --   SETTINGS_SUB_PRICE_FORTNIGHTLY zh 19d3ca11dd6d4b35402be8f3ba2ba0c8
 --   SETTINGS_SUB_PRICE_FORTNIGHTLY ru a3daa3a1d0d9208fd7a6559f3885fbbc
---   TERMS_SECTION_SUBSCRIPTIONS_BODY en b9a9c295bbc940ba601128900d08d7e8
---   TERMS_SECTION_SUBSCRIPTIONS_BODY ko 350093b6e337e66bc7d273c3e0e4ce27
---   TERMS_SECTION_SUBSCRIPTIONS_BODY zh e40a046db51804ab9a8064a0fa539cce
---   TERMS_SECTION_SUBSCRIPTIONS_BODY ru 4edf72ed159ce6c5c83c1d8dc84c46bf
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -368,11 +367,7 @@ insert into lhq_labels (key, locale, value) values
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Your price: {price} every two weeks'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','내 가격: 2주마다 {price}'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','您的价格:每两周 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','en','LiquidityHQ offers a free tier and a paid tier, LiquidityHQ Pro. Pro is available as a monthly or annual subscription. Current prices are shown on the upgrade page before you pay, and the price you see at checkout is the price you are charged. Prices are in US dollars. The first 50 paying members get a founding price and keep it for as long as their subscription continues without a break, including when they switch between monthly and annual. If a founding subscription ends, the founding price ends with it. For everyone else, we may change prices for future billing periods, and we will tell you before a change affects you. A price change never applies to a period you have already paid for. The free tier is provided as-is and may change or be withdrawn.'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','ko','LiquidityHQ는 무료 등급과 유료 등급인 LiquidityHQ Pro를 제공합니다. Pro는 월간 또는 연간 구독으로 이용할 수 있습니다. 현재 가격은 결제 전에 업그레이드 페이지에 표시되며, 결제 화면에 보이는 가격이 청구되는 가격입니다. 가격은 미국 달러 기준입니다. 처음 50명의 유료 회원은 창립 가격을 받으며, 구독이 중단 없이 계속되는 동안(월간과 연간 사이를 전환하는 경우 포함) 그 가격을 유지합니다. 창립 구독이 종료되면 창립 가격도 함께 종료됩니다. 그 외의 모든 회원에 대해서는 향후 결제 기간의 가격을 변경할 수 있으며, 변경이 적용되기 전에 알려드립니다. 가격 변경은 이미 결제한 기간에는 적용되지 않습니다. 무료 등급은 있는 그대로 제공되며 변경되거나 중단될 수 있습니다.'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','zh','LiquidityHQ 提供免费等级和付费等级 LiquidityHQ Pro。Pro 提供按月或按年订阅。当前价格会在您付款前显示在升级页面上,您在结账时看到的价格就是您被收取的价格。价格以美元计。前 50 名付费会员享有创始价格,只要其订阅不间断地持续(包括在按月和按年之间切换),就可一直保持该价格。创始订阅一旦结束,创始价格也随之结束。对于其他所有人,我们可能会更改未来计费周期的价格,并会在更改影响您之前通知您。价格变更绝不适用于您已付款的周期。免费等级按现状提供,可能会更改或撤回。'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','ru','LiquidityHQ предлагает бесплатный уровень и платный уровень — LiquidityHQ Pro. Pro доступен как ежемесячная или годовая подписка. Текущие цены показаны на странице улучшения до оплаты, и цена, которую вы видите при оформлении, — это цена, которая с вас списывается. Цены указаны в долларах США. Первые 50 платных участников получают цену основателя и сохраняют её, пока их подписка продолжается без перерыва, в том числе при переходе между ежемесячной и годовой подпиской. Если подписка основателя заканчивается, цена основателя заканчивается вместе с ней. Для всех остальных мы можем изменить цены на будущие расчётные периоды и сообщим вам до того, как изменение вас коснётся. Изменение цены никогда не применяется к уже оплаченному периоду. Бесплатный уровень предоставляется как есть и может быть изменён или отменён.')
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -556,9 +551,5 @@ insert into lhq_dev_labels (key, locale, value) values
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Your price: {price} every two weeks'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','내 가격: 2주마다 {price}'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','您的价格:每两周 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','en','LiquidityHQ offers a free tier and a paid tier, LiquidityHQ Pro. Pro is available as a monthly or annual subscription. Current prices are shown on the upgrade page before you pay, and the price you see at checkout is the price you are charged. Prices are in US dollars. The first 50 paying members get a founding price and keep it for as long as their subscription continues without a break, including when they switch between monthly and annual. If a founding subscription ends, the founding price ends with it. For everyone else, we may change prices for future billing periods, and we will tell you before a change affects you. A price change never applies to a period you have already paid for. The free tier is provided as-is and may change or be withdrawn.'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','ko','LiquidityHQ는 무료 등급과 유료 등급인 LiquidityHQ Pro를 제공합니다. Pro는 월간 또는 연간 구독으로 이용할 수 있습니다. 현재 가격은 결제 전에 업그레이드 페이지에 표시되며, 결제 화면에 보이는 가격이 청구되는 가격입니다. 가격은 미국 달러 기준입니다. 처음 50명의 유료 회원은 창립 가격을 받으며, 구독이 중단 없이 계속되는 동안(월간과 연간 사이를 전환하는 경우 포함) 그 가격을 유지합니다. 창립 구독이 종료되면 창립 가격도 함께 종료됩니다. 그 외의 모든 회원에 대해서는 향후 결제 기간의 가격을 변경할 수 있으며, 변경이 적용되기 전에 알려드립니다. 가격 변경은 이미 결제한 기간에는 적용되지 않습니다. 무료 등급은 있는 그대로 제공되며 변경되거나 중단될 수 있습니다.'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','zh','LiquidityHQ 提供免费等级和付费等级 LiquidityHQ Pro。Pro 提供按月或按年订阅。当前价格会在您付款前显示在升级页面上,您在结账时看到的价格就是您被收取的价格。价格以美元计。前 50 名付费会员享有创始价格,只要其订阅不间断地持续(包括在按月和按年之间切换),就可一直保持该价格。创始订阅一旦结束,创始价格也随之结束。对于其他所有人,我们可能会更改未来计费周期的价格,并会在更改影响您之前通知您。价格变更绝不适用于您已付款的周期。免费等级按现状提供,可能会更改或撤回。'),
-  ('TERMS_SECTION_SUBSCRIPTIONS_BODY','ru','LiquidityHQ предлагает бесплатный уровень и платный уровень — LiquidityHQ Pro. Pro доступен как ежемесячная или годовая подписка. Текущие цены показаны на странице улучшения до оплаты, и цена, которую вы видите при оформлении, — это цена, которая с вас списывается. Цены указаны в долларах США. Первые 50 платных участников получают цену основателя и сохраняют её, пока их подписка продолжается без перерыва, в том числе при переходе между ежемесячной и годовой подпиской. Если подписка основателя заканчивается, цена основателя заканчивается вместе с ней. Для всех остальных мы можем изменить цены на будущие расчётные периоды и сообщим вам до того, как изменение вас коснётся. Изменение цены никогда не применяется к уже оплаченному периоду. Бесплатный уровень предоставляется как есть и может быть изменён или отменён.')
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
