@@ -99,6 +99,21 @@ export default function WhaleTradesFeed() {
      went live. Until a full hour has been collected the labels say how many minutes they cover; the net buying / selling line reads the same totals. */
   const liveSinceRef = useRef<number | null>(null);
   const nowMin = useNow(60_000);
+  /* PM's review of #3614: after a break in the feed of more than two minutes, the trades of that gap were never received, so the covered time starts
+     again and the totals count only the trades since the feed came back. A shorter break keeps the window. */
+  const downSinceRef = useRef<number | null>(null);
+  const FEED_BREAK_RESET_MS = 2 * 60_000;
+  function markDown() { if (downSinceRef.current == null) downSinceRef.current = Date.now(); }
+  function markLive() {
+    const now = Date.now();
+    if (downSinceRef.current != null && now - downSinceRef.current > FEED_BREAK_RESET_MS) {
+      liveSinceRef.current = now;
+      historyRef.current = [];
+      rebuildStats(historyRef.current);
+    }
+    downSinceRef.current = null;
+    if (liveSinceRef.current == null) liveSinceRef.current = now;
+  }
 
   function rebuildStats(history: WhaleTrade[]) {
     const cutoff = Date.now() - STATS_WIN;
@@ -161,7 +176,7 @@ export default function WhaleTradesFeed() {
         if (!alive) return;
         bnRetries = 0;
         lastMsgAt = Date.now();
-        setStatus('live'); if (liveSinceRef.current == null) liveSinceRef.current = Date.now();
+        setStatus('live'); markLive();
         if (active !== 'bybit') { active = 'binance'; return; }
         // Recovering from Bybit - don't commit the switch back immediately
         // (PR #1228 hysteresis ask). Bybit keeps running until Binance has
@@ -217,7 +232,7 @@ export default function WhaleTradesFeed() {
 
       function handleFailure() {
         if (!alive) return;
-        setStatus('error');
+        setStatus('error'); markDown();
         if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
         bnRetries++;
         // #1059: Binance exhausted its retries - fail over to Bybit for the
@@ -256,7 +271,7 @@ export default function WhaleTradesFeed() {
         if (!alive) return;
         lastMsgAt = Date.now();
         bbAttempt = 0;
-        setStatus('live'); if (liveSinceRef.current == null) liveSinceRef.current = Date.now();
+        setStatus('live'); markLive();
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_TOPICS }));
       };
       ws.onerror = () => { try { ws.close(); } catch { /* */ } };
@@ -265,7 +280,7 @@ export default function WhaleTradesFeed() {
         // `active` already flipped back before that close(), so this must not
         // reconnect a fallback that is no longer wanted.
         if (!alive || active !== 'bybit') return;
-        setStatus('error');
+        setStatus('error'); markDown();
         bbHostIdx++;
         bbAttempt++;
         bbReconnectTimer = setTimeout(connectBB, reconnectDelayMs(bbAttempt, { ...linkState(), normalMs: 5000 }));

@@ -26,7 +26,7 @@ interface OnChainData {
   capital_flow_score: number | null;   // I5: the server sends null for a metric it could not read
   whale_score: number | null;   // I5: the server sends null for a metric it could not read
   composite_score: number | null;   // I5: the server sends null for a metric it could not read
-  verdict: 'BULLISH' | 'NEUTRAL' | 'BEARISH';
+  verdict: 'BULLISH' | 'NEUTRAL' | 'BEARISH' | null;   // the server sends null when it has no verdict
   verdict_reasoning: string;
   timestamp: string;
 }
@@ -276,7 +276,7 @@ export default function OnChainScore() {
                 color: verdictCol,
                 marginBottom: 4,
               }}>
-                {ONCHAIN_VERDICT_LABEL[data.verdict] ? t(ONCHAIN_VERDICT_LABEL[data.verdict]) : data.verdict}
+                {data.verdict == null ? null : ONCHAIN_VERDICT_LABEL[data.verdict] ? t(ONCHAIN_VERDICT_LABEL[data.verdict]) : data.verdict}
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5 }}>
                 {data.verdict_reasoning}
