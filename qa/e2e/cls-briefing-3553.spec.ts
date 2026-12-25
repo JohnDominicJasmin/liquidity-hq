@@ -29,6 +29,8 @@ for (const lang of ['en', 'ru'] as const) for (const w of [390, 768, 1280, 1440]
       const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 } });
       await ctx.addInitScript(OBSERVER);
       await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+      /* a returning Russian visitor has BOTH: the browser's saved language (lhq_lang_v1) and the cookie the provider writes after it (lhq_lang); the cookie alone leaves the page in English */
+      if (lang === 'ru') await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'ru'); } catch { /* private */ } });
       if (lang === 'ru') await ctx.addCookies([{ name: 'lhq_lang', value: 'ru', url: new URL(baseURL || process.env.E2E_BASE_URL || 'http://localhost:3100').origin }]);
       const page = await ctx.newPage(); await installPaidAiFence(page);
       try {
