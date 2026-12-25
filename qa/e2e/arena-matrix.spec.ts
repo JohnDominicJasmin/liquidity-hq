@@ -29,7 +29,17 @@ let step = 'start';
 /* runner noise, not product (no live market feed, no AI key, no sockets) */
 const NOISE = /WebSocket connection to 'wss:\/\/stream\.binance|status of 50[023]|status of 40[134]|ERR_(NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|CONNECTION)|Failed to load resource: net::|favicon|\/api\/(cmc|news|funding-calendar)/i;
 
-const init = () => { setInterval(() => console.log('[beat]'), 1000); try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
+const init = () => { setInterval(() => console.log('[beat]'), 1000);
+  /* WHERE EACH TEXT IS REALLY DRAWN (PM, 26 Dec: check O compared estimated anchors; the app spreads the labels apart when it draws them): every canvas fillText is recorded with its measured box, in CSS pixels, last draw wins */
+  try { const w = window as unknown as { __lhqTexts?: Map<string, unknown> }; w.__lhqTexts = new Map(); const proto = CanvasRenderingContext2D.prototype; const orig = proto.fillText; const origClear = proto.clearRect; let cid = 0;
+    /* a canvas that is cleared over (nearly) its whole area forgets the texts it held: what is left in the record is what is on the screen now, a text drawn once and still showing (the price tags at the right edge) stays */
+    proto.clearRect = function (this: CanvasRenderingContext2D, x: number, y: number, wd: number, ht: number) { try { const cv = this.canvas as HTMLCanvasElement & { __cid?: number }; if (cv.__cid && wd >= cv.width * 0.9 && ht >= cv.height * 0.9) { for (const k of [...w.__lhqTexts!.keys()]) if (k.startsWith(`${cv.__cid}|`)) w.__lhqTexts!.delete(k); } } catch { /* never break the page */ } return origClear.call(this, x, y, wd, ht); } as typeof proto.clearRect;
+    proto.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, ...rest: unknown[]) {
+      try { if (typeof text === 'string' && text.length > 1) { const wd = this.measureText(text).width; const fm = /(\d+(?:\.\d+)?)px/.exec(this.font); const h = fm ? parseFloat(fm[1]) : 12; const tr = this.getTransform(); const dpr = window.devicePixelRatio || 1; const al = this.textAlign; const bl = this.textBaseline;
+        const lx0 = al === 'right' || al === 'end' ? x - wd : al === 'center' ? x - wd / 2 : x; const lx1 = lx0 + wd; const ly0 = bl === 'middle' ? y - h / 2 : bl === 'top' || bl === 'hanging' ? y : y - h; const ly1 = ly0 + h;
+        const X = (v: number) => (tr.a * v + tr.e) / dpr, Y = (v: number) => (tr.d * v + tr.f) / dpr; const cv = this.canvas as HTMLCanvasElement & { __cid?: number }; if (!cv.__cid) cv.__cid = ++cid; w.__lhqTexts!.set(`${cv.__cid}|${text}`, { text, x0: X(lx0), x1: X(lx1), y0: Y(ly0), y1: Y(ly1), t: performance.now() }); if (w.__lhqTexts!.size > 3000) w.__lhqTexts!.clear(); } } catch { /* never break the page */ }
+      return (orig as (...a: unknown[]) => void).call(this, text, x, y, ...rest);
+    } as typeof proto.fillText; } catch { /* no canvas */ } try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
 type Snap = { coin: string; tf: string; strategy: string | null; candles: Array<{ close: number }>; indicators: Array<{ name: string; result: unknown[] }>; overlays: Array<{ id: string; name: string; groupId: string | null; label: string | null; visible: boolean; pixels: Array<{ x: number | null; y: number | null }>; extendData: unknown }>; layers: Record<string, boolean> };
 const snapOf = (page: Page) => page.evaluate(() => (window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null) as Promise<Snap | null>;
 
@@ -37,13 +47,18 @@ interface Fail { cell: string; plan: string; coin: string; tf: string; strategy:
 const fails: Fail[] = []; const notes = new Map<string, number>(); const taxonomy = new Map<string, Map<string, number>>();
 const note = (k: string) => notes.set(k, (notes.get(k) ?? 0) + 1);
 
+/** A LAYER, THE WAY A PERSON PRESSES IT (#3498): from 981 px the layers are buttons in the chart toolbar (aria-pressed); below that they are the switches in the Strategy tab. The old version always looked for the panel switch; at 1280 that switch sits in the CLOSED panel, the click waited for it to become visible and every non-default layer cell hung 90 s (run 51820089492 and 11 more). */
+const LAYER_TOOLBAR: Record<string, RegExp> = { 'S/R': /^\s*S\/R/i, 'EMA ribbon': /^\s*EMA ribbon/i, RSI: /^\s*RSI/i, 'Liq clusters': /^\s*Liq/i };
 async function setSwitch(page: Page, name: string, want: boolean): Promise<string | null> {
-  const chip = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`, 'i') }).first();
+  const tb = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: LAYER_TOOLBAR[name] }).first();
+  let chip = tb; let inToolbar = true;
+  if (!(await tb.isVisible().catch(() => false))) { await openStrategyPanel(page); inToolbar = false; chip = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`, 'i') }).first(); }
   if (!(await chip.count())) return `no ${name} switch`;
   if (/arena-deep-locked/.test((await chip.getAttribute('class')) ?? '')) { note(`locked-switch:${name}`); return 'LOCKED'; }
   if (await chip.isDisabled()) return want ? `${name} switch disabled (not drawn on this coin)` : null;
-  const on = (await chip.getAttribute('aria-checked')) === 'true';
-  if (on !== want) { await chip.click(); await page.waitForTimeout(250); }
+  const on = ((await chip.getAttribute('aria-pressed')) ?? (await chip.getAttribute('aria-checked'))) === 'true';
+  note(inToolbar ? 'layer-via-toolbar' : 'layer-via-panel');
+  if (on !== want) { await chip.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await chip.click({ timeout: 10_000 }); await page.waitForTimeout(250); }   /* a covered or hidden button fails in 10 s with the reason, it does not hang the cell */
   return null;
 }
 async function setStructure(page: Page, want: boolean) {
@@ -123,9 +138,14 @@ async function run(page: Page, c: Cell, problems: string[]) {
     for (const id of ['SMA', 'SAR', 'MACD', 'BOLL']) if (!target.includes(id) && held.has(id) && !(c.plan === 'free')) problems.push(`I|${id} is on the chart but was switched off`);
     /* L: a layer that is off has nothing of it on the chart (names are printed for calibration) */
     { const key = `layers=${c.layers} strategy=${c.strategy} ind=${c.indicators}`; const m = taxonomy.get(key) ?? new Map<string, number>(); for (const o of snap.overlays) { const k = `${o.name}${o.groupId ? '/' + o.groupId.replace(/[0-9_]{6,}/g, '#') : ''}`; m.set(k, (m.get(k) ?? 0) + 1); } taxonomy.set(key, m); }
-    /* O: labels on top of each other (anchors) */
-    const lab = snap.overlays.filter((o) => o.visible && o.label && o.pixels[0]?.x != null && o.pixels[0]?.y != null).map((o) => ({ t: o.label as string, x: o.pixels[0].x as number, y: o.pixels[0].y as number }));
-    for (let i = 0; i < lab.length; i++) for (let j = i + 1; j < lab.length; j++) { const a = lab[i], b = lab[j]; if (Math.abs(a.y - b.y) < 11 && Math.abs(a.x - b.x) < Math.max(a.t.length, b.t.length) * 6) { problems.push(`O|labels "${a.t.slice(0, 24)}" and "${b.t.slice(0, 24)}" sit on top of each other`); break; } }
+    /* O: THE TEXTS THE CHART REALLY DREW (the canvas fillText calls recorded by the init script) must not overlap. A person cannot read two texts whose boxes cross. The old check compared the labels' ANCHOR points with an estimated width, but the app moves the labels apart when it draws them (slots of 17 px), so it flagged pairs that were readable (PM, 26 Dec). */
+    { const rec = await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, { text: string; x0: number; x1: number; y0: number; y1: number; t: number }> }).__lhqTexts; return { now: performance.now(), items: m ? [...m.values()].map((v) => [v.text, v] as [string, typeof v]) : [] }; });
+      const drawn = new Map(rec.items);   /* the labels the overlays carry PLUS the price tags the chart draws at the right edge ("R $72,203", "S $69,485": not overlay labels), so a tag covered by another tag is seen (PM, 26 Dec) */
+      const names = [...new Set([...snap.overlays.filter((o) => o.visible && o.label).map((o) => o.label as string), ...[...drawn.keys()].filter((k) => /^[RS]\s?\$\d/.test(k))])];
+      const boxes = names.map((tx) => ({ t: tx, b: drawn.get(tx) })).filter((x): x is { t: string; b: NonNullable<typeof x.b> } => !!x.b); note(`O-labels-drawn:${boxes.length >= 2 ? 'two-or-more' : 'fewer-than-two'}`);
+      const lab = snap.overlays.filter((o) => o.visible && o.label && o.pixels[0]?.x != null && o.pixels[0]?.y != null).map((o) => ({ t: o.label as string, x: o.pixels[0].x as number, y: o.pixels[0].y as number }));
+      for (let i = 0; i < lab.length; i++) for (let j = i + 1; j < lab.length; j++) { const a = lab[i], b = lab[j]; if (Math.abs(a.y - b.y) < 11 && Math.abs(a.x - b.x) < Math.max(a.t.length, b.t.length) * 6) { const da = drawn.get(a.t), db = drawn.get(b.t); console.log(`[OGAP] ${c.id}: old anchor rule flags "${a.t}" / "${b.t}"; drawn boxes: ${da && db ? `vertical gap ${(Math.max(da.y0, db.y0) - Math.min(da.y1, db.y1)).toFixed(1)} px, horizontal overlap ${(Math.min(da.x1, db.x1) - Math.max(da.x0, db.x0)).toFixed(1)} px` : 'not drawn'}`); } }
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; const ox = Math.min(a.b.x1, b.b.x1) - Math.max(a.b.x0, b.b.x0), oy = Math.min(a.b.y1, b.b.y1) - Math.max(a.b.y0, b.b.y0); if (ox > 1 && oy > 1) { problems.push(`O|drawn texts "${a.t.slice(0, 24)}" and "${b.t.slice(0, 24)}" overlap by ${ox.toFixed(1)} x ${oy.toFixed(1)} px`); break; } } }
     /* W: no sideways scroll (the phone pass) */
     { const sw = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, i: innerWidth })); if (VW < 700 && sw.s > sw.i) problems.push(`W|the page is ${sw.s} px wide in a ${sw.i} px window`); }
     /* E */
@@ -150,6 +170,8 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
       for (const p of problems) { const [check, saw] = [p.slice(0, p.indexOf('|')), p.slice(p.indexOf('|') + 1)]; fails.push({ cell: c.id, plan: c.plan, coin: c.coin, tf: c.tf, strategy: c.strategy, layers: c.layers, indicators: c.indicators, check, saw, shot }); console.log(`[MATRIXFAIL] ${JSON.stringify({ cell: c.id, check, saw })}`); }
     }
     finished++;
+    console.log(`[CELLDONE] ${n}/${cells.length} ${c.id} ${problems.length ? 'FAIL ' + [...new Set(problems.map((x) => x.slice(0, x.indexOf('|'))))].join(',') : 'OK'}`);
+    if (ONLY && !problems.length) { try { await ti.attach(`ok-${c.id}`.replace(/[^a-z0-9._=+-]/gi, '_').slice(0, 120) + '.png', { body: await s.page.screenshot({ animations: 'disabled' }), contentType: 'image/png' }); } catch { /* none */ } }
     /* A RUN WHERE EVERY CELL FAILS AT THE SAME STEP ENDS RED AT ONCE (PM, 25 Dec: the first final run lost 60 minutes on 75 cells that all died at the strategy step, and the cap cancelled the job): after the first 8 cells, if every one of them threw at the same step, stop and say so */
     if (n <= 8) { const m = problems.map((x) => /the case threw at step (\w+)/.exec(x)?.[1]).find(Boolean); firstSteps.push(m ?? ''); if (n === 8 && firstSteps.every((x) => x && x === firstSteps[0])) throw new Error(`[ARENAMATRIX] ABORT: the first 8 cells all failed at the same step (${firstSteps[0]}): the matrix cannot drive the page, so it stops here instead of running into the job cap`); }
     if (n % 25 === 0) console.log(`[ARENAMATRIX] ${n}/${cells.length} done, ${fails.length} failure lines so far`);

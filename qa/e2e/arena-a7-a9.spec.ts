@@ -23,6 +23,9 @@ const layersState = (page: Page) => page.evaluate((labels) => {
   return out;
 }, LAYERS);
 const coinTf = (page: Page) => { const u = new URL(page.url()); return `${u.searchParams.get('coin') ?? ''}/${u.searchParams.get('tf') ?? ''}`; };
+/** the saved Arena choices (layers, indicators and the like): every localStorage entry of the Arena, as one comparable text */
+const savedArena = (page: Page) => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => /^lhq_arena/.test(k)).sort().map((k) => [k, localStorage.getItem(k)]))));
+const savedDiff = (a: string, b: string): string[] => { const x = JSON.parse(a) as Record<string, string | null>, y = JSON.parse(b) as Record<string, string | null>; return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => x[k] !== y[k]).map((k) => `${k}: ${x[k]} -> ${y[k]}`); };
 async function readState(page: Page) { return { coinTf: coinTf(page), strategy: await activeStrategy(page).catch(() => null), layers: JSON.stringify(await layersState(page)) }; }
 
 test('A7 1280: coin, timeframe, strategy and layers through Back, Forward, reload and return', async ({ browser }) => {
@@ -31,15 +34,15 @@ test('A7 1280: coin, timeframe, strategy and layers through Back, Forward, reloa
   try {
     await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(6000);
     await pickStrategy(page, 'ema_cross'); await page.waitForTimeout(1500);
-    const setL = await setLayer(page, 'rsi', true); await page.waitForTimeout(800);
-    const base = await readState(page); console.log(`[A7] set: ${JSON.stringify(base)} (layer control on ${setL})`);
-    expect(base.coinTf, 'CONTROL: coin and timeframe not set').toBe('eth/4h'); expect(base.strategy, 'CONTROL: the strategy was not picked').toBe('ema_cross');
+    const setL = await setLayer(page, 'rsi', true); await setLayer(page, 'sr', false); await page.waitForTimeout(800);   /* sr OFF is a change from the default, so the Arena SAVES it (the saved-choices comparison below must have something to compare) */
+    let savedBeforeCheck = ''; const base = await readState(page); console.log(`[A7] set: ${JSON.stringify(base)} (layer control on ${setL})`);
+    expect(base.coinTf, 'CONTROL: coin and timeframe not set').toBe('eth/4h'); expect(base.strategy, 'CONTROL: the strategy was not picked').toBe('ema_cross'); expect(Object.keys(JSON.parse(savedBeforeCheck = await savedArena(page))).length, 'CONTROL: the Arena saved no layer choice, the saved-choices comparison would compare nothing').toBeGreaterThan(0);
     const check = async (name: string) => {
       await page.waitForTimeout(5000); const now = await readState(page); const bad: string[] = [];
       for (const k of ['coinTf', 'strategy', 'layers'] as const) { const ok = now[k] === base[k]; say(`A7 ${name} ${k}`, ok, `${base[k]} -> ${now[k]}`); if (!ok) bad.push(k); }
       return bad;
     };
-    const failures: string[] = [];
+    const failures: string[] = []; const savedBase = await savedArena(page);
     /* Back: leave by a link to News, then Back */
     await page.locator('a[href="/news"]:visible').first().click(); await page.waitForURL(/\/news/, { timeout: 30_000 }); await page.waitForTimeout(1500);
     await page.goBack(); await page.waitForURL(/\/arena/, { timeout: 30_000 }); failures.push(...(await check('Back')).map((k) => `Back ${k}`));
@@ -50,7 +53,10 @@ test('A7 1280: coin, timeframe, strategy and layers through Back, Forward, reloa
     /* return: leave by a link, come back by the Arena link of the menu (no coin or timeframe in the address) */
     await page.locator('a[href="/news"]:visible').first().click(); await page.waitForURL(/\/news/, { timeout: 30_000 }); await page.waitForTimeout(1500);
     await page.locator('a[href="/arena"]:visible, a[href^="/arena?"]:visible').first().click(); await page.waitForURL(/\/arena/, { timeout: 30_000 }); /* the Arena link of the menu carries no coin or timeframe: what a visitor gets on return is a PRODUCT decision (25 Dec: the screen opens on BTC / 15m while the strategy and layers stay), so coin and timeframe on return are REPORTED, not failed; strategy and layers must stay */
-    failures.push(...(await check('return by the menu')).filter((k) => k !== 'coinTf').map((k) => `return ${k}`));
+    /* THE RETURN (PM, 25 Dec): the screen opens on its own default coin (BTC 15m), where the Liq button is drawn only when that coin has liquidation data or a loading or unavailable status (KLineProChart liqButtonShown). So: (1) the SAVED layer choices must be the same before and after the return; (2) on the returned page a layer is compared only where its button exists there (absent on another coin is REPORTED, not compared); (3) then eth 4h is opened again and every layer is compared there, absent included: on the same coin a missing button is red. */
+    await page.waitForTimeout(5000); const savedAfter = await savedArena(page); const sd = savedDiff(savedBase, savedAfter); say('A7 return saved layer choices', sd.length === 0, sd.length ? sd.join(' ; ') : 'unchanged'); if (sd.length) failures.push(`return saved choices changed: ${sd.join(' ; ')}`);
+    { const now = await readState(page); const bs = JSON.parse(base.layers) as Record<string, string>, ns = JSON.parse(now.layers) as Record<string, string>; const rep: string[] = []; for (const k of Object.keys(bs)) { if (ns[k] === 'absent' || bs[k] === 'absent') { rep.push(`${k} ${bs[k]} -> ${ns[k]} (button absent on ${coinTf(page)}: reported, not compared)`); continue; } if (ns[k] !== bs[k]) { failures.push(`return layer ${k}: ${bs[k]} -> ${ns[k]}`); say(`A7 return layer ${k}`, false, `${bs[k]} -> ${ns[k]}`); } else say(`A7 return layer ${k}`, true, `${bs[k]}`); } console.log(`[A7] return, reported only: ${rep.join(' | ') || 'none'}`); const st = now.strategy === base.strategy; say('A7 return strategy', st, `${base.strategy} -> ${now.strategy}`); if (!st) failures.push('return strategy'); }
+    await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); failures.push(...(await check('return, then eth 4h again')).filter((k) => k !== 'coinTf').map((k) => `eth 4h again ${k}`));
     expect(failures, 'Arena state changed after leaving and coming back (A7)').toEqual([]);
   } finally { await ctx.close().catch(() => {}); }
 });
@@ -80,5 +86,18 @@ for (const win of WINDOWS) test(`A9 ${win.w} ${win.theme}: the first screen of t
     if (errors.length) problems.push(...errors.slice(0, 4));
     say(`A9 ${win.w} ${win.theme}`, problems.length === 0, `verdict on first screen ${onScreen}; scrollWidth ${sw.sw}/${win.w}; ${rects.length} parts checked for overlap; tabs ${tabsOk}/${n} take the selection; errors ${errors.length}${problems.length ? ' :: ' + problems.join(' ; ') : ''}`);
     expect(problems, 'first screen problems (A9)').toEqual([]); expect(n, 'CONTROL: no tab found on the page').toBeGreaterThan(0);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+test('A7 control: a changed saved layer choice on the return is caught (the comparison can fail)', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, { w: 1280, h: 900, theme: 'dark', touch: false });
+  try {
+    await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(5000); await setLayer(page, 'sr', false); await page.waitForTimeout(800);
+    const before = await savedArena(page); expect(Object.keys(JSON.parse(before)).length, 'CONTROL: the Arena saved no layer choice at all').toBeGreaterThan(0);
+    expect(savedDiff(before, await savedArena(page)), 'CONTROL: an unchanged page must give no difference').toEqual([]);
+    /* the planted change: a saved choice is rewritten on the way back */
+    await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /^lhq_arena/.test(x))!; localStorage.setItem(k, localStorage.getItem(k) === '1' ? '0' : '1'); });
+    const d = savedDiff(before, await savedArena(page)); console.log(`[A7] control: planted change seen as ${JSON.stringify(d)}`); expect(d.length, 'a rewritten saved choice was not seen by the comparison').toBeGreaterThan(0);
   } finally { await ctx.close().catch(() => {}); }
 });

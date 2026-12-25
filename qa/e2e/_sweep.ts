@@ -18,6 +18,7 @@
  *   accessibility cells in audit-a11y.spec.ts, the Arena matrix in audit-matrix / audit-cells, and the release live check (release-live-check-2612) keeps the five-pages-by-four-languages cells of its SW group; this spec keeps the cells they do not have
  *   (768, Free and Pro, the other pages, the raw-key and NaN text checks, the bottom bar, the 15 s loading wait, the English leftovers, the link answers, the hidden pages). Where a cell is also in one of them the same fact is simply measured twice.
  * WHAT IT CANNOT PROVE: how a page LOOKS (colour, spacing: by eye, in the pictures), a screen reader, anything behind a purchase, the Ops pages' content. A pass is "none of the checks above fired", not "correct". */
+import { outletNames, isOutletLine } from './_outletLine';
 import { expect, type Browser, type BrowserContext, type Page, type APIRequestContext } from '@playwright/test';
 
 /** The sweep runs only where it is meant to: against a deployed site (E2E_BASE_URL), in the local-database workflow (its name is in GITHUB_WORKFLOW), or when asked (SWEEP_RUN=1). In the default suite every sweep file skips. */
@@ -61,6 +62,7 @@ interface Measured { text: string; over: number; coveredBy: number; loading: str
 const RUNNER = !process.env.E2E_BASE_URL;
 let lastFailedResponses: string[] = [];   // every response of 400 or more of the page just swept, any host (named in the log, whatever the verdict)
 const ALLOWED_EXACT = new Set(['support@liquidity-hq.com']);
+const OUTLETS = outletNames();   /* the /news header names the outlets (brand names, the same in every language): a line of nothing but those is allowed */
 const RUNNER_EXPECTED: RegExp[] = [/^500 \/api\/cmc\?type=(global|altseason)$/, /^502 \/api\/market\/open-interest\?intervalTime=5min&limit=13$/, /^502 \/api\/market\/account-ratio\?period=1h$/, /^502 \/api\/forex\/jpy$/, /^503 \/api\/telegram\/bot-info$/, /^503 \/api\/macro-context\?locale=en$/];   // jpy: no forex key on the runner; bot-info: no Telegram token; macro-context: the paid AI is fenced
 export async function measure(page: Page, lang: string): Promise<Measured> {
   return page.evaluate((language) => {
@@ -82,7 +84,7 @@ export async function measure(page: Page, lang: string): Promise<Measured> {
     const loading = Array.from(document.querySelectorAll('[aria-busy="true"], [role="progressbar"], .skeleton, [class*="skeleton"], [class*="Skeleton"], [data-loading="true"]')).filter((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; }).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}${(e as HTMLElement).className ? '.' + String((e as HTMLElement).className).split(' ')[0] : ''}`);
     const hrefs = Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map((a) => (a as HTMLAnchorElement).href).filter((h) => h.startsWith(location.origin)).map((h) => h.split('#')[0])));
     const english: string[] = [];
-    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 90)); }
+    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 400)); }
     return { text, over: document.documentElement.scrollWidth - vw, coveredBy, loading, hrefs, english };
   }, lang);
 }
@@ -117,7 +119,7 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     if (m.coveredBy > 4) found.push(`the bottom bar covers the end of the page by ${m.coveredBy}px`);
     if (m.loading.length) found.push(`still loading after 15 s: ${m.loading.join(', ')}`);
     /* the support address is an address, not a sentence: allowed by exact match (PM, 25 Dec). EVERY other English line is printed, not the first only. */
-    const english = m.english.filter((l) => !KNOWN_ENGLISH.test(l) && !ALLOWED_EXACT.has(l.trim())); if (english.length) found.push(`English on a ${ctx.lang} page (${english.length}): ${english.slice(0, 6).map((l) => `"${l.slice(0, 200)}"`).join(' || ')}`);
+    const english = m.english.filter((l) => !KNOWN_ENGLISH.test(l) && !ALLOWED_EXACT.has(l.trim()) && !isOutletLine(l, OUTLETS)); if (english.length) found.push(`English on a ${ctx.lang} page (${english.length}): ${english.slice(0, 6).map((l) => `"${l.slice(0, 200)}"`).join(' || ')}`);
     const hiddenLinks = m.hrefs.filter((h) => HIDDEN_HREF.test(h)); if (hiddenLinks.length) found.push(`links to a hidden page: ${hiddenLinks.slice(0, 3).map((h) => new URL(h).pathname).join(', ')}`);
     const broken: string[] = [];
     for (const h of m.hrefs.filter((x) => !HIDDEN_HREF.test(x)).slice(0, 60)) {
