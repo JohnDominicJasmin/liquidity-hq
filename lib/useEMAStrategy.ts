@@ -926,39 +926,8 @@ export function useEMAStrategy(
           return p > 0 && Math.abs(e9arr[k] - e20arr[k]) / p >= SPREAD_MIN_PCT;
         };
 
-        // Primary signal for the EMA ribbon card and the Grok context. It follows judgeRibbon's direction - the ribbon's own,
-        // not only the one the daily 200 SMA allows - so the AI context never names a long where the panel says short (owner,
-        // option 1). A tangled ribbon (no direction) falls back to the 200 SMA's side, as before.
-        const scanLong = judged.setupDir ? judged.setupDir === 'long' : above200D;
-        if (scanLong) {
-          for (let i = cRibbon.length - 1; i >= 1; i--) {
-            const e50i = e50arr[i] ?? 0;
-            const atrBuf = (atr14[i] ?? 0) * ATR_MULT;
-            if (e9arr[i] > e20arr[i] && e9arr[i - 1] <= e20arr[i - 1]
-                && cRibbon[i].close > e50i + atrBuf
-                && slopeOK(i, 'long')) {
-              signalTimestamp   = cRibbon[i].time;
-              signalAnchorPrice = cRibbon[i].low;
-              signalDir         = 'long';
-              signalBarsAgo     = cRibbon.length - 1 - i;   // bars, not wall time: the unit the chart and the spec are in
-              break;
-            }
-          }
-        } else {
-          for (let i = cRibbon.length - 1; i >= 1; i--) {
-            const e50i = e50arr[i] ?? Infinity;
-            const atrBuf = (atr14[i] ?? 0) * ATR_MULT;
-            if (e9arr[i] < e20arr[i] && e9arr[i - 1] >= e20arr[i - 1]
-                && cRibbon[i].close < e50i - atrBuf
-                && slopeOK(i, 'short')) {
-              signalTimestamp   = cRibbon[i].time;
-              signalAnchorPrice = cRibbon[i].high;
-              signalDir         = 'short';
-              signalBarsAgo     = cRibbon.length - 1 - i;
-              break;
-            }
-          }
-        }
+        // The last signal on the card, in the AI context and for the sound is the NEWEST MARKER THE CHART DRAWS (R1, PM's review 2026-12-25): set below, once the
+        // markers are known. A separate backward cross scan used to pick an older or opposite cross than the arrow the trader sees.
 
         // Chart markers - delegated to the shared core (lib/strategyCore.ts) so live
         // signals and the backtest engine run the exact same detection logic and can
@@ -1007,6 +976,17 @@ export function useEMAStrategy(
         const keptShorts = detected.signalShorts.filter(keepShort);
         const signalLongs  = keptLongs.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
         const signalShorts = keptShorts.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
+        {
+          const newest = [...signalLongs.map(m => ({ m, dir: 'long' as const })), ...signalShorts.map(m => ({ m, dir: 'short' as const }))]
+            .sort((x, y) => y.m.timestamp - x.m.timestamp)[0];
+          if (newest) {
+            const at = cRibbon.findIndex(c => c.time === newest.m.timestamp);
+            signalTimestamp   = newest.m.timestamp;
+            signalAnchorPrice = newest.m.anchorPrice;
+            signalDir         = newest.dir;
+            signalBarsAgo     = at >= 0 ? cRibbon.length - 1 - at : null;   // bars, not wall time: the unit the chart and the spec are in
+          }
+        }
         /* The same rule and the same selected indicators, with the live candle added. */
         const formingFrom = (bars: readonly LiveBar[]): FormingSignal[] => {
           const live = liveCandleFor(cRibbon, bars);
