@@ -6,7 +6,6 @@ import SignInAgainLink from '@/components/SignInAgainLink';
 import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
-import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
 import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
@@ -55,27 +54,11 @@ const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as con
 // so a local copy could drift into offering a toggle for an alert that can
 // never fire. Not covered by ALERT_TF_CAP - that cap exists because eight EMA
 // timeframes at once is unusable, and two is not eight.
-const DEFAULT_ON_TFS: readonly string[] = ['1h', '4h', '1d'];
-
-// "This user has already been given defaults" markers. Stored as ordinary rows
-// in the same table, under a `seeded:` prefix that entryMuteKeys() in the alert
-// cron can never produce (it emits only <ruleKey>, coin:<c> and dir:<d>), so a
-// marker can never be mistaken for a mute and silence a real alert.
+// The defaults themselves (all but the free coins muted, timeframes outside 1h/4h/1d muted) and their `seeded:` markers live in lib/alertDefaults.ts and are written by
+// the server, so push subscribe, the Telegram link and this page give the same set. The two marker names are repeated here (the same strings) so this page does not import
+// a server module.
 const SEEDED_COINS    = 'seeded:coins';
 const SEEDED_EMA_TFS  = 'seeded:ema_signal_tfs';
-
-// Written after the defaults it marks. If some of those writes failed the user
-// keeps a partial default set and is not re-seeded, which is the better of the
-// two failures - the alternative is re-running the seed on every visit and
-// re-muting choices the user has since made, which is the bug this fixes.
-function markSeeded(token: string, marker: string): Promise<unknown> {
-  return fetch('/api/alert-prefs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ key: marker, muted: true }),
-    signal: deadlineSignal(15_000),
-  }).catch(() => {});
-}
 
 // Connecting Telegram finishes OUTSIDE this page: the user sends the code to
 // the bot, and the webhook writes telegram_chat_id server-side. Nothing pushes
@@ -252,7 +235,6 @@ export default function AlertsPage() {
           const mutedList: string[] = d.muted ?? [];
           setMuted(new Set<string>(mutedList));
           setTypeMutes(readTypeMutes(d.typeMutes));
-          const seeded = new Set(mutedList);
           // Seeding is gated on an explicit marker rather than on "this user has
           // no coin:/ema_signal_ rows", because those two conditions are not the
           // same thing. Turning a key ON deletes its row (see /api/alert-prefs
@@ -261,45 +243,19 @@ export default function AlertsPage() {
           // all but three of them on their next visit. Same for timeframes. The
           // marker is written once and never removed, so "already configured"
           // stays true no matter what the user later turns on or off.
-          if (!seeded.has(SEEDED_COINS)) {
-            const toMute = COINS.filter(c => !(FREE_SIGNAL_COINS as readonly string[]).includes(c));
-            await Promise.all(toMute.map(c =>
-              fetch('/api/alert-prefs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ key: `coin:${c}`, muted: true }),
-                signal: deadlineSignal(15_000),
-              }).catch(() => {})
-            ));
-            await markSeeded(token, SEEDED_COINS);
-            setMuted(prev => {
-              const n = new Set(prev);
-              toMute.forEach(c => n.add(`coin:${c}`));
-              n.add(SEEDED_COINS);
-              return n;
+          // Written by the server now (PM's review, 2026-12-25, Q2/Q8): the same call push subscribe and the Telegram link make (lib/alertDefaults.ts), one batch write with
+          // its markers, so a failure writes nothing and marks nothing. A failed answer is a failed load, retried like one.
+          if (!mutedList.includes(SEEDED_COINS) || !mutedList.includes(SEEDED_EMA_TFS)) {
+            const sr = await fetch('/api/alert-prefs', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ seedDefaults: true }),
+              signal: deadlineSignal(15_000),
             });
-          }
-          // Same pattern, same marker fix, for the EMA Buy/Sell Signal
-          // timeframe picker - a brand-new user starts with DEFAULT_ON_TFS
-          // active and the rest pre-muted, rather than all 8 (which would blow
-          // past ALERT_TF_CAP the moment they're seen).
-          if (!seeded.has(SEEDED_EMA_TFS)) {
-            const toMuteTf = EMA_SIGNAL_TFS.filter(tf => !DEFAULT_ON_TFS.includes(tf));
-            await Promise.all(toMuteTf.map(tf =>
-              fetch('/api/alert-prefs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ key: `ema_signal_${tf}`, muted: true }),
-                signal: deadlineSignal(15_000),
-              }).catch(() => {})
-            ));
-            await markSeeded(token, SEEDED_EMA_TFS);
-            setMuted(prev => {
-              const n = new Set(prev);
-              toMuteTf.forEach(tf => n.add(`ema_signal_${tf}`));
-              n.add(SEEDED_EMA_TFS);
-              return n;
-            });
+            if (!sr.ok) throw new Error(`alert-prefs seed ${sr.status}`);
+            const sd = await sr.json() as { ok?: boolean; muted?: unknown };
+            if (!sd.ok || !Array.isArray(sd.muted)) throw new Error('alert-prefs seed');
+            setMuted(new Set<string>(sd.muted.map(String)));
           }
           // No seeding step for market structure. Those keys are opt-IN
           // (structure_on_<tf>, see lib/structurePrefs.ts): absence already
