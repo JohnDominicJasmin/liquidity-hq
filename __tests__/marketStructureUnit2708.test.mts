@@ -14,25 +14,28 @@ import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { symbolDenominationFactor, arenaPriceUnit, binanceKlineSource, venueSymbols, BINANCE_SYMS } from '../lib/coins.ts';
 import { fetchBybitKlinesRetry } from '../lib/bybitKlines.ts';
+import { dropFormingBy, CLOSE_SKEW_MS } from '../lib/candles.ts';
 
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 const src = readFileSync(new URL('../components/MarketStructure.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const OPEN = 'const load = useCallback(async () => {'; const CLOSE = '  }, [coin]);';
 const a = src.indexOf(OPEN), z = src.indexOf(CLOSE, a); assert.ok(a > 0 && z > a, 'CONTROL: the load body was not found in components/MarketStructure.tsx');
 const body = src.slice(a + OPEN.length, z);
-const runner = new Function('coin', 'seen', 'net', 'setLoading', 'setErr', 'setData', 'cbRef', 'BINANCE_SYMS', 'venueSymbols', 'deadlineSignal', 'binanceKlineSource', 'fetchBybitKlinesRetry', 'analyzeStructure', 'symbolDenominationFactor', 'arenaPriceUnit', 'fetch', 'Error', 'fetchQuiet',
+const runner = new Function('coin', 'seen', 'net', 'setLoading', 'setErr', 'setData', 'cbRef', 'BINANCE_SYMS', 'venueSymbols', 'deadlineSignal', 'binanceKlineSource', 'fetchBybitKlinesRetry', 'analyzeStructure', 'symbolDenominationFactor', 'arenaPriceUnit', 'fetch', 'Error', 'fetchQuiet', 'runRef', 'dropFormingBy', 'CLOSE_SKEW_MS',
   `return async () => {${stripTypeScriptTypes(`async function _x() {${body}}`).replace(/^async function _x\(\) \{/, '').replace(/\}\s*$/, '')}};`);
 
 type Bar = { t: number; o: number; h: number; l: number; c: number; v: number };
 const T0 = 1_700_000_000_000, H4 = 4 * 3_600_000;
 /* the venues stood in: Bybit answers newest-first rows in ITS unit (exchange price), Binance answers oldest-first rows in ITS unit */
-async function load(coin: string, o: { bybit?: number; binance?: number; bybitFail?: boolean; map?: Record<string, string> }) {
+/* RE-ANCHORED for #3580 E5 (structure breaks on closed candles only): the body now also uses runRef (a stale answer is dropped), dropFormingBy and CLOSE_SKEW_MS, all injected as the real ones. `forming` makes the newest bar open in the current 4 h window (the real thing a venue returns). */
+async function load(coin: string, o: { bybit?: number; binance?: number; bybitFail?: boolean; map?: Record<string, string>; forming?: boolean }) {
   const seen: { candles: Bar[] | null; err: string } = { candles: null, err: '' }; const net: string[] = [];
-  const bars = (p: number, n = 5) => Array.from({ length: n }, (_, i) => [T0 + i * H4, p, p * 1.02, p * 0.98, p, 777]);
+  const cur = Math.floor(Date.now() / H4) * H4; const t0 = o.forming ? cur - 4 * H4 : T0;
+  const bars = (p: number, n = 5) => Array.from({ length: n }, (_, i) => [t0 + i * H4, p, p * 1.02, p * 0.98, p, 777]);
   const stubFetch = async (url: string) => { net.push(String(url).split('?')[1]?.slice(0, 60) ?? ''); return { ok: true, json: async () => bars(o.binance ?? 1) } as unknown as Response; };
   const stubBybit = async () => (o.bybitFail ? null : { result: { list: [...bars(o.bybit ?? 1)].reverse().map((r) => r.map(String)) } });
   await runner(coin, seen, net, () => undefined, (e: string) => { seen.err = e; }, () => undefined, { current: () => undefined }, o.map ?? BINANCE_SYMS, venueSymbols, () => undefined, binanceKlineSource, stubBybit as unknown as typeof fetchBybitKlinesRetry,
-    (c: Bar[]) => { seen.candles = c; return null; }, symbolDenominationFactor, arenaPriceUnit, stubFetch, Error, stubFetch)(); // the last one stands in for lib/fetchQuiet (#2980)
+    (c: Bar[]) => { seen.candles = c; return null; }, symbolDenominationFactor, arenaPriceUnit, stubFetch, Error, stubFetch, { current: 0 }, dropFormingBy, CLOSE_SKEW_MS)(); // the last one stands in for lib/fetchQuiet (#2980)
   return { ...seen, net };
 }
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
@@ -57,6 +60,13 @@ test('M4. applied once: pepe on Bybit is not scaled twice, and a bar quoted alik
   const bybitOnly = await load('pepe', { bybit: 3.8 }); assert.ok(near(bybitOnly.candles![0].c, 3.8), 'scaled twice or not at all');
   const viaBinance = await load('cat', { binance: 0.05, map: { cat: '1000CATUSDT' } }); const viaBybit = await load('cat', { bybit: 0.05 });
   assert.ok(near(viaBinance.candles![0].c, 0.05) && near(viaBybit.candles![0].c, 0.05), `cat: Binance path ${viaBinance.candles![0].c}, Bybit path ${viaBybit.candles![0].c} (both 1000CAT, unit 1000: unchanged)`);
+});
+test('M6. the candles handed to the analysis are closed ones only: the 4 h bar that is still forming (or ended less than CLOSE_SKEW_MS ago) is left out, on both paths', async () => {
+  for (const o of [{ bybit: 100 }, { binance: 100 }]) {
+    const r = await load('btc', { ...o, forming: true });
+    assert.equal(r.candles!.length, 4, 'CONTROL: five bars came back, the newest is forming, four are closed');
+    const cur = Math.floor(Date.now() / H4) * H4; assert.ok(r.candles!.every((k) => k.t + H4 <= Date.now() - CLOSE_SKEW_MS && k.t < cur), 'a bar that has not closed reached the analysis');
+  }
 });
 test('M5. both candle paths carry the unit in the source', () => {
   assert.match(body, /const bf = symbolDenominationFactor\(binSym\) \* arenaPriceUnit\(coin\);[\s\S]*?\* bf/);
