@@ -192,6 +192,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'terms-termination-refund-3531': 'expects the rows of migration 20261223b, which production does not have until PM applies it; read-only GETs, judged on the runner database after apply-label-migrations (#3531)',
+  'arena-left-column-stays-put': 'a signed-out fresh visitor on /arena at 981, 1280 and 1440 px wide: samples every frame and measures whether the strategy panel moves while the settings load, with and without the first-visit sound question; writes only the visitor\'s own browser storage; dispatch-only (E2E_BASE_URL or QA_SWEEP); red on dev until fixed.',
   'arena-phone-lists-keyboard-3570': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production) for its Pro and Free halves; the keyboard and screen-reader check of the two phone chart lists at 390 and 360 px (Tab order, Enter, Escape, focus, aria-expanded, switch names and states); dispatch-only (E2E_BASE_URL or QA_SWEEP).',
   'setup-chip-steady': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3439)',
   'upgrade-pending-late': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check (#3445, 142y)',
