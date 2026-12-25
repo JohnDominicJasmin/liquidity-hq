@@ -34,6 +34,8 @@ async function restoreFromStore(): Promise<void> {
   storeReadAt = Date.now();
   const st = await readStoredBot();
   if (st === 'error' || st === null) return;
+  /* ONLY A NEWER ROW REPLACES WHAT THIS PROCESS HOLDS: the market ingest stores a fresh name once a day without touching the in-memory answer, so an in-memory answer can be the older of the two. */
+  if (lastGood && st.at <= lastGood.at) return;
   /* The status is a claim about the webhook, so it keeps the 24 hours; the name alone (only ever used to build the link) is good for 7 days. */
   if (Date.now() - st.at < BOT_STATUS_MAX_MS) lastGood = { at: st.at, info: { ok: true, username: st.username, first_name: st.firstName, webhook_ok: true } };
   else storedName = st;
@@ -73,7 +75,8 @@ export async function GET(req: NextRequest) {
   const firstName = typeof me?.result?.first_name === 'string' ? me.result.first_name : null;
 
   if (!me || !webhookInfo) {
-    if (!lastGood) await restoreFromStore();
+    /* The store is asked when this process has no answer it may serve: none at all, or one older than the 24 hours (the store may hold a newer one). */
+    if (!lastGood || Date.now() - lastGood.at >= LAST_GOOD_MAX_MS) await restoreFromStore();
     if (lastGood && Date.now() - lastGood.at < LAST_GOOD_MAX_MS) {
       cached = { at: Date.now(), info: lastGood.info, ttl: FAIL_TTL_MS };
       return NextResponse.json(lastGood.info, { headers: { 'x-data-stale': '1', 'x-data-age-ms': String(Date.now() - lastGood.at) } });
