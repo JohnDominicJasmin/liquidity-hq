@@ -80,6 +80,8 @@ interface ExchangeState {
   /* N1 (release review): the last answer and the last failure, so the status page can tell a working exchange from one that times out or answers
      5xx while the breaker stays shut. A failure is a timeout, a network error or a 5xx; a 4xx is an answer to OUR request (the exchange is up). */
   lastOkAt: number; lastFailAt: number;
+  /* PM's review of #3616: failures in a row; an answer sets it back to 0. One timeout is not shown to the public as Degraded, two in a row are. */
+  failStreak: number;
   openUntil: number; strikes: number; lastTripAt: number;
   inFlight: number; waiters: Array<() => void>;
   recent: number[]; weight: number; weightMinute: number;
@@ -89,7 +91,7 @@ interface ExchangeState {
   openKind?: 'retry-after' | 'ban';
 }
 const blank = (): ExchangeState => ({
-  lastCallAt: 0, lastOkAt: 0, lastFailAt: 0, openUntil: 0, strikes: 0, lastTripAt: 0, inFlight: 0, waiters: [], recent: [], weight: 0, weightMinute: 0, trips: 0, refused: 0,
+  lastCallAt: 0, lastOkAt: 0, lastFailAt: 0, failStreak: 0, openUntil: 0, strikes: 0, lastTripAt: 0, inFlight: 0, waiters: [], recent: [], weight: 0, weightMinute: 0, trips: 0, refused: 0,
   lastEvidenceAt: 0, lastTrip: null,
 });
 const g = globalThis as { __lhqExchangeGuard?: Record<Exchange, ExchangeState> };
@@ -388,10 +390,10 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
     try {
       r = await fetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
     } catch (e) {
-      s.lastFailAt = Date.now();   // N1: a timeout or a network error
+      s.lastFailAt = Date.now(); s.failStreak++;   // N1: a timeout or a network error
       throw e;
     }
-    if (r.status >= 500) s.lastFailAt = Date.now(); else s.lastOkAt = Date.now();   // N1: a 4xx is still an answer
+    if (r.status >= 500) { s.lastFailAt = Date.now(); s.failStreak++; } else { s.lastOkAt = Date.now(); s.failStreak = 0; }   // N1: a 4xx is still an answer
     if (ex === 'binance') {
       const w = Number(r.headers.get('x-mbx-used-weight-1m'));
       if (Number.isFinite(w) && w > 0) { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
@@ -464,7 +466,8 @@ export function _exchangeGuardStats(now: number = Date.now()) {
  * of whether the integration has ever worked, and nothing should read it as one.
  */
 export const EXCHANGE_OK_RECENT_MS = 10 * 60_000;
-/* N1: `failing` (the newest answer was a failure) and `recentOk` (an answer in the last 10 minutes) are ADDED, like `attempted` was: `degraded`
+export const FAILING_AFTER = 2;   // failures in a row before the status page says Degraded
+/* N1: `failing` (the last FAILING_AFTER calls in a row failed) and `recentOk` (an answer in the last 10 minutes) are ADDED, like `attempted` was: `degraded`
    keeps its meaning. Booleans only, no times or statuses, because /api/health is public (#1649). */
 export function exchangeDegraded(now: number = Date.now()): Record<Exchange, { degraded: boolean; attempted: boolean; failing: boolean; recentOk: boolean }> {
   const out = {} as Record<Exchange, { degraded: boolean; attempted: boolean; failing: boolean; recentOk: boolean }>;
@@ -472,7 +475,7 @@ export function exchangeDegraded(now: number = Date.now()): Record<Exchange, { d
     const s = state[ex];
     out[ex] = {
       degraded: now < s.openUntil, attempted: s.lastCallAt > 0,
-      failing: s.lastFailAt > s.lastOkAt,
+      failing: s.failStreak >= FAILING_AFTER,
       recentOk: s.lastOkAt > 0 && now - s.lastOkAt < EXCHANGE_OK_RECENT_MS,
     };
   }
