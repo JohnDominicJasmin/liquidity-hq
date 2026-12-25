@@ -23,31 +23,33 @@ test.afterAll(async () => { if (uid && original !== null) await writeChat(origin
 
 async function confirmDisconnect(browser: Browser) {
   await writeChat(CHAT);
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(init); await ctx.addInitScript(() => { addEventListener('pagehide', () => { try { localStorage.setItem('qa_pagehide', String(Date.now())); } catch { /* none */ } }); });   /* a mark written at once when the page is hidden: read from a second page, it says whether pagehide fired at all (PM, 26 Dec) */ const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   await gotoSignedIn(page, '/alerts'); await page.waitForTimeout(6000);
   const first = page.getByRole('button', { name: /disconnect/i }).first(); await expect(first, 'no Disconnect button: the card does not show the linked chat').toBeVisible({ timeout: 20_000 }); await first.click(); await page.waitForTimeout(600);
   await page.getByRole('button', { name: /disconnect/i }).last().click(); await page.waitForTimeout(1000);
   return { ctx, page };
 }
+/** did pagehide fire on the page that was left or closed? read from a second page of the same browser context */
+const pagehideMark = async (ctx: import('@playwright/test').BrowserContext): Promise<string> => { try { const p2 = await ctx.newPage(); await p2.goto('/faq', { waitUntil: 'domcontentloaded' }); const v = await p2.evaluate(() => localStorage.getItem('qa_pagehide')); await p2.close().catch(() => {}); return v ? 'pagehide fired' : 'NO pagehide mark'; } catch { return 'mark unreadable'; } };
 const settle = async (): Promise<string | null> => { for (let i = 0; i < 20; i++) { const v = await readChat(); if (v === '' || v === null) return v; await new Promise((r) => setTimeout(r, 500)); } return await readChat(); };
 
-test('0+a: confirm, the row still holds the chat after 1 s; leave by an address change: within 10 s the row is empty', async ({ browser }) => {
+for (const n of [1, 2, 3, 4, 5]) test(`0+a #${n}: confirm, the row still holds the chat after 1 s; leave by an address change: within 10 s the row is empty`, async ({ browser }) => {
   const { ctx, page } = await confirmDisconnect(browser);
-  try { const control = await readChat(); await page.goto('/news', { waitUntil: 'domcontentloaded' }).catch(() => {}); const after = await settle();
-    console.log(`[Q4] a: row 1 s after the confirm "${control}", after leaving by address and up to 10 s "${after}"`); expect(control, 'CONTROL: the disconnect was already done 1 s after the confirm').toBe(CHAT); expect(after, 'leaving by an address within the 6 s dropped the disconnect: the chat id is still stored').toBe('');
+  try { const control = await readChat(); await page.goto('/news', { waitUntil: 'domcontentloaded' }).catch(() => {}); const after = await settle(); const mark = await pagehideMark(ctx);
+    console.log(`[Q4] a #${n}: row 1 s after the confirm "${control}", after leaving by address and up to 10 s "${after}"; ${mark}`); expect(control, 'CONTROL: the disconnect was already done 1 s after the confirm').toBe(CHAT); expect(after, 'leaving by an address within the 6 s dropped the disconnect: the chat id is still stored').toBe('');
   } finally { await ctx.close().catch(() => {}); }
 });
 for (const how of ['playwright close', 'cdp Page.close', 'window.close()'] as const) test(`b (${how}): confirm, close the tab: within 10 s the row is empty`, async ({ browser }) => {
   const { ctx, page } = await confirmDisconnect(browser);
   try { const control = await readChat();
     if (how === 'playwright close') await page.close({ runBeforeUnload: false }); else if (how === 'cdp Page.close') { const s = await ctx.newCDPSession(page); await s.send('Page.close').catch(() => {}); } else await page.evaluate(() => window.close()).catch(() => {});
-    const after = await settle(); console.log(`[Q4] b (${how}): row before closing "${control}", after closing and up to 10 s "${after}"`); expect(control).toBe(CHAT); expect(after, `closing the tab (${how}) within the 6 s dropped the disconnect`).toBe('');
+    const after = await settle(); const mark = await pagehideMark(ctx); console.log(`[Q4] b (${how}): row before closing "${control}", after closing and up to 10 s "${after}"; ${mark}`); expect(control).toBe(CHAT); expect(after, `closing the tab (${how}) within the 6 s dropped the disconnect`).toBe('');
   } finally { await ctx.close().catch(() => {}); }
 });
 test('c: confirm, leave by a click on a menu link inside the app: within 10 s the row is empty', async ({ browser }) => {
   const { ctx, page } = await confirmDisconnect(browser);
-  try { const control = await readChat(); await page.locator('a[href="/news"]:visible').first().click(); const after = await settle();
-    console.log(`[Q4] c: row before the click "${control}", after the click and up to 10 s "${after}"`); expect(control).toBe(CHAT); expect(after, 'leaving by a click on a menu link within the 6 s dropped the disconnect').toBe('');
+  try { const control = await readChat(); await page.locator('a[href="/news"]:visible').first().click(); const after = await settle(); const mark = await pagehideMark(ctx);
+    console.log(`[Q4] c (${mark}): row before the click "${control}", after the click and up to 10 s "${after}"`); expect(control).toBe(CHAT); expect(after, 'leaving by a click on a menu link within the 6 s dropped the disconnect').toBe('');
   } finally { await ctx.close().catch(() => {}); }
 });
 test('d CONTROL: confirm, press Undo within the 6 s, leave: the row keeps the chat id', async ({ browser }) => {

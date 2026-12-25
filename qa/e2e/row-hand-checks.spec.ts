@@ -162,6 +162,8 @@ for (const [w, h] of [[1280, 900], [390, 844]] as Array<[number, number]>) test(
   try {
     /* the runner holds no PEPE or BONK liquidations: the stored-events read is answered with a few rows priced like the real ones (0.00000712) */
     await page.route(/\/rest\/v1\/[a-z_]*liq_events/, async (r) => { if (r.request().method() !== 'GET') return r.fallback(); const now = Date.now(); const rows = ['PEPE', 'BONK'].flatMap((coin) => Array.from({ length: 12 }, (_, i) => ({ coin, side: i % 2 ? 'SHORT' : 'LONG', usd: 4000 + i * 700, price: 0.00000712 * (1 + (i - 6) / 1000), source: 'binance', ts: now - (i + 1) * 90_000, per_token: true }))); await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); });
+    /* the page's price fields (store price) come from the ticker reads, not from the stored events: the Bybit tickers are answered with entries for the two coins (raw per-1000 prices 0.00712 and 0.0112; the app divides by 1000) */
+    await page.route(/\/api\/proxy\?type=bybit-tickers/, async (r) => { const mk = (symbol: string, px: string) => ({ symbol, lastPrice: px, markPrice: px, indexPrice: px, openInterest: '1000000000', openInterestValue: '7120000', fundingRate: '0.0001', fundingIntervalHour: '8', nextFundingTime: String(Date.now() + 3_600_000), price24hPcnt: '0.012', highPrice24h: px, lowPrice24h: px, volume24h: '900000000', turnover24h: '7000000' }); await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, result: { list: [mk('1000PEPEUSDT', '0.00712'), mk('1000BONKUSDT', '0.0112')] } }) }); });
     await gotoSignedIn(page, '/liq'); await page.waitForTimeout(5000);
     const out: string[] = [];
     for (const coin of ['pepe', 'bonk']) {
