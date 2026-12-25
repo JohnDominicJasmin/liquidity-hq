@@ -710,7 +710,7 @@ export default function SettingsPage() {
         </button>
 
         <div style={{ marginTop: 12 }}>
-          {signOutAllError && <div className="login-error" role="alert" data-testid="sign-out-all-error">{signOutAllError}</div>}
+          {signOutAllError && <div className="login-error" role="alert" data-testid="login-error">{signOutAllError}</div>}
           {!confirmAll ? (
             <button type="button" className="st-signout-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44 }} onClick={() => setConfirmAll(true)}>
               {t('SETTINGS_SIGN_OUT_ALL_BUTTON')}
