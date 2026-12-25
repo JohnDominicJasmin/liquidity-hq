@@ -156,15 +156,23 @@ const provider = read(PROVIDER);
 const MAX_ATTEMPTS = Number(provider.match(/const SETTINGS_SAVE_MAX_ATTEMPTS = (\d+);/)?.[1]);
 
 /** The provider's own `attemptSave`, driven by the real retryWithBackoff with the provider's attempt count. */
-async function save(responses: Array<FakeResponse | 'throw'>) {
+/* RE-ANCHORED 2026-12-25 (#3589 S4): attemptSave now stops when the signed-in user, or the token's own subject (its JWT `sub`), is not the account the save belongs to. The harness stands in for what it closes over: `currentUserRef`, `forUser`, the provider's real tokenSubject (cut from the source), and the two lines before the type that declare `accountChanged` and `otherAccount`. A token the default harness hands out carries the same account, so C1-C3 keep their meaning. */
+const USER = 'user-1';
+const jwt = (sub: string) => `h.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.s`;
+const tokenSubjectSrc = (() => { const a = provider.indexOf('function tokenSubject('); assert.ok(a >= 0, 'CONTROL: tokenSubject was not found'); return provider.slice(a, provider.indexOf('\n}\n', a) + 3); })();
+async function save(responses: Array<FakeResponse | 'throw'>, opts: { tokenSub?: string; switchTo?: string; switchBefore?: string } = {}) {
   const body = between(provider, '    type AttemptResult =', '\n    const { result } = await retryWithBackoff(attemptSave, {', 'attemptSave in flushToDb');
-  const make = compile<(getAuthToken: () => Promise<string>, partial: object, fieldUpdatedAtRef: { current: Record<string, string> }, fetch: () => Promise<FakeResponse>, signal?: AbortSignal) => AttemptSave>(
-    ['getAuthToken', 'partial', 'fieldUpdatedAtRef', 'fetch', 'signal'], `type AttemptResult =${body}\nreturn attemptSave;`, 'attemptSave');
+  const make = compile<(getAuthToken: () => Promise<string>, partial: object, fieldUpdatedAtRef: { current: Record<string, string> }, fetch: () => Promise<FakeResponse>, signal: AbortSignal | undefined, currentUserRef: { current: string }, forUser: string, tokenSubject: (t: string) => string | null) => { attemptSave: AttemptSave; changed: () => boolean }>(
+    ['getAuthToken', 'partial', 'fieldUpdatedAtRef', 'fetch', 'signal', 'currentUserRef', 'forUser', 'tokenSubject'], `let accountChanged = false; const otherAccount = () => currentUserRef.current !== forUser;\ntype AttemptResult =${body}\nreturn { attemptSave, changed: () => accountChanged };`, 'attemptSave');
   let i = 0;
+  const currentUserRef = { current: opts.switchBefore ?? USER }; let tokenCalls = 0;
   const fetchStub = async () => { const r = responses[Math.min(i++, responses.length - 1)]; if (r === 'throw') throw new TypeError('Failed to fetch'); return r; };
-  const attemptSave = make(async () => 'token', { account_size: 1000 }, { current: {} }, fetchStub, undefined);   /* #3133: attemptSave now passes the try's signal to fetch; the harness has none */
-  const outcome = await retryWithBackoff(attemptSave, { maxAttempts: MAX_ATTEMPTS, backoffMs: [0, 0, 0, 0, 0] });
-  return { ...outcome, fetches: i };
+  const tokenSubject = compile<(t: string) => string | null>(['x'], `${tokenSubjectSrc}\nreturn tokenSubject(x);`, 'tokenSubject') as unknown as (t: string) => string | null;
+  const sub = opts.tokenSub ?? USER;
+  const built = make(async () => { tokenCalls++; if (opts.switchTo) currentUserRef.current = opts.switchTo; return jwt(sub); }, { account_size: 1000 }, { current: {} }, fetchStub, undefined, currentUserRef, USER, (t) => tokenSubject(t));
+  const attemptSave = built.attemptSave;   /* #3133: attemptSave now passes the try's signal to fetch; the harness has none */
+  const outcome = await retryWithBackoff(attemptSave, { maxAttempts: MAX_ATTEMPTS, backoffMs: [0, 0, 0, 0, 0], isCancelled: () => built.changed() || currentUserRef.current !== USER });
+  return { ...outcome, fetches: i, tokenCalls, accountChanged: built.changed() };
 }
 const ok = (body: unknown): FakeResponse => ({ ok: true, json: async () => body });
 const notJson: FakeResponse = { ok: true, json: async () => { throw new SyntaxError('Unexpected token < in JSON'); } };
@@ -196,6 +204,23 @@ test('C3. CONTROL: a well-formed answer is still a save, with its lists passed t
   for (const bad of [{ ok: false, json: async () => ({ error: 'x' }) }, notJson, 'throw' as const]) {
     assert.equal((await save([bad])).result.failed, true, 'a non-OK, non-JSON or thrown response must stay a failed attempt');
   }
+});
+
+test('C3b. (#3589 S4) the account switched while the retry waited: nothing is sent for the new account', async () => {
+  const r = await save([ok({ ok: true, accepted: ['account_size'], rejected: [], settings: null })], { switchTo: 'user-2' });
+  assert.equal(r.fetches, 0, 'a save that belongs to one account was sent after another signed in');
+  assert.equal(r.accountChanged, true); assert.equal(r.result.failed, true);
+});
+test('C3b2. (#3589 S4) the account is already another one when the attempt starts: not even a token is asked for', async () => {
+  const r = await save([ok({ ok: true, accepted: ['account_size'], rejected: [], settings: null })], { switchBefore: 'user-2' });
+  assert.equal(r.tokenCalls, 0, 'a token was minted for a save that belongs to another account'); assert.equal(r.fetches, 0); assert.equal(r.accountChanged, true);
+});
+test('C3c. (#3589 S4) a token of ANOTHER account (its sub is not the one this save belongs to) sends nothing, and the loop does not retry', async () => {
+  const r = await save([ok({ ok: true, accepted: ['account_size'], rejected: [], settings: null })], { tokenSub: 'user-9' });
+  assert.equal(r.fetches, 0, 'a save was sent with another account\'s token'); assert.equal(r.accountChanged, true); assert.equal(r.attempts, 1, 'the loop kept retrying for another account');
+});
+test('C3d. CONTROL: the same account\'s token still saves', async () => {
+  const r = await save([ok({ ok: true, accepted: ['account_size'], rejected: [], settings: null })]); assert.equal(r.fetches, 1); assert.equal(r.result.failed, false);
 });
 
 test('C4. the status follows the attempt: saved/conflict only on a non-failed result, error otherwise', () => {
