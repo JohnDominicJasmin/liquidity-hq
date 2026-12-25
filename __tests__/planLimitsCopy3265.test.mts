@@ -57,7 +57,10 @@ test('L3. wiring: the answers get planCopyVars, the Arena line takes it, the Ale
   }
   const ema = strip(read('components/EMASignal.tsx')); assert.ok(/t\('ARENA_SIGNED_OUT_LOCK_LINE2', planCopyVars\(locale\)\)/.test(ema));
   const alerts = strip(read('app/(main)/alerts/page.tsx')); assert.ok(/import \{ ALERT_COIN_CAP, ALERT_TF_CAP \} from '@\/lib\/alertCaps';/.test(alerts), 'the Alerts page does not read the caps from lib/alertCaps'); assert.ok(!/const ALERT_COIN_CAP\s*=|const ALERT_TF_CAP\s*=/.test(alerts), 'a second definition of the caps is back on the page');
-  assert.ok(/!\(FREE_SIGNAL_COINS as readonly string\[\]\)\.includes\(c\)/.test(alerts), 'the Alerts seeding does not use FREE_SIGNAL_COINS'); assert.ok(!/\['btc', 'eth', 'sol'\]/.test(alerts), 'a typed BTC/ETH/SOL list is back on the Alerts page');
+  /* RE-ANCHORED for #3581 (Q2/Q8): the default mutes are written by the server. The rule is unchanged: the free coins come from FREE_SIGNAL_COINS, no BTC/ETH/SOL list is typed anywhere, and the page no longer filters the coins itself, it asks the server. */
+  const defaults = strip(read('lib/alertDefaults.ts')); assert.ok(/!\(FREE_SIGNAL_COINS as readonly string\[\]\)\.includes\(c\)/.test(defaults), 'the default mutes (lib/alertDefaults.ts) do not use FREE_SIGNAL_COINS');
+  assert.ok(/seedDefaults:\s*true/.test(alerts), 'the Alerts page does not ask the server to write the default mutes'); assert.ok(!/FREE_SIGNAL_COINS/.test(alerts), 'the Alerts page filters the free coins itself again');
+  for (const [n, s] of [['the Alerts page', alerts], ['lib/alertDefaults.ts', defaults]] as const) assert.ok(!/\['btc', 'eth', 'sol'\]/.test(s), `a typed BTC/ETH/SOL list is back in ${n}`);
   const arena = strip(read('app/(main)/arena/page.tsx')); assert.ok(/!\(FREE_SIGNAL_COINS as readonly string\[\]\)\.includes\(selectedCoin\)/.test(arena), 'the Arena layers lock does not use FREE_SIGNAL_COINS'); assert.ok(!/\['btc', 'eth', 'sol'\]\.includes/.test(arena), 'a typed BTC/ETH/SOL list is back on the Arena');
   assert.ok(/title: t\('ALERTS_SQUEEZE_TITLE2'\)/.test(alerts.replace(/\s+/g, ' ')) || /t\('ALERTS_SQUEEZE_TITLE2'\)/.test(alerts), 'the squeeze title is not the new label'); assert.ok(/t\('ALERTS_AUTHGATE_DESC2'\)/.test(alerts));
 });
