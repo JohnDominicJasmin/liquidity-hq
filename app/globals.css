@@ -4146,6 +4146,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .strat-call-host { display: flow-root; }
 /* The box = top margin 8 + the call block + gap 4 + the explainer row (one caption line) + gap 4 + the caption (caption x 1.35). The same at every width because the call block is. PROVISIONAL until QA's gate measures it. */
 html[data-strat="1"] .strat-call-host { min-height: calc(8px + var(--strat-call-dyn) + 4px + var(--fs-caption) * 1.2); }
+/* THE "NO STRATEGY PICKED" NOTE'S ROOM (components/StrategyPanel.tsx, `.strat-auto-note`): kept, hidden, from the first paint, so it appears in place when the settings load. Not kept when the cached settings hold a strategy: the note will not come, and the call box above takes that room. */
 /* The Arena's Set Alert placeholder while the session resolves: drawn (disabled) only for a visitor with a stored session, so the button row has its final shape from the first paint. */
 .arena-set-alert-pending { display: none; }
 html[data-sess="1"] .arena-set-alert-pending { display: revert; }
@@ -10806,6 +10807,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: #c99212 !important; background-clip: content-box !important; }
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { color: #8f4508; }
+  /* A BUTTON THAT CANNOT RUN NOW LOOKS IT (PM's review, 2026-12-25: the rule above sets opacity 1, so a disabled or used-up button looked live). Same square, a muted ground and a
+     muted glyph, no transparency; a locked button keeps its lock look. The glyph stays at least 4.5 to 1 on its square, because a used-up button can still be tapped (it says why). */
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #15181d !important; background-clip: content-box !important; color: #8a93a0 !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #2a2415 !important; background-clip: content-box !important; color: #b39a5c !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #eceef1 !important; background-clip: content-box !important; color: #5f6673 !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #f4ecd6 !important; background-clip: content-box !important; color: #7d6528 !important; }
   .arena-head > [data-testid="scanner-trigger"] { padding-right: 6px; box-sizing: border-box; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child { min-width: 0; max-width: 100%; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > span[aria-hidden="true"]:last-child { display: none; }
