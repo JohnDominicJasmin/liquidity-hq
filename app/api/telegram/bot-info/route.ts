@@ -4,7 +4,8 @@ import { telegramCall, readStoredBot, storeBotIfDue, storesBotInfo, BOT_STATUS_M
 
 export const dynamic = 'force-dynamic';
 
-type BotInfo = { ok: boolean; username: string | null; first_name: string | null; webhook_ok: boolean };
+/* webhook_ok: true = checked and right, false = checked and wrong (the page warns), null = not checked (a name restored from the store; the page does not warn). */
+type BotInfo = { ok: boolean; username: string | null; first_name: string | null; webhook_ok: boolean | null };
 
 /* R4 (#1640): a Telegram call that timed out, failed to connect or answered something that is not JSON used to throw out of GET as a 500,
    intermittently, on /alerts loads. Every failure now answers the same 503 shape as a host with no bot token, and the page says the
@@ -36,8 +37,9 @@ async function restoreFromStore(): Promise<void> {
   if (st === 'error' || st === null) return;
   /* ONLY A NEWER ROW REPLACES WHAT THIS PROCESS HOLDS: the market ingest stores a fresh name once a day without touching the in-memory answer, so an in-memory answer can be the older of the two. */
   if (lastGood && st.at <= lastGood.at) return;
-  /* The status is a claim about the webhook, so it keeps the 24 hours; the name alone (only ever used to build the link) is good for 7 days. */
-  if (Date.now() - st.at < BOT_STATUS_MAX_MS) lastGood = { at: st.at, info: { ok: true, username: st.username, first_name: st.firstName, webhook_ok: true } };
+  /* The status is a claim about the webhook, so it keeps the 24 hours; the name alone (only ever used to build the link) is good for 7 days.
+     webhook_ok is null, NOT true: the stored row holds the name only (getMe), nobody checked the webhook. The Alerts page shows its warning only on false, so null neither raises a false alarm nor claims a check that did not happen. */
+  if (Date.now() - st.at < BOT_STATUS_MAX_MS) lastGood = { at: st.at, info: { ok: true, username: st.username, first_name: st.firstName, webhook_ok: null } };
   else storedName = st;
 }
 
