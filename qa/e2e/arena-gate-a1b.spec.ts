@@ -45,7 +45,7 @@ function findFire(id: string, want: 'buy' | 'sell'): Found | null {
   return null;
 }
 
-type Ov = { name: string; points?: Array<{ timestamp: number }>; extendData?: { dir?: string; past?: boolean } };
+type Ov = { name: string; points?: Array<{ timestamp: number }>; extendData?: { dir?: string; past?: boolean; forming?: boolean } };
 type Snap = { strategy: string | null; candles: Array<{ timestamp: number }>; overlays: Ov[] };
 const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null)) as Promise<Snap | null>;
 
@@ -84,7 +84,9 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
       const pastAll = recentSignals(def, closed, cx, { budgetMs: 60_000 }).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
       const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
-      const liveAct = marks.filter((m) => !m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
+      /* the HOLLOW mark on the live, still forming candle (from the test price feed) is not the detector's call: counted apart */
+      const forming = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
+      const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);
       const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = [];
@@ -96,7 +98,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       if (!prefix) problems.push(`past marks ${JSON.stringify(pastAct)} are not the detector's newest of ${JSON.stringify(pastAll)}`);
       if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the overlay ${boxExp ? 'carries' : 'carries no'} entry and stop`);
       compared++;
-      console.log(`[A1b] ${tag}: live ${liveAct.length}/${liveExp.length}, past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
+      console.log(`[A1b] ${tag}: live ${liveAct.length}/${liveExp.length} (hollow forming marks ${forming}), past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
       if (problems.length) diffs.push(`${tag}: ${problems.join(' ; ')}`);
     }
     console.log(`[A1b] compared ${compared} fired cells, differences ${diffs.length}`);
