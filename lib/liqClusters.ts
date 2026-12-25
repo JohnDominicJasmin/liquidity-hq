@@ -1,6 +1,6 @@
 /* Which realized-liquidation clusters reach a price chart.
  *
- * THE BUG THIS EXISTS TO PREVENT. LiqFeed emits its top 100 buckets across ALL
+ * THE BUG THIS EXISTS TO PREVENT. LiqFeed emits its top 100 buckets per coin, for ALL
  * COINS - `rebuild()` builds them from the whole event history and never
  * consults the `coinFilter` prop, so `onClusters` hands the consumer BTC, ETH
  * and SOL levels in one array (components/LiqFeed.tsx:132-149). The filtering

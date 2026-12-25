@@ -55,6 +55,9 @@ const SB_PAGES_ALL       = 5;
 const SB_PAGES_COIN      = 3;
 /* The in-memory history is trimmed by AGE (the 24 h window in rebuild), not by count; this is only a safety ceiling. A count trim of 5000 would drop the older events of a quiet coin whenever the busy ones filled it, which is the defect above in another place. */
 const HISTORY_MAX        = 20_000;
+/* The heaviest price clusters kept PER COIN. The cap used to be 100 across all coins together, so on a busy day BTC, ETH and SOL filled it
+   and a quieter coin's clusters were cut before its own page or chart ever saw them. */
+const CLUSTERS_PER_COIN  = 100;
 // SB_RETAIN_MS (7 days) lived here while the browser ran the purge. Retention is server-side now -
 // RETAIN_MS in app/api/liq-events/purge/route.ts is the single definition. Not kept as a comment
 // for reference on purpose: two copies of a retention period is how they come to disagree.
@@ -219,12 +222,13 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       if (e.side === 'LONG') cur.longUsd += e.usd; else cur.shortUsd += e.usd;
       map.set(key, cur);
     });
+    const perCoin = new Map<string, number>();
     const buckets: Bucket[] = Array.from(map.values())
       .map(({ longUsd, shortUsd, coin, price }) => ({
         label: fmtBucket(price), price, longUsd, shortUsd, total: longUsd + shortUsd, coin,
       }))
       .sort((a, b) => b.total - a.total)
-      .slice(0, 100);
+      .filter(b => { const n = perCoin.get(b.coin) ?? 0; perCoin.set(b.coin, n + 1); return n < CLUSTERS_PER_COIN; });
     setClusters(buckets);
     onClusters?.(buckets);
   }, [onClusters]);
@@ -619,7 +623,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       {/* ── Price clusters ── */}
       {clusters.length > 0 && (() => {
         const filtered = coinFilter === 'ALL'
-          ? clusters
+          ? clusters.slice(0, CLUSTERS_PER_COIN)   // all coins together: the heaviest, as many rows as one coin shows
           : clusters.filter(c => c.coin === coinFilter);
         if (filtered.length === 0) return null;
         const displayMax = Math.max(...filtered.map(c => c.total));
