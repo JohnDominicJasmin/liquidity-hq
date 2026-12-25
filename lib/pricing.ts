@@ -73,3 +73,12 @@ export function foundingSeatsLeft(payingMembers: number | null | undefined): num
 export function usd(n: number): string {
   return `$${n}`;
 }
+
+/** True for every yearly plan: the legacy one and the two new ones. A plan name nobody knows is neither. */
+export function isYearlyPlan(plan: string | null | undefined): boolean {
+  return plan === 'annual' || plan === 'founding_annual' || plan === 'standard_annual';
+}
+/** True for every monthly plan: the legacy one and the two new ones. */
+export function isMonthlyPlan(plan: string | null | undefined): boolean {
+  return plan === 'monthly' || plan === 'founding_monthly' || plan === 'standard_monthly';
+}

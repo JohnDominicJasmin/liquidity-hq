@@ -91,3 +91,28 @@ export function parseCheckoutPlan(raw: string | null | undefined): CheckoutPlan 
  *  A constant rather than a label row: it is a URL, not copy, and a mistyped one is a dead end for somebody trying to stop paying.
  *  NOT the sandbox equivalent on qa - a test purchase there is managed from the same real account page. */
 export const WHOP_MANAGE_URL = 'https://whop.com/@me/settings/orders/';
+
+/* #1630: THE PLAN A CHECKOUT OPENS, ASKED OF THE SERVER (app/api/checkout/plan). The page never reads a plan link: the server decides the plan
+   and its price from the founding count and the account (a running founding member keeps the founding plan). */
+export interface ServerCheckoutChoice { plan: string; tier: 'founding' | 'standard'; period: 'monthly' | 'annual'; usd: number; whopPlanId: string; environment: 'production' | 'sandbox' }
+export type ServerCheckoutAnswer = { kind: 'ok'; choice: ServerCheckoutChoice } | { kind: 'sign-in' } | { kind: 'unavailable' };
+
+export async function askCheckoutPlan(period: 'monthly' | 'annual', token: string | null): Promise<ServerCheckoutAnswer> {
+  try {
+    const r = await fetch(`/api/checkout/plan?period=${period}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+    if (r.status === 401) return { kind: 'sign-in' };
+    const j = r.ok ? ((await r.json().catch(() => null)) as ServerCheckoutChoice | null) : null;
+    if (j && j.period === period && typeof j.usd === 'number' && /^plan_[A-Za-z0-9]+$/.test(j.whopPlanId ?? '') && (j.environment === 'production' || j.environment === 'sandbox')) return { kind: 'ok', choice: j };
+    return { kind: 'unavailable' };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
+
+/** The hosted Whop checkout for a plan, the fallback when the embedded one cannot load. The signed-in email goes along, filled and locked. */
+export function hostedCheckoutUrlFor(c: { whopPlanId: string; environment: 'production' | 'sandbox' }, email: string | null): string {
+  const u = new URL(`https://${c.environment === 'sandbox' ? 'sandbox.whop.com' : 'whop.com'}/checkout/${c.whopPlanId}`);
+  const e = (email ?? '').trim();
+  if (e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { u.searchParams.set('email', e); u.searchParams.set('email.disabled', '1'); }
+  return u.toString();
+}

@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
-import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import { WHOP_MANAGE_URL, askCheckoutPlan, hostedCheckoutUrlFor } from '@/lib/checkout';
 import UpgradeOffer from '@/components/UpgradeOffer';
 import PlanCompareTable from '@/components/PlanCompareTable';
 import { usePriceQuote } from '@/lib/usePriceQuote';
@@ -33,13 +33,6 @@ const parsePeriod = (raw: string | null | undefined): BillingPeriod | null => (r
 const RENEWAL_NOTE = { monthly: 'UPGRADE_RENEWAL_NOTE_MONTHLY', annual: 'UPGRADE_RENEWAL_NOTE_ANNUAL' } as const;
 /** The plan the server chose for this checkout: its Whop plan and the price it opens at. */
 interface CheckoutChoice { plan: PlanId; period: BillingPeriod; usd: number; whopPlanId: string; environment: 'production' | 'sandbox' }
-/** The hosted Whop checkout for a plan, the fallback when the embedded one cannot load. The signed-in email goes along, filled and locked. */
-function hostedCheckoutUrl(c: CheckoutChoice, email: string | null): string {
-  const u = new URL(`https://${c.environment === 'sandbox' ? 'sandbox.whop.com' : 'whop.com'}/checkout/${c.whopPlanId}`);
-  const e = (email ?? '').trim();
-  if (e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { u.searchParams.set('email', e); u.searchParams.set('email.disabled', '1'); }
-  return u.toString();
-}
 
 
 export default function UpgradePage() {
@@ -247,12 +240,11 @@ export default function UpgradePage() {
     /* #1630 N1: the server says which plan opens and at what price. If that is not the price on the button, nothing opens: the button shows the
        new price and the person presses it again. A 401 sends them to sign in again; anything else says try again. */
     let answer: CheckoutChoice | null = null;
-    try {
-      const token = await getAuthToken();
-      const r = await fetch(`/api/checkout/plan?period=${plan}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store', signal: AbortSignal.timeout(15_000) });
-      if (r.status === 401) { setAsking(false); router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
-      const j = r.ok ? ((await r.json().catch(() => null)) as (CheckoutChoice & { tier?: 'founding' | 'standard' }) | null) : null;
-      if (j && (j.period === plan) && typeof j.usd === 'number' && /^plan_[A-Za-z0-9]+$/.test(j.whopPlanId ?? '')) {
+    {
+      const a = await askCheckoutPlan(plan, (await getAuthToken().catch(() => null)) ?? null);
+      if (a.kind === 'sign-in') { setAsking(false); router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
+      const j = a.kind === 'ok' ? a.choice : null;
+      if (j) {
         if (j.usd !== quote[plan]?.usd) {
           // U6 (PM): ask for the whole quote again, so both rows, the button and the first-50 line move together.
           quote.reload();
@@ -260,9 +252,9 @@ export default function UpgradePage() {
           setAsking(false);
           return;
         }
-        answer = j;
+        answer = { plan: j.plan as PlanId, period: j.period, usd: j.usd, whopPlanId: j.whopPlanId, environment: j.environment };
       }
-    } catch { answer = null; }
+    }
     setAsking(false);
     if (!answer) { setOfferAlert(t('UPGRADE_OFFER_TRY_AGAIN')); return; }
     setChoice(answer);
@@ -352,7 +344,7 @@ export default function UpgradePage() {
   /* Step 2. The link is read for the plan that was picked, never another one. */
   /* #1606: the signed-in account's email goes to Whop filled and locked, so the payment is matched to THIS account. Signed out: no email, the plain link. */
   const accountEmail = user?.email ?? null;
-  const whopUrl = choice && selectedPlan ? hostedCheckoutUrl(choice, accountEmail) : null;
+  const whopUrl = choice && selectedPlan ? hostedCheckoutUrlFor(choice, accountEmail) : null;
   /* The embedded checkout opens the plan the server chose (#1630), never one read from the page. */
   const embed = choice && selectedPlan ? { planId: choice.whopPlanId, environment: choice.environment } : null;
   /* #1630 item 37, 142y: the signed account binding Whop records against the payment (lib/whopAccountBinding.ts), asked for once when a signed-in buyer opens the checkout. undefined = still asking,
