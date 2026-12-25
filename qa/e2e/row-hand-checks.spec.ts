@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, setLayer, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { windowOpen } from './_nav';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { gotoGuarded } from './_shared';
@@ -44,8 +45,7 @@ for (const [w, h] of [[1280, 500], [390, 560]] as Array<[number, number]>) {
     test.skip(!AUTH_READY, AUTH_SKIP_REASON); const { ctx, page } = await open(browser, 'b', w, h, w < 700);
     try {
       await gotoSignedIn(page, '/arena?coin=tsla&tf=1h'); await page.waitForTimeout(5000);
-      const sr = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: /^\s*S\/R/ }).first();
-      if (await sr.isVisible().catch(() => false)) await sr.click({ timeout: 10_000 }); else { console.log('[HAND] row 55: no S/R toolbar button at this size, opening the window by the Layers list'); await page.getByRole('button', { name: /layers/i }).first().click({ timeout: 10_000 }); await page.waitForTimeout(500); await page.locator('button[role="switch"]').filter({ hasText: /S\/R/ }).first().click({ timeout: 10_000 }); }
+      await setLayer(page, 'sr', true).catch(() => undefined);   /* the same press a person makes: the toolbar button from 981 px, the Layers switch below that */
       const dlg = page.locator('[role="dialog"][aria-modal="true"]').first(); await expect(dlg, 'the upgrade window did not open').toBeVisible({ timeout: 8000 });
       const info = await dlg.evaluate((d) => { let p: HTMLElement | null = d as HTMLElement; let sc: HTMLElement | null = null; while (p) { const oy = getComputedStyle(p).overflowY; if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) { sc = p; break; } p = p.parentElement; } const r = d.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, vh: innerHeight, scrolls: !!sc, canScrollBy: sc ? sc.scrollHeight - sc.clientHeight : 0 }; });
       const fitsOrScrolls = (info.top >= -1 && info.bottom <= info.vh + 1) || info.scrolls;
@@ -62,9 +62,9 @@ test('row 56 1280: Escape with the coin list open inside the chat closes the lis
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(4000); const panel = await openChat(page);
     const trig = panel.locator('button:has(.cms-chevron), .cms-trigger').first(); await expect(trig, 'no coin list trigger inside the chat').toBeVisible({ timeout: 10_000 }); await trig.click(); await page.waitForTimeout(500);
-    const list = panel.locator('.cms-panel').first(); const listOpen = await list.isVisible().catch(() => false);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(600); const listAfter1 = await list.isVisible().catch(() => false); const chatAfter1 = await panel.isVisible().catch(() => false);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(800); const chatAfter2 = await panel.isVisible().catch(() => false);
+    const list = page.locator('.cms-panel').first(); const listOpen = (await list.count()) > 0 && (await list.isVisible().catch(() => false));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(600); const listAfter1 = (await list.count()) > 0 && (await list.isVisible().catch(() => false)); const chatAfter1 = await windowOpen(panel).catch(() => false);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(800); const chatAfter2 = await windowOpen(panel).catch(() => false);
     const ok = listOpen && !listAfter1 && chatAfter1 && !chatAfter2;
     say('56', '1280x900', ok, `opened the chat and its coin list (list open ${listOpen}); Escape once: list ${listAfter1 ? 'still open' : 'closed'}, chat ${chatAfter1 ? 'open' : 'CLOSED'}; Escape twice: chat ${chatAfter2 ? 'still open' : 'closed'}`);
     expect(ok, 'Escape in the coin list did not behave: first Escape the list only, second the chat').toBe(true);
@@ -86,7 +86,7 @@ for (const [w, h] of [[1280, 900], [390, 844]] as Array<[number, number]>) {
     test.skip(!AUTH_READY, AUTH_SKIP_REASON); const { ctx, page } = await open(browser, 'b', w, h, w < 700);
     try {
       await page.route(/\/rest\/v1\/[a-z_]*user_onboarding/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 201, contentType: 'application/json', body: '[]' })));   /* a new account: no onboarding row; writes stubbed */
-      await gotoSignedIn(page, '/dashboard'); await page.waitForTimeout(6000); const setup0 = (await page.locator('.obw-root').count()) > 0;
+      await gotoGuarded(page, '/dashboard'); await page.waitForTimeout(8000); const setup0 = (await page.locator('.obw-root').count()) > 0;
       const seen: string[] = []; let all = true;
       for (const p of ['/terms', '/privacy', '/disclaimer', '/faq', '/help']) { await gotoGuarded(page, p); await page.waitForTimeout(3500); const wiz = (await page.locator('.obw-root').count()) > 0; const heading = ((await page.locator('h1').first().innerText().catch(() => '')) || '').slice(0, 40); const ok = !wiz && heading.length > 2; if (!ok) all = false; seen.push(`${p}: ${ok ? `page "${heading}"` : wiz ? 'SETUP SHOWN' : 'blank'}`); }
       await gotoGuarded(page, '/arena'); await page.waitForTimeout(5000); const setupAgain = (await page.locator('.obw-root').count()) > 0;
@@ -130,11 +130,27 @@ test('row 3 390: Draw Structure in the phone Layers list: a press inside keeps t
     const layers = page.getByRole('button', { name: /^layers/i }).first(); const visible = await layers.isVisible().catch(() => false);
     if (!visible) { const names = await page.locator('button:visible').evaluateAll((els) => els.slice(0, 40).map((e) => (e.textContent || '').trim().slice(0, 20)).filter(Boolean)); console.log(`[HAND] row 3: no Layers button; visible buttons: ${names.join(' | ')}`); }
     await expect(layers, 'no Layers button on the phone Arena').toBeVisible({ timeout: 10_000 }); await layers.tap(); await page.waitForTimeout(700);
-    const ds = page.locator('.klc-draw-btn, button').filter({ hasText: /Draw Structure/i }).first(); await expect(ds, 'no Draw Structure row in the Layers list').toBeVisible({ timeout: 8000 }); await ds.tap(); await page.waitForTimeout(3500);
+    const ds = page.locator('.klc-pmenu-row, .klc-draw-btn').filter({ hasText: /draw structure/i }).first(); if (!(await ds.isVisible().catch(() => false))) { const rowsTxt = await page.locator('.klc-pmenu button, .klc-pmenu-row').evaluateAll((els) => els.slice(0, 30).map((e) => (e.textContent || '').trim().slice(0, 24))); console.log(`[HAND] row 3: the Layers list shows: ${rowsTxt.join(' | ') || '(nothing)'}; tf buttons ${await page.locator('.klc-tf-btn').count()}`); }
+    await expect(ds, 'no Draw Structure row in the Layers list').toBeVisible({ timeout: 8000 }); await ds.tap(); await page.waitForTimeout(3500);
     const menu = page.locator('.klc-draw-menu'); const menuOpen = await menu.isVisible().catch(() => false);
     const clear = page.locator('.klc-draw-clear').first(); const clearSeen = await clear.isVisible().catch(() => false); if (clearSeen) await clear.tap(); await page.waitForTimeout(1200);
     const menuAfter = await menu.isVisible().catch(() => false); const on = await ds.evaluate((e) => /\bon\b/.test((e as HTMLElement).className)).catch(() => false);
     const ok = menuOpen && clearSeen && !menuAfter && !on;
     say('3', '390x844', ok, `opened Layers, pressed Draw Structure (the read was answered by a stub, ${calls.n} call): menu open ${menuOpen}; pressed Clear (${clearSeen ? 'seen' : 'NOT seen'}): menu ${menuAfter ? 'still open' : 'closed'}, the button is ${on ? 'still ON (lines stay)' : 'off (lines removed)'}`); expect(ok, 'Clear in the phone Layers list did not remove the lines').toBe(true);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+for (const [w, h] of [[1280, 900], [390, 844]] as Array<[number, number]>) test(`row 78 ${w}: the liquidation page on PEPE shows prices with digits, never $0.0000`, async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON); const { ctx, page } = await open(browser, 'a', w, h, w < 700);
+  try {
+    await gotoSignedIn(page, '/liq'); await page.waitForTimeout(5000);
+    const out: string[] = [];
+    for (const coin of ['pepe', 'bonk']) {
+      const sel = page.locator('select').filter({ has: page.locator(`option[value="${coin}"]`) }).first(); await expect(sel, `no coin list with ${coin} on /liq`).toBeVisible({ timeout: 15_000 }); await sel.selectOption(coin); await page.waitForTimeout(7000);
+      const txt = (await page.locator('body').innerText().catch(() => '')) || ''; const zero = (txt.match(/\$0\.0000(?![0-9])/g) ?? []).length; const digits = (txt.match(/\$0\.0{2,6}[1-9][0-9]*/g) ?? []).slice(0, 3);
+      out.push(`${coin}: "$0.0000" shown ${zero} times, prices with digits e.g. ${digits.join(' ') || 'NONE'}`);
+      say('78', `${w}x${h} ${coin}`, zero === 0 && digits.length > 0, `chose ${coin} in the coin list of the liquidation page; "$0.0000" shown ${zero} times; prices with digits: ${digits.join(' ') || 'none found'}`);
+      expect(zero, `${coin}: the page still shows $0.0000`).toBe(0); expect(digits.length, `${coin}: no price with digits on the page (CONTROL)`).toBeGreaterThan(0);
+    }
   } finally { await ctx.close().catch(() => {}); }
 });
