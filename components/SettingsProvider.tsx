@@ -559,7 +559,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     const forUser = user.id;
     /* S1 (PM's review of #3589): when that one request fails while the page lives on (only hidden), the keys not edited again since go back to the pending
        change and the normal save sends them when the page is shown again, so the account does not keep the old value. A refusal (400, 403, 409, 422) is final. */
+    /* Only while this user's effect is live: a failed send that answers after a sign-out or an account switch puts nothing back (the patch is that user's). */
+    let active = true;
     const putBack = (partial: Partial<UserSettings>) => {
+      if (!active) return;
       const back: Partial<UserSettings> = { ...partial, ...(pendingRef.current ?? {}) };
       pendingRef.current = back;
     };
@@ -590,11 +593,17 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       if (document.visibilityState === 'hidden') { sendNow(); return; }
       // Shown again: a change put back after a failed send goes through the normal save, with its retries.
       const waiting = pendingRef.current;
-      if (waiting && !debounceRef.current) { pendingRef.current = null; void flushRef.current(waiting); }
+      if (active && waiting && !debounceRef.current) { pendingRef.current = null; void flushRef.current(waiting); }
     };
     document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pagehide', sendNow);
-    return () => { document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('pagehide', sendNow); };
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('pagehide', sendNow);
+      // The account changed or signed out: a change still waiting belongs to the old one and is never sent for the next.
+      if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
+      pendingRef.current = null;
+    };
   }, [user?.id]);
 
   const update = useCallback((partial: Partial<UserSettings>) => {
