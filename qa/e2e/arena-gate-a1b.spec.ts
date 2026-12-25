@@ -84,7 +84,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
     else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
   });
   await quiet.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
-  const diffs: string[] = []; let compared = 0;
+  const diffs: string[] = []; let compared = 0; const hollowCells: string[] = [];
   try {
     for (const f of plan) {
       const def = findStrategy(f.id)!; const tfMs = TF_MS[f.tf]; const tag = `${f.id} ${f.dir} ${f.coin} ${f.tf}`;
@@ -103,6 +103,13 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
       /* the HOLLOW mark on the live, still forming candle (from the test price feed) is not the detector's call: counted apart */
       const forming = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
+      /* THE HOLLOW MARK, EXPECTED FROM ITS WRITTEN RULE (lib/formingMarker.ts header; PM, 25 Dec): the detector on the closed candles PLUS the chart's running candle (the one bar after the closed set); a hollow mark stands ON that candle with the direction the detector gives, and there is none when the detector says wait. The running candle is read from the chart (the seam) and the detector is run here in node: nothing of the hook is reused. */
+      const nb = s.candles.length; const lastBar = s.candles[nb - 1]; const sharedBar = s.candles[nb - 2]; let expHollow: string[] = [];
+      if (nb >= 2 && sharedBar.timestamp === closed[closed.length - 1].time && lastBar.close != null) {
+        const liveC = { time: lastBar.timestamp, open: lastBar.open!, high: lastBar.high!, low: lastBar.low!, close: lastBar.close!, volume: lastBar.volume ?? 0 };
+        const r3 = def.detect([...closed, liveC], cx); const m3 = r3.overlay?.marker; if (m3 && m3.ts === liveC.time && r3.verdict !== 'wait') expHollow = [`${m3.dir}:${liveC.time}`];
+      }
+      const actHollow = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       if (forming > 0) {
         /* WHAT IS THE HOLLOW MARK? (PM, 25 Dec) The page's own running candle is appended to the recorded closed candles. Feed the detector those closed candles plus that running candle, as if it had closed: if it fires there, the hollow mark is the rule on the page's data and the expectation was wrong; if it does not, it is an app defect. */
         const bar = s.candles[s.candles.length - 1]; const lastRec = all[f.k];
@@ -117,6 +124,8 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);
       const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = []; { const lp = levelsProblem(f.id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
       if (s.strategy !== f.id) problems.push(`the chart says strategy ${s.strategy}`);
+      if (JSON.stringify(actHollow) !== JSON.stringify(expHollow)) problems.push(`HOLLOW mark ${JSON.stringify(actHollow)} but the detector on the closed candles plus the running candle gives ${JSON.stringify(expHollow)}`);
+      hollowCells.push(`${tag}: expected ${expHollow.length ? expHollow[0] : 'none'}, drawn ${actHollow.length ? actHollow[0] : 'none'}`);
       if (read.verdict !== f.dir) problems.push(`CONTROL: the detector on the served candles says ${read.verdict}, not ${f.dir}`);
       if (liveAct.length !== 1 || !liveAct[0].startsWith(`${wantDir}:${all[f.k].time}`)) problems.push(`live mark ${JSON.stringify(liveAct)}, expected ${wantDir}:${all[f.k].time}`);
       if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
@@ -138,6 +147,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
         if (!ok2) diffs.push(`${tag}: with the live feed blocked: live ${JSON.stringify(live2)}, forming ${forming2}`);
       }
     }
+    console.log(`[A1b] HOLLOW marks per cell: ${hollowCells.join(" | ")}`);
     console.log(`[A1b] compared ${compared} fired cells, differences ${diffs.length}`);
     expect(compared, 'CONTROL: no fired cell could be compared').toBeGreaterThan(0);
     expect(diffs, diffs.join('\n')).toEqual([]);
