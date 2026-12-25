@@ -2,7 +2,6 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
-import { installSyntheticSocket } from './_fixtures';
 import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
@@ -74,8 +73,9 @@ test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) =
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   const page = await ctx.newPage(); await installPaidAiFence(page);
   /* what the page is served: the target coin and timeframe are re-timed so that row `last` is the running candle, every other recording is left as it is */
-  let cur: { sym: string; tf: string; last: number; sh: number; override?: Row } | null = null; let price = '0'; let priceSym = 'BTCUSDT';
-  await installSyntheticSocket(page, { priceOverride: (s) => (s === priceSym ? price : undefined) });
+  let cur: { sym: string; tf: string; last: number; sh: number; override?: Row } | null = null; 
+  /* NO LIVE FEED AT ALL: every socket closes. With a feed the page builds its running candle from the feed's 24-hour figures (run 51829917120: every cell showed the same 49374 / 49516 / 49312 candle whatever was served), so the running candle here is the last row of the served series and nothing else */
+  await page.routeWebSocket(/.*/, (ws) => { void ws.close(); });
   const served = (symbol: string, iv: string): Row[] | undefined => {
     const full = REC[symbol]?.[iv]; if (!full) return undefined; if (!cur || cur.tf !== iv) return full;
     const lastTime = REC[cur.sym][iv][cur.last][0]; const rows = shiftRows(full.filter((r) => r[0] <= lastTime), cur.sh);
@@ -94,7 +94,7 @@ test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) =
   type Seen = { runningIsServed: string; hollow: string[]; solid: string[]; expHollow: string[]; expSolid: string[]; strategy: string | null };
   /** open the page with candle `last` of the pick's recording running now (optionally part-way), and read both what the page draws and what the detector gives */
   async function visit(p: Pick, last: number, override?: Row): Promise<Seen> {
-    const tfMs = TF_MS[p.tf]; const sh = periodStart(tfMs) - REC[p.sym][p.tf][last][0]; cur = { sym: p.sym, tf: p.tf, last, sh, override }; priceSym = p.sym; price = override ? override[4] : REC[p.sym][p.tf][last][4];
+    const tfMs = TF_MS[p.tf]; const sh = periodStart(tfMs) - REC[p.sym][p.tf][last][0]; cur = { sym: p.sym, tf: p.tf, last, sh, override };
     await gotoSignedIn(page, `/arena?coin=${p.coin}&tf=${p.tf}`); await page.waitForTimeout(8000);
     expect(await enabledStrategyIds(page), `${p.id} is not offered on ${p.coin} ${p.tf}`).toContain(p.id); await pickStrategy(page, p.id); await page.waitForTimeout(4000);
     const s = (await snap(page))!; const def = findStrategy(p.id)!;
