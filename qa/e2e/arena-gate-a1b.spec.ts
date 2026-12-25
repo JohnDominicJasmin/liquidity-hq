@@ -8,6 +8,9 @@ import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
 import { strategyCallFrom } from '../../lib/readOnChart.ts';
+/* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
+const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
+const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `${id} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp ? null : `${id} says ${verdict} without an entry and a stop`);
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
 
 /* ARENA LAUNCH GATE A1b (#1413, PM's second point on A1): THE LIVE MARK WHEN THE DETECTOR FIRES. A1 compared 147 cells but only 3 had a live Buy or Sell. Here the same recorded real candles are CUT at a candle where the detector fires: for each strategy, the newest candle (BTC, ETH, SOL x 1h, 4h, 15m, 1d, scanned newest-first) at which `def.detect` over the candles up to it says BUY, and one for SELL, if the recordings have one (the strategies with none are printed).
@@ -112,9 +115,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);
-      /* PM, 25 Dec: a strategy that says Buy or Sell WITHOUT an entry and a stop is printed, so it cannot pass unseen (the call box is expected only when the overlay carries both) */
-      if (read.verdict !== 'wait' && !boxExp) console.log(`[NOLEVELS] A1b ${tag}: the verdict is ${read.verdict} and the overlay carries no entry and stop`);
-      const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = [];
+      const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = []; { const lp = levelsProblem(f.id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
       if (s.strategy !== f.id) problems.push(`the chart says strategy ${s.strategy}`);
       if (read.verdict !== f.dir) problems.push(`CONTROL: the detector on the served candles says ${read.verdict}, not ${f.dir}`);
       if (liveAct.length !== 1 || !liveAct[0].startsWith(`${wantDir}:${all[f.k].time}`)) problems.push(`live mark ${JSON.stringify(liveAct)}, expected ${wantDir}:${all[f.k].time}`);

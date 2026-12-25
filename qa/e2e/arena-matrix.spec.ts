@@ -139,7 +139,7 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
   if (LIMIT > 0) cells = cells.slice(0, LIMIT);
   console.log(`[ARENAMATRIX] plan ${PLAN} shard ${SI}/${SN}: ${cells.length} cases`);
   const open = async (): Promise<{ ctx: BrowserContext; page: Page }> => { const ctx = await signedInContext(browser, PLAN === 'pro' ? 'a' : 'b', { viewport: { width: VW, height: VW < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); page.on('crash', () => console.log('[ARENAMATRIX] the page CRASHED')); page.on('console', (m) => { if (m.text() === '[beat]') lastBeat = Date.now(); }); page.on('console', (m) => { if (/Maximum call stack|out of memory|Invalid array length|too much recursion|RangeError/i.test(m.text())) console.log(`[ARENAMATRIX] console: ${m.text().slice(0, 200)}`); }); return { ctx, page }; };
-  let s = await open(); let n = 0; let finished = 0;
+  let s = await open(); let n = 0; let finished = 0; const firstSteps: string[] = [];
   for (const c of cells) {
     if (n > 0 && n % 40 === 0) { await s.ctx.close().catch(() => {}); s = await open(); }
     n++; const problems: string[] = [];
@@ -150,6 +150,8 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
       for (const p of problems) { const [check, saw] = [p.slice(0, p.indexOf('|')), p.slice(p.indexOf('|') + 1)]; fails.push({ cell: c.id, plan: c.plan, coin: c.coin, tf: c.tf, strategy: c.strategy, layers: c.layers, indicators: c.indicators, check, saw, shot }); console.log(`[MATRIXFAIL] ${JSON.stringify({ cell: c.id, check, saw })}`); }
     }
     finished++;
+    /* A RUN WHERE EVERY CELL FAILS AT THE SAME STEP ENDS RED AT ONCE (PM, 25 Dec: the first final run lost 60 minutes on 75 cells that all died at the strategy step, and the cap cancelled the job): after the first 8 cells, if every one of them threw at the same step, stop and say so */
+    if (n <= 8) { const m = problems.map((x) => /the case threw at step (\w+)/.exec(x)?.[1]).find(Boolean); firstSteps.push(m ?? ''); if (n === 8 && firstSteps.every((x) => x && x === firstSteps[0])) throw new Error(`[ARENAMATRIX] ABORT: the first 8 cells all failed at the same step (${firstSteps[0]}): the matrix cannot drive the page, so it stops here instead of running into the job cap`); }
     if (n % 25 === 0) console.log(`[ARENAMATRIX] ${n}/${cells.length} done, ${fails.length} failure lines so far`);
   }
   await s.ctx.close().catch(() => {});

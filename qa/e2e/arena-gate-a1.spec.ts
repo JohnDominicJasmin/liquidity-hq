@@ -7,6 +7,9 @@ import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
+/* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
+const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
+const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `${id} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp ? null : `${id} says ${verdict} without an entry and a stop`);
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
 import { strategyCallFrom } from '../../lib/readOnChart.ts';
 
@@ -75,9 +78,7 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);   // the chart draws the call box only when the overlay carries an entry and a stop (lib/readOnChart.ts)
-        /* PM, 25 Dec: a strategy that says Buy or Sell WITHOUT an entry and a stop is printed, so it cannot pass unseen (the call box is expected only when the overlay carries both) */
-        if (read.verdict !== 'wait' && !boxExp) console.log(`[NOLEVELS] A1 ${tag}: the verdict is ${read.verdict} and the overlay carries no entry and stop`);
-        const problems: string[] = [];
+        const problems: string[] = []; { const lp = levelsProblem(id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
         if (s.strategy !== id) problems.push(`the chart says strategy ${s.strategy}`);
         if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
         const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
