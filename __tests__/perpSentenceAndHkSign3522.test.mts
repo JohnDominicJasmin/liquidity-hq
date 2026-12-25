@@ -66,7 +66,8 @@ test('S2. the Arena page passes the coin sign; HK listings say HK$, others $; th
   const at = page.indexOf('const structureBreak = describeStructureSignal(');
   assert.ok(at > 0, 'the call was not found');
   assert.ok(page.slice(at, at + 700).includes('), currencyPrefix(selectedCoin));'), 'the page does not pass the coin sign');
-  assert.ok(read('components/GrokChat.tsx').includes('describeStructureSignal(latestStructureSignal(candles)))'));
+  /* RE-ANCHORED for #3580 E5 (structure breaks on closed candles only): the chat still calls it with ONE argument (the default sign), but over the closed candles (dropFormingBy), not the raw list. */
+  assert.match(read('components/GrokChat.tsx'), /describeStructureSignal\(latestStructureSignal\(dropFormingBy\(candles, [^\n]+CLOSE_SKEW_MS\)\)\)\);/, 'the chat must describe the latest break over closed candles with the default sign');
   assert.equal(currencyPrefix('hk0700'), 'HK$', 'a Hong Kong listing (hk0700) is not quoted in HK$');
   assert.equal(currencyPrefix('btc'), '$');
   assert.equal(currencyPrefix(null), '$');

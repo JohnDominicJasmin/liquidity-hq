@@ -220,7 +220,10 @@ export default function AbsorptionDetector({ coin, onData }: Props) {
   useEffect(() => { cbRef.current   = onData; },  [onData]);
   useEffect(() => { storeRef.current = store; });   // always up-to-date, not a dep of load
 
+  /* ONE RUN AT A TIME, FOR ONE COIN (PM's review, 2026-12-25): a slow answer for the previous coin is dropped: only the current coin's run reports. */
+  const runRef = useRef(0);
   const load = useCallback(async () => {
+    const run = ++runRef.current;
     setLoading(true); setErr('');
     try {
       const binSym = BINANCE_SYMS[coin] as string | undefined;
@@ -272,20 +275,22 @@ export default function AbsorptionDetector({ coin, onData }: Props) {
         cd?.high,
         cd?.low,
       );
+      if (run !== runRef.current) return;
       setData(result);
       cbRef.current?.(result);
     } catch (e) {
+      if (run !== runRef.current) return;
       setErr(e instanceof Error ? e.message : 'Failed');
       cbRef.current?.(null);
     } finally {
-      setLoading(false);
+      if (run === runRef.current) setLoading(false);
     }
   }, [coin]);
 
   useEffect(() => {
     load();
     const iv = setInterval(load, 5 * 60 * 1000); // refresh every 5 min
-    return () => clearInterval(iv);
+    return () => { clearInterval(iv); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */

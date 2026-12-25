@@ -278,7 +278,8 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
       <div className="strat-sect strat-sect-pick">
         {/* FROM 981 PX THE PANEL OPENS WITH THE STRATEGY'S NAME (the dropdown is gone there, the row is the picker): the name, then its call below; for "Let the read choose" and "Custom" one line saying what that means (approved Arena layout, 2026-12-22). */}
         <div className="strat-title-row"><span className="strat-title">{pickedStrategy ? t(pickedStrategy.nameKey) : setId === CUSTOM_SET_ID ? t('STRATEGY_PANEL_SET_CUSTOM') : t('STRATEGY_PANEL_SET_AUTO')}</span></div>
-        {loaded && !pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note">{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
+        {/* THE NOTE HOLDS ITS ROOM FROM THE FIRST PAINT (QA, dev d8161a99a: it arrived with the settings, about 1.2 to 1.6 s after load, and moved the Indicators section 30 px at 981 x 900, 48 px at 1440 x 900). It is in the layout before the settings load, hidden with `visibility` like the .strat-auto note below, and shown in place once they have. globals.css drops it for a visitor whose cached settings hold a strategy (html[data-strat="1"]): no note follows there, so no band is kept. */}
+        {!pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note" style={loaded ? undefined : { visibility: 'hidden' }} aria-hidden={loaded ? undefined : true}>{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
         <select className="strat-sel" data-testid="strategy-set-select" value={setId} disabled={!loaded || planChecking} aria-label={t('STRATEGY_PANEL_SECTION_SET')} onChange={e => applySet(e.target.value)}>
           {STRATEGY_SETS.filter(s => s.id === AUTO_SET_ID).map(s => <option key={s.id} value={s.id}>{t('STRATEGY_PANEL_SET_AUTO')}</option>)}
           {/* GROUPED (owner decision 2026-11-17): Beginner / Trend, Price action / SMC, Sessions. Each option's title is a one-line note on the data it uses. A strategy not placed in a group is still offered, after them. */}
@@ -320,10 +321,22 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
           <p className="strat-ind-note">{t('ARENA_PLAN_CHECKING')}</p>
         )}
 
+        {/* THE PLACEHOLDER IS AS TALL AS WHAT REPLACES IT (QA's run, 2026-12-25: three 40 px bars, 136 px, gave way to the chip grid and moved the next block 10 to 12 px). The real grid is laid out
+            unseen and inert under the bars, so the room is the grid's own at every width and in every language. */}
         {status === 'loading' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} role="status" aria-live="polite">
+          <div className="strat-ind-wrap" style={{ position: 'relative' }} role="status" aria-live="polite">
             <span className="sr-only">{t('STRATEGY_PANEL_LOADING_SAVED')}</span>
-            {[0, 1, 2].map(i => <SkeletonBar key={i} height={40} radius={8} style={{ opacity: 1 - i * 0.18 }} />)}
+            <div className="strat-ind-grid" aria-hidden="true" style={{ visibility: 'hidden' }}>
+              {SELECTABLE_INDICATORS.map(entry => (
+                <button key={entry.id} type="button" className="strat-ind-chip" tabIndex={-1} disabled>
+                  <span className="strat-ind-box" />
+                  <span className="strat-ind-text"><span className="strat-ind-name">{entry.label}</span></span>
+                </button>
+              ))}
+            </div>
+            <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: 8, overflow: 'hidden' }}>
+              {[0, 1, 2].map(i => <SkeletonBar key={i} height={40} radius={8} style={{ opacity: 1 - i * 0.18 }} />)}
+            </div>
           </div>
         )}
 
