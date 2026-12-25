@@ -152,3 +152,82 @@ test('S3. a database error on the link-code read is not called an expired link',
   assert.equal(said.length, 1, 'CONTROL: one reply');
   assert.doesNotMatch(said[0], /expired or was already used/, 'a database error was answered "That link has expired or was already used"');
 });
+
+/* ───────────── P2, P5, Q9 (rules written by Dev) ─────────────
+ *   P2  the liquidation analyzer: the 15-minute part runs even when the last minute is quiet, and a coin under the minimum has liqDelta, liqLongUsd and liqShortUsd set to null (not only its text)
+ *   P5  the market provider's cleanup nulls the interval and timeout refs, and the status goes back to Connecting when it is enabled again
+ *   Q9  the alert send path marks a cooldown only for the chats that received: chat A fails, chat B lands: only B is marked */
+const MP_SRC = read('components/MarketProvider.tsx');
+function analyzerRun(events: { coin: string; side: 'LONG' | 'SHORT'; usd: number; ageMs: number }[]) {
+  const from = MP_SRC.indexOf('const analyzer = setInterval(() => {') + 'const analyzer = setInterval('.length, to = MP_SRC.indexOf('}, 5_000);', from);
+  assert.ok(from > 40 && to > from, 'CONTROL: the analyzer was not found');
+  const fnText = MP_SRC.slice(from, to + 1);
+  const now = Date.now();
+  const updates: { coin: string; patch: Record<string, unknown> }[] = [];
+  const f = run<() => void>(`${strip(`const f = ${fnText};`)}\nreturn f;`, scopeOf({
+    liqBufferRef: { current: events.map((e) => ({ coin: e.coin, side: e.side, usd: e.usd, ts: now - e.ageMs })) }, active: 'binance',
+    LIQ_CASCADE_THRESHOLDS: { DEFAULT: 1e12 }, MARKET_CASCADE_THRESHOLD: 1e12, LIQ_DELTA_WINDOW_MS: 15 * 60_000, LIQ_DELTA_MIN_TOTAL: 20_000,
+    setStore() {}, updateCoin: (coin: string, patch: Record<string, unknown>) => { updates.push({ coin, patch }); },
+  }));
+  f();
+  return updates;
+}
+test('P2a. the 15-minute liquidation figures are worked out although the last minute was quiet', () => {
+  const updates = analyzerRun([{ coin: 'BTC', side: 'LONG', usd: 50_000, ageMs: 5 * 60_000 }, { coin: 'BTC', side: 'SHORT', usd: 10_000, ageMs: 6 * 60_000 }]);
+  const btc = updates.find((u) => u.coin === 'btc');
+  assert.ok(btc, 'the analyzer returns at once when nothing happened in the last minute, so the 15-minute figures are never worked out');
+  assert.equal(btc!.patch.liqDelta, 40_000);
+});
+test('P2b. a coin under the minimum has its liquidation delta and both totals set to null', () => {
+  const updates = analyzerRun([{ coin: 'SOL', side: 'LONG', usd: 5_000, ageMs: 2 * 60_000 }, { coin: 'BTC', side: 'LONG', usd: 80_000, ageMs: 2 * 60_000 }]);
+  const sol = updates.find((u) => u.coin === 'sol');
+  assert.ok(sol, 'a coin that fell under the minimum is never reset: its old figures stay');
+  assert.deepEqual([sol!.patch.liqDelta, sol!.patch.liqLongUsd, sol!.patch.liqShortUsd], [null, null, null]);
+  assert.equal(updates.find((u) => u.coin === 'btc')?.patch.liqDelta, 80_000, 'CONTROL: a coin over the minimum keeps its figures');
+});
+
+function providerEffect(enabled: boolean, refs: { rest: { current: unknown }; retry: { current: unknown } }) {
+  const marker = MP_SRC.indexOf('/* #200: mount the context');
+  const start = MP_SRC.lastIndexOf('useEffect(() => {', marker) + 'useEffect(() => '.length;
+  const end = MP_SRC.indexOf('}, [enabled]);', marker);
+  assert.ok(marker > 0 && end > start, 'CONTROL: the provider effect was not found');
+  const body = strip(`function effect(): unknown ${MP_SRC.slice(start, end)} }`);
+  const updaters: ((s: Record<string, unknown>) => Record<string, unknown>)[] = [];
+  const noopFn = () => { const f = () => f; return f; };
+  const scope = new Proxy({
+    enabled, restTimerRef: refs.rest, wsRetryRef: refs.retry, wsRef: { current: null }, scannerRetryTimer: { current: null },
+    setStore: (u: unknown) => { if (typeof u === 'function') updaters.push(u as never); },
+    setInterval: () => 1, setTimeout: () => 2, clearInterval() {}, clearTimeout() {},
+    document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' }, window: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} },
+  } as Record<string, unknown>, {
+    has: (t, k) => k in t || (typeof k === 'string' && !(k in globalThis)),
+    get: (t, k) => (typeof k === 'symbol' ? undefined : k in t ? t[k] : /^[A-Z_]+$/.test(String(k)) ? Object.assign([], { forEach() {}, map: () => [], filter: () => [] }) : noopFn()),
+  });
+  const cleanup = run<() => unknown>(`${body}\nreturn effect;`, scope)();
+  return { cleanup: cleanup as (() => void) | undefined, updaters };
+}
+test('P5a. the provider\'s cleanup nulls the interval and timeout refs', () => {
+  const refs = { rest: { current: 111 as unknown }, retry: { current: 222 as unknown } };
+  const { cleanup } = providerEffect(true, refs);
+  assert.equal(typeof cleanup, 'function', 'CONTROL: the effect returns a cleanup');
+  cleanup!();
+  assert.deepEqual([refs.rest.current, refs.retry.current], [null, null], 'the refs still hold the cleared timers, so the next start thinks they are running');
+});
+test('P5b. when the provider is enabled again the status goes back to Connecting', () => {
+  const { updaters } = providerEffect(true, { rest: { current: null }, retry: { current: null } });
+  const final = updaters.reduce((s, u) => u(s), { wsStatus: 'Idle' } as Record<string, unknown>);
+  assert.match(String(final.wsStatus), /^connecting/i, `the status is still "${final.wsStatus}" after the provider is enabled again`);
+});
+
+test('Q9. a cooldown is marked only for the chats that received: chat A fails, chat B lands, only B is marked', async () => {
+  const ROUTE = read('app/api/telegram/alert/route.ts');
+  const src = strip(cut(ROUTE, /async function flushSignals\([\s\S]*?\): Promise<number> \{/));
+  const marked: string[] = [];
+  const entry = { coin: 'btc', ruleKey: 'rsi', dir: 'long', title: 't', body: 'b', cooldown: { key: 'rsi_ob_btc', ms: 1000 }, onSent() {} };
+  const fn = run<(...a: unknown[]) => Promise<number>>(`${src}\nreturn flushSignals;`, scopeOf({
+    LABELS: { btc: 'BTC' }, isEligibleFor: () => true, passesThreshold: () => true, onCooldown: () => false, markSent: (k: string) => { marked.push(k); }, typeMuteKeyboard: () => ({}),
+    tg: async () => ({ sent: 1, failed: 1, ok: ['cB'], sentTo: ['cB'], okChatIds: ['cB'], delivered: ['cB'], sentChats: ['cB'], chatIds: ['cB'], received: ['cB'] }),
+  }));
+  await fn('tok', [{ userId: 'uA', chatId: 'cA' }, { userId: 'uB', chatId: 'cB' }], new Map(), new Map(), 'stamp', [entry]);
+  assert.deepEqual(marked.sort(), ['rsi_ob_btc:uB'], `the cooldown was started for ${marked.join(', ')}: chat A did not receive the alert and lost its next one`);
+});
