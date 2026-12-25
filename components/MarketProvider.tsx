@@ -1631,7 +1631,10 @@ export default function MarketProvider(
     let bnLastMsg: number | null = null;
     let bbLastMsg: number | null = null;
 
-    /* The watch starts with the first open socket and ends when none is left (lib/liqWatch.ts). */
+    /* The watch starts with the first open socket and ends when none is left (lib/liqWatch.ts). ONLY WHILE THE DETECTOR IS ON: parked on Bybit
+       the cascade decision is suppressed (see the analyzer), so a Bybit socket does not start a watch, the switch to Bybit ends it, and a
+       recovering Binance socket starts it again only when the switch back commits. Otherwise "none seen in the N min this page has watched"
+       was said for minutes in which nothing was being judged. */
     const watchStarted = () => setStore(s => (s.liqWatchSince != null ? s : { ...s, liqWatchSince: Date.now() }));
     const watchMayHaveEnded = () => {
       if (bnWs?.readyState === 1 || bbWs?.readyState === 1) return;
@@ -1668,13 +1671,12 @@ export default function MarketProvider(
       }, BN_CONNECT_TIMEOUT_MS);
 
       ws.onopen = () => {
-        watchStarted();
         bnLastMsg = Date.now();
         if (settled) return;
         clearTimeout(timeoutTimer);
         if (!alive) return;
         bnRetries = 0;
-        if (active !== 'bybit') { active = 'binance'; return; }
+        if (active !== 'bybit') { active = 'binance'; watchStarted(); return; }
         // Recovering from Bybit - don't commit the switch back immediately
         // (PR #1228 hysteresis ask). Bybit keeps feeding the detector until
         // Binance has proven stable for BN_STABLE_MS; a drop before then
@@ -1686,6 +1688,7 @@ export default function MarketProvider(
           if (!alive || bnWs !== ws) return; // this socket is no longer current
           if (!stableEnoughToSwitchBack(openedAt, Date.now(), BN_STABLE_MS)) return;
           active = 'binance';
+          watchStarted();
           if (bbRetryTimer) { clearInterval(bbRetryTimer); bbRetryTimer = null; }
           if (bbWs) { const old = bbWs; bbWs = null; try { old.close(); } catch { /* */ } }
         }, BN_STABLE_MS);
@@ -1735,6 +1738,7 @@ export default function MarketProvider(
         if (decided === 'bybit') {
           if (active !== 'bybit') {
             active = 'bybit';
+            setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));   // the detector is off on Bybit: the watch ends here
             connectBB();
             if (!bbRetryTimer) {
               bbRetryTimer = setInterval(() => { bnRetries = 0; connectBN(); }, BN_RETRY_WHILE_ON_BB_MS);
@@ -1760,8 +1764,7 @@ export default function MarketProvider(
       const ws = new WebSocket(host);
       bbWs = ws;
       ws.onopen = () => {
-        watchStarted();
-        bbLastMsg = Date.now();
+        bbLastMsg = Date.now();   // no watchStarted here: the detector is off while parked on Bybit
         if (!alive) return;
         bbAttempt = 0;
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_LIQ_TOPICS }));
