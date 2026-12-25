@@ -14,7 +14,8 @@ Last verified: 2026-10-10; prices, payments state, environments and permissions 
 - Never propose a country-specific gateway or wallet (GCash, Maya, PayMongo, Xendit). Gateway candidates must accept buyers from most countries.
 
 ## Plans and prices (owner final, 2026-10-08)
-- $49 monthly, $490 annual ("2 months free"), $20 every 2 weeks. Free tier.
+- **Prices from the new-prices release (#1630, owner decision 2026-12-25):** the first 50 paying members (ever; test and owner accounts not counted) pay $19 a month or $190 a year ("2 months free") and keep it while their subscription continues without a break; after that $29 a month or $290 a year. No two-week plan, no lifetime pass. One source in the code: `lib/pricing.ts`. Free tier.
+- Before that release: $49 monthly, $490 annual, $20 every 2 weeks (members still on one of these keep it; `lib/pricing.ts` LEGACY_PRICES).
 - Signal gate (`lib/signalCoinGate.ts`; trial split from paid on 2026-10-20, #1596): signed-out BTC only; **Free and free trial** BTC/ETH/SOL (Free signals on 30m and slower only, `lib/limits.ts`); **paid Pro** every coin. A trial gets other Pro features but not the coin ladder; trial alerts are BTC/ETH/SOL only too (owner, 2026-10-21 04:43 UTC, #1630).
 - Checked 2026-10-21: the English defaults on `dev` (`lib/labelDefaults.en.json`: `UPGRADE_PRICE_*`, `UPGRADE_CHECKOUT_BUTTON_CTA`, `FAQ_Q_PRO_PRICE_A`) and production's `lhq_labels` (en) both say $49/$490/$20; no $35/$350 is left in either. `docs/PRICING_AND_LIMITS.md` carries no dollar prices.
 
