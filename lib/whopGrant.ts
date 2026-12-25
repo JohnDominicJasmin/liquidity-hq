@@ -2,7 +2,7 @@ import { logId } from '@/lib/logId';
 import crypto from 'crypto';
 import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
+import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, paymentRenews, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
 import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
 import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
@@ -238,19 +238,27 @@ export async function membershipsForAccount(sb: Admin, accountId: string): Promi
     }));
 }
 
-/** SWITCH TO YEARLY (142ag): a yearly payment has just been granted, so any monthly (or two-weekly) subscription the account still has open is stopped at the
- *  end of its paid period - the app does it, the customer does not. The year itself already starts when the paid time ends (the grant counts from the later of
- *  now and the stored end). A subscription Whop says is over is fine; one that cannot be stopped is REPORTED, because the customer would be billed twice. */
-export async function stopSupersededMemberships(sb: Admin, accountId: string, env: Record<string, string | undefined> = process.env): Promise<void> {
+/** A NEW RENEWING PURCHASE REPLACES THE OLDER SUBSCRIPTIONS (142ag, extended to every plan): once a payment of a renewing plan is granted, every membership
+ *  linked to the account BEFORE the paying one, and not already cancelled, is set to stop at the end of its paid period - the app does it, the customer does not.
+ *  The paying membership is found by its own id, never by "the newest link": a renewal of an older membership writes no new link. Paid time is never shortened
+ *  (the cancel is at period end, and the grant counts from the later of now and the stored end). A payment with no membership id stops nothing: which one is new
+ *  cannot be told, so open ones are reported. A subscription Whop says is over is fine; one that cannot be stopped is REPORTED. */
+export async function stopSupersededMemberships(sb: Admin, accountId: string, payingMembershipId: string | null, env: Record<string, string | undefined> = process.env): Promise<void> {
   const all = await membershipsForAccount(sb, accountId);
-  if (!all) { apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${logId(accountId)}: the old plan may still renew`)); return; }
-  // The newest link is the yearly payment's own membership; only the older, still-renewing monthly or two-weekly ones are stopped.
-  const old = all.slice(1).filter((m) => !m.cancelAtPeriodEnd && (m.plan === 'monthly' || m.plan === 'fortnightly'));
+  if (!all) { apiError('whop/grant', new Error(`RENEWING PLAN GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${logId(accountId)}: an older plan may still renew`)); return; }
+  const others = all.filter((m) => m.membershipId !== payingMembershipId && !m.cancelAtPeriodEnd);
+  if (!payingMembershipId) {
+    if (others.length > 0) apiError('whop/grant', new Error(`RENEWING PLAN GRANTED WITH NO MEMBERSHIP ID for account ${logId(accountId)}: ${others.length} other membership(s) still open, check by hand`));
+    return;
+  }
+  // Newest first: everything listed after the paying membership was linked before it. Not listed (its link failed): every linked one is older.
+  const at = all.findIndex((m) => m.membershipId === payingMembershipId);
+  const old = (at < 0 ? all : all.slice(at + 1)).filter((m) => m.membershipId !== payingMembershipId && !m.cancelAtPeriodEnd);
   for (const m of old) {
     const r = await setWhopCancelAtPeriodEnd(m.membershipId, true, env);
     if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
     if (r.ended) continue;
-    apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
+    apiError('whop/grant', new Error(`NEW PLAN GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
   }
 }
 
@@ -522,7 +530,7 @@ export async function applyWhopDelivery(
   const countFrom = paidAt(payment?.paidAt ?? receivedAt, now, decision.add);
   const res = await grantOnce(sb, paymentId, accountId, decision, countFrom);
   if (res.kind === 'granted') {
-    if (res.plan === 'annual') await stopSupersededMemberships(sb, accountId, env).catch((e) => apiError('whop/grant', e));
+    if (paymentRenews(i.event, env) === true) await stopSupersededMemberships(sb, accountId, decision.membershipId, env).catch((e) => apiError('whop/grant', e));
     return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
   }
   if (res.kind === 'already_applied') return { kind: 'ignored', reason: 'payment_already_applied' };
