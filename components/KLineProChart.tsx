@@ -26,7 +26,7 @@ import { detectChannel, SR_BAND_PCT } from '@/lib/strategies/channel';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import type { FormingSignal } from '@/lib/formingMarker';
 import Tip from '@/components/Tip';
-import { barsAfter, TF_MS } from '@/lib/candles';
+import { barsAfter, CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
@@ -1394,7 +1394,12 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     const bars = emaBarsRef.current;
     const last = bars[bars.length - 1];
     if (last && last.timestamp === bar.timestamp) bars[bars.length - 1] = bar;
-    else bars.push(bar);
+    else {
+      bars.push(bar);
+      /* A NEW CANDLE MEANS THE ONE BEFORE IT CLOSED (PM's review, 2026-12-25): the structure markers and their Confluence vote were set only at load, so a break that happened later never
+         showed. Recomputed here on the closed candles (all but the new one); the live bars carry the full OHLC. */
+      if (last) paSetRef.current(detectStructureSignals(bars.slice(0, -1) as unknown as Parameters<typeof detectStructureSignals>[0]).slice(-PA_MAX));
+    }
     syncEmaRibbon();
   }, [syncEmaRibbon]);
 
@@ -2371,7 +2376,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               // structure breaks, and older ones are history rather than
               // actionable - showing them all just recreates the chart clutter
               // the Arena signal-overload pass removed.
-              paSetRef.current(detectStructureSignals(bars).slice(-PA_MAX));
+              /* closed candles only (PM's review, 2026-12-25); the live handler recomputes at every close (upsertEmaBar) */
+              paSetRef.current(detectStructureSignals(dropFormingBy(bars, b => b.timestamp, TF_MS[tf] ?? 0, Date.now() - CLOSE_SKEW_MS)).slice(-PA_MAX));
               emaBarsRef.current = bars;
               syncEmaRibbon();
             }
@@ -3865,7 +3871,13 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       setDsMenuOpen(false);
       dsWrapRef.current?.querySelector<HTMLElement>('.klc-draw-btn')?.focus();
     };
-    const onDown = (e: PointerEvent) => { if (!dsWrapRef.current?.contains(e.target as Node)) setDsMenuOpen(false); };
+    /* ON A PHONE THE MENU LIVES IN THE LAYERS LIST (PM's review, 2026-12-25), and the toolbar's own Draw Structure box (dsWrapRef) is not drawn there: a press inside that list or on its
+       button is inside, or "Clear" lost its click and a tap on the row closed and reopened the menu. */
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (dsWrapRef.current?.contains(t) || phoneMenuRef.current?.contains(t) || layersBtnRef.current?.contains(t)) return;
+      setDsMenuOpen(false);
+    };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
@@ -4065,6 +4077,9 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       /* Every way a read ends leaves something to show - lines, an error or "none" - so it opens on all of
          them. If nothing is there the render condition keeps it shut anyway. */
       setDsMenuOpen(true);
+      /* ON A PHONE the answer is shown inside the Layers list: if the list was closed while the read ran, it opens again, so an error or "nothing found" is not lost after the read
+         was already spent (PM's review, 2026-12-25). Up to 640 px, where the list is the only place the menu is drawn. */
+      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches && phoneMenuNow.current !== 'layers') { setPhoneLegend(false); setPhoneMenu('layers'); }
     }
   }, [tf, tl, dsLoading, clearProposals, structureRowText]);
   /* NO acceptProposal / dropProposal ANY MORE (owner, 2026-11-10). Keep/Discard is gone, so the
