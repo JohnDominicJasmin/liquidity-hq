@@ -65,6 +65,13 @@ export function msUntilNextClose(intervalMs: number, nowMs: number): number {
  * the middle is missing data, not a forming bar, and is not this function's
  * problem to solve.
  */
+/** dropForming for candles whose open time is in another field (`t`, `timestamp`): the trailing ones that have not closed by `nowMs` are left out. */
+export function dropFormingBy<T>(candles: readonly T[], timeOf: (c: T) => number, intervalMs: number, nowMs: number): T[] {
+  let end = candles.length;
+  while (end > 0 && timeOf(candles[end - 1]) + intervalMs > nowMs) end--;
+  return candles.slice(0, end);
+}
+
 export function dropForming<T extends { time: number }>(
   candles: readonly T[], intervalMs: number, nowMs: number,
 ): T[] {

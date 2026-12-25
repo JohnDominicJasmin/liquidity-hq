@@ -1,6 +1,7 @@
 ﻿'use client';
 import { signInWallHref } from '@/lib/signInWall';
 import { BACK_STEP_GONE, currentBackMark } from '@/lib/useBackCloses';
+import { CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { useUndoDelete } from '@/components/UndoToast';
 import { useNoticeToast } from '@/components/NoticeToast';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
@@ -2067,8 +2068,9 @@ function ArenaContent() {
       // Structure read from the same candles already in hand - no extra fetch.
       // Deliberately independent of the EMA ribbon: the prompt is told to
       // surface a disagreement between the two rather than quietly pick one.
+      /* CLOSED CANDLES ONLY (PM's review, 2026-12-25): a break on the forming candle can undo itself before it closes. */
       const structureBreak = describeStructureSignal(latestStructureSignal(
-        candles.map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
+        dropFormingBy(candles, c => c.t, TF_MS[readTf], Date.now() - CLOSE_SKEW_MS).map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
       ), currencyPrefix(selectedCoin));
       const chartData: ChartData = {
         tf: readTf, ema9, sma200, rsi, recent20,

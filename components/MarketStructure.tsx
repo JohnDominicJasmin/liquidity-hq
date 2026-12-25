@@ -1,4 +1,5 @@
 'use client';
+import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
 import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols } from '@/lib/marketStore';
@@ -180,7 +181,8 @@ export default function MarketStructure({ coin, onData }: Props) {
       }
 
       if (run !== runRef.current) return;
-      const ms = analyzeStructure(candles);
+      /* closed 4h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
+      const ms = analyzeStructure(dropFormingBy(candles, k => k.t, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS));
       setData(ms);
       cbRef.current?.(ms);
     } catch (e) {
