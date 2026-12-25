@@ -1312,7 +1312,8 @@ async function checkNews(
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = type === 'red' ? chatId : macroChatId;
       if (to.length === 0) continue;
-      await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      if (newsRes.sent === 0) continue;   // marked only when it reached someone (PM's review, 2026-12-25)
       markSent(key); fired.push(`news: ${item.headline.slice(0, 50)}`);
     }
   } catch { /* skip */ }
@@ -1717,11 +1718,14 @@ async function checkFearGreed(
         if (!hit || onCooldown(`fng_${side}_${r.chatId}`, CD.fng)) continue;
         byLevel.set(level, [...(byLevel.get(level) ?? []), r.chatId]);
       }
+      /* EACH CHAT IS MARKED ONLY WHEN IT RECEIVED THE MESSAGE (PM's review, 2026-12-25), as the daily summary does: one send per chat, so a failed one is tried again next run. */
       for (const [level, chats] of byLevel) {
-        await tg(token, chats, side === 'fear'
+        for (const chat of chats) {
+          const fngRes = await tg(token, chat, side === 'fear'
           ? `🩸 <b>Fear &amp; Greed: ${val}</b>\n\n` + clsLine + `Your alert: at or below ${level}\n` + valueLine + `\nReadings this low are often read as pessimism, not as a timing signal\n\n<i>${stamp}</i>`
           : `🔥 <b>Fear &amp; Greed: ${val}</b>\n\n` + clsLine + `Your alert: at or above ${level}\n` + valueLine + `\nReadings this high are often read as optimism, not as a timing signal\n\n<i>${stamp}</i>`);
-        for (const chat of chats) markSent(`fng_${side}_${chat}`);
+          if (fngRes.sent > 0) markSent(`fng_${side}_${chat}`);
+        }
       }
       if (byLevel.size > 0) fired.push(`Fear & Greed ${side} (${val})`);
     }
@@ -1869,7 +1873,7 @@ async function checkSentimentExtremes(
     /* THE SHARED BANDS (path 15): funding is heavy at lib/fundingBands.ts and a side at SHARE_EDGES.heavy, the same lines the dashboard's contrarian flag uses. It had its own +0.04% and 60%. */
     const frBand = fundingBandOf(btcFR);
     if (fng >= 75 && frBand === 'heavyPos' && longFrac >= SHARE_EDGES.heavy && !onCooldown('sentiment_bear', CD.sentiment)) {
-      await tg(token, chatId,
+      const sentRes = await tg(token, chatId,
         `🚨 <b>Sentiment Extremes - Greed and Long-Heavy Positioning</b>\n\n` +
         `😱 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC funding: <b>+${frPct.toFixed(4)}%</b> per 8 h - longs paying shorts\n` +
@@ -1877,6 +1881,7 @@ async function checkSentimentExtremes(
         `Signal: All 3 sentiment gauges at extremes - <b>long-heavy positioning</b>` +
         `\n\n<i>${stamp}</i>`
       );
+      if (sentRes.sent === 0) return fired;   // marked only when it reached someone (PM's review, 2026-12-25)
       markSent('sentiment_bear');
       fired.push(`Sentiment extremes - greed, long-heavy (F&G ${fng}, FR +${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
@@ -1884,7 +1889,7 @@ async function checkSentimentExtremes(
     // ── BULLISH EXTREME (contrarian): F&G fearful + FR short-heavy + L/S short-heavy ──
     // All 3 screaming "shorts are overcrowded" → squeeze / reversal risk
     if (fng <= 25 && frBand === 'heavyNeg' && (1 - longFrac) >= SHARE_EDGES.heavy && !onCooldown('sentiment_bull', CD.sentiment)) {
-      await tg(token, chatId,
+      const sentRes = await tg(token, chatId,
         `🟢 <b>Sentiment Extremes - Fear and Short-Heavy Positioning</b>\n\n` +
         `😨 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC FR: <b>${frPct.toFixed(4)}%</b> per 8 h - Shorts paying\n` +
@@ -1892,6 +1897,7 @@ async function checkSentimentExtremes(
         `Signal: All 3 sentiment gauges at fear extremes - <b>short-heavy positioning</b>` +
         `\n\n<i>${stamp}</i>`
       );
+      if (sentRes.sent === 0) return fired;   // marked only when it reached someone (PM's review, 2026-12-25)
       markSent('sentiment_bull');
       fired.push(`Sentiment extremes - fear, short-heavy (F&G ${fng}, FR ${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
