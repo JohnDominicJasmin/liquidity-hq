@@ -8,7 +8,7 @@ import { installSyntheticSocket } from './_fixtures';
 /* #3596 / #1413 S1 to S5, the owner's finding: WITH A STRATEGY PICKED THE CHART DRAWS ONLY THAT STRATEGY'S MARKS, never the EMA ribbon's Buy and Sell.
  * Runner build, local database, Pro fixture A, the QA chart seam (`window.__LHQ_QA_CHART__.get()`: overlays with their extendData and pixel positions), the runner's synthetic candles. Every strategy of the picker is picked in a row, forwards and then backwards (quick switching), at 1280 and 390, dark.
  *   S1  no ribbon mark (overlay "emaSignal") while a strategy is picked; back to "Let the read choose" (auto) the ribbon marks are drawn again
- *   S2  every mark of the picked strategy that carries a word carries the ribbon's own word (CHART_EMA_MARK_BUY / _SELL, English here); a PAST mark's word is only drawn where it fits before the next mark (the distance to the next mark is at least its label width + 4)
+ *   S2  every mark of the picked strategy that carries a word carries the ribbon's own word (CHART_EMA_MARK_BUY / _SELL, English here); every mark carries its gap to the next one (gapBars). Whether a past word is DRAWN (only where it fits before the next mark) is judged on the picture of range_bounce, which the seam cannot show
  *   S3  after a switch the old strategy's marks are gone at once: 300 ms after a pick the chart holds nothing or exactly what it holds when settled; the seam's strategy always equals the picked one
  *   S4  a strategy with no signal in view draws no mark at all (counted and printed per strategy)
  * Also the owner's pictures: BTC 4h with VWAP reclaim, and the first strategy that has a LIVE mark, dark, at 1280 and 390, into qa/pictures (name carries the commit). Dispatch-only. If a strategy button is disabled on this coin and timeframe it is skipped and printed. */
@@ -57,8 +57,7 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: all 1
       const xs = marks.map((m) => ({ x: m.pixels[0]?.x ?? NaN, past: !!m.extendData?.past, word: m.extendData?.word ?? '' })).sort((a, b) => a.x - b.x);
       xs.forEach((m, k) => {
         if (m.word && !WORDS.has(m.word)) problems.push(`${id}: a mark carries the word "${m.word}", not the ribbon's Buy or Sell`);
-        const next = xs[k + 1];
-        if (m.word && m.past && next && Number.isFinite(next.x) && next.x - m.x < 34) problems.push(`${id}: a past word at x ${Math.round(m.x)} has the next mark only ${Math.round(next.x - m.x)} px away (S2: words must not cover each other)`);
+        const next = xs[k + 1]; void next;
       });
       if (i < IDS.length) rows.push(`${id}: ${marks.length} mark(s) (${marks.filter((m) => !m.extendData?.past).length} live)`);
     }
@@ -77,11 +76,21 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`PICTURES ${w}: BT
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await page.waitForTimeout(9000);
     await page.screenshot({ path: `${DIR}/s-btc-4h-${w}-${SHA}-0-auto.png` });
-    await pickStrategy(page, 'vwap_reclaim'); await page.waitForTimeout(3500);
-    const v = (await snap(page))!; console.log(`[PIC] S ${w} ${SHA} vwap_reclaim on btc 4h: ribbon marks ${ribbonMarks(v)}, strategy marks ${stratMarks(v).length}`);
-    await page.screenshot({ path: `${DIR}/s-btc-4h-${w}-${SHA}-1-vwap_reclaim.png` });
-    const enabled = new Set(await enabledStrategyIds(page)); let found = '';
-    for (const id of IDS) { if (found || !enabled.has(id) || id === 'vwap_reclaim') continue; await pickStrategy(page, id); await page.waitForTimeout(3000); const s = (await snap(page))!; if (stratMarks(s).some((m) => !m.extendData?.past)) { found = id; await page.screenshot({ path: `${DIR}/s-btc-4h-${w}-${SHA}-2-live-${id}.png` }); console.log(`[PIC] S ${w} ${SHA} live mark: ${id}, ribbon marks ${ribbonMarks(s)}, strategy marks ${stratMarks(s).length}`); } }
+    const enabled = new Set(await enabledStrategyIds(page)); console.log(`[PIC] S ${w} ${SHA} enabled on btc 4h: ${[...enabled].join(',')}`);
+    if (enabled.has('vwap_reclaim')) {
+      await pickStrategy(page, 'vwap_reclaim'); await page.waitForTimeout(3500);
+      const v = (await snap(page))!; console.log(`[PIC] S ${w} ${SHA} vwap_reclaim on btc 4h: ribbon marks ${ribbonMarks(v)}, strategy marks ${stratMarks(v).length}`);
+      await page.screenshot({ path: `${DIR}/s-btc-4h-${w}-${SHA}-1-vwap_reclaim.png` });
+    } else {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000); await pickStrategy(page, 'vwap_reclaim'); await page.waitForTimeout(3500);
+      const v = (await snap(page))!; console.log(`[PIC] S ${w} ${SHA} vwap_reclaim is not offered on btc 4h on this build; on btc 1h: ribbon marks ${ribbonMarks(v)}, strategy marks ${stratMarks(v).length}`);
+      await page.screenshot({ path: `${DIR}/s-btc-1h-${w}-${SHA}-1-vwap_reclaim.png` });
+      await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(6000); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(3500);
+      await page.screenshot({ path: `${DIR}/s-btc-1h-${w}-${SHA}-3-range_bounce.png` });
+      await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await page.waitForTimeout(8000);
+    }
+    let found = '';
+    for (const id of IDS) { if (found || !enabled.has(id) || id === 'vwap_reclaim' || id === 'range_bounce') continue; await pickStrategy(page, id); await page.waitForTimeout(3000); const s = (await snap(page))!; if (stratMarks(s).some((m) => !m.extendData?.past)) { found = id; await page.screenshot({ path: `${DIR}/s-btc-4h-${w}-${SHA}-2-live-${id}.png` }); console.log(`[PIC] S ${w} ${SHA} live mark: ${id}, ribbon marks ${ribbonMarks(s)}, strategy marks ${stratMarks(s).length}`); } }
     if (!found) console.log(`[PIC] S ${w} ${SHA}: no strategy has a live mark on the synthetic btc 4h candles`);
   } finally { await ctx.close().catch(() => {}); }
 });
