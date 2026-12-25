@@ -125,3 +125,23 @@ test('W1. every key the hover tooltip uses has a row in en, ko, zh, ru and ar; t
   console.log(`[T16] tooltip keys: ${keys.join(', ')}`);
   assert.deepEqual(bad, []);
 });
+
+/* ── D1 and B1: the PR's own names (#3588): clearDivergences in lib/divergence.ts, and barsAgo on each marker ───────────────────────── */
+test('D1. clearDivergences keeps exactly the divergences that meet all four limits (the limits are the rule\'s numbers, not the code\'s constants)', async () => {
+  const { clearDivergences } = await import('../lib/divergence.ts') as unknown as { clearDivergences: (c: unknown[], e: unknown[], p?: number) => Array<{ timestamp: number }> };
+  const wrong: string[] = []; let kept = 0, dropped = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const f = pathOf(seed); const candles = closedModel(f, END); const m = measure(candles); const got = new Set(clearDivergences(candles, detectRSIDivergence(candles, 14), 14).map((e) => e.timestamp));
+    for (const e of m) { if (e.clearlyIn) { kept++; if (!got.has(e.timestamp)) wrong.push(`seed ${seed}: a clear divergence was dropped`); } else if (e.clearlyOut) { dropped++; if (got.has(e.timestamp)) wrong.push(`seed ${seed}: an unclear divergence (${e.failed.join('+')}) was kept`); } }
+  }
+  assert.ok(kept >= 5 && dropped >= 5, `CONTROL: ${kept} clear and ${dropped} unclear divergences were measured`);
+  assert.deepEqual(wrong.slice(0, 6), []);
+});
+test('B1. each marker carries barsAgo: the number of closed candles between its confirming swing and the last closed candle', async () => {
+  const bad: string[] = []; let n = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const f = pathOf(seed); const sig = await emaAt(f, END); const model = closedModel(f, END); const idx = new Map(detectRSIDivergence(model, 14).map((e) => [e.timestamp, e.index]));
+    for (const w of sig.reversalWarnings) { n++; const want = model.length - 1 - (idx.get(w.timestamp) ?? NaN); if ((w as { barsAgo?: number }).barsAgo !== want) bad.push(`seed ${seed}: barsAgo ${(w as { barsAgo?: number }).barsAgo}, expected ${want}`); }
+  }
+  assert.ok(n >= 5, `CONTROL: only ${n} marker(s) checked`); assert.deepEqual(bad.slice(0, 6), []);
+});
