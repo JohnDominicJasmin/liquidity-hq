@@ -103,7 +103,12 @@ export default function MarketProvider(
   /* P5a (QA, #3592): whether the provider may still ask the network. A fresh load mounts it before the site config says maintenance; a read already out, or a
      timer already set, checks this before its next request, so nothing new is asked once it is switched off. */
   const enabledRef = useRef(enabled);
-  useEffect(() => { enabledRef.current = enabled; }, [enabled]);
+  /* P5a (PM, 25 Dec): also OFF when the provider goes away. On a fresh load during maintenance AppShell shows the maintenance screen alone and the
+     provider is UNMOUNTED, never given enabled=false, so a read or timer already out asked on. A change of the prop sets it again right after the
+     cleanup, so normal use is unchanged. */
+  useEffect(() => { enabledRef.current = enabled; return () => { enabledRef.current = false; }; }, [enabled]);
+  /* The two 6-second price-backup timers are left as they are (QA's pins read those lines): when one fires after the provider is gone,
+     fetchPriceBackup's first line reads enabledRef, now false, and asks nothing. */
   /* Mirror of `store` for callbacks that must read the CURRENT value without
      depending on it. fetchSnapshot needs to know whether a coin already has a
      price before deciding to seed one; depending on `store` would rebuild the
