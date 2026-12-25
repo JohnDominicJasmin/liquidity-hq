@@ -321,6 +321,27 @@ test('N1 390: the Whop button really sends the browser to the hosted checkout (t
   } finally { await ctx.close().catch(() => {}); }
 });
 
+
+/* PM's control for P5a: the site must not depend on the config answer. With /api/config failing (500) or never answering, market data still loads on the Dashboard and on the Arena. */
+for (const mode of ['500', 'abort'] as const) test(`P5c ${mode} 1280: /api/config ${mode === '500' ? 'answers 500' : 'never answers'}: prices still load on the Dashboard and the Arena`, async ({ browser }) => {
+  const { ctx, page } = await open(browser, 'out', 1280, 900);
+  try {
+    let market = 0; page.on('response', (rs) => { if (/\/api\/(market|proxy)\//.test(rs.url()) && rs.status() === 200) market++; });
+    await page.route('**/api/config', (r) => (mode === '500' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }) : r.abort()));
+    const seen: string[] = [];
+    for (const path of ['/dashboard', '/arena?coin=btc&tf=1h']) {
+      await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(12_000);
+      const txt = ((await page.locator('body').innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+      const price = /\b\d{2,3},\d{3}(\.\d+)?\b/.test(txt); const maint = /down for maintenance/i.test(txt);
+      seen.push(`${path}: price shown ${price}, maintenance screen ${maint}`);
+      expect(maint, `${path}: the maintenance screen came up although the config did not say maintenance`).toBe(false);
+      expect(price, `${path}: no price on screen with the config ${mode}`).toBe(true);
+    }
+    say('P5c', 1280, market >= 3, `config ${mode}: ${seen.join(' ; ')}; ${market} market answers`);
+    expect(market, 'the market data did not load while the config was failing').toBeGreaterThanOrEqual(3);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
 /* probes for the pages the other V cases need (selectors learned from the log, then the cases are added) */
 for (const [path, who] of [['/upgrade', 'b'], ['/alerts', 'a'], ['/news', 'out'], ['/liq', 'out'], ['/learn', 'out'], ['/playbook', 'out'], ['/correlation', 'out'], ['/login', 'out'], ['/faq', 'out'], ['/settings', 'a']] as const) {
   test(`PROBE ${path} 390: what the page offers`, async ({ browser }) => {
