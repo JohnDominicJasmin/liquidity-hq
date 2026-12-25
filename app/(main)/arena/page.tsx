@@ -1062,14 +1062,31 @@ function ArenaContent() {
    *
    * A click-opened panel is deliberately NOT closed by mouse-out; only a
    * hover-opened one is, which is what openedByHover tracks. */
-  const handleScannerHoverEnter = () => {
-    if (scannerOpen) return;
+  /* ONLY A REAL HOVER OPENS IT (PM, 25 Dec 2026, V6 at 390): the picker opened again about a second after Back had closed it. Back closed it; the page under
+     a resting pointer moved, the browser sent a mouse enter for that, and this timer opened the list again (and with it a new history step). So the timer
+     starts only on a device that can hover (not a touch screen, whose tap also sends a mouse enter) and only when the mouse itself moves inside: an enter
+     the page made by moving under a still pointer has no movement and opens nothing. */
+  const hoverArmed = useRef(false);
+  const canHover = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches === true;
+  const startHoverOpen = () => {
+    if (scannerOpen || hoverOpenTimer.current) return;
     hoverOpenTimer.current = setTimeout(() => {
+      hoverOpenTimer.current = null;
       openedByHover.current = true;
       setScannerOpen(true);
     }, 800);
   };
+  const handleScannerHoverEnter = () => {
+    if (scannerOpen || !canHover()) return;
+    hoverArmed.current = true;
+  };
+  const handleScannerHoverMove = (e: { movementX: number; movementY: number }) => {
+    if (!hoverArmed.current || (e.movementX === 0 && e.movementY === 0)) return;
+    hoverArmed.current = false;
+    startHoverOpen();
+  };
   const handleScannerHoverLeave = () => {
+    hoverArmed.current = false;
     if (hoverOpenTimer.current) { clearTimeout(hoverOpenTimer.current); hoverOpenTimer.current = null; }
     if (openedByHover.current) {
       openedByHover.current = false;
@@ -2653,6 +2670,7 @@ function ArenaContent() {
         data-testid="scanner-trigger"
         style={{ position: 'relative', marginBottom: 12 }}
         onMouseEnter={handleScannerHoverEnter}
+        onMouseMove={handleScannerHoverMove}
         onMouseLeave={handleScannerHoverLeave}
       >
         {/* ── Compact trigger bar ──
@@ -2677,6 +2695,7 @@ function ArenaContent() {
                and cancel any pending hover-open so it cannot reopen behind
                a click that just closed it. */
             openedByHover.current = false;
+            hoverArmed.current = false;
             if (hoverOpenTimer.current) { clearTimeout(hoverOpenTimer.current); hoverOpenTimer.current = null; }
             setScannerOpen(v => { if (v) setScannerSearch(''); return !v; });
             if (!scannerOpen) setTimeout(() => scannerSearchRef.current?.focus(), 60);
