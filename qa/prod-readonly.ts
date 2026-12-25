@@ -191,6 +191,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'arena-strategy-marks-3596': 'picks every strategy on a runner build with the QA chart seam and synthetic candles, signs in as the A fixture, takes the owner pictures; dispatch-only',
   'rsi-reversal-hover-390': 'signs in as the A fixture (a dev-project account that does not exist on production); hovers the reversal markers of the runner synthetic candles',
   'chart-batch9': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the alert routes and the kline feed; batch 9 main chart',
   'arena-phone-lists-keyboard-3570': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production) for its Pro and Free halves; the keyboard and screen-reader check of the two phone chart lists at 390 and 360 px (Tab order, Enter, Escape, focus, aria-expanded, switch names and states); dispatch-only (E2E_BASE_URL or QA_SWEEP).',
