@@ -46,6 +46,12 @@ test('E1. the read goes out before the plan is known only for a browser that las
 test('E1b. one read per language: the same language never reads twice, a changed language reads again (row 86)', () => {
   const g = buildByLocale(src); const ref = { current: null as string | null };
   assert.deepEqual(['en', 'en', 'ko', 'ko', 'en'].map((l) => g(false, false, 'entitled', ref, () => true, l)), ['fetch', undefined, 'fetch', undefined, 'fetch']);
+  /* a Free or signed-out visitor: nothing in any language (plan resolved and not entitled, unknown, auth loading; plan loading with no Pro hint) */
+  for (const [auth, loading, status, wasPro] of [[false, false, 'not_entitled', false], [false, false, 'unknown', false], [true, false, 'not_entitled', false], [false, true, 'not_entitled', false]] as const) {
+    const r2 = { current: null as string | null };
+    assert.deepEqual(['en', 'ko', 'zh', 'ru'].map((l) => g(auth, loading, status, r2, () => wasPro, l)), [undefined, undefined, undefined, undefined], `a visitor without a confirmed Pro plan sent a read (${JSON.stringify({ auth, loading, status, wasPro })})`);
+    assert.equal(r2.current, null, 'a skipped run must not mark any language as started');
+  }
 });
 test('E2. a 403 PRO_REQUIRED answer is the locked state and a missing token is the unauth state without a read', () => {
   assert.match(src, /if \(res\.status === 403 && json\.error === 'PRO_REQUIRED'\) \{ setState\('locked'\); return; \}/, 'the 403 no longer becomes the locked card (a Free visitor whose plan was still loading would see a failure or nothing)');
