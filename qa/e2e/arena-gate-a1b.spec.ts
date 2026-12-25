@@ -69,6 +69,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
   await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
   /* the same routes on a page with NO live price feed */
   const quiet = await ctx.newPage(); await installPaidAiFence(quiet);
+  const seenApi = new Set<string>(); quiet.on('request', (rq) => { const u = new URL(rq.url()); if (u.pathname.startsWith('/api/')) seenApi.add(`${u.pathname}${u.searchParams.get('type') ? '?type=' + u.searchParams.get('type') : ''}${u.searchParams.get('source') ? ' source=' + u.searchParams.get('source') : ''}`); });
   await quiet.routeWebSocket(/stream\.binance\.com|fstream\.binance\.com/, (ws) => { void ws.close(); });
   await quiet.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const iv = IV[q.get('interval') ?? '']; const symbol = q.get('symbol') ?? ''; const full = iv && REC[symbol] ? REC[symbol][iv] : undefined;
@@ -117,7 +118,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
         try { await pickStrategy(quiet, f.id); } catch { diffs.push(`${tag}: could not pick on the page without a feed`); continue; }
         await quiet.waitForTimeout(3500);
         const q2 = (await snap(quiet))!; const m2 = q2.overlays.filter((o) => o.name === 'strategyMarker');
-        const live2 = m2.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`); const forming2 = m2.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
+        const live2 = m2.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`); const forming2 = m2.filter((m) => !m.extendData?.past && m.extendData?.forming).length; console.log(`[A1b] ${tag}: forming marks on the page without a feed: ${JSON.stringify(m2.filter((m) => m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`))}; api paths asked so far: ${[...seenApi].sort().join(', ')}`);
         const ok2 = forming2 === 0 && JSON.stringify(live2) === JSON.stringify(liveExp);
         console.log(`[A1b] ${tag}: WITH THE FEED BLOCKED: live ${live2.length}, hollow forming marks ${forming2}: ${ok2 ? 'OK' : 'DIFF'}`);
         if (!ok2) diffs.push(`${tag}: with the live feed blocked: live ${JSON.stringify(live2)}, forming ${forming2}`);
