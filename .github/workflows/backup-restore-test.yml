@@ -17,8 +17,8 @@
 #      `SENTINEL`: zero hits is the proof. `leaky_control` prints one sentinel on purpose; the same grep MUST
 #      find it, or the grep cannot be trusted. `dup_control` plants a repeated primary key; the run MUST fail.
 #
-# WHAT IT DOES NOT PROVE: the typed schema. The repository has no CREATE TABLE for five of the sixteen tables, so
-# rows are loaded as jsonb (row counts and primary-key uniqueness are what is checked). Said here and in the script.
+# WHAT IT DOES NOT PROVE: the typed schema. The repository defines five of the nineteen tables only by a reconstruction made after they existed
+# (20260616a_define_five_tables_if_missing.sql), so rows are loaded as jsonb (row counts and primary-key uniqueness are what is checked). Said here and in the script.
 #
 # To run the real restore: dispatch with synthetic = false, AFTER a dump exists in the bucket and the Environment
 # is set up (names below). Environment secrets: BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY.

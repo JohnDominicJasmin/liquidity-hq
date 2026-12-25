@@ -277,6 +277,11 @@ const FORWARDS_RAW: Readonly<Record<string, string>> = {
     'shape and passes lastPrice through as the venue sent it. Converting here would double-convert ' +
     'for every consumer that already does, and MarketProvider (its consumer for bybit-tickers) ' +
     'applies the factor. The contract is at the boundary: the proxy is a transport, not a reader.',
+  'lib/payloadTrim.ts':
+    'It only filters the rows of a Bybit ticker or premium-index answer to our contracts and drops the fields the ' +
+    'app does not read; every price it keeps is handed on exactly as the venue sent it and is never parsed as a ' +
+    'number (no parseFloat, no Number, no factor in the file). The consumer converts: MarketProvider applies ' +
+    'bybitPriceFactor to the raw lastPrice. The trim is a transport helper of the proxy route, like the route itself.',
 };
 
 function sourceFiles(dir: string, out: string[] = []): string[] {

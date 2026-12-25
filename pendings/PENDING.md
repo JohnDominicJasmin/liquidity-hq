@@ -165,7 +165,7 @@ below is live on prod right now, not just `main`.
   14-day trial. Pairs with Turnstile: CAPTCHA stops scripted mass signups,
   this catches a human manually farming trials with real throwaway addresses.
   Verified live via direct SQL (not a real signup): `test@mailinator.com` →
-  blocked, `real.person@gmail.com` → not blocked, `YOPMAIL.COM` uppercase →
+  blocked, `a personal Gmail address` → not blocked, `YOPMAIL.COM` uppercase →
   still correctly matched. Applied to both `qdpwhnvmhqgzijuwopso` (prod) and
   `wdtjhrilakoitfcezxpx` (dev).
 

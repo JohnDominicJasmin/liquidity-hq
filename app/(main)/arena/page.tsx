@@ -94,7 +94,8 @@ import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import ArenaAskEntry from '@/components/ArenaAskEntry';
 import { ArenaStrategyRow, ArenaStrategyLine, ArenaTabs, ARENA_TABS, higherTrend, sideOfStrategy, type ArenaTabId, type ArenaWideTabId } from '@/components/ArenaPhoneControls';
-import { RunIcon } from '@/components/ArenaRunIcons';
+import { RunIcon, RunLock } from '@/components/ArenaRunIcons';
+import { useArenaPriceFit } from '@/components/ArenaPriceFit';
 import { sentenceCase } from '@/lib/sentenceCase';
 
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
@@ -756,8 +757,20 @@ function ArenaContent() {
   useEffect(() => { if (settingsLoadStatus === 'error') setPtabState('strategy'); }, [settingsLoadStatus]);
   useEffect(() => { try { const v = localStorage.getItem('lhq_arena_ptab'); if (v && ARENA_TABS.some(x => x.id === v)) setPtabState(v as ArenaTabId); } catch { /* private mode */ } }, []);
   const [layersOpen, setLayersOpen] = useState(false);
+  /* The phone header's price line takes the largest step that leaves 6 px before the first tap box (components/ArenaPriceFit.tsx); decided per coin, first price and width, never per tick. */
+  useArenaPriceFit(selectedCoin, !!store.coins[selectedCoin]?.price);
   /* A FREE OR SIGNED-OUT VISITOR SEES THE "WITH PRO" CARD OPEN where the Confluence score would be (PM, 2026-12-22); "Not now" closes it and its room. */
   const [proCardOpen, setProCardOpen] = useState(true);
+  /* THE LAST KNOWN PLAN, KEPT IN THIS BROWSER (key lhq_plan_hint, 'free' or 'pro'): read before the first paint (RootDocument's session-hint sets html[data-plan]) for the height the Confluence box reserves, and for nothing else. It never decides access; the server's plan read still does. Written when the plan is read, cleared when the visitor is known to be signed out; a wrong hint (just upgraded, trial ended) settles once and is corrected here. */
+  useEffect(() => {
+    if (authLoading) return;
+    try {
+      if (!user) { localStorage.removeItem('lhq_plan_hint'); return; }
+      if (entitlementsLoading) return;
+      if (entitlementStatus === 'entitled') localStorage.setItem('lhq_plan_hint', 'pro');
+      else if (entitlementStatus === 'not_entitled') localStorage.setItem('lhq_plan_hint', 'free');
+    } catch { /* private mode */ }
+  }, [user, authLoading, entitlementsLoading, entitlementStatus]);
   /* A FAILED SETTINGS READ OPENS THE STRATEGY PANEL BY ITSELF (QA 2026-12-21, arena-failed-settings-read): "Couldn't load your saved indicators" and its Retry live inside the panel, which is closed until Layers is pressed, so after a failed read the user saw nothing and a failed read looked like an empty selection. The `data-layers` attribute below is `layersOpen` OR the read having failed; the Layers button itself still shows only what the user chose. */
   /* DESKTOP B (owner, 2026-12-21; 981 px and up): the tabs under the chart. AI read is the right column there, so the desktop tabs are Signals, Market and History; kept apart from the phone's tab so a resize never leaves a tab empty. */
   const [dtab, setDtab] = useState<ArenaWideTabId>('signals');
@@ -2040,7 +2053,7 @@ function ArenaContent() {
       // surface a disagreement between the two rather than quietly pick one.
       const structureBreak = describeStructureSignal(latestStructureSignal(
         candles.map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
-      ));
+      ), currencyPrefix(selectedCoin));
       const chartData: ChartData = {
         tf: readTf, ema9, sma200, rsi, recent20,
         hi: Math.max(...vis.map(c => c.h)),
@@ -2574,7 +2587,7 @@ function ArenaContent() {
       {/* ONE ROW (owner, PM spec 2026-11-18): the title and the help link only. The "LIVE · web + X" badge (jargon, and true only for Deep reads) and the subtitle
           (it repeated what the four buttons say) are gone; the hint box below still explains Quick vs Deep. Measured 37 px at 390, 40 px at 768 and 1280, en and ru (was ~75 at 1280). */}
       {/* THE HEADER STRIP (approved layout, 2026-12-22): from 981 px the title, the coin picker with its price and the verdict row are ONE sticky row; below that this wrapper is `display: contents` and the page is exactly what it was. */}
-      <div className="arena-head">
+      <div className="arena-head" suppressHydrationWarning>
       <div data-arena-part="title-howto" style={{ padding: '0.375rem 0 0.25rem' }}>
         {/* ONE ROW, NEVER TWO, SO THE FREE UPGRADE PILL ARRIVING MOVES NOTHING (CLS gate, QA run 43686322083: +0.316 at 1280 and +0.041 at 390, Free accounts only). The pill used to be 44 px tall in a row of about
             30 px, and on a phone it wrapped onto a row of its own when the plan resolved. Now the row does not wrap, the pill is 28 px (its 44 px touch target is the link around it, UpgradePillLink `tap`), and the live badge
@@ -2670,7 +2683,8 @@ function ArenaContent() {
             flexShrink: 0,
           }}>
             <CoinIcon coin={selectedCoin} size={16} color="#5aa3ff" bg="color-mix(in srgb, var(--accent-2) 15%, transparent)" />
-            {displayCoin(selectedCoin)}
+            {/* THE NAME AND ITS ARROW ARE ONE LINE ON A PHONE (picture 12, 2026-12-25): the arrow belongs to the name; the name is shortened with an ellipsis before the price is ever cut. The arrow here is shown only up to 980 px; from 981 px the bar's own arrow stays. */}
+            <span className="arena-head-name"><span className="arena-head-sym">{displayCoin(selectedCoin)}</span><span className="arena-head-caret" aria-hidden="true">{scannerOpen ? '▴' : '▾'}</span></span>
           </span>
           {/* The price and the 24 h change, in the header strip from 981 px (approved layout, 2026-12-22); hidden below it. */}
           {(() => {
@@ -3009,7 +3023,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), side: sideOfStrategy(strategyState) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState) },
         }}
       />
       <ArenaHeadFit />
@@ -3050,7 +3064,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {
@@ -3071,6 +3085,10 @@ function ArenaContent() {
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
+      {/* THE NOTICE'S ROOM FROM THE FIRST PAINT: a hidden copy of the notice, same words, so a signed-out visitor's page does not move 48 px when the session is read (globals.css `.arena-auth-ghost`: drawn only when no session is stored, never shown, no link). The real notice replaces it in the same place. */}
+      {authLoading && (
+        <div className="usage-auth-notice arena-auth-ghost" aria-hidden="true" data-ptp="ai-read">{t('ARENA_AUTH_NOTICE')}{' '}<span className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</span></div>
+      )}
       {!user && !authLoading && (
         <div className="usage-auth-notice" data-arena-part="signin-notice" data-ptp="ai-read">
           {t('ARENA_AUTH_NOTICE')}{' '}
@@ -3356,6 +3374,10 @@ function ArenaContent() {
           "couldn't verify" card, never LockedFeatureCard's confirmed-free
           copy. */}
       <div className="arena-pane" data-pane="signals" data-ptp="signals" data-seq="2" data-arena-part="confluence" data-pro-closed={proCardOpen ? undefined : '1'} role="tabpanel" aria-labelledby="arena-tab-signals">
+      {/* THE PLAN CARD'S ROOM FROM THE FIRST PAINT (layout shift): while the plan is not known, a hidden copy of the card sits in the same grid cell as what the box shows now, so the box is as tall as the card whatever the language or font (globals.css `.arena-plan-ghost`; it counts only for a signed-out visitor, and for a signed-in one whose last known plan, kept in this browser, was Free). Never shown, never focusable, no id. */}
+      {(authLoading || (!!user && entitlementsLoading)) && proCardOpen && (
+        <div className="arena-plan-ghost" aria-hidden="true"><ProInlineCard ghost feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => {}} /></div>
+      )}
       {authLoading || entitlementStatus === 'entitled' ? (
         <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} />
       ) : !!user && entitlementsLoading ? (
@@ -3405,7 +3427,7 @@ function ArenaContent() {
           aria-busy={(readLoading && readMode === 'quick') || undefined}
         >
           <RunIcon kind="quick" />
-          {(runGate.quick.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><Lock size={10} /></span>}
+          {(runGate.quick.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><RunLock /></span>}
           {readLoading && readMode === 'quick' ? <span className="arena-btn-txt">{readStep || t('ARENA_WORKING')}</span> : (
             <span className="arena-btn-txt" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               {((!user && !authLoading) || coinLocked) && (
@@ -3427,7 +3449,7 @@ function ArenaContent() {
           aria-busy={(readLoading && readMode === 'deep') || undefined}
         >
           <RunIcon kind="deep" />
-          {(runGate.deep.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><Lock size={10} /></span>}
+          {(runGate.deep.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><RunLock /></span>}
           {readLoading && readMode === 'deep' ? <span className="arena-btn-txt">{readStep || t('ARENA_WORKING')}</span> : (
             <span className="arena-btn-txt" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               {((!user && !authLoading) || coinLocked) && (
@@ -3469,7 +3491,7 @@ function ArenaContent() {
         {!user && !authLoading && (
           <button className="arena-ask-grok-btn arena-set-alert-phone-out arena-deep-locked" style={{ width: 'auto', marginBottom: 0 }} aria-disabled="true" onClick={() => runGate.quick.onLocked()} title={t('ARENA_SET_ALERT_TITLE')}>
             <RunIcon kind="alert" />
-            <span className="arena-ico-lock" aria-hidden="true"><Lock size={10} /></span>
+            <span className="arena-ico-lock" aria-hidden="true"><RunLock /></span>
             <span className="arena-btn-txt">{t('ARENA_SET_ALERT_BUTTON')}</span>
           </button>
         )}
