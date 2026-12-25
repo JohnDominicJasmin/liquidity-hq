@@ -1,0 +1,62 @@
+/* SERVER ONLY. The Undo of a Telegram disconnect (row 116, PM 2026-12-26).
+ *
+ * WHY. The disconnect used to wait for the six-second Undo and was sent while the page was going away (pagehide), and a request sent from a closing page cannot be trusted:
+ * QA's run 51863563398 lost 4 of 10 with the request already made, token and keepalive included. So the order is turned round: the DELETE goes out AT THE CONFIRM, while the
+ * page is alive, and Undo asks the server to put the link back. Leaving, closing or doing nothing then needs no request at all.
+ *
+ * WHAT THE BROWSER HOLDS. The DELETE answers with a sealed value (AES-256-GCM): the account, the chat id it just removed, the row's `updated_at` that the DELETE wrote, and an
+ * expiry RESTORE_TTL_MS later. Sealed, not only signed, so the chat id cannot be read from it; GCM's tag also makes any change to it fail as a whole.
+ *
+ * WHEN THE SERVER PUTS IT BACK (all in the route, the last two in the same UPDATE):
+ *   - the value opens with our key, and has not expired;
+ *   - it names the account that asks (the bearer token's user);
+ *   - the row's telegram_chat_id is still empty, AND its updated_at is still the one the DELETE wrote. The restore itself moves updated_at, so a value works ONCE; any other write to
+ *     the row in between (a new link through the bot, a settings save) also moves it, so a stale value never overwrites a newer state. Nothing to restore = 409, the link stays off.
+ * No table changes: the state is in the value, the guard is the row as it already is.
+ *
+ * THE KEY. Derived from SUPABASE_SERVICE_ROLE_KEY (HMAC-SHA256 with a fixed label), which every service already has: the route cannot write the row without it, so where the DELETE
+ * works the Undo works. The raw key never touches the data. No key = no value handed out, and the page's Undo then says it could not undo. */
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
+
+type Env = Record<string, string | undefined>;
+
+/** How long the Undo can put the link back after the DELETE: the toast is six seconds (it pauses while pointed at), so a minute is room for a slow answer and nothing more. */
+export const RESTORE_TTL_MS = 60_000;
+const LABEL = 'lhq-telegram-restore-v1';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface RestoreClaim { userId: string; chatId: string; updatedAt: string; exp: number }
+
+function key(env: Env): Buffer | null {
+  const secret = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return secret ? createHmac('sha256', secret).update(LABEL, 'utf8').digest() : null;
+}
+
+/** The sealed value for one disconnect, or null when the server has no key or the facts are not usable. */
+export function sealRestore(c: Omit<RestoreClaim, 'exp'>, env: Env = process.env, nowMs: number = Date.now()): string | null {
+  const k = key(env);
+  if (!k || !UUID.test(c.userId) || !c.chatId || !c.updatedAt) return null;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', k, iv);
+  const body = JSON.stringify({ u: c.userId.toLowerCase(), c: c.chatId, a: c.updatedAt, e: nowMs + RESTORE_TTL_MS });
+  const ct = Buffer.concat([cipher.update(body, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ct]).toString('base64url');
+}
+
+/** What a sealed value says, only when it opens with our key, is well formed and has not expired; otherwise null. The caller still checks the account and the row. */
+export function openRestore(value: unknown, env: Env = process.env, nowMs: number = Date.now()): RestoreClaim | null {
+  const k = key(env);
+  if (!k || typeof value !== 'string' || value.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  const raw = Buffer.from(value, 'base64url');
+  if (raw.length < 12 + 16 + 2) return null;
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', k, raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    const body = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')) as { u?: unknown; c?: unknown; a?: unknown; e?: unknown };
+    if (typeof body.u !== 'string' || !UUID.test(body.u) || typeof body.c !== 'string' || !body.c || typeof body.a !== 'string' || !body.a || typeof body.e !== 'number') return null;
+    if (!Number.isFinite(body.e) || nowMs > body.e) return null;
+    return { userId: body.u, chatId: body.c, updatedAt: body.a, exp: body.e };
+  } catch {
+    return null;   // wrong key, changed bytes, or not ours
+  }
+}
