@@ -67,7 +67,7 @@ function expected(cs: C[], tf: string, key: string): Expect {
 
 const COINS: Array<[string, string]> = [['btc', 'BTCUSDT'], ['eth', 'ETHUSDT'], ['sol', 'SOLUSDT']]; const TFS = ['15m', '1h', '4h', '1d'];
 const near = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null ? a == b : Math.abs(a - b) <= Math.max(1e-9, Math.abs(b) * 1e-9));
-let total = { windows: 0, signals: 0, equal: 0, different: 0 }; const diffs: string[] = []; const perRec: string[] = [];
+const SIDES = { buy: 0, sell: 0 }; let total = { windows: 0, signals: 0, equal: 0, different: 0 }; const diffs: string[] = []; const perRec: string[] = [];
 for (const [coin, sym] of COINS) for (const tf of TFS) {
   const all = cands(JSON.parse(readFileSync(`qa/fixtures/btc-klines-2026-12-25/${sym.toLowerCase()}-${tf}.json`, 'utf8')) as Row[]); const key = `${sym}:${tf}`;
   let signals = 0, equal = 0, different = 0; const from = Math.max(MIN_CANDLES, all.length - WINDOWS_PER_RECORDING);
@@ -75,7 +75,7 @@ for (const [coin, sym] of COINS) for (const tf of TFS) {
     const cs = all.slice(0, n); total.windows++;
     const e = expected(cs, tf, key); const a = CHANNEL_BREAKOUT.detect(cs, { coin, tf, tfMs: TF_MS[tf] } as never);
     if (e.verdict === 'wait' && a.verdict === 'wait') continue;
-    signals++;
+    signals++; if ((e.verdict !== 'wait' ? e.verdict : a.verdict) === 'buy') SIDES.buy++; else SIDES.sell++;
     const p = a.params as Record<string, number | undefined>; const probs: string[] = [];
     if (e.verdict !== a.verdict) probs.push(`verdict ${a.verdict} vs ${e.verdict}`);
     else {
@@ -90,5 +90,6 @@ for (const [coin, sym] of COINS) for (const tf of TFS) {
 }
 console.log(perRec.join('\n'));
 console.log(`TOTAL channel: windows ${total.windows}, windows with a signal in either answer ${total.signals}, equal ${total.equal}, different ${total.different}`);
+console.log(`BUY signal windows ${SIDES.buy}, SELL signal windows ${SIDES.sell}`);
 console.log(total.signals < 20 ? `TOO FEW to prove anything: ${total.signals} signal windows in these recordings` : `enough signal windows: ${total.signals}`);
 console.log(diffs.length ? diffs.slice(0, 40).join('\n') : 'no differences');

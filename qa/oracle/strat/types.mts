@@ -1,0 +1,7 @@
+export type C = { time: number; open: number; high: number; low: number; close: number; volume: number };
+export type Expect = { verdict: 'buy' | 'sell' | 'wait'; ts?: number; entry?: number; stop?: number; target?: number | null; rr?: number | null; vwap?: number; countBars?: number; band?: number; mid?: number; countSqueeze?: number; swept?: number; mss?: number; inv?: number; level?: number; zoneHi?: number; zoneLo?: number; swing?: number; trigger?: number; hi?: number; lo?: number; breakAt?: number; bos?: number };
+/** h = the WHOLE recorded history up to the candle under test; win = what the app reads (the last candlesWanted candles); levelsOf = the chart's support / resistance prices on a window. */
+export type Oracle = (h: C[], win: C[], env: { coin: string; tf: string; tfMs: number; btc?: C[]; levelsOf: (win: C[], price: number) => number[] }) => Expect;
+export const rrOf = (entry: number, stop: number, target: number | null) => (target == null || entry === stop ? null : Math.round((Math.abs(target - entry) / Math.abs(entry - stop)) * 10) / 10);
+/** the first level in the trade's direction at least one risk distance (entry to stop) away, or null */
+export const firstLevel = (prices: number[], entry: number, long: boolean, risk: number): number | null => { const c = prices.filter((p) => (long ? p - entry : entry - p) > 0 && Math.abs(p - entry) >= risk).sort((a, b) => (long ? a - b : b - a)); return c.length ? c[0] : null; };

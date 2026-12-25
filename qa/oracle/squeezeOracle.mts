@@ -62,7 +62,7 @@ function expected(cs: C[], cls: FClass, oiExt: boolean | null): Expect {
 }
 
 const near = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null ? a == b : Math.abs(a - b) <= Math.max(1e-9, Math.abs(b) * 1e-9));
-const T = { windows: 0, readings: 0, crowded: 0, signals: 0, equal: 0, different: 0, fMatch: 0, fDiff: 0, oMatch: 0, oDiff: 0 }; const diffs: string[] = [], per: string[] = [];
+const SIDES = { buy: 0, sell: 0 }; const T = { windows: 0, readings: 0, crowded: 0, signals: 0, equal: 0, different: 0, fMatch: 0, fDiff: 0, oMatch: 0, oDiff: 0 }; const diffs: string[] = [], per: string[] = [];
 for (const [coin, sym] of SYMS) {
   const f8 = mineFunding8(JSON.parse(readFileSync(`qa/fixtures/squeeze-2026-12-25/${sym.toLowerCase()}-funding.json`, 'utf8')) as Array<[number, string]>);
   const rawF = (JSON.parse(readFileSync(`qa/fixtures/squeeze-2026-12-25/${sym.toLowerCase()}-funding.json`, 'utf8')) as Array<[number, string]>).map(([t, r]) => ({ time: t, rate: +r }));
@@ -85,7 +85,7 @@ for (const [coin, sym] of SYMS) {
       const ctx = { coin, tf, tfMs, liqLevels: [], ...(af ? { fundingClass: af.fundingClass, fundingPct: af.fundingPct, ...(af.fundingPinned ? { fundingPinned: true } : {}) } : {}), ...(ao ? { oiChange6Pct: ao.oiChange6Pct, oiExtreme: ao.oiExtreme } : {}) };
       const a = FUNDING_OI_SQUEEZE.detect(cs.map(({ closeTime: _c, ...r }) => r), ctx as never);
       if (e.verdict === 'wait' && a.verdict === 'wait') continue;
-      sig++;
+      sig++; if ((e.verdict !== 'wait' ? e.verdict : a.verdict) === 'buy') SIDES.buy++; else SIDES.sell++;
       const p = a.params as Record<string, number | undefined>; const probs: string[] = [];
       if (e.verdict !== a.verdict) probs.push(`verdict ${a.verdict} vs ${e.verdict}`);
       else {
@@ -101,5 +101,6 @@ for (const [coin, sym] of SYMS) {
 }
 console.log(per.join('\n'));
 console.log(`TOTAL funding_oi_squeeze: windows ${T.windows}, both readings ${T.readings}, gate open (crowded) ${T.crowded}, windows with a signal in either answer ${T.signals}, equal ${T.equal}, different ${T.different}; funding class equal ${T.fMatch}, different ${T.fDiff}; OI extreme equal ${T.oMatch}, different ${T.oDiff}`);
+console.log(`BUY signal windows ${SIDES.buy}, SELL signal windows ${SIDES.sell}`);
 console.log(T.signals < 20 ? `TOO FEW signals to prove the trigger: ${T.signals}` : `enough signal windows: ${T.signals}`);
 console.log(diffs.length ? diffs.slice(0, 40).join('\n') : 'no differences');
