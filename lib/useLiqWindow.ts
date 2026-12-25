@@ -20,14 +20,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBucket[] | null; partial: boolean; loading: boolean; failed: boolean; at: number | null } {
   const key = `${coin}:${days}`;
   const [state, setState] = useState<{ key: string; entry: Entry | null; failed: boolean }>({ key: '', entry: null, failed: false });
+  /* Bumped when the held read reaches its 5 minutes, which runs the effect again and reads anew. */
+  const [expired, setExpired] = useState(0);
 
   useEffect(() => {
     if (days <= 1) return;
+    /* A CACHE HIT IS HELD IN STATE TOO, and a timer re-reads when it is 5 minutes old. Before, a hit returned without either: once the
+       cached read aged out the hook had no entry of its own, said "loading" for good and never read again. While the new read runs the
+       held levels stay on screen (state keeps them for this key); the new answer replaces them. */
+    const expireAt = (at: number) => setTimeout(() => setExpired(n => n + 1), Math.max(0, at + TTL_MS - Date.now()) + 50);
     const hit = CACHE.get(key);
-    if (hit && Date.now() - hit.at < TTL_MS) return;   // served from the cache at render
+    if (hit && Date.now() - hit.at < TTL_MS) {
+      setState({ key, entry: hit, failed: false });
+      const t = expireAt(hit.at);
+      return () => clearTimeout(t);
+    }
     const sb = getSupabase();
     if (!sb) { setState({ key, entry: null, failed: true }); return; }
     let cancelled = false;
+    let expiry: ReturnType<typeof setTimeout> | null = null;
     const since = Date.now() - days * DAY_MS;
     const names = storedCoinNames(coin.toUpperCase());
     const done = (rows: Array<{ side: string; usd: number; ts: number; price: number }>, partial: boolean) => {
@@ -35,6 +46,7 @@ export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBu
       const entry: Entry = { at: Date.now(), buckets: bucketWindowRows(rows, coin), partial };
       CACHE.set(key, entry);
       setState({ key, entry, failed: false });
+      expiry = expireAt(entry.at);
     };
     const fail = () => { if (!cancelled) setState({ key, entry: null, failed: true }); };
     /* The paged read of the stored rows: what ran before the function existed, and still answers if it is missing. */
@@ -59,8 +71,8 @@ export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBu
         done(rows, false);
       })
       .catch(() => { if (!cancelled) paged(); });
-    return () => { cancelled = true; };
-  }, [key, coin, days]);
+    return () => { cancelled = true; if (expiry) clearTimeout(expiry); };
+  }, [key, coin, days, expired]);
 
   if (days <= 1) return { buckets: null, partial: false, loading: false, failed: false, at: null };
   const cached = CACHE.get(key);
