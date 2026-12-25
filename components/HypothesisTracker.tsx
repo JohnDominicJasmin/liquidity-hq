@@ -58,6 +58,9 @@ const VERDICT_META: Record<string, { col: string }> = {
   UNCLEAR:      { col: 'var(--amber)' },
 };
 
+/* M6 (PM's review, 2026-12-25): the stored verdict codes are shown in the page's language; an unknown code is shown as it is. */
+const VERDICT_LABEL: Record<string, LabelKey> = { CONFIRMED: 'HYPOTHESIS_VERDICT_CONFIRMED', DISCONFIRMED: 'HYPOTHESIS_VERDICT_DISCONFIRMED', UNCLEAR: 'HYPOTHESIS_VERDICT_UNCLEAR' };
+
 const EV_META: Record<string, { icon: string; col: string; labelKey: LabelKey }> = {
   supporting: { icon: '↑', col: 'var(--green-2)', labelKey: 'HYPOTHESIS_TRACKER_EV_SUPPORTING' },
   against:    { icon: '↓', col: 'var(--red)', labelKey: 'HYPOTHESIS_TRACKER_EV_AGAINST' },
@@ -519,7 +522,7 @@ export default function HypothesisTracker() {
                     }}>{t(sm.labelKey)}</span>
                     {vm && (
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: vm.col }}>
-                        ● {h.grok_verdict}
+                        ● {h.grok_verdict && VERDICT_LABEL[h.grok_verdict] ? t(VERDICT_LABEL[h.grok_verdict]) : h.grok_verdict}
                       </span>
                     )}
                   </span>
@@ -576,7 +579,7 @@ export default function HypothesisTracker() {
                           fontSize: 'var(--fs-caption)', fontWeight: 800,
                           color: VERDICT_META[h.grok_verdict]?.col ?? 'var(--txt)',
                         }}>
-                          {t('HYPOTHESIS_TRACKER_AI_VERDICT_PREFIX', { verdict: h.grok_verdict })}
+                          {t('HYPOTHESIS_TRACKER_AI_VERDICT_PREFIX', { verdict: VERDICT_LABEL[h.grok_verdict] ? t(VERDICT_LABEL[h.grok_verdict]) : h.grok_verdict })}
                         </span>
                         {h.grok_confidence && (
                           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>· {h.grok_confidence}</span>

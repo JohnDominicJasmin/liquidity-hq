@@ -9,6 +9,7 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { apiErrorSentinel, apiErrorFromSentinel } from '@/lib/apiErrorText';
 import { dateLocale } from '@/lib/dateLocale';
+import type { LabelKey } from '@/lib/labelKeys';
 
 interface OnChainData {
   mvrv: number | null;
@@ -81,6 +82,10 @@ function MetricPill({ label, value, source }: { label: string; value: number | n
     </div>
   );
 }
+
+/* M6 (PM's review, 2026-12-25): the API's codes in the page's language; an unknown code is shown as it is. */
+const ONCHAIN_VERDICT_LABEL: Record<string, LabelKey> = { BULLISH: 'ONCHAIN_VERDICT_BULLISH', BEARISH: 'ONCHAIN_VERDICT_BEARISH', NEUTRAL: 'ONCHAIN_VERDICT_NEUTRAL' };
+const ONCHAIN_FLOW_LABEL: Record<string, LabelKey> = { INFLOW: 'ONCHAIN_FLOW_INFLOW', OUTFLOW: 'ONCHAIN_FLOW_OUTFLOW', NEUTRAL: 'ONCHAIN_FLOW_NEUTRAL' };
 
 export default function OnChainScore() {
   const { t, locale } = useLabels();
@@ -268,7 +273,7 @@ export default function OnChainScore() {
                 color: verdictCol,
                 marginBottom: 4,
               }}>
-                {data.verdict}
+                {ONCHAIN_VERDICT_LABEL[data.verdict] ? t(ONCHAIN_VERDICT_LABEL[data.verdict]) : data.verdict}
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5 }}>
                 {data.verdict_reasoning}
@@ -298,7 +303,7 @@ export default function OnChainScore() {
             <MetricPill label={t('ON_CHAIN_SCORE_NVT')}  value={data.nvt}  source={data.nvt_source}  />
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{t('ON_CHAIN_SCORE_EXCHANGE_FLOW_LABEL')}:</span>
-              <span style={{ color: flowCol, fontWeight: 700 }}>{flowIcon} {data.exchange_flow}</span>
+              <span style={{ color: flowCol, fontWeight: 700 }}>{flowIcon} {ONCHAIN_FLOW_LABEL[data.exchange_flow] ? t(ONCHAIN_FLOW_LABEL[data.exchange_flow]) : data.exchange_flow}</span>
               <span style={{ opacity: 0.6 }}>- {data.exchange_flow_note}</span>
             </div>
             {data.active_addresses && (
