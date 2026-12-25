@@ -13,7 +13,8 @@ const KEY = 'TERMS_SECTION_TERMINATION_BODY';
 const sql = readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n');
 const dev = sql.slice(sql.indexOf('-- ===================== DEV ====================='));
 const rows: Record<string, string> = {};
-for (const m of dev.matchAll(/\('([A-Z0-9_]+)','([a-z]{2})','((?:[^']|'')*)'\)/g)) rows[m[2]] = m[3].replace(/''/g, "'");
+/* ONLY THE ROWS OF KEY (25 Dec: the DEV block of this migration ALSO holds rows of a second key, the refund text, after these; keyed by language alone the later row overwrote the Russian expectation and the spec went red against a correct page) */
+for (const m of dev.matchAll(/\('([A-Z0-9_]+)','([a-z]{2})','((?:[^']|'')*)'\)/g)) if (m[1] === KEY) rows[m[2]] = m[3].replace(/''/g, "'");
 const S1 = 'If we terminate or suspend your account for a breach of these Terms, you are not entitled to a refund of the current billing period.';
 const S2 = 'If we withdraw the service entirely, we will refund the unused portion of any period you have paid for.';
 

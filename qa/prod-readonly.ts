@@ -93,7 +93,8 @@ export type Needs = 'none' | 'pro' | 'free';
 /** Specs that may run against production. `needs` is the account tier the spec signs in as
  *  (fixture A is Pro, B is free); 'none' is anonymous. */
 export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; note?: string }> = [
-{ spec: 'site-sweep-public', needs: 'none', note: 'the whole-site sweep, the public pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-bar-control', needs: 'none', note: 'control of the sweep bottom-bar check: GETs of public pages, then removes padding in the page with a style tag (nothing is sent); no write' },
+  { spec: 'site-sweep-public', needs: 'none', note: 'the whole-site sweep, the public pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'site-sweep-app-out', needs: 'none', note: 'the whole-site sweep, the app pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'site-sweep-intl', needs: 'none', note: 'the whole-site sweep, the language pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'site-sweep-hidden', needs: 'none', note: 'the hidden pages: only their redirect and that nothing links to them; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
@@ -204,6 +205,10 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'site-sweep-app-pro': 'the whole-site sweep as the Pro fixture account: there is no such account on production',
   'site-sweep-ops': 'turns a normal fixture account away from /ops and /admin: there is no such account on production',
   'pay3594-owed-mail': 'writes and deletes rows in the LOCAL runner database only (throwaway accounts and webhook event rows) and runs the owed-mail job with recorder senders; skips unless the app points at 127.0.0.1 / localhost',
+  'dry-powder-language-86': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the dry powder routes; row 86; dispatch-only',
+  'whale-labels-i1': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the exchange sockets; rows 65 and 66; dispatch-only',
+  'arena-a7-a9': 'launch gate A7 and A9: signs in as the A fixture (a dev-project account that does not exist on production) and drives the Arena on a runner build with the synthetic ticker; dispatch-only',
+  'settings-w1-stale-reread': 'signs in as the B fixture (a dev-project account that does not exist on production) and edits and restores its Account size on a runner build; dispatch-only',
   'calc-live-fill-3595': 'changes the coin and types nothing on the server; drives /calc on a runner build with the synthetic ticker; dispatch-only',
   'whop-no-outbound': 'counts requests to Whop hosts from a runner build with fake checkout links and signs in as the A and B fixtures; dispatch-only, local database',
   'pay3583-d5-checkout-return': 'signs in as the A and B fixtures and stubs the subscription and entitlement reads; local stack only',

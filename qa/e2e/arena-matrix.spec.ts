@@ -10,7 +10,7 @@
  *   O  labels the chart draws do not sit on top of each other (anchors closer than a label is wide and tall)
  * A failed check is NOT an exception: it is written as a [MATRIXFAIL] line (coin, tf, strategy, layers, indicators, the check, what was seen) with a screenshot, so one run lists every failure; the test fails at the end. Duplicates are grouped by the check and the symptom in the table. */
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy } from './_auth';
 import { stallGuard, STALLED } from './_stall';
 import { allCells, shard, LAYER_PRESETS, type Cell } from './_arenaMatrix';
 
@@ -66,13 +66,15 @@ async function run(page: Page, c: Cell, problems: string[]) {
     if (!locked) { await expect.poll(async () => /\bon\b/.test((await tfBtn.getAttribute('class')) ?? ''), { timeout: 20_000 }).toBe(true).catch(() => problems.push(`T|timeframe button ${c.tf} is not on after opening the page`)); }
     else note(`free-locked-tf:${c.tf}`);
     /* strategy */
-    step = 'strategy'; const sel = page.locator('[data-testid="strategy-set-select"]'); await sel.waitFor({ state: 'visible', timeout: 30_000 });
+    /* THE STRATEGY ROW IS THE ONE PICKER (#3496 / #3498, 22 Dec: the dropdown is gone; this step still waited for it, so every cell of the first final run died here after 30 s, 25 Dec) */
+    step = 'strategy'; const rowBtns = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]'); await rowBtns.first().waitFor({ state: 'visible', timeout: 30_000 });
     let strategyLocked = false;
-    /* a strategy the menu greys out for this coin/timeframe carries a reason in its title (StrategyPanel `na`): that is a stated state, not a hang (selectOption waits forever on a disabled option) */
-    const optState = c.strategy === 'auto' ? 'ok' : await sel.evaluate((el, id) => { const o = Array.from((el as HTMLSelectElement).options).find((x) => x.value === id); return o ? (o.disabled ? `disabled:${o.title}` : 'ok') : 'missing'; }, c.strategy).catch(() => 'unknown');
-    if (optState === 'missing') { problems.push(`S|${c.strategy} is not in the strategy menu`); strategyLocked = true; }
-    else if (optState.startsWith('disabled')) { strategyLocked = true; note(`strategy-greyed:${c.strategy}:${c.tf}`); if (optState.length < 12) problems.push(`S|${c.strategy} is greyed out at ${c.tf} on ${c.coin} with no reason shown`); }
-    else if (await sel.isEnabled()) { await sel.selectOption(c.strategy).catch((e) => problems.push(`S|could not pick ${c.strategy}: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); } else { strategyLocked = true; note('strategy-menu-disabled'); }
+    if (c.strategy !== 'auto') {
+      const sb = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${c.strategy}"]`).first();
+      if (!(await sb.count())) { problems.push(`S|${c.strategy} is not in the strategy row`); strategyLocked = true; }
+      else if (await sb.isDisabled()) { strategyLocked = true; note(`strategy-greyed:${c.strategy}:${c.tf}`); const why = `${(await sb.getAttribute('title')) ?? ''} ${(await sb.getAttribute('aria-label')) ?? ''}`.trim(); if (why.length < 12) problems.push(`S|${c.strategy} is greyed out at ${c.tf} on ${c.coin} with no reason shown`); }
+      else { await pickStrategy(page, c.strategy).catch((e) => problems.push(`S|could not pick ${c.strategy}: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); }
+    }
     /* layers */
     const L = LAYER_PRESETS[c.layers];
     step = 'layers'; const lockedLayers = new Set<string>();
@@ -137,7 +139,7 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
   if (LIMIT > 0) cells = cells.slice(0, LIMIT);
   console.log(`[ARENAMATRIX] plan ${PLAN} shard ${SI}/${SN}: ${cells.length} cases`);
   const open = async (): Promise<{ ctx: BrowserContext; page: Page }> => { const ctx = await signedInContext(browser, PLAN === 'pro' ? 'a' : 'b', { viewport: { width: VW, height: VW < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); page.on('crash', () => console.log('[ARENAMATRIX] the page CRASHED')); page.on('console', (m) => { if (m.text() === '[beat]') lastBeat = Date.now(); }); page.on('console', (m) => { if (/Maximum call stack|out of memory|Invalid array length|too much recursion|RangeError/i.test(m.text())) console.log(`[ARENAMATRIX] console: ${m.text().slice(0, 200)}`); }); return { ctx, page }; };
-  let s = await open(); let n = 0;
+  let s = await open(); let n = 0; let finished = 0; const firstSteps: string[] = [];
   for (const c of cells) {
     if (n > 0 && n % 40 === 0) { await s.ctx.close().catch(() => {}); s = await open(); }
     n++; const problems: string[] = [];
@@ -147,6 +149,9 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
       let shot: string | undefined; try { shot = `${c.id}`.replace(/[^a-z0-9._=+-]/gi, '_').slice(0, 120) + '.png'; await ti.attach(shot, { body: await s.page.screenshot({ animations: 'disabled' }), contentType: 'image/png' }); } catch { shot = undefined; }
       for (const p of problems) { const [check, saw] = [p.slice(0, p.indexOf('|')), p.slice(p.indexOf('|') + 1)]; fails.push({ cell: c.id, plan: c.plan, coin: c.coin, tf: c.tf, strategy: c.strategy, layers: c.layers, indicators: c.indicators, check, saw, shot }); console.log(`[MATRIXFAIL] ${JSON.stringify({ cell: c.id, check, saw })}`); }
     }
+    finished++;
+    /* A RUN WHERE EVERY CELL FAILS AT THE SAME STEP ENDS RED AT ONCE (PM, 25 Dec: the first final run lost 60 minutes on 75 cells that all died at the strategy step, and the cap cancelled the job): after the first 8 cells, if every one of them threw at the same step, stop and say so */
+    if (n <= 8) { const m = problems.map((x) => /the case threw at step (\w+)/.exec(x)?.[1]).find(Boolean); firstSteps.push(m ?? ''); if (n === 8 && firstSteps.every((x) => x && x === firstSteps[0])) throw new Error(`[ARENAMATRIX] ABORT: the first 8 cells all failed at the same step (${firstSteps[0]}): the matrix cannot drive the page, so it stops here instead of running into the job cap`); }
     if (n % 25 === 0) console.log(`[ARENAMATRIX] ${n}/${cells.length} done, ${fails.length} failure lines so far`);
   }
   await s.ctx.close().catch(() => {});
@@ -154,5 +159,8 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
   for (const [k, m] of [...taxonomy.entries()].slice(0, 60)) console.log(`[ARENAMATRIX] overlays ${k}: ${JSON.stringify(Object.fromEntries(m))}`);
   await ti.attach('matrix-failures.json', { body: JSON.stringify(fails, null, 1), contentType: 'application/json' });
   console.log(`[ARENAMATRIX] DONE ${PLAN} ${SI}/${SN}: ${cells.length} cases, ${new Set(fails.map((f) => f.cell)).size} with a failure, ${fails.length} failure lines`);
+  /* FEWER CELLS RUN THAN PLANNED IS A FAILURE (PM, 25 Dec): a shard that ends early or covers nothing must not read as a pass; a CANCELLED job (the 60-minute cap) never counts as passed, it has no result */
+  expect(cells.length, 'this shard has no cells: the plan or the shard number is wrong').toBeGreaterThan(0);
+  expect(finished, `only ${finished} of the ${cells.length} planned cells of this shard ran`).toBe(cells.length);
   expect(fails, 'the matrix found failures: see [MATRIXFAIL] lines and matrix-failures.json').toEqual([]);
 });

@@ -211,8 +211,8 @@ test.describe('#2197 price alerts cover the main coins only', () => {
     const cancel = page.getByRole('button', { name: /^Cancel$/i }).first();
     await expect(cancel, 'the alert form did not open on BTC, so there is nothing to close').toBeVisible({ timeout: 10_000 });
 
-    /* Drive the scanner: it opens on hover, filters by the search box, and each row has a stable test id. */
-    await page.getByTestId('scanner-trigger').hover();
+    /* Drive the scanner: a CLICK opens it on every device (25 Dec, #3603: the hover-open now starts only on a pointer that can hover and moves inside the bar, so on a phone the old hover opened nothing, by design); it filters by the search box, and each row has a stable test id. */
+    await page.getByTestId('scanner-trigger').click();
     const search = page.locator('input.clipped-row-search').first();
     await expect(search, 'the scanner flyout did not open').toBeVisible({ timeout: 10_000 });
     await search.fill('hk0700');

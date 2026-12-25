@@ -89,7 +89,8 @@ type Target = LabelCandidate & { open?: (page: import('@playwright/test').Page) 
  * not write app code, and a spec that re-derives the trigger from document order will keep finding new ways
  * to be wrong about it. */
 async function openScannerFlyout(page: import('@playwright/test').Page) {
-  await page.locator('span[aria-hidden="true"]').filter({ hasText: '▼' }).first().hover({ timeout: 15_000 });
+  /* 25 Dec: the trigger HAS a stable test handle now (data-testid="scanner-trigger"), and a CLICK opens the flyout on every device (the hover-open follows #3603: only a pointer that can hover, and only when it moves inside the bar). The first "▼" in document order is a hidden copy at 390 px: it was never the trigger. */
+  await page.getByTestId('scanner-trigger').click({ timeout: 15_000 });
   await expect(page.locator('.scanner-flyout'), 'the scanner flyout never appeared, so the hover missed the '
     + 'trigger or the 800ms timer was cancelled - any injected column header is absent for THAT reason, not '
     + 'because the /api/labels override failed')
