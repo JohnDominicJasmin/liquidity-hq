@@ -756,7 +756,8 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE RELEASE'S ENTRY, batches 2 and 3 as one release (owner via PM, 2026-12-25: everything goes to staging, then one launch). Text by Dev at PM's request; date and tag 2026-12-25 / v2026.12.25 set by PM; PM gives a new date on the release day if it slips (the date is the tag's UTC date, rule 22). Customer-visible lines only: nothing about jobs, tests or labels.
        ONE LINE PER PR, so a PR that does not make the release takes its line out: device clock #3530; loads with less movement #3548 #3551; taller chart #3566; phone header #3570; phone toolbar #3570; screen readers and keyboard #3575; five verdicts at 320 px #3524; Russian two rows #3572; VWAP call ended #3564; reason numbers #3526; perps sentence #3522; sound question #3565; chart text #3560; news bar buttons #3527; Morning Briefing #3553; Telegram link #3559; Upgrade page #3567; Terms #3531.
-       Added after the 25 Dec review: kept picks and Back #3590 #3592; Open Interest window #3591; RSI reversal markers #3588; last signal #3584; gold and stock panels #3585; chart alerts and levels #3587; liquidation and gamma numbers #3586; alert confirmations #3581; membership follow-through #3583; calendar and research words #3593; strategy marks #3596; AI texts, briefing language and phone fixes #3594. The line for #3595 is added only when it merges.
+       Added after the 25 Dec review: kept picks and Back #3590 #3592; Open Interest window #3591; RSI reversal markers #3588; last signal #3584; gold and stock panels #3585; chart alerts and levels #3587; liquidation and gamma numbers #3586; alert confirmations #3581; membership follow-through #3583; calendar and research words #3593; strategy marks #3596; AI texts, briefing language and phone fixes #3594; the hidden pages keep picks and typed values #3595 (in the kept-picks line); more translated text #3577.
+       Left out on purpose, no change a visitor sees or already covered by a line above: #3508 #3509 #3510 #3511 #3521 #3533 #3544 #3547 #3562 #3568 #3569 #3578 #3579 #3580 #3582 #3589 #3597.
        Left out on purpose: alert emails (#3536; they get a line when the mail sender is proven working), the late welcome email (#3537, internal), and work a visitor cannot see (#3512, #3573, #3574, #3556, #3558, #3557). */
     date: '2026-12-25',
     tag: 'v2026.12.25',
@@ -779,7 +780,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The Alerts page keeps its one-tap link to our Telegram bot, also right after an update.",
       "The Upgrade page shows how often your plan renews before the payment form, with one clear wording for refunds.",
       "The Terms of Service say more clearly how termination and refunds work.",
-      "What you pick or type on a page stays when you leave and come back, and Back closes only the window on top.",
+      "What you pick or type on a page stays when you leave and come back, also on the calculators, journal, scanner, funding and backtest pages, and Back closes only the window on top.",
+      "More of the app is shown in Korean, Chinese and Russian.",
       "On the Arena, Open Interest follows the chart's timeframe and says which window it shows.",
       "The chart's RSI reversal markers show only clear divergences.",
       "The Arena's last signal matches the newest mark on the chart.",
