@@ -15,6 +15,7 @@ import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy } from '
 import { stallGuard, STALLED } from './_stall';
 import { allCells, shard, LAYER_PRESETS, type Cell } from './_arenaMatrix';
 import { overlapProblems, isTag } from './_labelOverlap';
+import { FREE_SIGNAL_COINS } from '../../lib/signalCoinGate.ts';
 
 /* A QA SWEEP, NEVER PART OF THE DEFAULT SUITE (the 16-shard regression runs every spec file: this one would run the whole sweep in each shard). It runs only when the matrix_* inputs of local-db-e2e.yml are used, which set QA_SWEEP. */
 test.skip(!process.env.QA_SWEEP, 'a QA sweep: dispatch local-db-e2e.yml with the matrix_* inputs (matrix_plan / matrix_shard / matrix_only)');
@@ -66,6 +67,20 @@ async function setSwitch(page: Page, name: string, want: boolean): Promise<strin
   if (on !== want) { await chip.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await chip.click({ timeout: 10_000 }); await page.waitForTimeout(250); }   /* a covered or hidden button fails in 10 s with the reason, it does not hang the cell */
   return null;
 }
+/** A LOCKED LAYER ON A FREE ACCOUNT (PM, 26 Dec; arena/page.tsx: a press on S/R or Liq goes to openLayersGate when layersLocked): the press must OPEN THE UPGRADE WINDOW, the layer stays off (the caller treats it as locked: no line may be on the chart), and Escape must close the window and bring the page back, so the cell goes on with the other layers. */
+async function pressLockedLayer(page: Page, name: string, problems: string[]): Promise<string | null> {
+  const tb = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: LAYER_TOOLBAR[name] }).first();
+  let chip = tb; if (!(await tb.isVisible().catch(() => false))) { await openStrategyPanel(page); chip = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`, 'i') }).first(); }
+  if (!(await chip.count())) return `no ${name} switch`;
+  if (/arena-deep-locked/.test((await chip.getAttribute('class')) ?? '')) { note(`locked-switch:${name}`); return 'LOCKED'; }
+  if (await chip.isDisabled()) { note(`locked-disabled:${name}`); return 'LOCKED'; }
+  const gate = page.locator('[role="dialog"][aria-modal="true"]').first();
+  try { await chip.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await chip.click({ timeout: 10_000 }); } catch (e) { problems.push(`L|${name} on a locked coin cannot be pressed: ${String(e).replace(/\u001b\[[0-9;]*m/g, '').replace(/\s+/g, ' ').slice(0, 300)}`); return 'LOCKED'; }
+  const opened = await gate.waitFor({ state: 'visible', timeout: 6_000 }).then(() => true, () => false);
+  if (!opened) problems.push(`L|pressing ${name} on a locked coin (Free) did not open the upgrade window`);
+  else { await page.keyboard.press('Escape'); const closed = await gate.waitFor({ state: 'hidden', timeout: 6_000 }).then(() => true, () => false); if (!closed) { problems.push(`L|Escape did not close the upgrade window opened by ${name}`); await page.reload().catch(() => {}); } note(`locked-gate-ok:${name}`); }
+  await page.waitForTimeout(300); return 'LOCKED';
+}
 async function setStructure(page: Page, want: boolean) {
   const b = page.locator('button.klc-tool-btn[title="Toggle market structure breaks"]').first();
   if (!(await b.count())) return 'no Structure button';
@@ -101,9 +116,9 @@ async function run(page: Page, c: Cell, problems: string[]) {
       else { await pickStrategy(page, c.strategy).catch((e) => problems.push(`S|could not pick ${c.strategy}: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); }
     }
     /* layers */
-    const L = LAYER_PRESETS[c.layers];
+    const L = LAYER_PRESETS[c.layers]; const FREE_LOCKED = c.plan === 'free' && !(FREE_SIGNAL_COINS as readonly string[]).includes(c.coin);   /* a Free account on a coin outside FREE_SIGNAL_COINS: S/R and Liq are locked (arena/page.tsx layersLocked) */
     step = 'layers'; const lockedLayers = new Set<string>();
-    for (const [layer, name] of [['sr', 'S/R'], ['ema', 'EMA ribbon'], ['rsi', 'RSI'], ['liq', 'Liq clusters']] as const) { const r = await setSwitch(page, name, L[layer]); if (r === 'LOCKED') lockedLayers.add(layer); else if (r && !/not drawn/.test(r)) problems.push(`L|${r}`); else if (r) note(`liq-unavailable:${c.coin}`); }
+    for (const [layer, name] of [['sr', 'S/R'], ['ema', 'EMA ribbon'], ['rsi', 'RSI'], ['liq', 'Liq clusters']] as const) { const r = FREE_LOCKED && L[layer] && (layer === 'sr' || layer === 'liq') ? await pressLockedLayer(page, name, problems) : await setSwitch(page, name, L[layer]); if (r === 'LOCKED') lockedLayers.add(layer); else if (r && !/not drawn/.test(r)) problems.push(`L|${r}`); else if (r) note(`liq-unavailable:${c.coin}`); }
     const sr = await setStructure(page, L.structure); if (sr) problems.push(`L|${sr}`);
     /* indicators */
     const want = c.indicators === 'none' ? [] : c.indicators.split('+').flatMap((id) => (id === 'all-on' || id.length > 4 ? [] : [id.toUpperCase()]));
