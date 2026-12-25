@@ -216,18 +216,21 @@ const INJECTED = ['sb', 'T', 'live', 'ingestRow', 'setAlertsLoaded', 'setAlertsF
 /* the `fetch` the body sees: the route answers nothing, so the body takes its direct read through `sb` (the only read the cells below stand in for) */
 const routeDown = (): Promise<Response> => Promise.reject(new Error('stand-in: /api/news/recent is not reachable'));
 
-async function hydrate(answer: { data: unknown; error: unknown }) {
-  const ingested: unknown[] = [], loaded: unknown[] = [], failed: unknown[] = [];
-  const q = { from: () => q, select: () => q, gte: () => q, order: () => q, limit: () => Promise.resolve(answer) };
+/** what /api/news/recent answers in a cell: null = it cannot be reached (the cells above), otherwise a status and a body */
+type RouteAnswer = null | { status: number; body: unknown };
+async function hydrate(answer: { data: unknown; error: unknown }, route: RouteAnswer = null) {
+  const ingested: unknown[] = [], loaded: unknown[] = [], failed: unknown[] = []; let directReads = 0; const asked: string[] = [];
+  const q = { from: () => { directReads += 1; return q; }, select: () => q, gte: () => q, order: () => q, limit: () => Promise.resolve(answer) };
+  const routeFetch = (url: unknown): Promise<unknown> => { asked.push(String(url)); return route === null ? routeDown() : Promise.resolve({ ok: route.status >= 200 && route.status < 300, status: route.status, json: async () => route.body }); };
   /* `failed` RECORDS rather than no-ops, even though nothing asserts its contents yet. On today's
      `dev` the array simply stays empty, because `hydrateNews` does not call the setter until #2125
      lands. Recording now means the follow-up is assertions alone - and a spy that silently swallowed
      the value would be the same shape of defect this file exists to catch. */
   const fn = new Function(...INJECTED, `return (${HYDRATE_SRC});`)(
     q, { news: 'lhq_news' }, true, (row: unknown) => ingested.push(row),
-    (v: unknown) => loaded.push(v), (v: unknown) => failed.push(v), routeDown) as () => Promise<void>;
+    (v: unknown) => loaded.push(v), (v: unknown) => failed.push(v), routeFetch) as () => Promise<void>;
   await fn();
-  return { ingested, loaded, failed };
+  return { ingested, loaded, failed, directReads, asked };
 }
 
 test('N0. CONTRACT: every setter the extracted body calls is one this harness injects', () => {
@@ -304,4 +307,49 @@ test('N3. no Supabase client means no news was read: that early return does not 
 test('N4. a feed left unloaded is read again: the 5 s fallback re-runs hydrateNews while alertsLoaded is false', () => {
   const fallback = providerOnce(/const hydrateFallback = setTimeout\(\(\) => \{([\s\S]*?)\}, (\d+)\);/, 'the hydrate fallback timer');
   assert.match(fallback[1], /if \(!alertsLoadedRef\.current\) hydrateNews\(\);/, 'a failed first read is never retried');
+});
+
+/* ── N6. the route path of hydrateNews (#3512): /api/news/recent answers a FRESH list, a STALE list, or an error ───────────────────────────────────────────────
+ * THE RULES, from the PR (the comments in components/NewsProvider.tsx written with it):
+ *   - a list the route answers is used INSTEAD of the direct read: its stories are ingested oldest first and the feed is marked loaded, not failed;
+ *   - A LIST THE SERVER HELD BECAUSE ITS OWN READ FAILED (`stale: true`, up to 30 minutes old) IS NOT A GOOD READ: its stories are shown, but the feed's status is the one a failed refresh has always had (alertsFailed, alertsLoaded left as it was), so nothing
+ *     reports "all clear" or "no news" from a list that may be missing the last half hour;
+ *   - IF THE ROUTE CANNOT BE REACHED, OR ANSWERS ANYTHING BUT A LIST, the direct read runs exactly as it did before (and decides). */
+const NEW_FIRST = [{ dedup_key: 'new' }, { dedup_key: 'old' }];
+test('N6a. a FRESH list from the route: used instead of the direct read, oldest first, the feed loaded and not failed (an empty fresh list is a real "no news")', async () => {
+  const r = await hydrate({ data: null, error: { code: 'X', message: 'the direct read must not be needed' } }, { status: 200, body: { rows: NEW_FIRST } });
+  assert.deepEqual(r.asked, ['/api/news/recent'], 'the route was not asked first');
+  assert.equal(r.directReads, 0, 'the direct read ran although the route answered a list');
+  assert.deepEqual(r.ingested, [{ dedup_key: 'old' }, { dedup_key: 'new' }], 'the stories are not ingested oldest first');
+  assert.deepEqual(r.loaded, [true], 'a fresh list must mark the feed loaded'); assert.deepEqual(r.failed, [false], 'a fresh list must clear alertsFailed');
+  const empty = await hydrate({ data: null, error: { code: 'X', message: 'not needed' } }, { status: 200, body: { rows: [], stale: false } });
+  assert.deepEqual(empty.loaded, [true], 'an empty FRESH list is a real "no news" and marks the feed loaded'); assert.deepEqual(empty.failed, [false]); assert.deepEqual(empty.ingested, []);
+});
+
+test('N6b. a STALE list from the route: its stories are shown, but the feed is failed and NOT loaded (nothing says "no news" from a list that may miss the last half hour)', async () => {
+  for (const rows of [NEW_FIRST, []]) {
+    const r = await hydrate({ data: null, error: { code: 'X', message: 'not needed' } }, { status: 200, body: { rows, stale: true } });
+    assert.equal(r.directReads, 0, 'the direct read ran although the route answered a list');
+    assert.deepEqual(r.ingested, [...rows].reverse(), `stale list of ${rows.length}: its stories must still be shown, oldest first`);
+    assert.deepEqual(r.loaded, [], `stale list of ${rows.length}: the feed must NOT be marked loaded (an empty stale list read as "no news" is the defect)`);
+    assert.deepEqual(r.failed, [true], `stale list of ${rows.length}: the feed must be marked failed, as after a failed refresh`);
+  }
+  /* a `stale` that is not the boolean true is not stale (the route says exactly true) */
+  const notTrue = await hydrate({ data: null, error: null }, { status: 200, body: { rows: NEW_FIRST, stale: 'yes' } });
+  assert.deepEqual(notTrue.loaded, [true], 'a stale value that is not the boolean true must not turn the list into a failed read');
+});
+
+test('N6c. the route unreachable, refused, or not a list: the direct read runs exactly as before and decides', async () => {
+  const good = { data: [{ dedup_key: 'x' }], error: null }; const bad = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+  /* the route answers an error status, even one whose body carries rows: those rows are NOT used */
+  const refused = await hydrate(good, { status: 503, body: { rows: [{ dedup_key: 'from-the-refused-route' }] } });
+  assert.equal(refused.directReads, 1, 'a refused route must fall back to the direct read'); assert.deepEqual(refused.ingested, [{ dedup_key: 'x' }], 'rows from an error answer were used'); assert.deepEqual(refused.loaded, [true]);
+  /* a 200 that is not a list: the direct read */
+  for (const body of [{ rows: 'not a list' }, {}, null, { rows: { a: 1 } }]) {
+    const r = await hydrate(good, { status: 200, body });
+    assert.equal(r.directReads, 1, `an answer of ${JSON.stringify(body)} is not a list: the direct read must run`); assert.deepEqual(r.ingested, [{ dedup_key: 'x' }]); assert.deepEqual(r.loaded, [true]);
+  }
+  /* the route down and the direct read failing: failed, never loaded (the rule of N1 and N5 holds behind the route too) */
+  const both = await hydrate(bad, { status: 503, body: {} });
+  assert.equal(both.directReads, 1); assert.deepEqual(both.loaded, [], 'a failed direct read behind a refused route must not mark the feed loaded'); assert.deepEqual(both.failed, [true]);
 });
