@@ -73,8 +73,7 @@ function makeDb(opts: {
       if (opts.rpcError) return Promise.resolve({ data: null, error: { message: opts.rpcError } });
       return Promise.resolve({ data: opts.rpcResult ?? (args.p_rows as unknown[]).length, error: null });
     },
-  };
-  return spy;
+  } as unknown as ResolverDb;   // the read chain differs between dev (eq, lte, limit) and the server PR (eq, gte, lte, order, limit): the stand-in is typed by cast so it checks on both
 }
 
 const COL24 = 'resolved_24h', COL48 = 'resolved_48h';
