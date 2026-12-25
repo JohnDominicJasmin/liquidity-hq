@@ -34,7 +34,10 @@ test('T2. EMA hook: a failure keeps a good signal with its age; a loading, error
   assert.deepEqual(reduce(good), { ...good, staleSince: 4242 }, 'a good signal must stay, marked with the last confirmation'); assert.equal(reduce(good).error, null, 'a kept signal is not an error');
   assert.deepEqual(reduce({ ...good, staleSince: 100 }), { ...good, staleSince: 100 }, 'a repeated failure keeps the ORIGINAL time');
   for (const prev of [LOADING, { ...good, loading: true }, { ...good, error: 'X' }, { ...good, verdict: 'LOADING' }]) { const r = reduce(prev); assert.equal(r.loading, false); assert.match(String(r.error), /boom/, `${JSON.stringify(prev)}: must be the unavailable state`); assert.equal('staleSince' in r, false); }
-  assert.match(ema, /useEffect\(\(\) => \{ if \(!sig\.loading && !sig\.error && sig\.staleSince == null\) lastGoodAtRef\.current = Date\.now\(\); \}, \[sig\]\);/, 'the last-confirmed time stops following the signal once it is stale (or it would read "just now" forever)');
+  /* RE-ANCHORED 2026-12-25 (#3580 E3b): the last-confirmed time is set ONLY on the load success path, just before the candles are kept; it no longer follows every signal change (a funding tick re-derives the signal and must not move it). */
+  assert.match(ema, /lastGoodAtRef\.current = Date\.now\(\);\s*candlesRef\.current = \{ coin, tf, cRibbon, c1d \};/, 'the last-confirmed time is set on the load success path, right before the candles are kept');
+  assert.equal((ema.match(/lastGoodAtRef\.current = Date\.now\(\)/g) ?? []).length, 1, 'exactly one place sets the last-confirmed time');
+  assert.doesNotMatch(ema, /useEffect\(\(\) => \{[^}]*lastGoodAtRef\.current = Date\.now\(\)[^}]*\}, \[sig\]\)/, 'no effect follows every signal change to move the last-confirmed time (it would read "just now" forever after a funding tick)');
 });
 test('T3. the retry: 45 s after a failure; after a success the wait runs to the close PLUS the settle time and one second (CLOSE_SKEW_MS + 1 s, floored at 5 s)', () => {
   /* RE-PINNED for E1 (Arena numbers) and #3580 (Dev's rule: close + CLOSE_SKEW_MS + 1 s): this pinned "+ 2_000". The rule is the PM statement "at a candle close the verdict never uses the unfinished candle": the klines route hands out the just-closed candle CLOSE_SKEW_MS after the boundary

@@ -393,7 +393,10 @@ export function useEMAStrategy(
   /* WHEN THE CANDLES WENT STALE (PM's review, 2026-12-25): set by a failed load, cleared ONLY by a successful one. A recompute from a new funding or OI figure keeps it, or it cleared the age line
      while the candles were still the old ones. */
   const staleSinceRef = useRef<number | null>(null);
-  useEffect(() => { if (!sig.loading && !sig.error && sig.staleSince == null) lastGoodAtRef.current = Date.now(); }, [sig]);
+  /* WHOSE SIGNAL IT IS (QA, E2b): the coin and timeframe the effect below last started for. On the render right after a switch, `sig` is still the previous coin's; until the effect has reset or
+     recomputed it, the hook answers loading instead of the other coin's numbers. */
+  const sigKeyRef = useRef('');
+  /* the time of the last SUCCESSFUL candle read (QA, E3b): set where a load succeeds, not on every signal change, so a funding or OI recompute does not move the stale mark's age */
 
   // Live inputs read at compute time. Funding/OI tick frequently and the anti-chop
   // toggle swaps filter params - none of those need new candles, so they must not be
@@ -1103,6 +1106,7 @@ export function useEMAStrategy(
     const cacheHit = !!cached && sameCandle(cached.fetchedAt, intervalMs, Date.now());
 
     staleSinceRef.current = null;   // a new coin or timeframe starts fresh
+    sigKeyRef.current = `${coin}|${tf}`;
     if (cacheHit) {
       candlesRef.current = { coin, tf, cRibbon: cached.cRibbon, c1d: cached.c1d };
       computeRef.current();
@@ -1147,6 +1151,7 @@ export function useEMAStrategy(
         }
         lateLoad = endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
+        lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
         staleSinceRef.current = null;
         computeRef.current();
@@ -1210,7 +1215,7 @@ export function useEMAStrategy(
      // until the next funding tick, which for a dead feed never comes.
   }, [fundingRate, oiPct, spreadMinPct, atrMult, persistBoost, selection, feedGraceOver, indicatorParams]);
 
-  return sig;
+  return sigKeyRef.current === `${coin}|${tf}` ? sig : STRATEGY_LOADING;
 }
 
 /* ── Grok context summary line ───────────────────────────────────────────── */
