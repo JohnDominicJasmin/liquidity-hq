@@ -418,7 +418,7 @@ function ArenaContent() {
      to the ref before the clear runs. Carrying the coin makes staleness impossible rather than
      brief, and independent of effect order, the same way `chartAlertsCoinRef` does it. */
   const oi1hDataRef   = useRef<{ coin: CoinId | null; pct: number | null; signal: string }>({ coin: null, pct: null, signal: '-' });
-  const msDataRef     = useRef<MSData | null>(null);
+  const msDataRef     = useRef<{ coin: CoinId; d: MSData } | null>(null);   // stamped with the coin the panel computed it for (PM's review, 2026-12-25)
   // State, not a ref: the Confluence Score re-renders on it. Sourced from the
   // chart rather than recomputed here so the score votes on the same break the
   // chart marks, on whichever timeframe is being viewed.
@@ -504,7 +504,7 @@ function ArenaContent() {
     window.addEventListener('resize', apply);
     return () => { ro?.disconnect(); window.removeEventListener('resize', apply); root.style.removeProperty('--arena-rail-clear'); };
   }, []);
-  const absDataRef    = useRef<AbsorptionData | null>(null);
+  const absDataRef    = useRef<{ coin: CoinId; d: AbsorptionData } | null>(null);
   const emaSignalRef  = useRef<StrategySignal>(STRATEGY_LOADING);
   /* The strategy selection lives here rather than inside StrategyPanel
      because five things need it and four of them are outside that component:
@@ -1312,16 +1312,20 @@ function ArenaContent() {
   useEffect(() => {
     if (!emaSignal.loading) emaSignalRef.current = emaSignal;
   }, [emaSignal]);
+  /* A COIN SWITCH EMPTIES IT (PM's review, 2026-12-25): declared after the sync above, so on the switch's own render the previous coin's signal is written and then cleared; the next signal
+     the hook delivers is the new coin's. The AI read never sends one coin's ribbon under another coin's name. */
+  useEffect(() => { emaSignalRef.current = STRATEGY_LOADING; }, [selectedCoin]);
 
   /* ── Market Structure data callback - keeps ref in sync without re-renders ── */
+  /* stamped with the coin the panel is showing now: its own run guard drops a previous coin's late answer, so a report that arrives is for this coin */
   const handleMsData = useCallback((d: MSData | null) => {
-    msDataRef.current = d;
-  }, []);
+    msDataRef.current = d ? { coin: selectedCoin, d } : null;
+  }, [selectedCoin]);
 
   /* ── Absorption Detector data callback ── */
   const handleAbsData = useCallback((d: AbsorptionData | null) => {
-    absDataRef.current = d;
-  }, []);
+    absDataRef.current = d ? { coin: selectedCoin, d } : null;
+  }, [selectedCoin]);
 
 
   /* ── Persist history in sessionStorage (survives nav away + back), under the account that made the reads ── */
@@ -1858,7 +1862,7 @@ function ArenaContent() {
         return (pct >= 0 ? '+' : '') + pct.toFixed(2) + '% · ' + signal;
       })(),
       marketStructure: (() => {
-        const ms = msDataRef.current;
+        const ms = msDataRef.current?.coin === selectedCoin ? msDataRef.current.d : null;
         if (!ms) return '-';
         let s = ms.bias;
         if (ms.lastEvent) {
@@ -1871,7 +1875,7 @@ function ArenaContent() {
         return s;
       })(),
       absorptionScore: (() => {
-        const ab = absDataRef.current;
+        const ab = absDataRef.current?.coin === selectedCoin ? absDataRef.current.d : null;
         if (!ab || ab.label === 'None') return 'None';
         let s = `${ab.label} ${ab.type === 'accumulation' ? 'ACCUMULATION' : ab.type === 'distribution' ? 'DISTRIBUTION' : ''} (${ab.score}/100)`;
         if (ab.duration > 0) {

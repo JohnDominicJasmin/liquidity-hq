@@ -137,7 +137,10 @@ export default function MarketStructure({ coin, onData }: Props) {
   const cbRef = useRef(onData);
   useEffect(() => { cbRef.current = onData; }, [onData]);
 
+  /* ONE RUN AT A TIME, FOR ONE COIN (PM's review, 2026-12-25): a slow answer for the previous coin is dropped: only the current coin's run reports. */
+  const runRef = useRef(0);
   const load = useCallback(async () => {
+    const run = ++runRef.current;
     setLoading(true); setErr('');
     try {
       const binSym = BINANCE_SYMS[coin] as string | undefined;
@@ -176,14 +179,16 @@ export default function MarketStructure({ coin, onData }: Props) {
         throw new Error('No data source for ' + coin);
       }
 
+      if (run !== runRef.current) return;
       const ms = analyzeStructure(candles);
       setData(ms);
       cbRef.current?.(ms);
     } catch (e) {
+      if (run !== runRef.current) return;
       setErr(e instanceof Error ? e.message : 'Failed');
       cbRef.current?.(null);
     } finally {
-      setLoading(false);
+      if (run === runRef.current) setLoading(false);
     }
   }, [coin]);
 
@@ -191,7 +196,7 @@ export default function MarketStructure({ coin, onData }: Props) {
   useEffect(() => {
     load();
     const iv = setInterval(load, 4 * 60 * 60 * 1000);
-    return () => clearInterval(iv);
+    return () => { clearInterval(iv); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */
