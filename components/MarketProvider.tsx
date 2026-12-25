@@ -100,6 +100,10 @@ export default function MarketProvider(
   { children, enabled = true }: { children: React.ReactNode; enabled?: boolean },
 ) {
   const [store, setStore] = useState<MarketStore>(defaultStore);
+  /* P5a (QA, #3592): whether the provider may still ask the network. A fresh load mounts it before the site config says maintenance; a read already out, or a
+     timer already set, checks this before its next request, so nothing new is asked once it is switched off. */
+  const enabledRef = useRef(enabled);
+  useEffect(() => { enabledRef.current = enabled; }, [enabled]);
   /* Mirror of `store` for callbacks that must read the CURRENT value without
      depending on it. fetchSnapshot needs to know whether a coin already has a
      price before deciding to seed one; depending on `store` would rebuild the
@@ -215,6 +219,7 @@ export default function MarketProvider(
   /* Hyperliquid, price and 24h change only, for the few rows with a proven same-asset quote (HL_PRICE_BACKUP). Asked for only the coins that still have no price
      six seconds after the main read, so a healthy load (socket and REST both answering) never makes this call for a coin that has a price. */
   const fetchPriceBackup = useCallback(async () => {
+    if (!enabledRef.current) return;   // P5a: switched off since the timer was set (maintenance, a data-free page)
     const need = Object.keys(HL_PRICE_BACKUP).filter(id => storeRef.current.coins[id as CoinId]?.price == null);
     if (!need.length) return;
     try {
@@ -1314,6 +1319,7 @@ export default function MarketProvider(
        requests of a signed-in /arena load). The batch route returns the same `list` (newest first) for every symbol in one cached fan-out. A failed batch leaves every coin's oiTrend null, which is what a
        failed per-symbol fetch did for that coin: unknown until the live 8-min poll builds its own two readings. */
     let klAll: Record<string, Array<Array<unknown>>> = {};
+    if (!enabledRef.current) return;   // P5a: the provider was switched off while the open-interest read was out (maintenance on a fresh load)
     try {
       const r = await fetch('/api/market/kline-batch?interval=5&limit=13', { signal: deadlineSignal(20_000) });
       if (r.ok) klAll = (await r.json()).data ?? {};
