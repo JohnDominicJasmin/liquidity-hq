@@ -145,8 +145,18 @@ test.describe('sign-off shots', () => {
       console.log(`[draw structure ${width} ${theme}] stub intercepted ${intercepted} call(s)`);
       /* A proposal label must be on screen BEFORE the shot, otherwise the image proves nothing about
          #2165: "Could not read the chart" is a different state wearing the same screenshot. */
-      await expect(p.locator('.klc-draw-item', { hasText: /Trend line/i }).first(),
+      /* AT 640 PX AND BELOW THE TOOLBAR'S OWN COPY OF THE ITEMS IS HIDDEN (#3502/#3570): the visible rows are in the Layers list (.klc-pmenu); .first() on the whole page found the hidden one (25 Dec, PM read the picture: "Trend line, 3 touches" was on screen). */
+      const itemSel = width <= 640 ? '.klc-pmenu .klc-draw-item' : '.klc-draw-item';
+      await expect(p.locator(itemSel, { hasText: /Trend line/i }).first(),
         'no structure label rendered - the stub was rejected (see the response shape) or the call never fired').toBeVisible({ timeout: 15_000 });
+      if (width <= 640) {
+        /* all three lines and Clear can be REACHED in the list: scrolled to, each one lies inside the window */
+        const rows = p.locator('.klc-pmenu .klc-draw-item'); const n = await rows.count();
+        expect(n, 'the Layers list shows fewer than the three proposed lines').toBeGreaterThanOrEqual(3);
+        for (let i = 0; i < 3; i++) { await rows.nth(i).scrollIntoViewIfNeeded({ timeout: 5_000 }); const b = await rows.nth(i).boundingBox(); expect(b && b.y >= 0 && b.y + b.height <= 844, `line ${i + 1} of the list cannot be reached on the phone (box ${JSON.stringify(b)})`).toBe(true); }
+        const clear = p.locator('.klc-pmenu').getByRole('button', { name: /clear/i }).first(); await clear.scrollIntoViewIfNeeded({ timeout: 5_000 }); const cb = await clear.boundingBox();
+        expect(cb && cb.y >= 0 && cb.y + cb.height <= 844, `Clear cannot be reached in the list (box ${JSON.stringify(cb)})`).toBe(true);
+      }
       const sfx = width === 1280 ? '' : `-${width}`;
       await shot(p, `draw-structure${sfx}-${theme}`);
       /* THE REAL DISMISS (#2192): Escape closes the menu, the lines stay. The button shows the lines are
