@@ -7,8 +7,8 @@
  *   W  (ru 320, ru 360, dark and light)  the five cells do not fit side by side:
  *        W1 the row carries data-vfit="wrap";  W2 its height equals the --vrow-h it set on itself, within 1 px;  W3 the gap from the lowest verdict text to the market line is under 30 px (the PR measured 24);
  *        W4 two rows of three: the cells have exactly two distinct tops, three on the first;  W5 the row has no sideways overflow (scrollWidth <= clientWidth) and the page does not scroll sideways;
- *   E  (ru at 390)  the PR says one line of five at 390 (measured with Windows fonts). The runner's fonts are wider and the five Russian cells do not fit on one line there (dev and the head both wrap), so this case accepts either state and judges it by its own rule:
- *        no data-vfit = O1-O3 below; data-vfit="wrap" = W1-W5 below. The strip the PR removes is judged either way.
+ *   E  (ru at 390)  PM ruling 2026-12-25: at ru 390 ONE LINE and TWO ROWS are both designed states (it depends on the font width; the runner's fonts are wider and wrap, the PR's Windows fonts did not). So the case accepts either state and judges it by its own rule:
+ *        no data-vfit = O1-O3 below (54 px, one line); data-vfit="wrap" = W1-W5 below (height = --vrow-h). Judged in EITHER state, in every case: G the gap from the lowest verdict text to the market line is under 30 px, X no text is cut (no cell or text wider than its box), T the mark is on its word's line.
  *   O  (en, ko, zh at 320, 360, 390)  "One line of five ... unchanged: same look, same 54 px":
  *        O1 no data-vfit attribute;  O2 the row is 54 px (+-1);  O3 the cells share one top (one line);
  *   T  (every case) a leading mark ("▲", "▼") is on the line of its word: the mark's line box and the first letter's share a top (+-2 px). Cells without a mark are not judged; the number judged is printed. If the runner build shows no mark at all the case says so (that part is then not checked here);
@@ -69,11 +69,12 @@ async function measure(browser: Browser, baseURL: string | undefined, c: Case) {
         const at = (idx: number): number | null => { let acc = 0; for (const n of nodes) { if (idx < acc + n.data.length) { const r = document.createRange(); r.setStart(n, idx - acc); r.setEnd(n, idx - acc + 1); const rs = r.getClientRects(); return rs.length ? Math.round(rs[0].top * 2) / 2 : null; } acc += n.data.length; } return null; };
         const mt = at(iMark), lt = at(iLetter); if (mt !== null && lt !== null) marks.push({ id: cells[i].getAttribute('data-verdict'), text: full.trim().slice(0, 40), markTop: mt, letterTop: lt });
       }
+      const cut = cells.map((e) => ({ id: e.getAttribute('data-verdict'), sw: e.scrollWidth, cw: e.clientWidth, tsw: (e.querySelector('.arena-verdict-text') as HTMLElement | null)?.scrollWidth ?? 0, tcw: (e.querySelector('.arena-verdict-text') as HTMLElement | null)?.clientWidth ?? 0 })).filter((c) => c.sw > c.cw + 1 || c.tsw > c.tcw + 1);
       const samples = (window as unknown as { __vrow: Array<[number, number]> }).__vrow;
       return {
         vfit: row.getAttribute('data-vfit'), rowH: Math.round(rr.height * 10) / 10, vrowH, vcols: row.style.getPropertyValue('--vcols'), scrollW: row.scrollWidth, clientW: row.clientWidth, pageScrollW: document.documentElement.scrollWidth, innerW: window.innerWidth,
         tops, distinctTops: Array.from(new Set(tops)).sort((a, b) => a - b), firstRowCount: tops.filter((x) => x === Math.min(...tops)).length, gap: strip ? Math.round((strip.getBoundingClientRect().top - lowest) * 10) / 10 : null,
-        cellTexts: cells.map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)), marks, rowHeightRange: samples.length ? [Math.min(...samples.map((s) => s[1])), Math.max(...samples.map((s) => s[1]))] : null, frames: samples.length,
+        cut, cellTexts: cells.map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)), marks, rowHeightRange: samples.length ? [Math.min(...samples.map((s) => s[1])), Math.max(...samples.map((s) => s[1]))] : null, frames: samples.length,
       };
     });
     return m;
@@ -88,6 +89,9 @@ for (const c of CASES) {
     // T: a mark stays on its word's line (judged only where the build shows one)
     for (const k of m.marks) expect(Math.abs(k.markTop - k.letterTop), `T: in the "${k.id}" cell ("${k.text}") the mark is on a different line from its first word (mark top ${k.markTop}, letter top ${k.letterTop})`).toBeLessThanOrEqual(2);
     expect(m.pageScrollW, `the page scrolls sideways (${m.pageScrollW} > ${m.innerW})`).toBeLessThanOrEqual(m.innerW);
+    expect(m.cut, `X: text is cut in ${JSON.stringify(m.cut)} (scroll width over client width)`).toEqual([]);
+    expect(m.gap, 'G: no market line to measure the gap to').not.toBeNull();
+    expect(m.gap!, `G: ${m.gap} px between the lowest verdict text and the market line (under 30 in either state)`).toBeLessThan(30);
     const asWrap = c.kind === 'W' || (c.kind === 'E' && m.vfit === 'wrap');
     if (asWrap) {
       expect(m.vfit, `W1: the five Russian cells do not fit on one line at ${c.w} px, so the row must carry data-vfit="wrap" (it has ${JSON.stringify(m.vfit)})`).toBe('wrap');
