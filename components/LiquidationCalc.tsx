@@ -8,6 +8,7 @@ import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcLiquidation, type LiqDir } from '@/lib/liquidationCalc';
 import { capInput } from '@/lib/calcInput';
+import { useKeptChoice, useKeptText, readKeptText, writeKept } from '@/lib/useKeptChoice';
 
 type Dir = LiqDir;
 
@@ -29,10 +30,11 @@ function fmtUSD(v: number) {
 export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [dir,      setDir]      = useState<Dir>('long');
-  const [entry,    setEntry]    = useState('');
-  const [margin,   setMargin]   = useState('');
-  const [leverage, setLeverage] = useState('10');
+  /* V13 (navigation plan, 2026-12-25): what was typed stays for this browser tab; signing out clears it. The maintenance margin is filled per coin and is not kept. */
+  const [dir,      setDir]      = useKeptChoice<Dir>('calc_liq_dir', 'long', ['long', 'short']);
+  const [entry,    setEntry]    = useKeptText('calc_liq_entry');
+  const [margin,   setMargin]   = useKeptText('calc_liq_margin');
+  const [leverage, setLeverage] = useKeptText('calc_liq_leverage', '10');
   const [mmr,      setMmr]      = useState('0.5');
   // 142w: the maintenance margin starts as Bybit's first-tier rate for the chosen coin (labelled as such), and stays 0.5 when it cannot be read or once the visitor edits it.
   const [mmrTyped,  setMmrTyped]  = useState(false);
@@ -57,6 +59,8 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   // so later price ticks don't overwrite what the user is editing.
   useEffect(() => {
     if (!coin) return;
+    if (readKeptText('calc_liq_seed') === coin) return;   // V13: already filled for this coin; the kept entry stays
+    writeKept('calc_liq_seed', coin);
     const p = store.coins[coin]?.price;
     /* THE SAME PRICE THE BADGE SHOWS, rounded to the coin's decimals (QA page 2: the box printed 3503.995727 while the badge read 3,504.10). */
     if (p != null) setEntry(p.toFixed(COIN_DEC[coin]));

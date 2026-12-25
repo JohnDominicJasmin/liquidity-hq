@@ -85,7 +85,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
     set('entry', entry);
     set('stop',  stop);
     set('tp',    tp);
-    window.history.replaceState(null, '', url.toString());
+    window.history.replaceState(window.history.state, '', url.toString());   // V13: keep the entry's state (Next's and the Back marks)
   }, [account, riskPct, entry, stop, tp]);
 
   const saveAccount = (v: string) => {

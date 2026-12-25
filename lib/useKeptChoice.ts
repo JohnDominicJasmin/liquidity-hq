@@ -51,3 +51,30 @@ export function useKeptText(name: string, initial = ''): [string, (next: string)
   }, [name]);
   return [value, choose];
 }
+
+/** V13: the raw kept text under `name`, or null (no value, or storage blocked). */
+export function readKeptText(name: string): string | null {
+  try { return sessionStorage.getItem(KEPT_PREFIX + name); } catch { return null; }
+}
+
+/** V13: a small kept JSON value (the DCA rows). `valid` checks what was read back; anything else is ignored. Functional updates are supported. */
+export function useKeptJson<T>(name: string, initial: T, valid: (v: unknown) => v is T, maxChars = 2000): [T, (next: T | ((prev: T) => T)) => void] {
+  const [value, setValue] = useState<T>(initial);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(KEPT_PREFIX + name);
+      if (raw === null || raw.length > maxChars) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (valid(parsed)) setValue(parsed);
+    } catch { /* storage blocked or not JSON: ignored */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+  const choose = useCallback((next: T | ((prev: T) => T)) => {
+    setValue(prev => {
+      const v = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
+      try { const s = JSON.stringify(v); if (s.length <= maxChars) sessionStorage.setItem(KEPT_PREFIX + name, s); } catch { /* storage blocked */ }
+      return v;
+    });
+  }, [name, maxChars]);
+  return [value, choose];
+}

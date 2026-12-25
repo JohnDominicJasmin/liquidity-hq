@@ -5,6 +5,7 @@ import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcPnl, type PnLDir } from '@/lib/pnlCalc';
+import { useKeptChoice, useKeptText, readKeptText, writeKept } from '@/lib/useKeptChoice';
 
 type Dir = PnLDir;
 
@@ -18,11 +19,12 @@ function fmtQ(v: number) {
 export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [dir,      setDir]      = useState<Dir>('long');
-  const [entry,    setEntry]    = useState('');
-  const [exit,     setExit]     = useState('');
-  const [margin,   setMargin]   = useState('');
-  const [leverage, setLeverage] = useState('1');
+  // V13: kept for this browser tab; signing out clears it.
+  const [dir,      setDir]      = useKeptChoice<Dir>('calc_pnl_dir', 'long', ['long', 'short']);
+  const [entry,    setEntry]    = useKeptText('calc_pnl_entry');
+  const [exit,     setExit]     = useKeptText('calc_pnl_exit');
+  const [margin,   setMargin]   = useKeptText('calc_pnl_margin');
+  const [leverage, setLeverage] = useKeptText('calc_pnl_leverage', '1');
 
   const livePrice = coin ? (store.coins[coin]?.price ?? null) : null;
 
@@ -31,6 +33,8 @@ export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
   // live price whenever the shared pick changes, including on mount.
   useEffect(() => {
     if (!coin) return;
+    if (readKeptText('calc_pnl_seed') === coin) return;   // V13: already filled for this coin
+    writeKept('calc_pnl_seed', coin);
     const p = store.coins[coin]?.price;
     if (p != null) setEntry(String(p));
     // eslint-disable-next-line react-hooks/exhaustive-deps

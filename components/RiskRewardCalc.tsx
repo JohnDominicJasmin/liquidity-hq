@@ -7,6 +7,7 @@ import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcRiskReward } from '@/lib/riskReward';
 import { capInput } from '@/lib/calcInput';
+import { useKeptText, readKeptText, writeKept } from '@/lib/useKeptChoice';
 
 function fmtUSD(v: number) {
   // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
@@ -19,10 +20,11 @@ function fmtUSD(v: number) {
 export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [entry,  setEntry]  = useState('');
-  const [sl,     setSl]     = useState('');
-  const [tp,     setTp]     = useState('');
-  const [winRate, setWinRate] = useState('50');
+  // V13: kept for this browser tab; signing out clears it.
+  const [entry,  setEntry]  = useKeptText('calc_rr_entry');
+  const [sl,     setSl]     = useKeptText('calc_rr_sl');
+  const [tp,     setTp]     = useKeptText('calc_rr_tp');
+  const [winRate, setWinRate] = useKeptText('calc_rr_winrate', '50');
   /* THE 50 IS A STARTING VALUE, NOT THE READER'S (path 17): until they type or pick a win rate, the verdict says the rate is assumed. */
   const [winRateChosen, setWinRateChosen] = useState(false);
 
@@ -43,8 +45,11 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
   const [seededCoin, setSeededCoin] = useState<CoinId | ''>('');
   if (coin && coin !== seededCoin) {
     setSeededCoin(coin);
-    const p = store.coins[coin]?.price;
-    if (p != null) setEntry(String(p));
+    if (readKeptText('calc_rr_seed') !== coin) {   // V13: a coin already filled keeps its kept entry
+      writeKept('calc_rr_seed', coin);
+      const p = store.coins[coin]?.price;
+      if (p != null) setEntry(String(p));
+    }
   }
 
   const result = calcRiskReward(

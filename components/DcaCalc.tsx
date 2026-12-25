@@ -4,11 +4,14 @@ import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, D
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import EmptyState from '@/components/EmptyState';
 import { useLabels } from '@/lib/labels';
+import { useKeptJson, useKeptText, readKeptText, writeKept } from '@/lib/useKeptChoice';
 
 interface Entry { price: string; qty: string; }
 
 const EMPTY_ENTRY: Entry = { price: '', qty: '' };
 const MAX_ENTRIES = 8;
+const isEntryRows = (v: unknown): v is Entry[] =>
+  Array.isArray(v) && v.length >= 1 && v.length <= MAX_ENTRIES && v.every(r => !!r && typeof r === 'object' && typeof (r as Entry).price === 'string' && typeof (r as Entry).qty === 'string' && (r as Entry).price.length <= 40 && (r as Entry).qty.length <= 40);
 
 function fmtUSD(v: number) {
   // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
@@ -23,10 +26,11 @@ function fmtPct(v: number) {
 export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [entries, setEntries] = useState<Entry[]>([
+  // V13: the rows and the price are kept for this browser tab; signing out clears them.
+  const [entries, setEntries] = useKeptJson<Entry[]>('calc_dca_rows', [
     { ...EMPTY_ENTRY }, { ...EMPTY_ENTRY },
-  ]);
-  const [currentPrice, setCurrentPrice] = useState('');
+  ], isEntryRows);
+  const [currentPrice, setCurrentPrice] = useKeptText('calc_dca_price');
 
   const livePrice = coin ? (store.coins[coin]?.price ?? null) : null;
 
@@ -36,6 +40,8 @@ export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
   // alone - those are the user's own past purchase prices, not live data.
   useEffect(() => {
     if (!coin) return;
+    if (readKeptText('calc_dca_seed') === coin) return;   // V13: already filled for this coin
+    writeKept('calc_dca_seed', coin);
     const p = store.coins[coin]?.price;
     if (p != null) setCurrentPrice(String(p));
     // eslint-disable-next-line react-hooks/exhaustive-deps
