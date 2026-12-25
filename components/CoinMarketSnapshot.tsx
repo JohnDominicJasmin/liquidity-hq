@@ -2,7 +2,8 @@
 import type { ReactNode } from 'react';
 import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, CoinId, fmtPrice, COIN_DEC, classifyFunding, FUNDING_TIP_KEY } from '@/lib/marketStore';
-import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
+import { oi1hSignal } from '@/lib/useOI1h';
+import { useOIWindow } from '@/lib/useOIWindow';
 import { oiTrend1h } from '@/lib/oiTrend1h';
 import { currencyPrefix, arenaPriceUnit } from '@/lib/coins';
 import ReadingGap from '@/components/ReadingGap';
@@ -34,11 +35,14 @@ const OI_TREND_META: Record<string, { txtKey: LabelKey; subKey: LabelKey; col: s
   weak_down:   { txtKey: 'COIN_MARKET_SNAPSHOT_OI_WEAK_DOWN_TXT',   subKey: 'COIN_MARKET_SNAPSHOT_OI_WEAK_DOWN_SUB',   col: 'var(--txt3)' },
 };
 
-export default function CoinMarketSnapshot({ coin, variant = 'cards', extra = null }: { coin: CoinId; variant?: 'cards' | 'strip'; /** Strip only: one more item at the end (the phone's Health grade). */ extra?: ReactNode }) {
+export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards', extra = null }: { coin: CoinId; /** X1: the chart's timeframe; Open Interest is the change over it. */ tf?: string; variant?: 'cards' | 'strip'; /** Strip only: one more item at the end (the phone's Health grade). */ extra?: ReactNode }) {
   const { t } = useLabels();
   const { store } = useMarket();
   const d    = store.coins[coin];
-  const oi1h = useOI1h(coin);
+  /* X1 (owner, 2026-12-25): Open Interest is the change over the chart's timeframe, and the label says which ('Open Interest (4h)'); the AI read, the
+     Confluence score, the Dashboard and the alerts keep the 1 hour change (lib/useOI1h.ts). The strip and the cards read this one hook, so one screen shows one figure. */
+  const oi1h = useOIWindow(coin, tf);
+  const oiWin = { tf: oi1h.window };
 
   const price = d?.price;
   const vwap  = d?.vwap;
@@ -108,9 +112,8 @@ export default function CoinMarketSnapshot({ coin, variant = 'cards', extra = nu
           {vwapAbove !== null && <span className="cms-strip-sub" style={{ color: vwapCol }}>{t('COIN_MARKET_SNAPSHOT_VWAP_SIGNAL', { arrow: vwapAbove ? '▲' : '▼', pct: vwapPct != null ? (vwapPct >= 0 ? '+' : '') + vwapPct.toFixed(2) + '%' : '' })}</span>}
         </span>
         <span className="cms-strip-item">
-          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP')}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_OI_LABEL')}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI')}</span></Tip></span>
+          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_OI_LABEL_TF', oiWin)}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI_TF', oiWin)}</span></Tip></span>
           <b className="cms-strip-val" style={{ color: oiMeta ? oiMeta.col : oi1hCol }}>{!oi1h.loading && oi1h.pct != null ? oi1hPctStr : oi1h.loading ? <ReadingGap loading /> : oi1h.reason === 'short-window' ? <><span className="cms-oi-long">{t('COIN_MARKET_SNAPSHOT_OI_1H_SHORT_WINDOW')}</span><span className="cms-oi-short"><ReadingGap loading={false} /></span></> : <ReadingGap loading={false} />}</b>
-          {!oi1h.loading && oi1h.pct != null && <span className="cms-strip-sub">1h</span>}
         </span>
         <span className="cms-strip-item">
           <span className="cms-strip-label"><Tip text={t(fr != null ? FUNDING_TIP_KEY[classifyFunding(fr).band] : 'COIN_MARKET_SNAPSHOT_FUNDING_TOOLTIP')}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_FUNDING_LABEL')}</span><span className="cms-lbl-short">{t('ARENA_PHONE_FUNDING')}</span></Tip></span>
@@ -138,13 +141,13 @@ export default function CoinMarketSnapshot({ coin, variant = 'cards', extra = nu
 
       <div className="edge-card">
         <div className="edge-card-label">
-          <Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_OI_LABEL')}</Tip>
+          <Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}>{t('COIN_MARKET_SNAPSHOT_OI_LABEL_TF', oiWin)}</Tip>
         </div>
         {oiMeta ? (
           <>
             <div className="edge-card-value is-label" title={t(oiMeta.txtKey)} style={{ color: oiMeta.col }}>{t(oiMeta.txtKey)}</div>
             <div className="edge-card-signal" style={{ color: 'var(--txt3)' }}>
-              {t(oiMeta.subKey)}{!oi1h.loading && oi1h.pct != null ? t('COIN_MARKET_SNAPSHOT_OI_1H_PCT_SUFFIX', { pct: oi1hPctStr }) : ''}
+              {t(oiMeta.subKey)}{!oi1h.loading && oi1h.pct != null ? ` · ${oi1hPctStr}` : ''}
             </div>
           </>
         ) : (
@@ -161,7 +164,7 @@ export default function CoinMarketSnapshot({ coin, variant = 'cards', extra = nu
               {oi1h.loading
                 ? <SkeletonBar width={90} height={11} radius={4} />
                 : oi1h.pct != null
-                ? t('COIN_MARKET_SNAPSHOT_OI_1H_TREND_SUFFIX', { txt: oi1hKey ? t(oi1hKey) : '' })
+                ? (oi1hKey ? t(oi1hKey) : '')
                 : oi1h.reason === 'short-window'
                 ? t('COIN_MARKET_SNAPSHOT_OI_1H_SHORT_WINDOW')
                 : t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}
