@@ -101,9 +101,12 @@ test('I3. a falling coin with falling open interest never reads "Selling into st
   assert.ok(from > 0 && to > from, 'CONTROL: the signal block was not found');
   const block = strip(src.slice(from, to));
   const line = (d: Record<string, unknown>) => run<{ text: string } | null>(`${block}\nreturn sig;`, scopeOf({ d, t: (k: string) => EN[k] ?? k, fmtSignedPct: (n: number) => String(n), patternWord: (_t: unknown, p: string) => p, fundingBandOf: () => 'neutral' }))?.text ?? null;
-  assert.equal(line({ oiTrend: 'weak_down', change: 3 }), 'Selling into strength', 'CONTROL: a rising coin with open interest falling keeps the line');
+  /* PM's ruling on row 67 (25 Dec, #3614): weak_down is open interest AND price falling over 60 minutes, so it ALWAYS reads "Long exits" (OI_1H_SIGNAL_LONG_EXITS); the 24-hour change decides nothing. The old control (a coin up 3% over 24 hours keeps "Selling into strength") is turned round. */
+  const EXITS = EN.OI_1H_SIGNAL_LONG_EXITS;
+  assert.equal(EXITS, 'Long exits', 'CONTROL: the label is not the words the ruling names');
+  assert.equal(line({ oiTrend: 'weak_down', change: 3 }), EXITS, '(a) a coin UP over 24 hours with open interest falling must read "Long exits"');
   const falling = line({ oiTrend: 'weak_down', change: -3 });
-  assert.notEqual(falling, 'Selling into strength', 'a coin down 3% with open interest falling reads "Selling into strength"');
+  assert.equal(falling, EXITS, `a coin down over 24 hours with open interest falling must read "Long exits" (it reads "${falling}")`);
   assert.ok(!/strength/i.test(falling ?? ''), `the line for a falling coin is "${falling}"`);
 });
 
