@@ -249,3 +249,20 @@ test('S2. loadTrades is a plain function of the component body: `trades` in it i
   const body = cutBody(JOURNAL, LOAD_ANCHOR, 'loadTrades');
   assert.match(body, /\btrades\.length\b/, 'the re-read rule reads no `trades.length` - the failed re-read can no longer tell a first read from a re-read');
 });
+
+test('C4. (#3587 T5) a refresh fails and the KEPT candles are behind now (newest 8 candles old): they are still shown, and the failure flag IS raised once so the retry and the notice happen; kept candles that are current raise nothing (C1)', async () => {
+  const saved = GOOD;
+  GOOD = bars3(T_NEWEST - 8 * HOUR_MS);
+  try {
+    const world: World = { venues: { binance: 'BTCUSDT', bybit: 'BTCUSDT' }, bybit: 'ok', binance: 'ok', period: HOUR };
+    const h = chartHarness(world);
+    await h.load();
+    assert.equal(h.cbs[0].bars.length, 3, 'CONTROL: the first (good) load carries the three stand-in candles');
+    assert.equal(raised(h, 0), 0, 'CONTROL: a good load raises nothing, even when its candles are old');
+    const first = h.cbs[0].bars, mark = h.failedCalls.length;
+    Object.assign(world, { bybit: 'null', binance: 'fail' });
+    await h.load();
+    assert.deepEqual(h.cbs[1].bars, first, 'the candles must still be shown');
+    assert.equal(raised(h, mark), 1, 'kept candles that are behind now must raise the flag exactly once (retry + notice)');
+  } finally { GOOD = saved; }
+});
