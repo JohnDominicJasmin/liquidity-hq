@@ -160,9 +160,14 @@ export async function jobAges(now: number = Date.now()): Promise<Record<string, 
 /** NOT SEEN YET: the `ageKey`s of heartbeat jobs whose read SUCCEEDED and found no row at all, so the job has never run on this database (right after a release a new job is empty until its first run:
  *  the trial reminder until 01:00 UTC, the job watch until its outside job exists). Their age is null in data_age like an unreadable one; this list is what tells the two apart, so the freshness
  *  workflow can show them without raising its issue. A job that ran and only failed has a row and is NOT listed (its null stays unknown); a failed read is NOT listed. Same read as jobAges (one a minute). */
-export async function jobsNotSeen(now: number = Date.now()): Promise<string[]> {
+/* P0 (PM 2026-12-25) and QA's rule (heartbeatNeverRan): "not seen yet" lasts while the server has been up for less than THAT JOB's own limit, and never past 48 hours. After that the job is no longer listed,
+ * so its null counts as unknown and the freshness workflow raises its issue once (it comments again only when the state changes). The same uptime rule as the job watch (lib/scheduledJobs.ts classifyJobs). */
+export const NOT_SEEN_GRACE_MS = 48 * 60 * 60_000;
+export async function jobsNotSeen(now: number = Date.now(), uptimeMs: number = process.uptime() * 1000): Promise<string[]> {
+  const limitMs = new Map(HEARTBEAT_JOBS.map(j => [j.ageKey as string, Math.min(NOT_SEEN_GRACE_MS, (j.staleAfterS ?? Infinity) * 1000)]));
+  if (![...limitMs.values()].some(ms => uptimeMs < ms)) return [];
   const stamps = await jobStamps(now);
-  return Object.entries(stamps).filter(([, s]) => s.notSeen).map(([k]) => k).sort();
+  return Object.entries(stamps).filter(([k, s]) => s.notSeen && uptimeMs < (limitMs.get(k) ?? NOT_SEEN_GRACE_MS)).map(([k]) => k).sort();
 }
 
 /** THE JOB WATCH'S READ: the time of the newest sign of life of EVERY job that has a limit in lib/scheduledJobs.json, keyed by the job's `ageKey`, with the SAME definitions /api/health reports (news: last OK `news:store` run, else the newest stored story; calendar: its snapshot;
