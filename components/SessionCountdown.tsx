@@ -83,6 +83,7 @@ export default function SessionCountdown() {
   const widestName = [t('SESSION_NAME_GOD'), t('SESSION_NAME_PRIME2'), t('SESSION_NAME_MON_EVE'), t('SESSION_NAME_NY'), t('SESSION_NAME_NY2'), t('SESSION_NAME_LONDON'), t('SESSION_NAME_PRE_NY'), t('SESSION_NAME_ASIA'), t('SESSION_NAME_DEAD')].reduce((a, c) => (c.length > a.length ? c : a), '');
   /* the placeholder timers use a wide real reading in the visitor's language (5 h 59 min 59 s), not a bare 00:00:00, so they wrap exactly where the live ones do */
   const widestTimer = fmtDuration(t, 5 * 3600 + 59 * 60 + 59, true);
+  const holidaysAtRender = getActiveHolidays(new Date());   // only for the held row before mount
   const statusCol = !mounted ? 'var(--txt3)' : current?.color ?? (dead ? 'var(--red)' : 'var(--txt3)');
   const statusBg  = !mounted ? 'transparent' : current?.bg    ?? (dead ? 'rgba(248,113,113,0.08)' : 'transparent');
 
@@ -142,7 +143,15 @@ export default function SessionCountdown() {
         </div>
       )}
 
-      {/* Row 3 - active market holidays (NY/London/Asia/China) - reduced liquidity heads-up */}
+      {/* Row 3 - active market holidays (NY/London/Asia/China) - reduced liquidity heads-up.
+          BEFORE THE CLOCK STARTS its row is held too when today has a holiday (#3553 follow-up: QA measured the card growing by 38 px after its first frame
+          on a holiday). The same words, hidden; the holidays are read from today's date on both the server and the first client frame. */}
+      {!mounted && holidaysAtRender.length > 0 && (
+        <div className="sc-row-next" aria-hidden="true" style={{ marginTop: 4, visibility: 'hidden' }}>
+          <span className="sc-next-label">{t('SESSION_COUNTDOWN_HOLIDAY')}</span>
+          <span style={{ fontSize: 'var(--fs-caption)' }}>{holidaysAtRender.map(h => t('SESSION_COUNTDOWN_HOLIDAY_ITEM', { region: trText(t, h.region), name: trText(t, h.name) })).join(', ')}</span>
+        </div>
+      )}
       {mounted && holidays.length > 0 && (
         <div className="sc-row-next" style={{ marginTop: 4 }}>
           <span className="sc-next-label" style={{ color: 'var(--amber)' }}>{t('SESSION_COUNTDOWN_HOLIDAY')}</span>
