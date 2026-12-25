@@ -281,9 +281,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
   /* The selected coin's own stored events, once per coin (a coin switch on the Arena or /liq reads the new coin's). */
   const loadedCoinsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const cf = coinFilter;
-    if (cf === 'ALL' || loadedCoinsRef.current.has(cf)) return;
+  const readCoinStored = useCallback((cf: string) => {
     const sb = getSupabase();
     if (!sb) return;
     loadedCoinsRef.current.add(cf);
@@ -291,7 +289,36 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     readStored(sb, Date.now() - SB_WIN_MS, storedCoinNames(cf), SB_PAGES_COIN, () => { partial = true; })
       .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
       .catch(() => { loadedCoinsRef.current.delete(cf); setHourBy(m => ({ ...m, [cf]: false })); });
-  }, [coinFilter, mergeStored]);
+  }, [mergeStored]);
+  useEffect(() => {
+    const cf = coinFilter;
+    if (cf === 'ALL' || loadedCoinsRef.current.has(cf)) return;
+    readCoinStored(cf);
+  }, [coinFilter, readCoinStored]);
+
+  /* The stored events of all coins (the last 24 h), read on mount and again after a gap. */
+  const readAllStored = useCallback(() => {
+    const sb = getSupabase();
+    if (!sb) return;
+    const since = Date.now() - SB_WIN_MS;
+    let partial = false;
+    readStored(sb, since, null, SB_PAGES_ALL, () => { partial = true; })
+      .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); setReadAtBy(m => ({ ...m, ALL: Date.now() })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
+      .catch(() => { setPartialBy(m => ({ ...m, ALL: true })); setHourBy(m => ({ ...m, ALL: false })); /* the live feed and the coin read still run */ });
+  }, [mergeStored]);
+
+  /* THE STORED EVENTS, READ AGAIN AFTER A GAP (the resume / back-online kick below). While a socket was down or dead this page received
+     nothing, but the server collector kept storing, so the 1h figures and the clusters would otherwise miss that stretch for good. The
+     all-coins read and the current coin's read run again, and the duplicate key (eventKey) keeps events already held from being added
+     twice. Other coins read earlier are marked unread, so switching to one reads it again. */
+  const rereadStored = useCallback(() => {
+    readAllStored();
+    const cf = coinFilterRef.current;
+    loadedCoinsRef.current = new Set();
+    if (cf !== 'ALL') readCoinStored(cf);
+  }, [readAllStored, readCoinStored]);
+  const rereadStoredRef = useRef(rereadStored);
+  useEffect(() => { rereadStoredRef.current = rereadStored; }, [rereadStored]);
 
   /* ── Sync coinFilter prop → ref and re-derive stats/clusters ── */
   useEffect(() => {
@@ -448,8 +475,10 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     const kick = () => {
       if (stoppedRef.current) return;
       const now = Date.now();
-      if (socketNeedsReconnect(bnWsRef.current?.readyState, bnLastMsgRef.current, now)) { dropSocket(bnWsRef.current); bnWsRef.current = null; bnAttemptRef.current = 0; connectBNRef.current(); }
-      if (socketNeedsReconnect(bbWsRef.current?.readyState, bbLastMsgRef.current, now)) { dropSocket(bbWsRef.current); bbWsRef.current = null; bbAttemptRef.current = 0; connectBBRef.current(); }
+      let gap = false;
+      if (socketNeedsReconnect(bnWsRef.current?.readyState, bnLastMsgRef.current, now)) { dropSocket(bnWsRef.current); bnWsRef.current = null; bnAttemptRef.current = 0; connectBNRef.current(); gap = true; }
+      if (socketNeedsReconnect(bbWsRef.current?.readyState, bbLastMsgRef.current, now)) { dropSocket(bbWsRef.current); bbWsRef.current = null; bbAttemptRef.current = 0; connectBBRef.current(); gap = true; }
+      if (gap) rereadStoredRef.current();   // what the collector stored while this page heard nothing
     };
     const offResume = onPageResume(kick);
     const offOnline = onBackOnline(kick);
@@ -481,16 +510,8 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     const iv = setInterval(() => rebuild(historyRef.current), 30_000);
 
     // ── Load 24h history from Supabase (async, fills clusters on arrival) ─
-    const sb = getSupabase();
-    if (sb) {
-      const since = Date.now() - SB_WIN_MS;
-      let partial = false;
-      readStored(sb, since, null, SB_PAGES_ALL, () => { partial = true; })
-        .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); setReadAtBy(m => ({ ...m, ALL: Date.now() })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
-        .catch(() => { setPartialBy(m => ({ ...m, ALL: true })); setHourBy(m => ({ ...m, ALL: false })); /* the live feed and the coin read still run */ });
-
-      /* The browser no longer saves liquidations (#1632 item 4): the server process collects them (lib/liqCollector.ts). The tab still READS the last 24 h above and shows its own live events. */
-    }
+    readAllStored();
+    /* The browser no longer saves liquidations (#1632 item 4): the server process collects them (lib/liqCollector.ts). The tab still READS the last 24 h above and shows its own live events. */
 
     return () => {
       clearInterval(iv);
