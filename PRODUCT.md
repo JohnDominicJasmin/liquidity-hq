@@ -27,7 +27,7 @@ Liquidity-first, confirmed by the owner 2026-10-19: built around where stops and
 
 ## Capabilities and Constraints
 
-- Plans: Free; Pro at $49 per month, $490 per year, or $20 every 2 weeks. Free: 5 Quick + 3 Deep AI analyses a day; Pro: 30 Quick + 10 Deep. Signal access: signed-out BTC only; Free BTC/ETH/SOL on 30m and higher; Pro all coins and timeframes.
+- Plans: Free; Pro (#1630, the new-prices release): the first 50 paying members $19 a month or $190 a year, kept while they stay subscribed; after them $29 a month or $290 a year. No two-week plan. Every price lives in `lib/pricing.ts`. Free: 5 Quick + 3 Deep AI analyses a day; Pro: 30 Quick + 10 Deep. Signal access: signed-out BTC only; Free BTC/ETH/SOL on 30m and higher; Pro all coins and timeframes.
 - Payments: Whop only (owner decision 2026-10-17); off on production until the first verified payment. All sales final, no refunds.
 - The product does not execute trades, hold or move funds, manage money, or give personal advice. A risk disclaimer is on every page.
 - Copy lives in the production labels table, not only in code: rows exist for English, Korean, Chinese, Russian and Arabic. English, Korean, Chinese and Russian are offered in the language picker; Arabic is translated but held back until right-to-left layout is implemented. Any copy change needs a row per language.
