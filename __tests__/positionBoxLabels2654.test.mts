@@ -25,7 +25,7 @@ type Overlay = (a: { overlay: { extendData: Record<string, unknown> }; coordinat
 
 /* #2761: the overlay reads srTagCenters / clearOfSrTags / srTagPricesRef from the component's scope. The REAL helpers are cut out of the same file and the S/R layer is OFF here (no tag prices), so every label sits exactly where it did before the PR: this file keeps judging the box's own spacing, not the tag clearance (that is __tests__/srTagClearance2761.test.mts). */
 const cutBlock = (re: RegExp): string => { const m = re.exec(SRC); assert.ok(m, `CONTROL: ${re} not found`); let i = SRC.indexOf('{', m.index + m[0].length - 1), d = 0; for (; i < SRC.length; i++) { if (SRC[i] === '{') d++; else if (SRC[i] === '}') { d--; if (d === 0) break; } } return SRC.slice(m.index, i + 1); };
-const srHelperJs = ts.transpileModule(`const SR_TAG_APART_PX = ${/const SR_TAG_APART_PX = (\d+);/.exec(SRC)![1]};\n${cutBlock(/function srTagCenters\(/)}\n${cutBlock(/function clearOfSrTags\(/)}`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+const srHelperJs = ts.transpileModule(`const SR_TAG_APART_PX = ${/const SR_TAG_APART_PX = (\d+);/.exec(SRC)![1]};\nconst SR_TAG_H = ${/const SR_TAG_H = (\d+);/.exec(SRC)![1]};\n${cutBlock(/function srTagLayout\(/)}\n${cutBlock(/function srTagCenters\(/)}\n${cutBlock(/function clearOfSrTags\(/)}`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
 const srHelpers = new Function(`${srHelperJs}\nreturn { srTagCenters, clearOfSrTags };`)() as { srTagCenters: unknown; clearOfSrTags: unknown };
 
 function compile(mutate?: (s: string) => string): Overlay {
