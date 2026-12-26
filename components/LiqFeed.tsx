@@ -362,7 +362,8 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     /* Row 166: this used to show only every fifth event, so the line read "waiting" through the first four and then moved in fives. */
     if (!countTimer.current) {
       const sinceLast = Date.now() - lastCountAt.current;
-      if (sinceLast >= 1000) { lastCountAt.current = Date.now(); setMsgCount(msgRef.current); }
+      /* a clock set back makes sinceLast negative: treated as due now, never as a wait of hours */
+      if (sinceLast >= 1000 || sinceLast < 0) { lastCountAt.current = Date.now(); setMsgCount(msgRef.current); }
       else countTimer.current = setTimeout(() => { countTimer.current = null; lastCountAt.current = Date.now(); setMsgCount(msgRef.current); }, 1000 - sinceLast);
     }
 
