@@ -14,7 +14,7 @@ import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(LOCAL && KEY), LOCAL_ONLY_REASON);
 test.skip(process.env.QA_AI_STANDIN !== '1', 'needs the AI stand-in: dispatch local-db-e2e.yml with ai_standin=true (local build)');
-test.describe.configure({ retries: 0, timeout: 300_000, mode: 'serial' });
+test.describe.configure({ retries: 0, timeout: 300_000 });
 const MODE_FILE = process.env.QA_AI_STANDIN_FILE || 'qa/.standin-mode.json', LOG_FILE = process.env.QA_AI_STANDIN_LOG || 'qa/.standin-requests.jsonl';
 const setMode = (m: Record<string, unknown>) => writeFileSync(MODE_FILE, JSON.stringify(m));
 const logLines = (): Array<Record<string, unknown>> => (existsSync(LOG_FILE) ? readFileSync(LOG_FILE, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>) : []);
@@ -32,7 +32,8 @@ async function open(browser: import('@playwright/test').Browser) {
   return { ctx, page };
 }
 const press = (page: Page, kind: 'quick' | 'deep') => (kind === 'quick' ? page.locator('button.arena-quick-btn') : page.locator('button.arena-fire-btn:not(.arena-quick-btn)').first());
-const legend = (page: Page) => page.evaluate(() => (document.querySelector('.klc-legend, [data-arena-part="chart"]') as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 200) ?? '');
+/* the chart as drawn, without its live numbers (the legend text moves with every tick): the number of candles and the overlays by name */
+const legend = (page: Page) => page.evaluate(() => { const s = (window as unknown as { __LHQ_QA_CHART__?: { get: () => { candles?: unknown[]; overlays?: Array<{ name?: string }> } | null } }).__LHQ_QA_CHART__?.get(); if (!s) return 'no chart seam'; return `${s.candles?.length ?? -1} candles; overlays ${(s.overlays ?? []).map((o) => o.name ?? '?').sort().join(',')}`; });
 type Out = { before: { q: number; d: number }; during: { q: number; d: number }; after: { q: number; d: number }; err: string | null; legendSame: boolean };
 async function readOnce(page: Page, kind: 'quick' | 'deep', waitMs: number): Promise<Out> {
   const before = await usage(); const lg0 = await legend(page); await expect(press(page, kind)).toBeEnabled({ timeout: 30_000 }); await press(page, kind).click();
