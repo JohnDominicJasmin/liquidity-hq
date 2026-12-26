@@ -21,12 +21,16 @@ const logLines = (): Array<Record<string, unknown>> => (existsSync(LOG_FILE) ? r
 let uid = '';
 const today = () => new Date().toISOString().slice(0, 10);
 const usage = async (): Promise<{ q: number; d: number }> => { const r = await rest(`${P}grok_usage?user_id=eq.${uid}&date=eq.${today()}&select=quick_count,deep_count`); const j = await r.json() as Array<{ quick_count: number; deep_count: number }>; return { q: j[0]?.quick_count ?? 0, d: j[0]?.deep_count ?? 0 }; };
+/* EVERY CELL STARTS AT 3 (PM 26 Dec): a counter at the floor hides a refund too many (it cannot go below 0), so one refund too many always shows as 2 here */
+const START = 3;
+const setUsage = async () => { const r = await rest(`${P}grok_usage?on_conflict=user_id,date`, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: uid, date: today(), quick_count: START, deep_count: START }) }); if (!r.ok) throw new Error(`could not set the counter: ${r.status}`); const u = await usage(); if (u.q !== START || u.d !== START) throw new Error(`counter not at ${START}: ${JSON.stringify(u)}`); };
 const RAW = /cannot read properties|undefined|TypeError|\[object|BAD_ANSWER|READ_FAILED|CUT_SHORT|READ_MISMATCH|PRO_REQUIRED|xAI \d|stand-in|qa stand/i;
 /* the log is NOT cleared here: a failed test restarts the worker and this hook runs again, which wiped the log and made X red for a reason that is not the app (seen in a planted run) */
 test.beforeAll(async () => { uid = (await tokenOf('a')).user.id; });
 test.afterAll(async () => { setMode({ mode: 'ok' }); });
 
 async function open(browser: import('@playwright/test').Browser) {
+  await setUsage();
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   const page = await ctx.newPage(); await page.goto('/arena?coin=btc&tf=1h', { waitUntil: 'domcontentloaded', timeout: 120_000 });
   await expect(page.locator('button.arena-quick-btn'), 'Quick never became clickable').toBeEnabled({ timeout: 60_000 }); await page.waitForTimeout(3000);
