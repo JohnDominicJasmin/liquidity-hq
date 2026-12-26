@@ -9,9 +9,9 @@ import { atrArr, type OHLCV } from './strategyCore.ts';
    yardstick. Only the signal candle and the candles before it are read, never a later one. Too little history to measure: the signal is kept. */
 
 export const CHASE_WINDOW = 12;
-/** The limit, in ATR(14), past which a signal counts as chased. PENDING PM's choice from the measurement (2.5 / 3 / 3.5); a strategy may get its own below. */
+/** The limit, in ATR(14), past which a signal counts as chased (PM 2026-12-26, from the measurement); a strategy may have its own (lib/strategies/chaseGate.ts). */
 export const CHASE_LIMIT_ATR = 3;
-/** The ribbon's limit on a timeframe (one for all until the measurement says otherwise). */
+/** The ribbon's limit on a timeframe: the same on every one. */
 export function ribbonChaseLimit(_tf: string): number { return CHASE_LIMIT_ATR; }
 export const CHASE_ATR_PERIOD = 14;
 

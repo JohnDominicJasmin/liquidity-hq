@@ -271,21 +271,29 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
 }
 
 /* MORE OF THE STRATEGY'S OWN PAST MARKS (owner via PM, 2026-12-26): recentSignals above stops at 160 candles and 6 marks, so on most screens the strategy
-   showed one or two arrows. This covers every candle the strategy has loaded, newest first, in SLICES: each slice runs the detector over a few dozen cut-off
-   candles and then gives the page back, so drawing and scrolling never wait for it. It stops at PAST_MARKS_CAP marks or PAST_MARKS_BUDGET_MS of work.
+   showed one or two arrows. This covers every candle the Arena has loaded, newest first, in SLICES OF ABOUT 12 MS of work (at least one cut-off each), giving
+   the page back between them, so drawing and scrolling never wait. It stops at PAST_MARKS_CAP marks or PAST_MARKS_BUDGET_MS of work.
    No repeats (a signal is its direction and candle) and no crowding: a mark within PAST_MARKS_MIN_GAP candles of a newer mark of the same direction is left
-   out, so a run of near-identical re-fires reads as one. Same detector, same chase rule (lib/strategies/chaseGate.ts) as the call. */
+   out, so a run of near-identical re-fires reads as one. Same detector, same chase rule (lib/strategies/chaseGate.ts) as the call.
+   NOTHING IS WORKED OUT TWICE (PM): the answer at an old cut-off does not change when a candle closes, so `cache` (one per coin, timeframe and strategy, kept
+   by the caller while it lives) holds each cut-off's answer by its candle time, and a new candle costs only the new cut-offs. A cut-off whose window reaches
+   back to the first loaded candle is not cached: its answer depends on where the loaded series begins. The only live input a detector reads is the
+   liquidation levels, and those may strengthen a reason but never make or move a signal (types.ts), so no cached answer goes stale. */
 /** How many candles the Arena reads for the past marks (about what the chart loads); the call keeps its own window. */
 export const PAST_MARKS_CANDLES = 1000;
 export const PAST_MARKS_CAP = 60;
 export const PAST_MARKS_MIN_GAP = 3;
-const PAST_MARKS_SLICE = 24;
+const PAST_MARKS_SLICE_MS = 12;
 const PAST_MARKS_BUDGET_MS = 4_000;
+
+export type PastSignalCache = Map<number, PastSignal | null>;
 
 export async function pastSignals(
   def: StrategyDef, candles: readonly OHLCV[], ctx: StrategyContext,
-  /** `window`: each cut-off is read on the `window` candles that ended at it, as the call is read on its own; absent = every candle up to it. */
-  opts: { window?: number; isCancelled?: () => boolean; onSlice?: (found: PastSignal[]) => void } = {},
+  /** `window`: each cut-off is read on the `window` candles that ended at it, as the call is read on its own; absent = every candle up to it.
+   *  `historyComplete`: the venue had no older candle than the first loaded one; told to a cut-off only when its window really begins there.
+   *  `onSlice(found, workedFrom)`: after each slice, the marks so far and the oldest candle time worked out (the caller keeps its older marks until then). */
+  opts: { window?: number; historyComplete?: boolean; cache?: PastSignalCache; isCancelled?: () => boolean; onSlice?: (found: PastSignal[], workedFrom: number) => void } = {},
 ): Promise<PastSignal[]> {
   if (def.needsLive) return [];
   const out: PastSignal[] = [];
@@ -295,30 +303,46 @@ export async function pastSignals(
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const n = candles.length;
   const prefixMemo = new Map<string, unknown>();   // only while every read starts at the first candle: a sliding window is a different series each time
+  const floor = def.minCandles - 1;
+  const take = (sig: PastSignal | null) => {
+    if (!sig) return;
+    const id = `${sig.dir}:${sig.ts}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    if (sig.ts === candles[n - 1].time) return;   // the current call is drawn by its own marker
+    const idx = indexOf.get(sig.ts);
+    if (idx == null) return;
+    if (lastIdx[sig.dir] - idx < PAST_MARKS_MIN_GAP) return;   // crowded: a newer mark of the same direction stands right beside it
+    lastIdx[sig.dir] = idx;
+    out.push(sig);
+  };
   let spent = 0;
   let k = n - 2;
-  const floor = def.minCandles - 1;
   while (k >= floor && out.length < PAST_MARKS_CAP && spent < PAST_MARKS_BUDGET_MS) {
     const t0 = now();
-    for (let j = 0; j < PAST_MARKS_SLICE && k >= floor && out.length < PAST_MARKS_CAP; j++, k--) {
-      const from = opts.window != null ? Math.max(0, k + 1 - opts.window) : 0;
-      const upTo = candles.slice(from, k + 1);
+    let worked = 0;
+    while (k >= floor && out.length < PAST_MARKS_CAP && (worked === 0 || now() - t0 < PAST_MARKS_SLICE_MS)) {
       const at = candles[k].time;
-      const r = def.detect(upTo, { ...ctx, ...(from === 0 ? { prefixMemo } : {}), btcCandles: ctx.btcCandles?.filter(c => c.time <= at) });
-      if (r.verdict === 'wait' || r.signalTimestamp == null || !r.signalDir) continue;
-      const id = `${r.signalDir}:${r.signalTimestamp}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      if (r.signalTimestamp === candles[n - 1].time) continue;   // the current call is drawn by its own marker
-      const idx = indexOf.get(r.signalTimestamp);
-      if (idx == null) continue;
-      if (lastIdx[r.signalDir] - idx < PAST_MARKS_MIN_GAP) continue;   // crowded: a newer mark of the same direction stands right beside it
-      lastIdx[r.signalDir] = idx;
-      out.push({ ts: r.signalTimestamp, dir: r.signalDir });
+      const from = opts.window != null ? Math.max(0, k + 1 - opts.window) : 0;
+      const cacheable = from > 0;
+      const hit = cacheable ? opts.cache?.get(at) : undefined;
+      if (hit !== undefined) { take(hit); k--; continue; }
+      const r = def.detect(candles.slice(from, k + 1), {
+        ...ctx,
+        ...(from === 0 ? { prefixMemo } : {}),
+        historyComplete: from === 0 ? opts.historyComplete === true : false,
+        btcCandles: ctx.btcCandles?.filter(c => c.time <= at),
+      });
+      const sig: PastSignal | null = r.verdict !== 'wait' && r.signalTimestamp != null && r.signalDir ? { ts: r.signalTimestamp, dir: r.signalDir } : null;
+      if (cacheable) opts.cache?.set(at, sig);
+      take(sig);
+      worked++;
+      k--;
     }
     spent += now() - t0;
     if (opts.isCancelled?.()) return out;
-    opts.onSlice?.(out.slice());
+    opts.onSlice?.(out.slice(), candles[Math.max(0, k + 1)].time);
+    if (k < floor || out.length >= PAST_MARKS_CAP || spent >= PAST_MARKS_BUDGET_MS) break;
     await new Promise<void>(res => setTimeout(res, 0));   // give the page back between slices
     if (opts.isCancelled?.()) return out;
   }
