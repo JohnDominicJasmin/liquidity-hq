@@ -17,7 +17,7 @@ import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(LOCAL && KEY), LOCAL_ONLY_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
-test.describe.configure({ retries: 0, timeout: 600_000, mode: 'serial' });
+test.describe.configure({ retries: 0, timeout: 600_000 });   /* not serial: the landing test must run even when the wizard test is red (it is, on dev, on purpose) */
 const SIZES: Array<[number, number]> = [[390, 560], [390, 844], [1280, 720], [1280, 800]]; const THEMES = ['dark', 'light'] as const;
 const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
 const say = (s: string) => console.log(`[OB211] ${s}`);
