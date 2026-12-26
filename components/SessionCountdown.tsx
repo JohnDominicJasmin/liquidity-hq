@@ -1,5 +1,6 @@
 'use client';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useContext } from 'react';
+import { ServerHolidaysContext } from '@/components/ServerHolidays';
 import { trText } from '@/lib/marketReadText';
 import { getCurrentWindow, isDead, getActiveHolidays, type Window as SessionWindow } from '@/lib/session';
 import { withAlpha } from '@/lib/color';
@@ -50,6 +51,8 @@ export default function SessionCountdown() {
   // elsewhere in this file) only covers text content, not whether an
   // element exists at all, so it can't fix this class of mismatch.
   const [mounted, setMounted] = useState(false);
+  /* Row 188: the server's holidays for the first frame (/briefing); null elsewhere, and then nothing changes. */
+  const serverHolidays = useContext(ServerHolidaysContext);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -143,11 +146,12 @@ export default function SessionCountdown() {
       )}
 
       {/* Row 3 - active market holidays (NY/London/Asia/China) - reduced liquidity heads-up */}
-      {mounted && holidays.length > 0 && (
+      {/* Row 188: before the clock starts, the server's holidays draw this row (so the card has its full height in the first frame); after it, the live ones. */}
+      {(mounted ? holidays : serverHolidays ?? []).length > 0 && (
         <div className="sc-row-next" style={{ marginTop: 4 }}>
           <span className="sc-next-label" style={{ color: 'var(--amber)' }}>{t('SESSION_COUNTDOWN_HOLIDAY')}</span>
           <span suppressHydrationWarning style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
-            {holidays.map(h => t('SESSION_COUNTDOWN_HOLIDAY_ITEM', { region: trText(t, h.region), name: trText(t, h.name) })).join(', ')}
+            {(mounted ? holidays : serverHolidays ?? []).map(h => t('SESSION_COUNTDOWN_HOLIDAY_ITEM', { region: trText(t, h.region), name: trText(t, h.name) })).join(', ')}
           </span>
         </div>
       )}
