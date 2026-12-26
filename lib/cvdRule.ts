@@ -14,6 +14,15 @@
    UNKNOWN IS UNKNOWN: a candle without a taker split (Bybit's candles have none; the converted rows carry '') or a window that is not
    complete gives null, never a zero or "no divergence". The health grade counts a null CVD as unread (lib/marketStore.ts headroom). */
 
+import { BINANCE_SYMS } from './coins.ts';
+
+/** WHETHER A COIN CAN HAVE A CVD AT ALL (PM 2026-12-26): only a coin with a Binance symbol has candles with a taker split. A coin without one
+ *  (HYPE and the other Bybit-only coins) shows "unavailable" and is never counted as missing it. Decided by the coin, never by what the last
+ *  read returned: a Binance coin whose read failed, or came through the Bybit fallback, is still missing it and stays partial. */
+export function cvdSourceExists(coin: string): boolean {
+  return BINANCE_SYMS[coin] !== undefined;
+}
+
 export const CVD_HOUR_CANDLES = 4;          // 4 x 15 min = the last closed hour
 export const CVD_HOUR_THRESHOLD_PCT = 1.5;
 export const SELLERS_WINDOW_CANDLES = 48;   // 48 x 15 min = the last closed 12 hours

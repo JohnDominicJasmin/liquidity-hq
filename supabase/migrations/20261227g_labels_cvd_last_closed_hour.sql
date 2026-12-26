@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Row 225: the two tooltips that named the old CVD window (the last 200 trades) now name the last closed hour.
+-- Row 225: the two tooltips that named the old CVD window (the last 200 trades) now name the last closed hour; CVD_UNAVAILABLE for coins without Binance candles.
 -- ar, en, ko, ru, zh; upserts only. md5 of each value:
 --   MARKETS_SIGNAL_TIP ar d8d9b17f2e2ccd459da14051b7435cde
 --   MARKETS_SIGNAL_TIP en 1f4c25e3cf56ff65a43ec83e0561fdb8
@@ -11,6 +11,11 @@
 --   ACCUMULATION_TRACKER_TOOLTIP ko 0f8d4c2d78a1c6b1a421b61f4d2d30e8
 --   ACCUMULATION_TRACKER_TOOLTIP ru a3e138e9929ad70262a1c7f861de15ee
 --   ACCUMULATION_TRACKER_TOOLTIP zh 947f05f228bbe3b20512f720c69ac0ce
+--   CVD_UNAVAILABLE ar eaec5eff8d43756beaef48599379628c
+--   CVD_UNAVAILABLE en 7060e0481896e00b3f7d20f1e8e2749a
+--   CVD_UNAVAILABLE ko e9c0ce0e95c11e3743890846d17df228
+--   CVD_UNAVAILABLE ru 74ea205b5898ced71e3fc0122a19242e
+--   CVD_UNAVAILABLE zh d1e4a7e9ab5902ee5c645e01e23cde23
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -23,7 +28,12 @@ insert into lhq_labels (key, locale, value) values
   ('ACCUMULATION_TRACKER_TOOLTIP','en','Scores each coin for quiet buying: flat price, buying outpacing selling (the last closed hour), taker buys, rising open interest, calm funding. A coin is listed only with at least two signals beyond the baseline (flat price, calm funding).'),
   ('ACCUMULATION_TRACKER_TOOLTIP','ko','조용한 매수 흐름을 점수화합니다: 횡보 가격, 매수가 매도를 앞섬(최근 마감된 1시간), 테이커 매수, 미결제약정 증가, 안정적인 펀딩. 기본 조건(횡보 가격, 안정적인 펀딩) 외에 신호가 2개 이상일 때만 표시합니다.'),
   ('ACCUMULATION_TRACKER_TOOLTIP','ru','Оценивает тихие покупки: плоская цена, покупки преобладают над продажами (последний закрытый час), покупки тейкеров, рост открытого интереса, спокойное финансирование. Монета попадает в список, только если есть минимум два сигнала сверх базовых (плоская цена, спокойное финансирование).'),
-  ('ACCUMULATION_TRACKER_TOOLTIP','zh','为安静的买入迹象评分：价格横盘、买入多于卖出（最近一个完整小时）、主动买入、持仓量上升、资金费率平稳。除基础条件（价格横盘、资金费率平稳）外，至少有两个信号才会列出。')
+  ('ACCUMULATION_TRACKER_TOOLTIP','zh','为安静的买入迹象评分：价格横盘、买入多于卖出（最近一个完整小时）、主动买入、持仓量上升、资金费率平稳。除基础条件（价格横盘、资金费率平稳）外，至少有两个信号才会列出。'),
+  ('CVD_UNAVAILABLE','ar','غير متاح'),
+  ('CVD_UNAVAILABLE','en','unavailable'),
+  ('CVD_UNAVAILABLE','ko','사용 불가'),
+  ('CVD_UNAVAILABLE','ru','недоступно'),
+  ('CVD_UNAVAILABLE','zh','不可用')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -37,5 +47,10 @@ insert into lhq_dev_labels (key, locale, value) values
   ('ACCUMULATION_TRACKER_TOOLTIP','en','Scores each coin for quiet buying: flat price, buying outpacing selling (the last closed hour), taker buys, rising open interest, calm funding. A coin is listed only with at least two signals beyond the baseline (flat price, calm funding).'),
   ('ACCUMULATION_TRACKER_TOOLTIP','ko','조용한 매수 흐름을 점수화합니다: 횡보 가격, 매수가 매도를 앞섬(최근 마감된 1시간), 테이커 매수, 미결제약정 증가, 안정적인 펀딩. 기본 조건(횡보 가격, 안정적인 펀딩) 외에 신호가 2개 이상일 때만 표시합니다.'),
   ('ACCUMULATION_TRACKER_TOOLTIP','ru','Оценивает тихие покупки: плоская цена, покупки преобладают над продажами (последний закрытый час), покупки тейкеров, рост открытого интереса, спокойное финансирование. Монета попадает в список, только если есть минимум два сигнала сверх базовых (плоская цена, спокойное финансирование).'),
-  ('ACCUMULATION_TRACKER_TOOLTIP','zh','为安静的买入迹象评分：价格横盘、买入多于卖出（最近一个完整小时）、主动买入、持仓量上升、资金费率平稳。除基础条件（价格横盘、资金费率平稳）外，至少有两个信号才会列出。')
+  ('ACCUMULATION_TRACKER_TOOLTIP','zh','为安静的买入迹象评分：价格横盘、买入多于卖出（最近一个完整小时）、主动买入、持仓量上升、资金费率平稳。除基础条件（价格横盘、资金费率平稳）外，至少有两个信号才会列出。'),
+  ('CVD_UNAVAILABLE','ar','غير متاح'),
+  ('CVD_UNAVAILABLE','en','unavailable'),
+  ('CVD_UNAVAILABLE','ko','사용 불가'),
+  ('CVD_UNAVAILABLE','ru','недоступно'),
+  ('CVD_UNAVAILABLE','zh','不可用')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

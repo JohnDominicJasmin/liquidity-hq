@@ -6,6 +6,7 @@ import { SkeletonBar } from './Skeleton';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import { cvdSourceExists } from '@/lib/cvdRule';
 
 /* ── Accumulation score ─────────────────────────────────────────────────────
    Detects coins being quietly loaded BEFORE the move: price still flat while
@@ -101,7 +102,8 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
      Not withheld and not re-weighted - a partial score keeps its signal while
      admitting the gap. The chip appears only when present < total. */
   /* INPUTS ARE COUNTED BY THE DATA THAT ARRIVED, NOT BY THE SIGNAL (#1651 scanners hunt): cvdDivergence and oiTrend are null in their normal quiet state, so counting them said "partial" on almost every row. The CVD and open-interest readings themselves are the inputs. */
-  const INPUTS = [d.change, d.cvd, taker, d.oi, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
+  /* A coin that cannot have a CVD (no Binance candles, lib/cvdRule.ts) is not missing one: the input is left out of the count, not counted absent. */
+  const INPUTS = [d.change, ...(cvdSourceExists(id) ? [d.cvd] : []), taker, d.oi, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
   const inputsPresent = INPUTS.filter(v => v != null).length;
 
   return {

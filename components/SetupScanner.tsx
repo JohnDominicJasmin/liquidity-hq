@@ -6,6 +6,7 @@ import { SkeletonBar } from './Skeleton';
 import { Warn } from '@/components/icons';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
+import { cvdSourceExists } from '@/lib/cvdRule';
 import { coinMatches } from '@/lib/coinSearch';
 import { setupWord } from '@/lib/shortWords';
 import { formatRsi } from '@/lib/rsi';
@@ -53,8 +54,9 @@ function OiTrendBadge({ trend }: { trend: CoinData['oiTrend'] }) {
   return <span className={`scan-badge ${m.cls}`}>{m.label}</span>;
 }
 
-function CvdBadge({ cvd }: { cvd: CoinData['cvdDivergence'] }) {
+function CvdBadge({ cvd, possible = true }: { cvd: CoinData['cvdDivergence']; possible?: boolean }) {
   const { t } = useLabels();
+  if (!possible) return <span className="scan-badge scan-badge-neu">{t('CVD_UNAVAILABLE')}</span>;   // no Binance candles, no CVD (lib/cvdRule.ts)
   if (!cvd) return <span className="scan-badge scan-badge-neu">{t('SETUP_SCANNER_CVD_NONE')}</span>;
   if (cvd === 'bullish') return <span className="scan-badge scan-badge-bull">{t('SETUP_SCANNER_CVD_BULL')}</span>;
   return <span className="scan-badge scan-badge-bear">{t('SETUP_SCANNER_CVD_BEAR')}</span>;
@@ -121,7 +123,7 @@ function CoinCard({ row, rank, rsiAnswered }: { row: ScanRow; rank: number; rsiA
       {/* Signal chips row */}
       <div className="scan-chips">
         <OiTrendBadge  trend={cd.oiTrend} />
-        <CvdBadge      cvd={cd.cvdDivergence} />
+        <CvdBadge      cvd={cd.cvdDivergence} possible={cvdSourceExists(row.id)} />
         <TakerBadge    ratio={cd.takerBuyRatio} scored={cd.takerBasis !== 'trades'} />
         <RsiBadge      rsi={cd.rsi14} />
       </div>

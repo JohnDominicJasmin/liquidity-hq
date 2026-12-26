@@ -7,6 +7,7 @@ import type { RealYield } from './realYield.ts';
 import { healthLabelKey } from './healthGradeA11y.ts';
 import type { HealthLabelKey } from './healthGradeA11y.ts';
 import { fmtUsdCompactBody } from './fmtUsdCompact.ts';
+import { cvdSourceExists } from './cvdRule.ts';
 export type { CoinId } from './coins.ts';
 export { COINS, UNIVERSE_COINS, UNIVERSE_SYM_TO_COIN, BINANCE_SYMS, BYBIT_SYMS, COIN_DEC, COIN_LABELS, coinLabel, venueSymbols } from './coins.ts';
 
@@ -342,7 +343,7 @@ export function computeSqueezeScore(coin: CoinData | undefined): {
    A = multiple signals aligned, high-probability trade
    F = no clear signal, skip this coin
    ───────────────────────────────────────────────────────────────────────── */
-export function computeCoinHealth(coin: CoinData | undefined): {
+export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): {
   score: number;
   grade: 'A' | 'B' | 'C' | 'D' | 'F';
   color: string;
@@ -521,7 +522,7 @@ export function computeCoinHealth(coin: CoinData | undefined): {
   const missing: Array<'rsi' | 'oi' | 'cvd'> = [];
   if (coin.rsi14 == null) missing.push('rsi');
   if (coin.oi == null) missing.push('oi');
-  if (coin.cvd == null) missing.push('cvd');
+  if (coin.cvd == null && (coinId === undefined || cvdSourceExists(coinId))) missing.push('cvd');   // a coin that cannot have one is not missing it (lib/cvdRule.ts)
   const headroom = (missing.includes('rsi') ? 20 : 0) + (missing.includes('oi') ? 13 : 0) + (missing.includes('cvd') ? 12 : 0);
   const gradeOf = (n: number): 'A' | 'B' | 'C' | 'D' | 'F' => n >= 78 ? 'A' : n >= 60 ? 'B' : n >= 42 ? 'C' : n >= 25 ? 'D' : 'F';
   const best = mixed ? Math.min(77, Math.min(100, pts + headroom)) : Math.min(100, pts + headroom);

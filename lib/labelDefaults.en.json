@@ -4719,6 +4719,7 @@
   "ARENA_FCHIP_V_BULLISH": "bullish",
   "ARENA_FCHIP_V_BEARISH": "bearish",
   "ARENA_FCHIP_V_FLAT": "flat",
+  "CVD_UNAVAILABLE": "unavailable",
   "ARENA_READ_NOTE_TIER_UNCHECKED": "(Shown as {shown}: no signal count to confirm {said}.)",
   "ARENA_READ_NOTE_TIER_COUNTED": "(Shown as {shown}: {bullish} bullish vs {bearish} bearish signals don't support {said}.)",
   "ARENA_READ_NOTE_SPOT_MISSING": "No spot data for this coin, so confidence skips the spot check.",
