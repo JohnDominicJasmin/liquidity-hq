@@ -70,6 +70,11 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   else if (i.strategy.side === 'long') { st.text = t('ARENA_LINE_LONG'); st.tone = 'bull'; }
   else if (i.strategy.side === 'short') { st.text = t('ARENA_LINE_SHORT'); st.tone = 'bear'; }
   else { st.text = t('ARENA_LINE_WAIT'); st.tone = 'neutral'; }
+  /* WHILE A CELL LOADS, THE PHONE ROW SHOWS THE SHORT LOADING MARK (PM, 2026-12-26, QA capture on 75a634427): in Russian at 390 px five cells of "Загрузка" wrapped the
+     row to a second line (+51 px) and moved everything under it twice as the words arrived (layout shift about 0.5). The phone row's short form is the same mechanism as N/A
+     (data-short, globals.css): it shows "…", the loading mark the readings already use (components/ReadingGap.tsx), while screen readers still hear the word; wide screens
+     keep the word. Once a cell has its value nothing changes. */
+  for (const c of [ai, conf, ema, tf, st]) if (c.text === loading && c.short == null) c.short = '\u2026';
   return [ai, conf, ema, tf, st];
 }
 
