@@ -4038,7 +4038,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     boxIds.current.forEach(id => chart.removeOverlay({ id }));
     boxIds.current = [];
     chart.removeOverlay({ groupId: BOX_GROUP });
-    if (!dsClicked) { setDsBoxTooClose(false); return; }
+    setDsBoxTooClose(false);   // row 219: every run starts clear, so an early return never keeps the previous chart's line
+    if (!dsClicked) return;
     const list = chart.getDataList();
     if (!list || list.length < 60) return;
     const candles: OHLCV[] = list.map(b => ({ time: b.timestamp, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume ?? 0 }));
@@ -4047,7 +4048,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     const p = res.params as { entry: number; stop: number; target?: number; rr?: number };
     if (![p.entry, p.stop].every(Number.isFinite)) return;
     const tooClose = stopTooClose(p.entry, p.stop);   // row 219: the rails are still drawn; the box is not
-    setDsBoxTooClose(tooClose);
+    if (tooClose) setDsBoxTooClose(true);
     // The STRATEGY's own channel rails (what it measured), drawn with the box; whatever the model proposes is drawn as before. NOT when the picked Channel strategy already draws the same rails: both were drawn, so every "Channel top" / "Channel bottom" chip stood twice (PM 2026-12-24, 390 px picture).
     const strategyDrawsRails = !!strategyOverlay?.lines.some(l => l.labelKey === 'STRAT_OV_CHANNEL_TOP');
     for (const l of strategyDrawsRails ? [] : res.overlay?.lines ?? []) {

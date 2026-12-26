@@ -90,7 +90,6 @@ export function strategyCallFrom(ov: { levels: ReadonlyArray<{ price: number; la
   return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target, rr };
 }
 
-/** WHERE THE CALL STANDS NOW, from the candles after its signal candle (owner 2026-12-21): `target` when a later candle's range reached the target, `stopped` when it reached the stop, else `open`. The stop wins when one candle reaches both (the same order the read card uses, so a gap through both is a stop, not a win), and the first candle that reaches either one decides. The box stays where it was drawn; this only says which colour it is. */
 /** Row 219: true when the overlay's own entry and stop are too close for a trade box, so its plain Entry, Stop and Target lines are left out too. */
 export function callTooClose(ov: { levels: ReadonlyArray<{ price: number; labelKey: string }> } | null | undefined): boolean {
   if (!ov) return false;
@@ -98,6 +97,7 @@ export function callTooClose(ov: { levels: ReadonlyArray<{ price: number; labelK
   return stopTooClose(at('STRAT_OV_ENTRY'), at('STRAT_OV_STOP'));
 }
 
+/** WHERE THE CALL STANDS NOW, from the candles after its signal candle (owner 2026-12-21): `target` when a later candle's range reached the target, `stopped` when it reached the stop, else `open`. The stop wins when one candle reaches both (the same order the read card uses, so a gap through both is a stop, not a win), and the first candle that reaches either one decides. The box stays where it was drawn; this only says which colour it is. */
 export function callStatus(bars: ReadonlyArray<{ timestamp: number; high: number; low: number }>, call: StrategyCall): 'open' | 'target' | 'stopped' {
   for (const b of bars) {
     if (b.timestamp <= call.ts) continue;
