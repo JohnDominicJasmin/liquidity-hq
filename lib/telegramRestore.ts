@@ -75,7 +75,10 @@ export const RESTORE_TTL_MS = 60_000;
    (Render's default 30 s; render.yaml sets no other), with room. In those two minutes after a deploy the Undo answers "could not undo, connect again". */
 export const RESTORE_START_MARGIN_MS = 120_000;
 const gStart = globalThis as { __lhqProcessStartedAt?: number };
-export const PROCESS_STARTED_AT: number = (gStart.__lhqProcessStartedAt ??= Date.now());
+/* The REAL start of this process, not the moment this file is first imported: a route's code may be loaded only at its first request, hours after the
+   deploy, and taking that moment would refuse the first Undo of the day. Still once per process; `__lhqProcessStartedAt` lets a test set it. */
+const realStart = (): number => (typeof process !== 'undefined' && typeof process.uptime === 'function' ? Date.now() - Math.round(process.uptime() * 1000) : Date.now());
+export const PROCESS_STARTED_AT: number = (gStart.__lhqProcessStartedAt ??= realStart());
 /** True when a value issued at `issuedAt` comes from this running copy, after its start margin. */
 export function fromRunningCopy(issuedAt: number, startedAt: number = PROCESS_STARTED_AT): boolean {
   return Number.isFinite(issuedAt) && issuedAt >= startedAt + RESTORE_START_MARGIN_MS;
