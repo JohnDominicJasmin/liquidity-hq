@@ -75,3 +75,27 @@ test('CAPRU Arena 390 Russian, Pro, real OI +0.42 percent 15m', async ({ browser
     for (const r of m.rows as Array<Record<string, unknown>>) console.log(`[CAPRU] small line ${JSON.stringify(r)}`);
   } finally { await ctx.close().catch(() => {}); }
 });
+
+test('CAPRU2 Arena 390 Russian, Pro: which element appears above the verdict row and goes again', async ({ browser }, ti) => {
+  test.skip(ti.project.name !== 'desktop', 'sets its own viewport');
+  test.setTimeout(240_000);
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 }, theme: 'dark' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'ru'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  await ctx.addInitScript(() => {
+    const w = window as unknown as { __ev: string[] }; w.__ev = [];
+    const d = (n: Element) => `${n.nodeName.toLowerCase()}${n.id ? '#' + n.id : ''}${typeof (n as HTMLElement).className === 'string' && (n as HTMLElement).className ? '.' + (n as HTMLElement).className.trim().split(/\s+/).slice(0, 3).join('.') : ''}${n.getAttribute('data-arena-part') ? '[part=' + n.getAttribute('data-arena-part') + ']' : ''}${n.getAttribute('data-testid') ? '[testid=' + n.getAttribute('data-testid') + ']' : ''}`;
+    const rec = (kind: string, n: Node) => { if (n.nodeType !== 1) return; const e = n as HTMLElement; const r = e.getBoundingClientRect(); if (kind === 'added' && (r.height < 20 || r.width < 60)) return; w.__ev.push(`${Math.round(performance.now())}ms ${kind} ${d(e)} ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)} "${(e.innerText || '').replace(/\s+/g, ' ').slice(0, 50)}"`); };
+    const start = () => new MutationObserver((ms) => { for (const m of ms) { m.addedNodes.forEach((n) => rec('added', n)); m.removedNodes.forEach((n) => { if (n.nodeType === 1) { const e = n as HTMLElement; if ((e.innerText || '').length > 0 && !/^(script|style|link|meta)$/i.test(e.nodeName)) w.__ev.push(`${Math.round(performance.now())}ms removed ${d(e)} "${(e.innerText || '').replace(/\s+/g, ' ').slice(0, 50)}"`); } }); } }).observe(document.documentElement, { childList: true, subtree: true });
+    if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
+    const tops: string[] = (w as unknown as { __tops: string[] }).__tops = []; let last = '';
+    const tick = () => { const g = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top) : -1; }; const s = `coin-picker ${g('[data-arena-part="coin-picker"]')} verdict-row ${g('[data-arena-part="verdict-row"]')} strip ${g('[data-arena-part="market-strip"]')} chart ${g('[data-arena-part="chart"]')}`; if (s !== last) { last = s; tops.push(`${Math.round(performance.now())}ms ${s}`); } if (performance.now() < 6000) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  });
+  try {
+    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    await gotoSignedIn(page, '/arena?coin=btc&tf=15m');
+    await page.waitForTimeout(9000);
+    const m = await page.evaluate(() => ({ ev: (window as unknown as { __ev: string[] }).__ev.filter((x) => !/^\d+ms added (div|span|button|canvas)\.?\S*\s\S+ \d+,\d+ \d+x\d+ ""/.test(x)).slice(0, 60), tops: (window as unknown as { __tops: string[] }).__tops }));
+    console.log(`[CAPRU2] block tops over time:\n  ${m.tops.join('\n  ')}`);
+    console.log(`[CAPRU2] big nodes added / text nodes removed (first 60):\n  ${m.ev.join('\n  ')}`);
+  } finally { await ctx.close().catch(() => {}); }
+});
