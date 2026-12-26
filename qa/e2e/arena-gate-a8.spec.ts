@@ -35,12 +35,14 @@ const where = (h: Awaited<ReturnType<typeof held>>, tok: string): string[] => {
   const w: string[] = []; const flat = (s: string) => s.replace(/,/g, ''); if (flat(h.text).includes(tok)) w.push('page text'); if (flat(h.canvas).includes(tok)) w.push('canvas'); if (flat(h.store).includes(tok)) w.push('storage');
   for (const b of h.bodies) if (b.text.includes(tok)) w.push(`answer ${b.url}`); return w;
 };
-async function tryProThings(page: Page) {
+async function tryProThings(page: Page, snap: (label: string) => Promise<void>) {
   const out: string[] = [];
-  for (const layer of ['sr', 'structure'] as const) out.push(`${layer}:${await setLayer(page, layer, true).catch((e) => `error ${String(e).slice(0, 40)}`)}`);
-  await page.waitForTimeout(2500);
-  const ids = await enabledStrategyIds(page).catch(() => [] as string[]); const id = ['sr_flip', 'channel', 'fvg', 'ema_stack'].find((x) => ids.includes(x)); if (id) out.push(`strategy ${id}: ${await pickStrategy(page, id).then(() => 'picked').catch((e) => `error ${String(e).slice(0, 40)}`)}`); else out.push('strategy: none offered');
-  await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(5000); return out;
+  for (const layer of ['sr', 'structure', 'liq', 'ema'] as const) out.push(`${layer}:${await setLayer(page, layer, true).catch((e) => `error ${String(e).slice(0, 40)}`)}`);
+  await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(3000); await snap('layers');
+  const ids = await enabledStrategyIds(page).catch(() => [] as string[]); const want = ['ema_stack', 'ema_cross', 'range_bounce', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'supply_demand'].filter((x) => ids.includes(x));
+  if (!want.length) out.push('strategy: none offered');
+  for (const id of want) { out.push(`strategy ${id}: ${await pickStrategy(page, id).then(() => 'picked').catch((e) => `error ${String(e).slice(0, 40)}`)}`); await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(3500); await snap(id); }
+  return out;
 }
 
 test('A8: no Pro number reaches a Free account, the trial account follows its date', async ({ browser }) => {
@@ -48,17 +50,18 @@ test('A8: no Pro number reaches a Free account, the trial account follows its da
   const A = await open(browser, 'a'); let proNumbers: string[] = [];
   try {
     const before = await held(A.page, A.bodies); await A.page.evaluate(() => { (window as unknown as { __txt?: Set<string> }).__txt = new Set(); });
-    say(`Pro account: ${(await tryProThings(A.page)).join('; ')}`);
-    const after = await held(A.page, A.bodies); const had = new Set([...tokensOf(before.text), ...tokensOf(before.canvas)]);
-    proNumbers = [...new Set([...tokensOf(after.text), ...tokensOf(after.canvas)])].filter((t) => !had.has(t));
+    const seen = new Set<string>(); const snapA = async () => { const h = await held(A.page, A.bodies); for (const tk of [...tokensOf(h.text), ...tokensOf(h.canvas)]) seen.add(tk); };
+    say(`Pro account: ${(await tryProThings(A.page, snapA)).join('; ')}`); const had = new Set([...tokensOf(before.text), ...tokensOf(before.canvas)]);
+    proNumbers = [...seen].filter((tk) => !had.has(tk));
     say(`${proNumbers.length} Pro numbers (appear only after the Pro controls are used), for example ${proNumbers.slice(0, 6).join(', ')}`);
   } finally { await A.ctx.close().catch(() => {}); }
-  expect(proNumbers.length, 'Z1 CONTROL: the Pro account shows at least 3 numbers the plain view does not').toBeGreaterThanOrEqual(3);
+  expect(proNumbers.length, 'Z1 CONTROL: the Pro account shows at least 3 numbers the plain view does not').toBeGreaterThanOrEqual(3);   /* the numbers the Pro plan's layers and strategies add (S/R tags, structure and entry / stop / target numbers) */
 
   const B = await open(browser, 'b'); const leaks: string[] = [];
   try {
-    say(`Free account: ${(await tryProThings(B.page)).join('; ')}`); const h = await held(B.page, B.bodies);
-    for (const tok of proNumbers) { const w = where(h, tok); if (w.length) leaks.push(`${tok} found in ${w.join(', ')}`); }
+    const texts: string[] = []; const snapB = async () => { texts.push((await held(B.page, B.bodies)).text); };
+    say(`Free account: ${(await tryProThings(B.page, snapB)).join('; ')}`); const h = await held(B.page, B.bodies); const hay = { ...h, text: [h.text, ...texts].join('\n') };
+    for (const tok of proNumbers) { const w = where(hay, tok); if (w.length) leaks.push(`${tok} found in ${w.join(', ')}`); }
     say(`Free account: ${proNumbers.length} Pro numbers searched in ${B.bodies.length} answers, the page text, the canvas and the storage; found ${leaks.length}${leaks.length ? `: ${leaks.slice(0, 8).join(' | ')}` : ''}`);
   } finally { await B.ctx.close().catch(() => {}); }
   expect(leaks, 'Z2: a Pro number is in the Free account\'s browser').toEqual([]);
@@ -67,7 +70,8 @@ test('A8: no Pro number reaches a Free account, the trial account follows its da
   const active = !!FIXTURES.tTrialEnds && new Date(FIXTURES.tTrialEnds).getTime() > Date.now(); say(`trial fixture ends ${FIXTURES.tTrialEnds || '(no date)'}: ${active ? 'ACTIVE' : 'ENDED'}`);
   const T = await open(browser, 't');
   try {
-    say(`Trial account: ${(await tryProThings(T.page)).join('; ')}`); const h = await held(T.page, T.bodies); const seen = proNumbers.filter((tok) => where(h, tok).length > 0);
+    const texts: string[] = []; const snapT = async () => { texts.push((await held(T.page, T.bodies)).text); };
+    say(`Trial account: ${(await tryProThings(T.page, snapT)).join('; ')}`); const h0 = await held(T.page, T.bodies); const h = { ...h0, text: [h0.text, ...texts].join('\n') }; const seen = proNumbers.filter((tok) => where(h, tok).length > 0);
     say(`Trial account sees ${seen.length} of ${proNumbers.length} Pro numbers`);
     if (active) expect(seen.length, 'Z3: an active trial sees what Pro sees').toBeGreaterThanOrEqual(Math.ceil(proNumbers.length * 0.8)); else expect(seen, 'Z3: an ended trial holds a Pro number').toEqual([]);
   } finally { await T.ctx.close().catch(() => {}); }
