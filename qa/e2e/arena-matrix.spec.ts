@@ -163,7 +163,11 @@ async function run(page: Page, c: Cell, problems: string[]) {
     /* what each layer draws: names found by calibration (srLevelLine, structureBreak, emaRibbonLine, the RSI pane); OFF = none of it, ON = some of it (sr, ema ribbon, rsi) */
     const has = (n: string) => snap.overlays.some((o) => o.name === n); const rsiHeld = snap.indicators.some((i) => i.name === 'RSI');
     if (!lockedLayers.has('sr') && !L.sr && has('srLevelLine')) problems.push('L|S/R is off but support/resistance lines are on the chart');
-    if (!lockedLayers.has('sr') && L.sr && !has('srLevelLine')) problems.push('L|S/R is on but no support/resistance line is on the chart');
+    if (!lockedLayers.has('sr') && L.sr && !has('srLevelLine')) {
+      /* THE FIRST CELL OF A COLD SERVER (pro 768 part 4, 27 Dec: btc 30m, red once, green on the retry): the S/R lines are worked out from data that can still be loading. They get 20 s to appear; a late arrival is written down (note sr-lines-late) and is not a failure, lines that never come are. */
+      let late = 0; for (let s = 1; s <= 20 && !late; s++) { await page.waitForTimeout(1000); const again = await snapOf(page); if (again?.overlays.some((o) => o.name === 'srLevelLine')) late = s; }
+      if (late) note(`sr-lines-late:${late}s`); else problems.push('L|S/R is on but no support/resistance line is on the chart (waited 20 s)');
+    }
     if (!L.structure && has('structureBreak')) problems.push('L|Structure is off but structure breaks are on the chart');
     if (!lockedLayers.has('ema') && !L.ema && has('emaRibbonLine')) problems.push('L|EMA ribbon is off but its lines are on the chart');
     if (!lockedLayers.has('ema') && L.ema && !has('emaRibbonLine')) problems.push('L|EMA ribbon is on but its lines are not on the chart');
