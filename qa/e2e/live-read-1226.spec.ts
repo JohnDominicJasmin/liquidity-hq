@@ -65,3 +65,20 @@ for (const lang of ['ko', 'zh', 'ru'] as const) test(`T4 /econ-calendar explaine
   for (const r of mine) { const probe = norm(r.text).slice(0, 40); console.log(`[LIVEREAD] T4 ${lang} ${r.key}: whole row on page ${t.includes(norm(r.text))}; first 40 characters on page ${t.includes(probe)}; row starts "${probe}"`); }
   console.log(`[LIVEREAD] T4 ${lang}: page text ends "${t.slice(-700)}"`);
 });
+
+/* T5 (PM, 26 Dec: the sweep no longer reports the Binance spot socket, so a visitor's live prices need their own check): /markets signed out for 40 s on the runner: does the BTC price change over 30 s, and is it within 0.3 % of an exchange (Coinbase spot, public, read at the same moment)? */
+test('T5 /markets: the BTC price changes within 30 s and stays within 0.3 % of Coinbase', async ({ browser, request }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/markets', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(10_000);
+    const read = () => page.evaluate(() => { const btn = [...document.querySelectorAll('.mkt-row-btn')].find((b) => /\bBTC\b/.test((b as HTMLElement).innerText)); const row = btn?.closest('[class*="mkt-row"]') ?? btn?.parentElement; const t = ((row as HTMLElement | null)?.innerText ?? (btn as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' '); const m = [...t.matchAll(/\$?\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+)/g)].map((x) => Number(x[1].replace(/,/g, ''))).filter((n) => n > 1000); return { text: t.slice(0, 160), price: m[0] ?? null }; });
+    const a = await read(); const prices: Array<number | null> = [a.price]; const t0 = Date.now();
+    for (let i = 0; i < 6; i++) { await page.waitForTimeout(6_000); prices.push((await read()).price); }
+    const cb = await request.get('https://api.coinbase.com/v2/prices/BTC-USD/spot').then((r) => r.json()).catch(() => null) as { data?: { amount?: string } } | null; const ref = cb?.data?.amount ? Number(cb.data.amount) : null;
+    const last = prices[prices.length - 1]; const distinct = new Set(prices.filter((p) => p != null)).size;
+    console.log(`[LIVEREAD] T5 /markets BTC row "${a.text}"; prices over ${Math.round((Date.now() - t0) / 1000)} s: ${JSON.stringify(prices)}; distinct ${distinct}; Coinbase spot ${ref}; difference ${last && ref ? (((last - ref) / ref) * 100).toFixed(3) + ' %' : 'not read'}`);
+    expect(last, 'no BTC price on /markets').not.toBeNull(); expect(distinct, 'the BTC price did not change in 36 s').toBeGreaterThan(1);
+    if (ref && last) expect(Math.abs((last - ref) / ref) * 100, 'the BTC price is more than 0.3 % from Coinbase').toBeLessThan(0.3);
+  } finally { await ctx.close().catch(() => {}); }
+});
