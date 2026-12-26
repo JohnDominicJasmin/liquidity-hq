@@ -42,7 +42,7 @@ async function arm(page: Page, sym: { bybit: string; binance: string }, perToken
       const text = typeof m === 'string' ? m : m.toString(); if (/"op":"ping"/.test(text)) { try { ws.send(JSON.stringify({ op: 'pong' })); } catch { /* closed */ } return; }
       const topic = text.match(/"(kline\.[^"]+)"/)?.[1]; if (subscribed || !/"op":"subscribe"/.test(text) || !topic) return; subscribed = true;
       try { ws.send(JSON.stringify({ op: 'subscribe', success: true })); } catch { /* closed */ }
-      const emit = () => { const start = periodStart(); try { ws.send(JSON.stringify({ topic, type: 'snapshot', ts: Date.now(), data: [{ start, end: start + TF - 1, interval: '60', open: String(liveUnit), close: String(liveUnit * 1.001), high: String(liveUnit * 1.003), low: String(liveUnit * 0.998), volume: '10', turnover: '1', confirm: false, timestamp: Date.now() }] })); } catch { /* closed */ } };
+      const mine = topic.toUpperCase().includes(sym.bybit.toUpperCase()); const emit = () => { if (!mine) return; const start = periodStart(); try { ws.send(JSON.stringify({ topic, type: 'snapshot', ts: Date.now(), data: [{ start, end: start + TF - 1, interval: '60', open: String(liveUnit), close: String(liveUnit * 1.001), high: String(liveUnit * 1.003), low: String(liveUnit * 0.998), volume: '10', turnover: '1', confirm: false, timestamp: Date.now() }] })); } catch { /* closed */ } };
       emit(); const timer = setInterval(emit, 1000); ws.onClose(() => clearInterval(timer));
     });
   });
@@ -66,7 +66,7 @@ for (const [coin, sym, perToken, liveUnit, lo, hi] of [
       const last = c[c.length - 1], prev = c[c.length - 2]; expect(Math.abs(last / prev - 1), `the live candle ${last} sits ${(Math.abs(last / prev - 1) * 100).toFixed(1)} % from the one before it ${prev}`).toBeLessThan(0.05);
       /* scroll-back: drag the chart to the right (older candles) until it asks for an older page */
       const chart = page.locator('[data-arena-part="chart"]').first(); const box = (await chart.boundingBox())!; const before = c.length;
-      for (let i = 0; i < 14; i++) { await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.4, { steps: 12 }); await page.mouse.up(); await page.waitForTimeout(1_500); }
+      for (let i = 0; i < 14; i++) { await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.4, { steps: 12 }); await page.mouse.up(); await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4); await page.mouse.wheel(-2500, 0); await page.waitForTimeout(1_500); }
       await page.waitForTimeout(3_000); c = await closes(page); say(`${coin}: after scroll-back ${c.length} candles (was ${before}); largest step between neighbours ${(worstStep(c) * 100).toFixed(1)} %; range ${Math.min(...c)} to ${Math.max(...c)}`);
       expect(c.length, 'CONTROL: older pages were loaded').toBeGreaterThan(before); expect(worstStep(c), 'a jump between two neighbouring candles after scroll-back').toBeLessThan(0.15); expect(c.filter((v) => !(v >= lo && v <= hi)).length, 'older candles in another unit').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
