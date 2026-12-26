@@ -9,7 +9,7 @@ import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
 import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative } from './strategies/liveInputs.ts';
-import { recentSignals, withWatchedDrawing } from './strategies/chartDrawings.ts';
+import { pastSignals, withWatchedDrawing, type PastSignal } from './strategies/chartDrawings.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
 
@@ -144,13 +144,23 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const first = { ...read, overlay: { ...(read.overlay ?? EMPTY_OVERLAY), formingFrom } };
           lastOkAt = Date.now();
           lastClosedOpen = closed[closed.length - 1].time;
-          setState({ result: first, loading: false, error: false, ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) });
-          setTimeout(() => {
-            if (cancelled) return;
-            const past = recentSignals(def, closed, ctx);
-            if (cancelled || !past.length) return;
-            setState(prev => (prev.result === first ? { ...prev, result: { ...first, overlay: { ...first.overlay, history: past } } } : prev));
-          }, 0);
+          /* THE PAST MARKS STAY THROUGH A RE-READ (a new candle, a wake-up, a retry): the ones already drawn are carried into the new call until its own are
+             worked out, so the arrows do not vanish for the time the slices take. Only on the same coin, timeframe and strategy: a switch starts from none
+             (this effect's first setState), and only marks on candles the new read still holds, before its newest one. */
+          const newest = closed[closed.length - 1].time, oldest = closed[0].time;
+          setState(prev => {
+            const carried = prev.result?.overlay?.history?.filter(h => h.ts >= oldest && h.ts < newest);
+            return { result: carried?.length ? { ...first, overlay: { ...first.overlay, history: carried } } : first, loading: false, error: false, ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) };
+          });
+          /* The past marks over every loaded candle (chartDrawings.ts pastSignals), in slices: each slice that found more is drawn at once, so the
+             newest arrows come first and the page never waits for the oldest. */
+          let shown = 0;
+          const showPast = (past: PastSignal[]) => {
+            if (cancelled || past.length === shown) return;
+            shown = past.length;
+            setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom) ? { ...prev, result: { ...prev.result, overlay: { ...prev.result.overlay, history: past } } } : prev));
+          };
+          void pastSignals(def, closed, ctx, { isCancelled: () => cancelled, onSlice: showPast }).then(showPast);
         }
       /* A FAILED REFRESH KEEPS THE PREVIOUS CALL (audit A10, owner's feature-freeze order: last good value with its age, not a failure line). Only when there never was a call does the unavailable state show. */
       } catch {

@@ -101,6 +101,9 @@ async function runTracking(): Promise<{ logged: string[]; resolved: string[]; er
         const candles = dropForming(await fetchOHLCV(coin, tf, 500), TF_MS[tf], Date.now() - CLOSE_SKEW_MS);
         /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL' (#1651): a venue that answers with an empty or short list used to fall through here exactly like a market with nothing to report, so the health row read healthy. It is counted as a failure of the pass for that coin/timeframe. */
         if (candles.length < 60) { errors.push(`${coin}/${tf}: only ${candles.length} candles, no read`); continue; }
+        /* RULE CHANGE, 2026-12-26 (branch fix/arena-late-and-missing-marks): from this date no chased ribbon signal is logged (lib/chaseGuard.ts, more than
+           3 ATR(14) from the 12-candle extreme); it counts as given and is only hidden, so the marks before and after it are unchanged. Rows written before
+           that date stay as they are: the track record before and after it are two series, not one. */
         const { signalLongs, signalShorts } = detectEMASignals(candles, tf, DEFAULT_FILTER_PARAMS);
         const confirmed = [...signalLongs, ...signalShorts].sort((a, b) => a.timestamp - b.timestamp);
         if (confirmed.length === 0) continue;

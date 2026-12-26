@@ -2352,7 +2352,9 @@ async function checkEMASignal(
           canonicalHit: !mode.antiChopMode,
           onSent: markSeen,
           owed: { key: owedKey, until: confirmedAt + 3 * (TF_MS[tf] ?? 0), ...(owedTo ? { only: owedTo } : {}) },
-          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
+          /* Per SIGNAL, not per direction (no chased signal, PM 2026-12-26): a skipped Buy can leave two Sells in a row, and the second is a new signal that
+             must be pushed; the same signal is still pushed once. */
+          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}_${latest.timestamp}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
           body:
             `${latest.dir === 'long' ? '🟢' : '🔴'} <b>${label}/USDT ${dirWord} (${tfLabel})</b>\n\n` +
             `Entry: <b>$${fmtP(latest.entryPrice)}</b>\n` +

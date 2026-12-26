@@ -21,7 +21,10 @@ export const dynamic = 'force-dynamic';
  *  - A TIME BUDGET. About 312 evaluations run one after another and the fires were stored once at the very end, so a slow run that the scheduler gave up on stored nothing and never reported its health. Now a unit's
  *    fires are stored as soon as it is evaluated, the walk stops when the budget is spent, and the health row is written either way (a cut run reads as NOT ok). The walk starts at a different unit each minute
  *    (rotationStart) so a run that is always cut does not always drop the same units.
- *  - EVERY RECENT CLOSED CANDLE, not only the newest (lib/strategyReplay.ts): a 5m strategy on a 15-minute schedule saw one candle in three. */
+ *  - EVERY RECENT CLOSED CANDLE, not only the newest (lib/strategyReplay.ts): a 5m strategy on a 15-minute schedule saw one candle in three. *
+ * RULE CHANGE, 2026-12-26 (branch fix/arena-late-and-missing-marks): from this date no chased signal is logged (lib/chaseGuard.ts: a Buy more than 3 ATR(14) above
+ * the 12-candle low, a Sell the mirror; 4 ATR for liq_sweep_mss, bb_squeeze and ny_open_breakout). Rows written before it are left as they are, so the log
+ * before and after that date are two series and must not be compared as one. */
 
 /** The whole pass stops starting new units after this long. A unit in flight can still take its own read timeouts, so this sits well under the scheduler's limit. */
 const BUDGET_MS = 20_000;

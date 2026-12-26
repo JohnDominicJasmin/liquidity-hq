@@ -937,7 +937,7 @@ export function useEMAStrategy(
         // signals and the backtest engine run the exact same detection logic and can
         // never silently drift apart. See strategyCore.ts for the full rule writeup:
         // 2-step arm/confirm, ATR buffer, EMA50 slope, ribbon spread, whipsaw persistence,
-        // and strict buy/sell alternation.
+        // and buy/sell alternation (a chased signal counts as given and is only hidden, so two of one direction can stand in a row: lib/chaseGuard.ts).
         const detected = detectEMASignals(cRibbon, tf, filterParams);
 
         /* EVERY SELECTED INDICATOR TAKES PART IN THE MARKERS (#985 gap, owner 2026-11-12: changing an

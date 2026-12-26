@@ -270,6 +270,57 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
   return out;
 }
 
+/* MORE OF THE STRATEGY'S OWN PAST MARKS (owner via PM, 2026-12-26): recentSignals above stops at 160 candles and 6 marks, so on most screens the strategy
+   showed one or two arrows. This covers every candle the strategy has loaded, newest first, in SLICES: each slice runs the detector over a few dozen cut-off
+   candles and then gives the page back, so drawing and scrolling never wait for it. It stops at PAST_MARKS_CAP marks or PAST_MARKS_BUDGET_MS of work.
+   No repeats (a signal is its direction and candle) and no crowding: a mark within PAST_MARKS_MIN_GAP candles of a newer mark of the same direction is left
+   out, so a run of near-identical re-fires reads as one. Same detector, same chase rule (lib/strategies/chaseGate.ts) as the call. */
+export const PAST_MARKS_CAP = 60;
+export const PAST_MARKS_MIN_GAP = 3;
+const PAST_MARKS_SLICE = 24;
+const PAST_MARKS_BUDGET_MS = 4_000;
+
+export async function pastSignals(
+  def: StrategyDef, candles: readonly OHLCV[], ctx: StrategyContext,
+  opts: { isCancelled?: () => boolean; onSlice?: (found: PastSignal[]) => void } = {},
+): Promise<PastSignal[]> {
+  if (def.needsLive) return [];
+  const out: PastSignal[] = [];
+  const seen = new Set<string>();
+  const lastIdx: Record<'long' | 'short', number> = { long: Infinity, short: Infinity };
+  const indexOf = new Map(candles.map((c, i) => [c.time, i]));
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const n = candles.length;
+  const prefixMemo = new Map<string, unknown>();
+  let spent = 0;
+  let k = n - 2;
+  const floor = def.minCandles - 1;
+  while (k >= floor && out.length < PAST_MARKS_CAP && spent < PAST_MARKS_BUDGET_MS) {
+    const t0 = now();
+    for (let j = 0; j < PAST_MARKS_SLICE && k >= floor && out.length < PAST_MARKS_CAP; j++, k--) {
+      const upTo = candles.slice(0, k + 1);
+      const at = candles[k].time;
+      const r = def.detect(upTo, { ...ctx, prefixMemo, btcCandles: ctx.btcCandles?.filter(c => c.time <= at) });
+      if (r.verdict === 'wait' || r.signalTimestamp == null || !r.signalDir) continue;
+      const id = `${r.signalDir}:${r.signalTimestamp}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (r.signalTimestamp === candles[n - 1].time) continue;   // the current call is drawn by its own marker
+      const idx = indexOf.get(r.signalTimestamp);
+      if (idx == null) continue;
+      if (lastIdx[r.signalDir] - idx < PAST_MARKS_MIN_GAP) continue;   // crowded: a newer mark of the same direction stands right beside it
+      lastIdx[r.signalDir] = idx;
+      out.push({ ts: r.signalTimestamp, dir: r.signalDir });
+    }
+    spent += now() - t0;
+    if (opts.isCancelled?.()) return out;
+    opts.onSlice?.(out.slice());
+    await new Promise<void>(res => setTimeout(res, 0));   // give the page back between slices
+    if (opts.isCancelled?.()) return out;
+  }
+  return out;
+}
+
 export interface WatchedItem { labelKey: LabelKey; labelParams?: Record<string, string>; price: string }
 
 /** What the "Watching" line names, from the drawing: its levels, the box edges of a zone, and where each line ends now. Nearest to the last close first, at most four. */
