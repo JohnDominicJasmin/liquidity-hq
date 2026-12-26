@@ -174,8 +174,10 @@ export async function PATCH(req: NextRequest) {
       .select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('active', true);
     if (capErr) return apiError('price-alerts', capErr);
     if ((activeNow ?? 0) >= ACTIVE_ALERT_CAP) return NextResponse.json({ ok: false, error: 'ALERT_LIMIT', message: `You can have up to ${ACTIVE_ALERT_CAP} active price alerts. Delete one to add another.` }, { status: 409 });
+    /* ARMED AGAIN FROM THE UNDO, like an edit (B5): created_at moves to now, so a 1-minute wick that crossed the level while the alert was away does not fire it on the next run.
+       A live price that is past the level when the run looks fires it, as it would a new alert set there. */
     const { data: back, error: backErr } = await sb(token).from(T.price_alerts)
-      .update({ active: true })
+      .update({ active: true, created_at: new Date().toISOString() })
       .eq('id', id).eq('user_id', user.id).eq('active', false).is('triggered_at', null)
       .select('id');
     if (backErr) {
