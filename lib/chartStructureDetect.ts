@@ -334,6 +334,11 @@ export interface DetectOptions {
   minR2?: number;
   /** Touches beyond the fitted pivots - see MIN_EXTRA_TOUCHES. */
   minExtraTouches?: number;
+  /** Touches a derived rail must collect - see MIN_DERIVED_TOUCHES. */
+  minDerivedTouches?: number;
+  /** Count a rail's touches only from its own first pivot on (row 201, PM 2026-12-26). Passed by the channel strategy only; the chart's structure layer and
+   *  Draw structure keep counting over the whole window. */
+  touchesFromFirstPivot?: boolean;
 }
 
 /* ── Detection ────────────────────────────────────────────────────────────── */
@@ -442,6 +447,7 @@ function bestRail(
   tolerance: TouchTolerance,
   minR2: number,
   minExtraTouches: number,
+  fromFirstPivot = false,
 ): { rail: StructureRail; considered: number } | null {
   const windows = candidateWindows(pivots);
   let best: StructureRail | null = null;
@@ -467,7 +473,7 @@ function bestRail(
     const onRail = pivotsWithinTolerance(window, fit, tolerance);
     if (onRail.length < MIN_PIVOTS_ON_RAIL) continue;
 
-    const quality = measureFit(candles, fit, { side, tolerance });
+    const quality = measureFit(candles, fit, { side, tolerance, fromIndex: fromFirstPivot ? Math.min(...onRail.map(p => p.index)) : undefined });
     /* EXCESS over the pivots ON the rail, so the figure means the same thing here as on a derived
        rail. Measured against `fit.pointCount` it could go negative, which is what hid the defect
        described on `excessTouches`. */
@@ -545,6 +551,8 @@ function deriveParallelRail(
   oppositePivots: readonly SwingPivot[],
   side: 'high' | 'low',
   tolerance: TouchTolerance,
+  minDerivedTouches: number = MIN_DERIVED_TOUCHES,
+  fromFirstPivot = false,
 ): StructureRail | null {
   if (!oppositePivots.length) return null;
 
@@ -581,10 +589,10 @@ function deriveParallelRail(
     if (side === 'high' ? here < there : here > there) return null;
   }
 
-  const quality = measureFit(candles, fit, { side, tolerance });
-  if (quality.touchCount < MIN_DERIVED_TOUCHES) return null;
-
   const firstIndex = (onRail[0] ?? oppositePivots[0]).index;
+  const quality = measureFit(candles, fit, { side, tolerance, fromIndex: fromFirstPivot ? firstIndex : undefined });
+  if (quality.touchCount < minDerivedTouches) return null;
+
   return {
     side,
     gate: 'derived',
@@ -638,6 +646,8 @@ export function detectStructures(
     pivotStrength = 3,
     minR2 = MIN_TRENDLINE_R2,
     minExtraTouches = MIN_EXTRA_TOUCHES,
+    minDerivedTouches = MIN_DERIVED_TOUCHES,
+    touchesFromFirstPivot = false,
   } = options;
 
   /* The smallest window that could produce MIN_TRENDLINE_PIVOTS pivots: each needs `pivotStrength`
@@ -652,8 +662,8 @@ export function detectStructures(
   }
 
   const lastIndex = candles.length - 1;
-  const highRail = bestRail(candles, highs, 'high', tolerance, minR2, minExtraTouches);
-  const lowRail = bestRail(candles, lows, 'low', tolerance, minR2, minExtraTouches);
+  const highRail = bestRail(candles, highs, 'high', tolerance, minR2, minExtraTouches, touchesFromFirstPivot);
+  const lowRail = bestRail(candles, lows, 'low', tolerance, minR2, minExtraTouches, touchesFromFirstPivot);
 
   const structures: DetectedStructure[] = [];
 
@@ -721,6 +731,8 @@ export function detectStructures(
         oppositeSide === 'high' ? highs : lows,
         oppositeSide,
         tolerance,
+        minDerivedTouches,
+        touchesFromFirstPivot,
       );
       if (derived) {
         structures.push(build(
