@@ -281,6 +281,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'onboarding-flash-3517': 'signs in as the A fixture (a dev-project account that does not exist on production); an expired session answered late, a new account and a failed onboarding read, with a MutationObserver on the Arena and the setup screen (#3517); dispatch-only (QA_SWEEP).',
   'onboarding-load-failure': 'writes on purpose: PATCHes onboarding state',
   'ops-admit': 'needs admin fixtures',
+  'ops-gate-3648': 'signs in as the A fixture on the throwaway local database (a dev-project account that does not exist on production) and answers /api/ops/me from a page route; local-database runs only.',
   'pay3583-d5-checkout-return': 'signs in as the A and B fixtures and stubs the subscription and entitlement reads; local stack only',
   'pay3583-d6-sign-in-again': 'creates and removes a throwaway account on the runner local Auth and sets its sign-in back with psql; local stack only',
   'pay3583-d7-refund-cap': 'writes a usage row on the runner local database and calls the give-back function with the local service key; local stack only',
