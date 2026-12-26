@@ -168,6 +168,10 @@ interface SignalEntry {
   /* Runs once a message carrying this entry was DELIVERED to at least one chat (owner sweep 2026-11-18). The BUY/SELL dedup used to be
      recorded before the send, so a failed send lost the signal for good. */
   onSent?: () => void;
+  /* OWED PER CHAT (PM, next release): an entry without a cooldown (EMA, market structure) is marked seen once ONE chat received it, so a chat whose send
+     failed never got that Buy or Sell. `key` names the signal; the chats that surely did not receive it are kept in the owed ledger until `until` (the
+     signal's own age limit). `only` set: this run sends the entry to those chats alone, because everyone else already has it. */
+  owed?: { key: string; until: number; only?: ReadonlySet<string> };
   /* A cooldown kept PER RECIPIENT (owner sweep 2026-11-18). RSI and squeeze used one shared key per coin: the user with the loosest
      threshold set it off and everyone else was silenced for 4 h, even when the reading later crossed their own stricter level. */
   cooldown?: { key: string; ms: number };
@@ -513,12 +517,14 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
 type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] };
 
 /** tg's answer: the counts, and which chats the message reached, so a caller can start a cooldown only for them (the last bug-list row, PM 2026-12-25). */
-type TgResult = SendResult & { delivered: string[] };
+type TgResult = SendResult & { delivered: string[]; notReceived: string[] };
 async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {   // it also carries `delivered` (TgResult)
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
-  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [] } as TgResult; }
-  const result: TgResult = { sent: 0, failed: 0, paused: false, delivered: [] };
+  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [], notReceived: [] } as TgResult; }
+  /* `notReceived`: chats that SURELY did not get it (Telegram refused, or every attempt failed before the request left). A timeout or a reset mid-request may
+     have been delivered, so it is in neither list: owing it again could send it twice (failedBeforeSend). */
+  const result: TgResult = { sent: 0, failed: 0, paused: false, delivered: [], notReceived: [] };
 
   const ids = Array.isArray(chatId) ? chatId : [chatId];
   // One rendered body per distinct timezone and language among these recipients.
@@ -561,7 +567,7 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
       try {
         const res = await sendWithRetry(token, id, body, markup);
         if (res.ok) { sendTally.ok++; result.sent++; result.delivered.push(id); return; }
-        sendTally.failed++; result.failed++;
+        sendTally.failed++; result.failed++; result.notReceived.push(id);
         // description is Telegram's own reason ("chat not found", "bot was
         // blocked by the user") and is what makes the /ops entry actionable.
         const why = await res.json().then(
@@ -572,12 +578,15 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
         if ((res.status === 403 || res.status === 400) && isDeadChatReason(why)) deadChats.add(id);
       } catch (e) {
         sendTally.failed++; result.failed++;
+        if (failedBeforeSend(e)) result.notReceived.push(id);
         sendTally.reasons.add(healthError(e));
       }
     });
   }));
   /* A CHAT THAT CAN NEVER RECEIVE AGAIN IS UNLINKED (C1). It used to stay linked: Alerts said "connected" and every cron run kept failing the same send. Now the link is cleared (user_settings.telegram_chat_id = null),
      so the Settings status reads not connected and the person can link again; the reason still goes to the send tally. Best effort: a failure here is reported and never aborts the run. */
+  /* PM's review of #3618: a chat lib/telegramDeadChat.ts treats as gone (blocked bot, chat not found) is unlinked below and never owed a message. */
+  if (deadChats.size > 0) result.notReceived = result.notReceived.filter(id => !deadChats.has(id));
   if (deadChats.size > 0) {
     for (const c of deadChats) noteChatRevoked(c);   // a chat that can never receive is not re-linked by an Undo (#3622)
     try {
@@ -631,7 +640,8 @@ async function flushSignals(
     for (const r of recipients) {
       const eligible = entries.filter(e =>
         isEligibleFor(mutedByUser, r.userId, e) && passesThreshold(e, thresholdsByUser.get(r.userId))
-        && !(e.cooldown && onCooldown(`${e.cooldown.key}:${r.userId}`, e.cooldown.ms)));
+        && !(e.cooldown && onCooldown(`${e.cooldown.key}:${r.userId}`, e.cooldown.ms))
+        && (!e.owed?.only || e.owed.only.has(r.chatId)));
       for (const e of eligible) eligibleEntries.add(e);
       if (eligible.length === 0) continue;
       /* the filter mode is part of an entry's identity (PM's review, 2026-12-25): a default and an Anti-Chop entry with the same rule and side carry different prices, so their recipients never share one message */
@@ -650,10 +660,16 @@ async function flushSignals(
     await Promise.all([...groups.values()].map(async ({ entries: elig, chatIds, userIds }) => {
       /* The cooldown starts only for the people whose chat received the message: a chat whose send failed gets the next alert (chatIds and userIds are pushed together). */
       const reachedUsers = (r: SendResult) => userIds.filter((_, i) => ((r as Partial<TgResult>).delivered ?? []).includes(chatIds[i]));
+      /* The owed ledger: a chat that received it owes nothing more; a chat that surely did not is owed it until the signal's age limit. */
+      const settleOwed = (r: SendResult) => {
+        const t = r as Partial<TgResult>;
+        for (const e of elig) if (e.owed) { clearOwed(e.owed.key, t.delivered ?? []); addOwed(e.owed.key, t.notReceived ?? [], e.owed.until); }
+      };
       if (elig.length === 1) {
         // Single signal - send as-is
         const r = await tg(token, chatIds, elig[0].body, typeMuteKeyboard([elig[0].ruleKey]));
         if (r.sent > 0) { elig[0].onSent?.(); startCooldowns(elig, reachedUsers(r)); }
+        settleOwed(r);
         return;
       }
 
@@ -669,6 +685,7 @@ async function flushSignals(
         typeMuteKeyboard(elig.map(e => e.ruleKey)),
       );
       if (r.sent > 0) { for (const e of elig) e.onSent?.(); startCooldowns(elig, reachedUsers(r)); }
+      settleOwed(r);
     }));
   }));
 
@@ -1313,17 +1330,21 @@ async function checkNews(
       const key = `news_${item.id}`;
       /* ONE HEADLINE, ONE ALERT (PM's review, 2026-12-25): the per-headline cooldown was 5 minutes in the New York session while a run reads a 10-minute window every 5 minutes, so a headline
          could go out twice. A headline id waits at least an hour. */
-      if (onCooldown(key, Math.max(CD.news, 60 * 60_000))) continue;
+      /* Already sent: only the chats that surely did not receive it are still owed it (the headline is read again while it is in the 10-minute window). */
+      const newsOwedTo = onCooldown(key, Math.max(CD.news, 60 * 60_000)) ? owedChats(`news:${item.id}`) : undefined;
+      if (newsOwedTo === null) continue;
       /* ONE RULE FOR "BREAKING" (path 11, PM 2026-12-12): the same lib/classify.ts isBreaking the News page's Breaking tab uses: a market-moving headline (the ticker's keyword list) that is at most an hour old. A red headline
          without a market word no longer goes out as a Breaking Alert; it stays on the News page. */
       if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;
       const emoji    = type === 'red' ? '🚨' : '📊';
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
-      const to = type === 'red' ? chatId : macroChatId;
+      const to = (type === 'red' ? chatId : macroChatId).filter(c => !newsOwedTo || newsOwedTo.has(c));
       if (to.length === 0) continue;
       const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      { const t = newsRes as Partial<TgResult>; clearOwed(`news:${item.id}`, t.delivered ?? []); addOwed(`news:${item.id}`, t.notReceived ?? [], item.datetime * 1000 + 60 * 60_000); }
       if (newsRes.sent === 0) continue;   // marked only when it reached someone (PM's review, 2026-12-25)
-      markSent(key); fired.push(`news: ${item.headline.slice(0, 50)}`);
+      if (!newsOwedTo) markSent(key);
+      fired.push(`news: ${item.headline.slice(0, 50)}`);
     }
   } catch { /* skip */ }
   return fired;
@@ -2302,13 +2323,16 @@ async function checkEMASignal(
         // while the same one is still current. Each filter mode dedups
         // independently since they can hold different "current" signals.
         const dedupKey = `${coin}_${tf}_${mode.dedupSuffix}`;
-        if (emaSignalLastTs.get(dedupKey) === latest.timestamp) continue;
+        const owedKey = `ema:${dedupKey}:${latest.timestamp}`;
+        /* Seen, so everyone it reached has it; a chat that surely did not receive it is still owed it while the signal is inside its age limit. */
+        const owedTo = emaSignalLastTs.get(dedupKey) === latest.timestamp ? owedChats(owedKey) : null;
+        if (emaSignalLastTs.get(dedupKey) === latest.timestamp && !owedTo) continue;
         /* AN OLD SIGNAL IS NOT NEWS (owner sweep 2026-11-18): switching a timeframe on sent whatever signal its chart last had, days old,
            with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent.
            ITS AGE COUNTS FROM THE CANDLE THAT CONFIRMED IT (PM's review, 2026-12-25), not from the EMA9/20 cross (latest.timestamp, the armIndex): a confirmation two or more candles after the
            cross was marked seen and never sent, and with Anti-Chop (a 2 to 8 candle hold) nothing could ever be sent. The dedup key stays latest.timestamp, so a signal already marked seen stays seen. */
         const confirmedAt = candles[latest.fillIndex]?.time ?? latest.timestamp;
-        if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); continue; }
+        if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); clearOwedKey(owedKey); continue; }
         const markSeen = () => emaSignalLastTs.set(dedupKey, latest.timestamp);
 
         const label   = LABELS[coin];
@@ -2327,6 +2351,7 @@ async function checkEMASignal(
           // rsi/squeeze's canonicalHit excluding personal-threshold-only hits.
           canonicalHit: !mode.antiChopMode,
           onSent: markSeen,
+          owed: { key: owedKey, until: confirmedAt + 3 * (TF_MS[tf] ?? 0), ...(owedTo ? { only: owedTo } : {}) },
           pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
           body:
             `${latest.dir === 'long' ? '🟢' : '🔴'} <b>${label}/USDT ${dirWord} (${tfLabel})</b>\n\n` +
@@ -2582,7 +2607,9 @@ async function checkStructureSignal(
       // re-fires only on a genuinely new break, never every tick while the
       // same one is still the latest.
       const dedupKey = `${coin}_${tf}`;
-      if (structureLastTs.get(dedupKey) === latest.timestamp) return;
+      const owedKey = `structure:${dedupKey}:${latest.timestamp}`;
+      const owedTo = structureLastTs.get(dedupKey) === latest.timestamp ? owedChats(owedKey) : null;   // seen: only the chats still owed it
+      if (structureLastTs.get(dedupKey) === latest.timestamp && !owedTo) return;
       // Recorded only once a message carrying it was delivered (onSent below), not before the send (owner sweep 2026-11-18).
       const markSeen = () => structureLastTs.set(dedupKey, latest.timestamp);
 
@@ -2604,6 +2631,7 @@ async function checkStructureSignal(
         // into it would make both numbers meaningless.
         canonicalHit: false,
         onSent: markSeen,
+        owed: { key: owedKey, until: latest.timestamp + barMs * (STRUCTURE_MAX_AGE_BARS + 2), ...(owedTo ? { only: owedTo } : {}) },
         pushKey: { key: `structure_${coin}_${tf}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
         body:
           `${isBull ? '🔵' : '🟣'} <b>${label}/USDT ${shortKind} ${isBull ? 'UP' : 'DOWN'} (${tfLabel})</b>\n\n` +
@@ -2643,6 +2671,63 @@ async function persistStructureDedup(): Promise<void> {
       { onConflict: 'key' },
     );
   } catch { /* best-effort - a missed persist just re-derives next run */ }
+}
+
+/* ── Owed per chat (app_config 'telegram_owed') ──────────────────────────────
+   A signal or headline marked done once ONE chat received it (EMA and structure seen marks, news) used to be lost for every chat whose send
+   failed. The ledger keeps, per signal, the chats that SURELY did not receive it (TgResult.notReceived) until the signal's own age limit; the next
+   run sends it to those chats alone, and a delivery takes the chat off. Kept in app_config like the seen marks, so a restart keeps it. */
+/* `chats` maps each owed chat to the failed attempts so far. A chat that refuses every time is not retried every 5 minutes until the age limit (three days on a
+   1d signal): after OWED_MAX_ATTEMPTS failures it is dropped (PM's review of #3618). */
+const OWED_MAX_ATTEMPTS = 6;
+const owedLedger = new Map<string, { chats: Map<string, number>; until: number }>();
+function owedChats(key: string): ReadonlySet<string> | null {
+  const o = owedLedger.get(key);
+  if (!o || o.until <= Date.now() || o.chats.size === 0) return null;
+  return new Set(o.chats.keys());
+}
+function addOwed(key: string, chats: readonly string[], until: number): void {
+  if (chats.length === 0 || !(until > Date.now())) return;
+  const o = owedLedger.get(key) ?? { chats: new Map<string, number>(), until };
+  for (const c of chats) {
+    const n = (o.chats.get(c) ?? 0) + 1;
+    if (n >= OWED_MAX_ATTEMPTS) o.chats.delete(c); else o.chats.set(c, n);   // the first send plus 5 owed retries, then it stops
+  }
+  o.until = Math.max(o.until, until);
+  if (o.chats.size === 0) owedLedger.delete(key); else owedLedger.set(key, o);
+}
+function clearOwed(key: string, chats: readonly string[]): void {
+  const o = owedLedger.get(key);
+  if (!o) return;
+  for (const c of chats) o.chats.delete(c);
+  if (o.chats.size === 0) owedLedger.delete(key);
+}
+function clearOwedKey(key: string): void { owedLedger.delete(key); }
+
+let owedHydrated = false;
+async function hydrateOwed(): Promise<void> {
+  if (owedHydrated) return;
+  owedHydrated = true;
+  try {
+    const { data } = await getSupabaseAdmin().from(T.app_config).select('value').eq('key', 'telegram_owed').maybeSingle();
+    const saved = data?.value as Record<string, { chats?: unknown; until?: unknown }> | undefined;
+    if (saved) for (const [k, v] of Object.entries(saved)) {
+      const until = Number(v?.until);
+      const chats = new Map<string, number>();
+      if (v?.chats && typeof v.chats === 'object' && !Array.isArray(v.chats)) {
+        for (const [c, n] of Object.entries(v.chats as Record<string, unknown>)) { const a = Number(n); if (Number.isFinite(a) && a > 0 && a < OWED_MAX_ATTEMPTS) chats.set(c, a); }
+      }
+      if (until > Date.now() && chats.size) owedLedger.set(k, { chats, until });
+    }
+  } catch { /* fail open: a lost ledger means an owed message is not re-sent, never sent twice */ }
+}
+async function persistOwed(): Promise<void> {
+  try {
+    const now = Date.now();
+    const value: Record<string, { chats: Record<string, number>; until: number }> = {};
+    for (const [k, o] of owedLedger) if (o.until > now && o.chats.size) value[k] = { chats: Object.fromEntries(o.chats), until: o.until };
+    await getSupabaseAdmin().from(T.app_config).upsert({ key: 'telegram_owed', value }, { onConflict: 'key' });
+  } catch { /* best effort, like the seen marks */ }
 }
 
 /* ── EMA signal dedup persistence (app_config) ──────────────────────────────
@@ -2897,6 +2982,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // Same restart problem, same DB-backed fix - a fresh process must not treat
   // an existing structure break as brand new and re-announce it.
   await hydrateStructureDedup();
+  await hydrateOwed();   // the chats still owed a signal or a headline (owedLedger)
   // #1278: unlike the two above, a failed read here aborts the WHOLE run -
   // see hydrateAlertCooldown's own comment for why this ledger gets the
   // stricter rule. Every check below reads onCooldown, so this must resolve
@@ -3068,6 +3154,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
      cooldown record above: the flush is what marks a delivered signal seen, so saving before it stored the previous run's marks. */
   await persistEMASignalDedup();
   await persistStructureDedup();
+  await persistOwed();
 
   // Web Push - fire-and-forget, never let it block or throw
   // The push marks are written after the persist above, so the record is saved once more when push has finished (PM's review of #3581): a restart in between kept no mark.
