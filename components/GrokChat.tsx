@@ -576,6 +576,9 @@ export default function GrokChat() {
         }
         if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
         if (res.status === 503) throw new LocalizedError(j?.refunded === true ? t('AI_ERR_UNAVAILABLE') : t('AI_ERR_UNAVAILABLE_PLAIN'));   // F3: "nothing was charged" only when the server says the use came back   // the service is off: say so in the customer's words, never "AI is not configured"
+        /* Row 214: the AI failed, was unreachable or too slow, and the server says the use came back: the same "nothing was charged" line as a 503.
+           False or missing (a refund that failed) keeps the plain fallback below, never a promise. */
+        if (j?.code === 'UPSTREAM_FAILED' && j?.refunded === true) throw new LocalizedError(t('AI_ERR_UNAVAILABLE'));
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
         throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED'));
       }

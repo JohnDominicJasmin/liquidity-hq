@@ -2279,11 +2279,14 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
-      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter.
+         ROW 214: the line says "this read was not counted" when, and only when, the server says the use came back (`refunded: true`), the same rule as
+         the cut-short read. False or missing (a refund that failed, or a browser that lost the connection) keeps the plain line, never a promise. */
       if ((e as { code?: string }).code === 'READ_FAILED') {
-        shown('ARENA_READ_FAILED', 'server');
+        const back = (e as { refunded?: boolean }).refunded === true;
+        shown(back ? 'ARENA_READ_FAILED_NOT_COUNTED' : 'ARENA_READ_FAILED', 'server');
         setReadCanRetry(true);
-        setReadError(t('ARENA_READ_FAILED'));
+        setReadError(t(back ? 'ARENA_READ_FAILED_NOT_COUNTED' : 'ARENA_READ_FAILED'));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
