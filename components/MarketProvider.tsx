@@ -14,7 +14,7 @@ import type { RealYield } from '@/lib/realYield';
 import { detectPatterns } from '@/lib/patterns';
 import { getAuthToken, getSupabase } from '@/lib/supabase';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
-import { liveOiTrend, bootstrapReadings, bootstrapHistory, trendBetween, type OiReading } from '@/lib/oiTrendWindow';
+import { liveOiTrend, bootstrapReadings, bootstrapHistory, trendBetween, oiLabelExpired, historyTooOld, OI_LABEL_MAX_AGE_MS, type OiReading } from '@/lib/oiTrendWindow';
 import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exchangeFailover';
 import { dropSocket, onPageResume, socketNeedsReconnect } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
@@ -134,6 +134,10 @@ export default function MarketProvider(
   const lastAggIdRef = useRef<Partial<Record<CoinId, number>>>({});
   /* OI Trend: sliding window of last 4 OI + price readings per coin */
   const oiHistRef = useRef<Partial<Record<CoinId, OiReading[]>>>({});
+  /* Row 209: when each coin's open-interest label was last ANSWERED (live poll or bootstrap). A label older than OI_LABEL_MAX_AGE_MS is cleared. */
+  const oiAnsweredAtRef = useRef<Partial<Record<CoinId, number>>>({});
+  /* When the bootstrap last ran, so a page resume re-runs it at most once per OI_LABEL_MAX_AGE_MS, never on every focus. */
+  const oiBootstrapAtRef = useRef(0);
   // #1192: the 12s mount-time retries for CMC/macro below only make sense
   // when the first attempt actually missed (Render cold start) - these track
   // that so the retry can check instead of firing unconditionally.
@@ -486,6 +490,9 @@ export default function MarketProvider(
         const curContracts = parseFloat(item.openInterest ?? '');
         const oiRead = liveOiTrend(oiHistRef.current[coin as CoinId] ?? [], { t: nowT, oi: curContracts, price: curPrice }, nowT);
         oiHistRef.current[coin as CoinId] = oiRead.history;
+        // When the label was last answered: the 20-minute rule (oiLabelSweep in the polling effect) clears a label whose answer is older than that.
+        if (oiRead.answered) oiAnsweredAtRef.current[coin as CoinId] = nowT;
+        else if (oiRead.unreadable) delete oiAnsweredAtRef.current[coin as CoinId];
 
         /* ── Next FR estimate from mark–index spread ── */
         const markBybit  = parseFloat(item.markPrice   || '0');
@@ -1319,6 +1326,7 @@ export default function MarketProvider(
   /* ── OI Trend bootstrap - Bybit historical OI + klines ── */
   // Fires once on mount to populate OI trend without waiting for two 8-min Bybit polls
   const bootstrapOITrend = useCallback(async () => {
+    oiBootstrapAtRef.current = Date.now();
     /* Open interest for every symbol in ONE request (#200), fetched before the
        per-symbol work rather than inside it. This was ~50 fetches - 392 requests
        per visitor. Klines stay per-symbol because they genuinely differ per
@@ -1336,7 +1344,9 @@ export default function MarketProvider(
     let klAll: Record<string, Array<Array<unknown>>> = {};
     if (!enabledRef.current) return;   // P5a: the provider was switched off while the open-interest read was out (maintenance on a fresh load)
     try {
-      const r = await fetch('/api/market/kline-batch?interval=5&limit=13', { signal: deadlineSignal(20_000) });
+      /* 15 CANDLES FOR 13 POINTS (row 209): Bybit publishes the newest open-interest point a while after its candle opens, so for part of every five minutes
+         the candles run one step ahead of the points and the oldest point had no candle - then no coin lined up at all. Two more candles cover it. */
+      const r = await fetch('/api/market/kline-batch?interval=5&limit=15', { signal: deadlineSignal(20_000) });
       if (r.ok) klAll = (await r.json()).data ?? {};
     } catch { /* leave empty; the length guard in bootstrapReadings handles no data */ }
 
@@ -1349,16 +1359,19 @@ export default function MarketProvider(
           // #1617: the rolling last hour, OI and price at the SAME two moments (the newest 5-minute OI point and the one 60 minutes before it, each with the
           // open of the 5-minute candle that starts then). Anything that does not line up exactly is unknown: nothing is set.
           const readings = bootstrapReadings(oiAll[sym] as Array<{ openInterest?: unknown; timestamp?: unknown }> | undefined, klList);
-          if (!readings) return;
 
           /* Pre-populate history so live polls have a baseline: every five-minute point of the last hour (row 209), so each poll in the first hour finds
-             a reading about an hour old and the label is re-answered, instead of the first label staying while its hour moves on. */
+             a reading about an hour old and the label is re-answered, instead of the first label staying while its hour moves on. Seeded with the points
+             that DO line up even when the pair itself gives no answer, so the poll can still answer. */
           const seeded = bootstrapHistory(oiAll[sym] as Array<{ openInterest?: unknown; timestamp?: unknown }> | undefined, klList);
           /* THE PRICE IN THE SAME UNIT AS THE LIVE POLL'S: the batch candles are the contract's own quote (per 1000 tokens on 1000PEPE / 1000BONK) while the
              live reading's price is per token (x bybitPriceFactor). A bootstrap baseline against a live reading would otherwise read as a -99.9% price move. */
           const pf = bybitPriceFactor(coin);
-          oiHistRef.current[coin as CoinId] = (seeded.length >= 2 ? seeded : [...readings]).map((r) => ({ ...r, price: r.price * pf }));
+          const hist = seeded.length >= 2 ? seeded : readings ? [...readings] : null;
+          if (hist) oiHistRef.current[coin as CoinId] = hist.map((r) => ({ ...r, price: r.price * pf }));
 
+          if (!readings) return;
+          oiAnsweredAtRef.current[coin as CoinId] = Date.now();
           updateCoin(coin as CoinId, { oiTrend: trendBetween(readings[0], readings[1]), oiTrendAnswered: true });
         } catch { /* fail silently */ }
       })
@@ -2041,6 +2054,26 @@ export default function MarketProvider(
        ticks that fell in an offline stretch ran and failed (their last-run time moved on), so a figure read before the drop stayed on screen until its next interval, up to an hour for Fear & Greed.
        Resume re-runs whatever is due, as above; coming back online re-runs everything last run more than 30 s ago (never faster, so a flapping link cannot hammer the feeds). */
     const offCatchUpResume = onPageResume(onVisible);
+
+    /* AN OPEN-INTEREST LABEL LIVES AT MOST 20 MINUTES AFTER ITS LAST ANSWER (row 209, lib/oiTrendWindow.ts OI_LABEL_MAX_AGE_MS). The poll only re-answers
+       when it finds a reading about an hour old; a laptop that slept or tickers that kept failing have none, and the old label stayed on the page as
+       current. This sweep runs on its own timer, outside the tickers' success path, so a failed read clears it too; the page then shows its usual
+       empty / measuring state. On a resume whose history is too old to give a baseline soon, the bootstrap runs again, at most once per 20 minutes. */
+    const oiLabelSweep = () => {
+      const now = Date.now();
+      for (const [coin, at] of Object.entries(oiAnsweredAtRef.current)) {
+        if (!oiLabelExpired(at, now)) continue;
+        delete oiAnsweredAtRef.current[coin as CoinId];
+        updateCoin(coin as CoinId, { oiTrend: null, oiTrendAnswered: false });
+      }
+    };
+    const oiSweepTimer = setInterval(oiLabelSweep, 60_000);
+    const offOiResume = onPageResume(() => {
+      oiLabelSweep();
+      const now = Date.now();
+      if (now - oiBootstrapAtRef.current < OI_LABEL_MAX_AGE_MS) return;
+      if (Object.keys(BYBIT_SYMS).some((c) => historyTooOld(oiHistRef.current[c as CoinId], now))) bootstrapOITrend();
+    });
     const offCatchUpOnline = onBackOnline(() => {
       if (document.hidden) return;
       const now = Date.now();
@@ -2077,6 +2110,8 @@ export default function MarketProvider(
       intervals.forEach(clearInterval);
       document.removeEventListener('visibilitychange', onVisible);
       offCatchUpResume();
+      offOiResume();
+      clearInterval(oiSweepTimer);
       offCatchUpOnline();
       /* Detach onclose before closing. Otherwise unmounting fires the handler
          above, which starts the REST fallback and the socket-retry timer for a

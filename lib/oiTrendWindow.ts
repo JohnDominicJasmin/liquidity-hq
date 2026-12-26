@@ -44,6 +44,22 @@ export function trendBetween(base: OiReading, last: { oi: number; price: number 
   return oiTrend1h(pctChange(base.oi, last.oi), pctChange(base.price, last.price));
 }
 
+/** A label lives at most this long after its last answer (two missed 8-minute polls and a little). Past it the label is cleared: a laptop that slept,
+ *  or tickers that failed for an hour, must not leave an hours-old label on the page as if it were current. */
+export const OI_LABEL_MAX_AGE_MS = 20 * 60_000;
+
+/** True when a label answered at `answeredAt` must be cleared now: at 20 minutes, not at 19. False when there is no label (no time). */
+export function oiLabelExpired(answeredAt: number | undefined, now: number): boolean {
+  return answeredAt !== undefined && Number.isFinite(answeredAt) && now - answeredAt >= OI_LABEL_MAX_AGE_MS;
+}
+
+/** True when the history holds no reading younger than OI_LABEL_MAX_AGE_MS: nothing in it can become a baseline soon, so the first load's seed is
+ *  read again instead of waiting up to an hour for the poll to build one. */
+export function historyTooOld(hist: readonly OiReading[] | undefined, now: number): boolean {
+  if (!hist || hist.length === 0) return true;
+  return now - hist[hist.length - 1].t >= OI_LABEL_MAX_AGE_MS;
+}
+
 /** A reading the trend can use: a time, open interest in CONTRACTS above zero, and a price above zero. */
 function readable(r: OiReading): boolean {
   return Number.isFinite(r.t) && Number.isFinite(r.oi) && r.oi > 0 && Number.isFinite(r.price) && r.price > 0;
