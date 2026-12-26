@@ -295,6 +295,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'pay3583-direct-write': 'signs in as the A fixture and writes probe rows on the runner local database; local stack only',
   'pay3594-owed-mail': 'writes and deletes rows in the LOCAL runner database only (throwaway accounts and webhook event rows) and runs the owed-mail job with recorder senders; skips unless the app points at 127.0.0.1 / localhost',
   'payment-failed-banner-local': 'writes two rows for fixture account A with the LOCAL stack service key and puts them back; skips unless the app points at 127.0.0.1 / localhost and holds that key, so it can never write to the dev or production project.',
+  'phone-structure-switch': 'signs in as the A fixture on the throwaway local database (a dev-project account that does not exist on production); presses a chart layer switch only; writes nothing; local-database runs only.',
   'plan-badge-same-user-auth-event': 'signs in as BOTH a Pro and a free account: needs two production accounts',
   'rsi-reversal-hover-390': 'signs in as the A fixture (a dev-project account that does not exist on production); hovers the reversal markers of the runner synthetic candles',
   'scanner-cells': 'forces the Binance reads to answer 429 and closes every Binance socket in the browser to reproduce the dev/staging condition (#2245); meaningless against production, where the address is allowed. Anonymous, reads only, nothing billed.',
