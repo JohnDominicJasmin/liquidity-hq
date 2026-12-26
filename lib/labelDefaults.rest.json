@@ -3431,6 +3431,7 @@
   "ALERTS_DISCONNECT_BUTTON": "Disconnect",
   "ALERTS_DISCONNECTING": "Disconnecting…",
   "ALERTS_DISCONNECT_FAILED": "Could not disconnect. Please try again.",
+  "ALERTS_UNDO_DISCONNECT_FAILED": "Could not undo. Telegram stays disconnected, and you can connect it again below.",
   "ALERTS_QUIET_TITLE": "Quiet hours",
   "ALERTS_QUIET_DESC": "No Telegram alerts between these hours. Time zone: {tz}.",
   "ALERTS_QUIET_FROM": "From",

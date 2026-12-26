@@ -4353,6 +4353,7 @@ export const LABEL_KEYS = [
   'ALERTS_DISCONNECT_BUTTON',
   'ALERTS_DISCONNECTING',
   'ALERTS_DISCONNECT_FAILED',
+  'ALERTS_UNDO_DISCONNECT_FAILED',
   // Telegram quiet hours + snooze on /alerts (owner sweep 2026-11-18).
   'ALERTS_QUIET_TITLE',
   'ALERTS_QUIET_DESC',
