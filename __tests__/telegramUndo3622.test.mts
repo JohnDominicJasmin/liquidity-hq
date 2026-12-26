@@ -8,7 +8,7 @@
  *   D3 DELETE: 409 CHANGED when the conditional update changed no row                          D4 401 without a token
  *   P1 PATCH 401 without a token     P2 409 for a value that does not open (no database call)     P3 409 for another account's value     P4 the UPDATE carries user_id, telegram_chat_id '' and updated_at
  *   P5 409 when it changed no row, { ok: true } when one     P6 a value works once     P7 a chat revoked since the value was made is not restored (no UPDATE)
- *   P8 a chat held by another account is not restored     P9 a database error on that check is "not restorable"     P10 a /stop that lands during the write is taken back
+ *   P11 a body over the 4 KB cap is 413, no database call (final head)     P8 a chat held by another account is not restored     P9 a database error on that check is "not restorable"     P10 a /stop that lands during the write is taken back
  *   W1 the webhook notes a revoked chat before AND after /stop's clear, and the kicked / left clear and the confirm; the alert run notes its dead chats
  *   G1..G5 the page: the DELETE goes out in the same handler as undo.start, before any timer; the commit sends nothing; keepalive only on the DELETE; Undo awaits the DELETE before its PATCH; a failed PATCH shows the label and keeps the mask
  *   L1 the new label exists in the keys, the English defaults and the migration (five languages, upserts only) */
@@ -72,8 +72,9 @@ const ROUTE = load('app/api/telegram/link-code/route.ts', {
   '@/lib/bearerToken': { bearerToken: (h: Headers) => h.get('authorization')?.replace(/^Bearer /, '') || null },
   '@/lib/entitlements': { getEntitlementStatus: async () => ({ status: 'entitled' }) },
   '@/lib/telegramRestore': R,
+  '@/lib/requestBody': load('lib/requestBody.ts', {}),
 }) as { DELETE: (r: unknown) => Promise<{ body: Record<string, unknown>; status: number }>; PATCH: (r: unknown) => Promise<{ body: Record<string, unknown>; status: number }> };
-const req = (token: string | null, body?: unknown) => ({ headers: new Headers(token ? { authorization: `Bearer ${token}` } : {}), json: async () => body });
+const req = (token: string | null, body?: unknown) => new Request('http://x/api/telegram/link-code', { method: body === undefined ? 'DELETE' : 'PATCH', headers: token ? { authorization: `Bearer ${token}` } : {}, ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }) });
 
 /** a DELETE as the page sends it, against a row that holds `chat` and answers the clear with `clearedAt` */
 async function disconnect(token = 'good', chat = CHAT, clearedAt: string | null = T0) {
@@ -243,6 +244,13 @@ test('P10. PATCH: a /stop that lands during the write is taken back, and the ans
   assert.equal(r.status, 409, 'the restore is answered ok although the chat was revoked while it ran');
   assert.ok(updates.length >= 2, `the restore was not taken back (${updates.length} UPDATE)`);
   assert.equal(updates[1].patch!.telegram_chat_id, '', 'the take-back does not empty the chat'); assert.ok(updates[1].eq.some(([k, x]) => k === 'telegram_chat_id' && x === '-1010000000000010'), 'the take-back is not for this chat');
+});
+
+test('P11. PATCH: a body over the 4 KB cap is 413 and the database is not asked (final head 4c16bd6da)', async () => {
+  const f = fakeAdmin(() => ({ data: [] })); ADMIN = f.admin;
+  const big = await ROUTE.PATCH(req('good', JSON.stringify({ restore: 'x'.repeat(5000) })));
+  assert.equal(big.status, 413, `an over-size body answers ${big.status}`); assert.equal(f.calls.length, 0, 'the database is asked for an over-size body');
+  const ok = await ROUTE.PATCH(req('good', { restore: 'not-a-value' })); assert.equal(ok.status, 409, 'CONTROL: a small body is read (409, not 413)');
 });
 
 test('W1. the webhook notes a revoked chat before AND after the /stop clear, on kicked / left and on the confirm; the alert run notes its dead chats', () => {

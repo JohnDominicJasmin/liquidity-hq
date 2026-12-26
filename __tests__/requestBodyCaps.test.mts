@@ -48,15 +48,16 @@ test('C5. a multi-byte character split across chunk boundaries still decodes (a 
   for (const size of [1, 2, 3, 5, 7]) assert.deepEqual(await readJsonCapped(req(stream(text, size)), 1000), { tooLarge: false, value: { p: 'é€😀'.repeat(20) } }, `chunk size ${size}`);
 });
 
+/* #3622 (2026-12-26): the Undo of a Telegram disconnect (PATCH /api/telegram/link-code) reads a { restore } of a few hundred bytes: cap 4,096 (BODY_CAPS.telegramRestore). */
 test('C6. the cap table is the one the PR states', () => {
-  assert.deepEqual({ ...BODY_CAPS }, { settings: 65_536, priceAlerts: 4_096, hypothesis: 65_536, evidence: 32_768, alertPrefs: 4_096, pushSubscribe: 8_192, aiShort: 32_768, aiThesis: 65_536, aiPine: 131_072 });
+  assert.deepEqual({ ...BODY_CAPS }, { settings: 65_536, priceAlerts: 4_096, hypothesis: 65_536, evidence: 32_768, alertPrefs: 4_096, pushSubscribe: 8_192, aiShort: 32_768, aiThesis: 65_536, aiPine: 131_072, telegramRestore: 4_096 });
 });
 
 test('C7. source guard: each capped route reads its body through readJsonCapped with ITS cap key, once per handler, and none keeps an uncapped req.json()', () => {
   const want: Array<[string, string, number]> = [
     ['app/api/settings/route.ts', 'settings', 1], ['app/api/price-alerts/route.ts', 'priceAlerts', 2], ['app/api/hypotheses/route.ts', 'hypothesis', 1], ['app/api/hypotheses/[id]/route.ts', 'hypothesis', 1],
     ['app/api/hypotheses/[id]/evidence/route.ts', 'evidence', 1], ['app/api/alert-prefs/route.ts', 'alertPrefs', 1], ['app/api/push/subscribe/route.ts', 'pushSubscribe', 2],
-    ['app/api/strategy-research/route.ts', 'aiShort', 1], ['app/api/thesis-check/route.ts', 'aiThesis', 1], ['app/api/pine-script/route.ts', 'aiPine', 1],
+    ['app/api/telegram/link-code/route.ts', 'telegramRestore', 1], ['app/api/strategy-research/route.ts', 'aiShort', 1], ['app/api/thesis-check/route.ts', 'aiThesis', 1], ['app/api/pine-script/route.ts', 'aiPine', 1],
   ];
   for (const [file, key, n] of want) {
     const s = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
