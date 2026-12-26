@@ -102,6 +102,8 @@ for (const kind of ['quick', 'deep'] as const) for (const name of ['cut', 'empty
       console.log(`[A4] R ${kind} ${name} (refund cap reached): counter before ${o.before[k]}, during ${o.during[k]}, after ${o.after[k]}; route reply ${JSON.stringify(replies)}; message ${JSON.stringify(o.err)}`);
       expect(o.err, 'no message at all').not.toBeNull(); expect(delta(o, k), `the use must stay counted when the refund is refused: counter ${o.before[k]} -> ${o.after[k]}`).toBe(1);
       expect(replies.some((x) => /refunded=false/.test(x)), `the route did not say refunded:false: ${JSON.stringify(replies)}`).toBe(true); expect(o.err!, `the page says the read was not counted although the use stayed counted: ${o.err}`).not.toMatch(/not counted/i);
+      /* ROW 215 (#3642): a REFUSED refund (the daily cap) promises nothing: not "we are giving this read back", not "the count can take a moment to catch up" */
+      expect(o.err!, `the page promises a give-back that will never come (the database refused it): ${o.err}`).not.toMatch(/giving this read back|take a moment to catch up|was refunded|given back/i);
     } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
   });
 }
@@ -123,6 +125,17 @@ for (const name of ['down', 'netfail', 'empty']) {
     try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ${name}: chat_count before ${o.before.c} during ${o.during.c} after ${o.after.c}, chat_search_count before ${o.before.s} during ${o.during.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel starts: ${JSON.stringify(o.head)}`);
       /* the chat's request carries mode "search" by default (Live on): the counter that moves is chat_search_count; a failed chat must leave BOTH where they were */
       expect(o.after.s, `the chat's use was not given back exactly once: chat_search_count ${o.before.s} -> ${o.after.s}`).toBe(o.before.s); expect(o.after.c, `chat_count moved: ${o.before.c} -> ${o.after.c}`).toBe(o.before.c);
+    } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
+  });
+}
+/* CHAT WITH THE REFUND REFUSED (PM 26 Dec): refund_count is 20, the chat fails. The use stays counted; the visitor must NOT read "Nothing was charged" or "Your use was given back". */
+for (const name of ['down', 'netfail', 'empty']) {
+  test(`CH refused ${name}: the refund is refused: what does the visitor read, and is the use still counted`, async ({ browser }) => {
+    test.setTimeout(240_000); setMode({ mode: name }); const { ctx, page } = await open(browser, 20);
+    try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000);
+      console.log(`[A4] CH refused ${name}: chat_search_count before ${o.before.s} after ${o.after.s}, chat_count before ${o.before.c} after ${o.after.c}; route: ${JSON.stringify(o.traffic)}; panel starts: ${JSON.stringify(o.head)}`);
+      expect(o.after.s + o.after.c - o.before.s - o.before.c, `the use must stay counted when the refund is refused: ${o.before.s}/${o.before.c} -> ${o.after.s}/${o.after.c}`).toBe(1);
+      expect(o.head, `the chat promises something the database refused: ${o.head}`).not.toMatch(/nothing was charged|use was given back|given back|not counted/i);
     } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
   });
 }
