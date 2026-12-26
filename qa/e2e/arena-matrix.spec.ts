@@ -11,6 +11,7 @@
  *      DATA: the page gets NO live feed and no live candle or price read (sockets closed, kline-batch / coinbase-price / price-backup / agg-trades refused), so the last candle is the served series' own. With the runner's test feed the last candle falls to about 49,400 next to a 69,000 series, the price scale is squeezed, and the S/R price tags at the right edge sit on top of each other in nearly every cell: that would turn almost the whole matrix red for ONE old fault and hide a new one. That old tag fault on a squeezed scale (R/R and S/S tags touching by 4 to 6 px, the same on live and on the release, QA 26 Dec) is a row for the next release, not an exception here.
  * A failed check is NOT an exception: it is written as a [MATRIXFAIL] line (coin, tf, strategy, layers, indicators, the check, what was seen) with a screenshot, so one run lists every failure; the test fails at the end. Duplicates are grouped by the check and the symptom in the table. */
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy } from './_auth';
 import { stallGuard, STALLED } from './_stall';
 import { allCells, shard, LAYER_PRESETS, type Cell } from './_arenaMatrix';
@@ -25,6 +26,8 @@ const KINDS = (process.env.MATRIX_KINDS ?? '').split(',').map((s) => s.trim()).f
 const LIMIT = Number(process.env.MATRIX_LIMIT ?? 0);
 const VW = Number(process.env.MATRIX_VW || 1280);   /* 390 = the phone pass: the same cells, plus no sideways scroll */
 const ONLY = process.env.MATRIX_ONLY ? new RegExp(process.env.MATRIX_ONLY) : null;
+/* qa/d-cells.txt (a run branch only): the exact cells to run, one per line (the D comparison reruns the cells that reported) */
+const ONLY_LIST: Set<string> | null = existsSync('qa/d-cells.txt') ? new Set(readFileSync('qa/d-cells.txt', 'utf8').split('\n').map((s) => s.trim()).filter(Boolean)) : null;
 const CELL_MS = Number(process.env.MATRIX_CELL_MS ?? 240_000);
 let lastBeat = Date.now();
 let step = 'start';
@@ -54,24 +57,46 @@ const note = (k: string) => notes.set(k, (notes.get(k) ?? 0) + 1);
 
 /** A LAYER, THE WAY A PERSON PRESSES IT (#3498): from 981 px the layers are buttons in the chart toolbar (aria-pressed); below that they are the switches in the Strategy tab. The old version always looked for the panel switch; at 1280 that switch sits in the CLOSED panel, the click waited for it to become visible and every non-default layer cell hung 90 s (run 51820089492 and 11 more). */
 const LAYER_TOOLBAR: Record<string, RegExp> = { 'S/R': /^\s*S\/R/i, 'EMA ribbon': /^\s*EMA ribbon/i, RSI: /^\s*RSI/i, 'Liq clusters': /^\s*Liq/i };
-async function setSwitch(page: Page, name: string, want: boolean): Promise<string | null> {
+/** THE PRO DIALOG IS AN EXPECTATION, NOT A SHRUG (PM, 27 Dec; owner 17 Nov: S/R and liquidation layers are free only on BTC, ETH and SOL; arena/page.tsx layersLocked). A FREE account on any other coin: pressing S/R or Liq MUST open the "Pro Feature" dialog and the layer stays off (no dialog = a fault). Every other case (Pro, or free on BTC, ETH, SOL): a dialog = a fault. Structure never opens it, on any plan. */
+const FREE_LAYER_COINS = ['btc', 'eth', 'sol'];
+type PressCtx = { coin: string; plan: string };
+const proDialog = (page: Page) => page.getByRole('dialog').filter({ hasText: /Pro Feature/i }).first();
+async function setSwitch(page: Page, name: string, want: boolean, cx: PressCtx): Promise<string | null> {
   const tb = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: LAYER_TOOLBAR[name] }).first();
   let chip = tb; let inToolbar = true;
   if (!(await tb.isVisible().catch(() => false))) { await openStrategyPanel(page); inToolbar = false; chip = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`, 'i') }).first(); }
+  if (!(await chip.count()) && name === 'RSI') { const own = page.locator('button[role="switch"]').filter({ hasText: /^\s*RSI \(used by /i }).first(); if (await own.count()) { if (!(await own.isDisabled())) return 'RSI row is owned by the strategy but not disabled'; note('rsi-owned-by-strategy'); return null; } }
   if (!(await chip.count())) return `no ${name} switch`;
   if (/arena-deep-locked/.test((await chip.getAttribute('class')) ?? '')) { note(`locked-switch:${name}`); return 'LOCKED'; }
   if (await chip.isDisabled()) return want ? `${name} switch disabled (not drawn on this coin)` : null;
   const on = ((await chip.getAttribute('aria-pressed')) ?? (await chip.getAttribute('aria-checked'))) === 'true';
   note(inToolbar ? 'layer-via-toolbar' : 'layer-via-panel');
-  if (on !== want) { await chip.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await chip.click({ timeout: 10_000 }); await page.waitForTimeout(250); }   /* a covered or hidden button fails in 10 s with the reason, it does not hang the cell */
+  if (on !== want) { await chip.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await chip.click({ timeout: 10_000 }); await page.waitForTimeout(250);
+    const planLocks = cx.plan === 'free' && !FREE_LAYER_COINS.includes(cx.coin) && (name === 'S/R' || name === 'Liq clusters');
+    const opened = await proDialog(page).isVisible().catch(() => false);
+    if (opened) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+    if (planLocks && !opened) return `pressing ${name} on a free account on ${cx.coin} did not open the Pro dialog`;
+    if (planLocks) { note(`locked-by-plan:${name}`); return 'LOCKED'; }
+    if (opened) return `pressing ${name} opened the Pro dialog on a ${cx.plan} account on ${cx.coin} (it must not)`; }   /* a covered or hidden button fails in 10 s with the reason, it does not hang the cell */
   return null;
 }
-async function setStructure(page: Page, want: boolean) {
+async function setStructure(page: Page, want: boolean) {   /* never opens the Pro dialog, on any plan */
+  /* A STRUCTURE SWITCH IS ALWAYS PRESSED (QA, 27 Dec: on a phone the toolbar button is hidden by design and this function used to say so and return WITHOUT pressing, so every cell that needed Structure on read false). The toolbar button where it is visible; otherwise the "Market structure" row of the chart's Layers list (KLineProChart layerRow 'structure'). A missing control is a hard failure. After the press the row's own switch state must read as asked. */
   const b = page.locator('button.klc-tool-btn[title="Toggle market structure breaks"]').first();
-  if (!(await b.count())) return 'no Structure button';
-  if (!(await b.isVisible())) { note('phone-no-structure-button'); return null; }   /* on a phone the chart toolbar hides S/R, Structure and Draw by design (globals.css: .klc-tool-btn:not(.klc-tf-btn)... display:none) */
-  if (((await b.getAttribute('aria-pressed')) === 'true') !== want) { await b.click(); await page.waitForTimeout(250); }
-  return null;
+  if ((await b.count()) && (await b.isVisible())) {
+    if (((await b.getAttribute('aria-pressed')) === 'true') !== want) { await b.click({ timeout: 10_000 }); await page.waitForTimeout(250); if (await proDialog(page).isVisible().catch(() => false)) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); return 'pressing Structure opened the Pro dialog (it never does, on any plan)'; } }
+    note('structure-via-toolbar'); return null;
+  }
+  const lb = page.locator('button.klc-layers-btn').first();
+  if (!(await lb.count()) || !(await lb.isVisible().catch(() => false))) return 'no Structure control: the toolbar button is hidden and there is no Layers button';
+  await lb.click({ timeout: 10_000 }); await page.waitForTimeout(400);
+  const row = page.locator('.klc-pmenu button[role="switch"]').filter({ hasText: /Market structure/i }).first();
+  if (!(await row.count())) { await page.keyboard.press('Escape').catch(() => {}); return 'no "Market structure" row in the Layers list'; }
+  const state = async () => (await row.getAttribute('aria-checked')) === 'true';
+  if ((await state()) !== want) { await row.click({ timeout: 10_000 }); await page.waitForTimeout(500); }
+  const ok = (await state()) === want; await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(250);
+  if (await page.locator('.klc-pmenu').count()) { await lb.click().catch(() => {}); await page.waitForTimeout(250); }
+  note('structure-via-layers-list'); return ok ? null : `the "Market structure" switch did not read ${want ? 'on' : 'off'} after the press`;
 }
 async function run(page: Page, c: Cell, problems: string[]) {
   const seen: string[] = []; const onErr = (e: Error) => seen.push(`pageerror ${e.message}`.slice(0, 160)); const onCon = (m: { type(): string; text(): string }) => { if (m.type() === 'error' && !NOISE.test(m.text())) seen.push(`console ${m.text()}`.slice(0, 160)); };
@@ -89,16 +114,19 @@ async function run(page: Page, c: Cell, problems: string[]) {
     /* THE STRATEGY ROW IS THE ONE PICKER (#3496 / #3498, 22 Dec: the dropdown is gone; this step still waited for it, so every cell of the first final run died here after 30 s, 25 Dec) */
     step = 'strategy'; const rowBtns = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]'); await rowBtns.first().waitFor({ state: 'visible', timeout: 30_000 });
     let strategyLocked = false;
+    /* THE SAVED STRATEGY CARRIES OVER (QA, 27 Dec, run 51976568045): the account's last pick is reloaded with the page and the matrix reuses one browser context for 40 cells, so an 'auto' cell or a greyed strategy ran on whatever the cell before had picked (xau 1d vwap_reclaim drew Channel breakout's labels). Start every such cell from 'Let the read choose'. */
+    const startAuto = async () => { const ab = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy="auto"]').first(); if ((await ab.count()) && !(await ab.isDisabled()) && (await ab.getAttribute('aria-pressed')) !== 'true') { await pickStrategy(page, 'auto').catch((e) => problems.push(`S|could not pick Let the read choose: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); } };
+    if (c.strategy === 'auto') await startAuto();
     if (c.strategy !== 'auto') {
       const sb = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${c.strategy}"]`).first();
       if (!(await sb.count())) { problems.push(`S|${c.strategy} is not in the strategy row`); strategyLocked = true; }
-      else if (await sb.isDisabled()) { strategyLocked = true; note(`strategy-greyed:${c.strategy}:${c.tf}`); const why = `${(await sb.getAttribute('title')) ?? ''} ${(await sb.getAttribute('aria-label')) ?? ''}`.trim(); if (why.length < 12) problems.push(`S|${c.strategy} is greyed out at ${c.tf} on ${c.coin} with no reason shown`); }
+      else if (await sb.isDisabled()) { strategyLocked = true; note(`strategy-greyed:${c.strategy}:${c.tf}`); await startAuto(); const why = `${(await sb.getAttribute('title')) ?? ''} ${(await sb.getAttribute('aria-label')) ?? ''}`.trim(); if (why.length < 12) problems.push(`S|${c.strategy} is greyed out at ${c.tf} on ${c.coin} with no reason shown`); }
       else { await pickStrategy(page, c.strategy).catch((e) => problems.push(`S|could not pick ${c.strategy}: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); }
     }
     /* layers */
     const L = LAYER_PRESETS[c.layers];
-    step = 'layers'; const lockedLayers = new Set<string>();
-    for (const [layer, name] of [['sr', 'S/R'], ['ema', 'EMA ribbon'], ['rsi', 'RSI'], ['liq', 'Liq clusters']] as const) { const r = await setSwitch(page, name, L[layer]); if (r === 'LOCKED') lockedLayers.add(layer); else if (r && !/not drawn/.test(r)) problems.push(`L|${r}`); else if (r) note(`liq-unavailable:${c.coin}`); }
+    step = 'layers'; const lockedLayers = new Set<string>(); const lockedByPlan = new Set<string>();
+    for (const [layer, name] of [['sr', 'S/R'], ['ema', 'EMA ribbon'], ['rsi', 'RSI'], ['liq', 'Liq clusters']] as const) { const r = await setSwitch(page, name, L[layer], { coin: c.coin, plan: c.plan }); if (r === 'LOCKED') { lockedLayers.add(layer); lockedByPlan.add(layer); } else if (r && !/not drawn/.test(r)) problems.push(`L|${r}`); else if (r) note(`liq-unavailable:${c.coin}`); }
     const sr = await setStructure(page, L.structure); if (sr) problems.push(`L|${sr}`);
     /* indicators */
     const want = c.indicators === 'none' ? [] : c.indicators.split('+').flatMap((id) => (id === 'all-on' || id.length > 4 ? [] : [id.toUpperCase()]));
@@ -119,14 +147,19 @@ async function run(page: Page, c: Cell, problems: string[]) {
       if (!ok) { const have = (await box.count()) ? await box.first().getAttribute('data-strategy') : 'no call box'; const loading = (await page.locator('[data-testid="strategy-call-loading"]').count()) > 0; problems.push(`S|the strategy call box ${loading ? 'is still loading after 45 s' : `says ${have}, not ${c.strategy}`}`); }
       else { const st = await page.evaluate(() => { const g = (id: string) => !!document.querySelector(`[data-testid="${id}"]`); return g('strategy-call-verdict') ? 'verdict' : g('strategy-call-cant-run') ? 'cant-run' : g('strategy-call-lines-only') ? 'lines-only' : g('strategy-call-unavailable') ? 'unavailable' : g('strategy-call-tf-unavailable') ? 'tf-unavailable' : 'none'; }); note(`call-state:${st}`); if (st === 'none') problems.push('S|the strategy call box is up but shows none of its states'); }
     }
-    step = 'read'; const snap = await expect.poll(() => snapOf(page), { timeout: 30_000 }).not.toBeNull().then(() => snapOf(page)).catch(() => null);
+    step = 'read'; let snap = await expect.poll(() => snapOf(page), { timeout: 30_000 }).not.toBeNull().then(() => snapOf(page)).catch(() => null);
     if (!snap) { problems.push('C|the chart seam returned nothing: the chart did not start'); return; }
+    if (snap.candles.length < 30) { await expect.poll(async () => (await snapOf(page))?.candles.length ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(30).catch(() => {}); const again = await snapOf(page); if (again) snap = again; }   /* wait for the candles; an empty chart AFTER the wait stays a failure (below) */
     /* C */
     if (snap.candles.length < 30) problems.push(`C|the chart holds ${snap.candles.length} candles`);
     if (snap.coin !== c.coin) problems.push(`C|the chart is on ${snap.coin}, not ${c.coin}`);
     if (!locked && snap.tf !== c.tf) problems.push(`T|the chart is on ${snap.tf}, not ${c.tf}`);
     /* L */
-    for (const [k, v] of Object.entries(L)) if (k !== 'liq' && !lockedLayers.has(k) && snap.layers[k] !== v) problems.push(`L|layer ${k} reads ${snap.layers[k]} on the chart, set to ${v}`);
+    for (const k of lockedByPlan) if (snap.layers[k] === true) problems.push(`L|the ${k} layer is on although the plan locks it`);
+    /* RSI OWNED BY THE STRATEGY (PM, 27 Dec: by design): with the RSI divergence strategy picked the RSI row stays in the Layers list, disabled, naming the strategy, and the RSI pane is on the chart whatever the preset says: the layer reads on and the pane is held */
+    const rsiOwned = c.strategy === 'rsi_divergence';
+    if (rsiOwned && !snap.indicators.some((i) => i.name === 'RSI')) problems.push('L|the RSI divergence strategy is picked but the chart holds no RSI pane');
+    for (const [k, v] of Object.entries(L)) if (k !== 'liq' && !lockedLayers.has(k) && !(rsiOwned && k === 'rsi') && snap.layers[k] !== v) problems.push(`L|layer ${k} reads ${snap.layers[k]} on the chart, set to ${v}`);
     /* what each layer draws: names found by calibration (srLevelLine, structureBreak, emaRibbonLine, the RSI pane); OFF = none of it, ON = some of it (sr, ema ribbon, rsi) */
     const has = (n: string) => snap.overlays.some((o) => o.name === n); const rsiHeld = snap.indicators.some((i) => i.name === 'RSI');
     if (!lockedLayers.has('sr') && !L.sr && has('srLevelLine')) problems.push('L|S/R is off but support/resistance lines are on the chart');
@@ -134,8 +167,8 @@ async function run(page: Page, c: Cell, problems: string[]) {
     if (!L.structure && has('structureBreak')) problems.push('L|Structure is off but structure breaks are on the chart');
     if (!lockedLayers.has('ema') && !L.ema && has('emaRibbonLine')) problems.push('L|EMA ribbon is off but its lines are on the chart');
     if (!lockedLayers.has('ema') && L.ema && !has('emaRibbonLine')) problems.push('L|EMA ribbon is on but its lines are not on the chart');
-    if (!lockedLayers.has('rsi') && !L.rsi && rsiHeld) problems.push('L|RSI is off but the chart still holds the RSI indicator');
-    if (!lockedLayers.has('rsi') && L.rsi && !rsiHeld) problems.push('L|RSI is on but the chart holds no RSI indicator');
+    if (!rsiOwned && !lockedLayers.has('rsi') && !L.rsi && rsiHeld) problems.push('L|RSI is off but the chart still holds the RSI indicator');
+    if (!rsiOwned && !lockedLayers.has('rsi') && L.rsi && !rsiHeld) problems.push('L|RSI is on but the chart holds no RSI indicator');
     if (lockedLayers.has('sr') && has('srLevelLine')) problems.push('L|S/R is locked for this plan and coin but its lines are drawn');
     /* I */
     const held = new Map(snap.indicators.map((i) => [i.name, i]));
@@ -147,8 +180,25 @@ async function run(page: Page, c: Cell, problems: string[]) {
     /* THE RECORD IS EMPTIED, ONE FULL REDRAW IS FORCED (a 1 px resize of the window and back), AND ONLY THAT DRAWING IS READ (PM, 26 Dec: a drawing from before the chart changed its height stayed in the record next to the new one, a pair of the same tag with itself 8 px apart) */
     { const vh = VW < 500 ? 844 : 900; await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, unknown> }).__lhqTexts; m?.clear(); }); await page.setViewportSize({ width: VW, height: vh + 1 }); await page.waitForTimeout(500); await page.setViewportSize({ width: VW, height: vh }); await page.waitForTimeout(900); }
     { const rec = await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, { text: string; x0: number; x1: number; y0: number; y1: number }> }).__lhqTexts; return m ? [...m.values()] : []; });
+      if (process.env.MATRIX_DUMP) console.log(`[LABELS] ${JSON.stringify({ cell: c.id, vw: VW, items: rec.map((d) => ({ t: d.text, x0: Math.round(d.x0 * 10) / 10, y0: Math.round(d.y0 * 10) / 10, x1: Math.round(d.x1 * 10) / 10, y1: Math.round(d.y1 * 10) / 10 })) })}`);   /* QA #3660: where every drawn text stands, for the label-places comparison of two builds */
       const wanted = new Set([...snap.overlays.filter((o) => o.visible && o.label).map((o) => o.label as string)]); const items = rec.filter((d) => wanted.has(d.text) || isTag(d.text)); note(`O-items:${items.length >= 2 ? 'two-or-more' : 'fewer-than-two'}`);
-      const probs = overlapProblems(items); if (probs.length) problems.push(`O|${probs[0]}${probs.length > 1 ? ` (+${probs.length - 1} more)` : ''}`); }
+      const probs = overlapProblems(items); if (probs.length) problems.push(`O|${probs[0]}${probs.length > 1 ? ` (+${probs.length - 1} more)` : ''}`);
+      /* D: A STRATEGY LINE'S LABEL STAYS ON ITS OWN LINE (PM, 27 Dec; the Channel bottom label that the S/R tag clearance pushed 34 px off its rail): the drawn label's box is within ONE label height of the line it names (a level line: the line's y; a rail: the y of its right end), or it has moved left along it (the x does not matter, only the distance from the line). The pair a label may NOT sit on is the O check's. */
+      const farOnes: string[] = []; const dists: Array<{ t: string; off: number; ly: number }> = []; const canvasH = await page.evaluate(() => document.querySelector('.klc-canvas')?.clientHeight ?? 0);
+      for (const o of snap.overlays) {
+        if (!o.visible || !o.label || !/^(strategyLevelLine|strategyPolyline)$/.test(o.name)) continue;
+        const px = (((o as unknown as { pixels?: Array<{ x: number | null; y: number | null }> }).pixels) ?? []).filter((q) => q.y != null); if (!px.length) continue;
+        const d = rec.find((x) => x.text === o.label); if (!d) continue;
+        /* a rail runs on past the pane: the line is read AT THE LABEL (linear between its points), not at its far end */
+        const lineY = (o.name === 'strategyPolyline' ? (() => { const xs = px.filter((q) => q.x != null) as Array<{ x: number; y: number }>; const cx = (d.x0 + d.x1) / 2; for (let i = 1; i < xs.length; i++) if (cx <= xs[i].x || i === xs.length - 1) { const p0 = xs[i - 1], p1 = xs[i]; return p1.x === p0.x ? p1.y : p0.y + (p1.y - p0.y) * (cx - p0.x) / (p1.x - p0.x); } return xs.length ? xs[xs.length - 1].y : px[px.length - 1].y; })() : px[0].y) as number;
+        /* a line that lies OUTSIDE the chart (above or below the prices in view) has its label held at the pane edge with an arrow: that is the edge label, not a label off its line */
+        if (lineY < 0 || (canvasH > 0 && lineY > canvasH)) continue;
+        dists.push({ t: o.label, off: Math.round(Math.abs((d.y0 + d.y1) / 2 - lineY) * 10) / 10, ly: Math.round(lineY) });
+        const h = Math.max(d.y1 - d.y0, 16); /* a label box is the glyphs plus its padding: 16 px (Dev's LINE_LABEL_H) at the least */ const off = Math.abs((d.y0 + d.y1) / 2 - lineY); if (off > h) farOnes.push(`"${o.label}" sits ${Math.round(off)} px from its own line, which is at y ${Math.round(lineY)} (one label height is ${Math.round(h)} px)`);
+      }
+      /* CHECK D IS A REPORT, NOT A FAILURE (PM, 27 Dec): red only if a label stands further from its line than on 921132e5b AND over the limit from its stack place (24 px for the centre); that needs the base build's distances, so the matrix prints every label's distance ([LABELD], compared offline by fullrun/compare-d*.cjs) and a cell is not failed by it. */
+      console.log(`[LABELD] ${JSON.stringify({ cell: c.id, vw: VW, d: dists })}`);
+      if (farOnes.length) console.log(`[D-REPORT] ${c.id}: ${farOnes[0]}${farOnes.length > 1 ? ` (+${farOnes.length - 1} more)` : ''}`); }
     /* W: no sideways scroll (the phone pass) */
     { const sw = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, i: innerWidth })); if (VW < 700 && sw.s > sw.i) problems.push(`W|the page is ${sw.s} px wide in a ${sw.i} px window`); }
     /* E */
@@ -158,7 +208,7 @@ async function run(page: Page, c: Cell, problems: string[]) {
 
 test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
   test.setTimeout(150 * 60_000);
-  let cells = shard(allCells().filter((c) => c.plan === PLAN && (KINDS.length === 0 || KINDS.includes(c.kind)) && (ONLY ? ONLY.test(c.id) : c.kind !== 'number' && c.kind !== 'invalid')), SI, SN);
+  let cells = shard(allCells().filter((c) => c.plan === PLAN && (KINDS.length === 0 || KINDS.includes(c.kind)) && (ONLY_LIST ? ONLY_LIST.has(c.id) : ONLY ? ONLY.test(c.id) : c.kind !== 'number' && c.kind !== 'invalid')), SI, SN);
   if (LIMIT > 0) cells = cells.slice(0, LIMIT);
   console.log(`[ARENAMATRIX] plan ${PLAN} shard ${SI}/${SN}: ${cells.length} cases`);
   const open = async (): Promise<{ ctx: BrowserContext; page: Page }> => { const ctx = await signedInContext(browser, PLAN === 'pro' ? 'a' : 'b', { viewport: { width: VW, height: VW < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); await page.routeWebSocket(/stream\.binance\.com|fstream\.binance\.com|stream\.bybit\.com|stream\.bytick\.com/, (ws) => { void ws.close(); }); await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());   /* FIT DATA: no live feed and no live candle or price read, so the last candle is the served series' own (see the header) */ page.on('crash', () => console.log('[ARENAMATRIX] the page CRASHED')); page.on('console', (m) => { if (m.text() === '[beat]') lastBeat = Date.now(); }); page.on('console', (m) => { if (/Maximum call stack|out of memory|Invalid array length|too much recursion|RangeError/i.test(m.text())) console.log(`[ARENAMATRIX] console: ${m.text().slice(0, 200)}`); }); return { ctx, page }; };
