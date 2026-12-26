@@ -61,6 +61,12 @@ test('CAPRU Arena 390 Russian, Pro, real OI +0.42 percent 15m', async ({ browser
     let two = false; const tick = () => { const part = document.querySelector('[data-arena-part="market-strip"]') as HTMLElement | null; const h = part ? part.getBoundingClientRect().height : 0; if (!two && h > 24) { two = true; snap('first time two rows'); } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
     (w as unknown as { __snap: typeof snap }).__snap = snap;
   });
+  /* #3632: WHAT THE VERDICT ROW HOLDS EVERY FRAME for the first 5 s: its height, and the text and width of each cell whenever the height changes (which cell makes the row two lines, and what it says then) */
+  await ctx.addInitScript(() => {
+    const w = window as unknown as { __vr: string[] }; w.__vr = []; let last = -1; const t0 = performance.now();
+    const loop = () => { const row = document.querySelector('[data-arena-part="verdict-row"]') as HTMLElement | null; if (row) { const h = Math.round(row.getBoundingClientRect().height); if (h !== last) { last = h; const cells = ([...row.querySelectorAll('[data-verdict]')] as HTMLElement[]).map((c) => { const lab = c.querySelector('.arena-verdict-label-full, .arena-verdict-label') as HTMLElement | null; const val = c.querySelector('.arena-verdict-text') as HTMLElement | null; const q = c.getBoundingClientRect(); return (c.getAttribute('data-verdict') || '?') + ':' + Math.round(q.width) + 'x' + Math.round(q.height) + ' "' + (lab?.innerText || '').trim().slice(0, 18) + '" "' + (val?.innerText || '').trim().slice(0, 28) + '" short=' + (val?.getAttribute('data-short') ?? (c as HTMLElement).dataset.short ?? ''); }); w.__vr.push(Math.round(performance.now() - t0) + 'ms row ' + h + ' px: ' + cells.join(' | ')); } } if (performance.now() - t0 < 5000) requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  });
   try {
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     await page.route(/\/api\/proxy\?type=oi-hist/, async (route) => { const u = new URL(route.request().url()); const period = u.searchParams.get('period') || '5m'; const limit = Number(u.searchParams.get('limit') || 4); const step = ({ '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1d': 1440 } as Record<string, number>)[period] * 60_000; const now = Date.now() - 30_000; const rows = Array.from({ length: limit }, (_, i) => { const frac = limit === 1 ? 1 : i / (limit - 1); const v = 1e9 * (1 + 0.0042 * frac); return { symbol: u.searchParams.get('symbol'), sumOpenInterest: String(v / 70000), sumOpenInterestValue: String(v), timestamp: now - (limit - 1 - i) * step }; }); await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); });
@@ -70,6 +76,7 @@ test('CAPRU Arena 390 Russian, Pro, real OI +0.42 percent 15m', async ({ browser
     await page.evaluate(() => (window as unknown as { __snap: (s: string) => void }).__snap('end of the load'));
     const m = await page.evaluate(() => ({ ls: (window as unknown as { __ls: unknown[] }).__ls, rows: (window as unknown as { __rows: unknown[] }).__rows }));
     const total = (m.ls as Array<{ v: number; input: boolean }>).filter((s) => !s.input).reduce((a, s) => a + s.v, 0);
+    { const vr = await page.evaluate(() => (window as unknown as { __vr: string[] }).__vr); for (const l of vr) console.log(`[CAPVR] ${l}`); }
     console.log(`[CAPRU] layout-shift sum ${total.toFixed(3)}; entries ${m.ls.length}`);
     for (const e of m.ls as Array<{ t: number; v: number; src: string[] }>) console.log(`[CAPRU] shift t=${e.t}ms v=${e.v} sources: ${JSON.stringify(e.src)}`);
     for (const r of m.rows as Array<Record<string, unknown>>) console.log(`[CAPRU] small line ${JSON.stringify(r)}`);
