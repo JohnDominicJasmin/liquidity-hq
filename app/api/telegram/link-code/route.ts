@@ -6,7 +6,9 @@ import { T } from '@/lib/tables';
 import { makeLinkCode } from '@/lib/telegramLinkCode';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped, BODY_CAPS } from '@/lib/requestBody';
 import { getEntitlementStatus } from '@/lib/entitlements';
+import { sealRestore, openRestore, chatRevokedSince, chatLinkedToSince, spendRestore } from '@/lib/telegramRestore';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,12 +117,24 @@ export async function DELETE(req: NextRequest) {
   const auth = { user: await fetchAuthUser(token) };
   if (!auth.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const startedAt = Date.now();   // the value's issue time is the START of the disconnect: a /stop or a new link from then on refuses the Undo
   try {
     const admin = getSupabaseAdmin();
-    const { error } = await admin.from(T.user_settings)
+    /* ROW 116 (PM, 2026-12-26): the page sends this AT THE CONFIRM, and its Undo puts the link back through PATCH below. So the chat being removed is read first, the clear only
+       happens while the row still holds that chat (a link made in between is never cleared by a stale read), and the answer carries a sealed `restore` value (lib/telegramRestore.ts)
+       naming that chat and the updated_at this write leaves. The chat id itself is never in the answer in readable form. */
+    const { data: before, error: readError } = await admin.from(T.user_settings).select('telegram_chat_id').eq('user_id', auth.user.id).maybeSingle();
+    if (readError) return apiError('telegram/link-code', readError);
+    const chatBefore = typeof before?.telegram_chat_id === 'string' ? before.telegram_chat_id : '';
+    let clear = admin.from(T.user_settings)
       .update({ telegram_chat_id: '', updated_at: new Date().toISOString() })
       .eq('user_id', auth.user.id);
+    if (chatBefore) clear = clear.eq('telegram_chat_id', chatBefore);
+    const { data: cleared, error } = await clear.select('updated_at');
     if (error) return apiError('telegram/link-code', error);
+    const clearedAt = Array.isArray(cleared) && typeof cleared[0]?.updated_at === 'string' ? cleared[0].updated_at : null;
+    /* No row changed although a chat was read: the row moved between the read and the write (a new link). Nothing was cleared, so say so rather than report a disconnect. */
+    if (chatBefore && !clearedAt) return NextResponse.json({ ok: false, error: 'CHANGED' }, { status: 409 });
     /* Also burn any outstanding codes, so disconnecting cannot be undone by a
        code that was still in flight.
 
@@ -142,6 +156,76 @@ export async function DELETE(req: NextRequest) {
       .update({ used_at: new Date().toISOString() })
       .eq('user_id', auth.user.id)
       .is('used_at', null);
+    const restore = chatBefore && clearedAt ? sealRestore({ userId: auth.user.id, chatId: chatBefore, updatedAt: clearedAt }, process.env, startedAt) : null;
+    return NextResponse.json({ ok: true, restore });
+  } catch (e) {
+    return apiError('telegram/link-code', e);
+  }
+}
+
+/* THE UNDO OF A DISCONNECT (row 116). Puts back the chat the DELETE removed, only when ALL hold: the sealed value opens with our key and has not expired (60 s), it names the account
+   that asks, and, in the same UPDATE, the row's telegram_chat_id is still empty and its updated_at is still the one the DELETE left (so it works once, and never over a newer state).
+   Anything else is 409 and the link stays off; the page then says it could not undo. The link codes the DELETE burned stay burned. */
+export async function PATCH(req: NextRequest) {
+  const token = bearerToken(req.headers);
+  if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = { user: await fetchAuthUser(token) };
+  if (!auth.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!rateLimit(`tg-restore:${auth.user.id}`, 10, 60_000)) return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+
+  const capped = await readJsonCapped(req, BODY_CAPS.telegramRestore);
+  if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+  const body = (capped.value ?? {}) as { restore?: unknown };
+  const claim = openRestore(body.restore);
+  if (!claim || claim.userId !== auth.user.id.toLowerCase()) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+  /* the chat said /stop, blocked the bot or can no longer receive since the value was made: it is not brought back */
+  if (chatRevokedSince(claim.chatId, claim.issuedAt)) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+
+  try {
+    const admin = getSupabaseAdmin();
+    /* the chat is linked to ANOTHER account now (its owner confirmed a code there): never two accounts on one chat by an Undo */
+    const { data: others, error: othersError } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', claim.chatId).neq('user_id', auth.user.id).limit(1);
+    if (othersError) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });   // not known = not restored (PM)
+    if (Array.isArray(others) && others.length > 0) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    /* once: the value's nonce is spent here (the row's timestamp alone is not a once-only guard) */
+    if (!spendRestore(claim)) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    const { data, error } = await admin.from(T.user_settings)
+      .update({ telegram_chat_id: claim.chatId, updated_at: new Date().toISOString() })
+      .eq('user_id', auth.user.id)
+      .eq('telegram_chat_id', '')
+      .eq('updated_at', claim.updatedAt)
+      .select('user_id, updated_at');
+    if (error) return apiError('telegram/link-code', error);
+    if (!Array.isArray(data) || data.length !== 1) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    const restoredAt = typeof data[0]?.updated_at === 'string' ? data[0].updated_at : null;
+    /* AFTER THE WRITE, once more: a /stop or a new link that arrived while this ran is not overruled. The webhook notes the chat before its own write, so either its clear saw
+       this row, or this check sees its note; then the restore is taken back here. */
+    if (chatRevokedSince(claim.chatId, claim.issuedAt)) {
+      /* Only what THIS Undo wrote is taken back: the row must still carry this write's own updated_at, so a link the same account made again a moment later is never wiped (PM). */
+      const callerId = auth.user.id;
+      /* No row matched by this write's updated_at: either the bot really linked the chat to this account again (kept), or the timestamp was moved by the browser (the row's
+         timestamp alone is not a guard), so the chat is cleared by account and chat. The bot's own note of a confirmed link decides, never the timestamp. */
+      const takeBack = async (): Promise<{ error: unknown }> => {
+        if (restoredAt) {
+          const { data: hit, error: e } = await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() })
+            .eq('user_id', callerId).eq('telegram_chat_id', claim.chatId).eq('updated_at', restoredAt).select('user_id');
+          if (e) return { error: e };
+          if (Array.isArray(hit) && hit.length > 0) return { error: null };
+        }
+        if (chatLinkedToSince(claim.chatId, callerId, claim.issuedAt)) return { error: null };   // a real new link by the bot: kept
+        const { error: e2 } = await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() })
+          .eq('user_id', callerId).eq('telegram_chat_id', claim.chatId);
+        return { error: e2 };
+      };
+      /* A failed take-back is not silent: tried once more, then logged and answered as a server error, never as a plain "not restorable" while the chat stays linked (PM). */
+      let tb = await takeBack();
+      if (tb.error) tb = await takeBack();
+      if (tb.error) {
+        console.error('[telegram/link-code] restore take-back failed twice', tb.error instanceof Error ? tb.error.message : String((tb.error as { message?: unknown }).message ?? tb.error));
+        return apiError('telegram/link-code', tb.error);
+      }
+      return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return apiError('telegram/link-code', e);

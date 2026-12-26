@@ -19,6 +19,7 @@ import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
 import { simulateTrades } from './backtestEngine.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
+import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
@@ -390,6 +391,8 @@ export function useEMAStrategy(
   const [sig, setSig] = useState<StrategySignal>(STRATEGY_LOADING);
   const mountedRef    = useRef(true);
   const lastGoodAtRef = useRef(Date.now());
+  /* Row 216: the signal put aside while an overdue load runs after a sleep (it belonged to a candle that is no longer the newest closed one). */
+  const parkedSigRef = useRef<StrategySignal | null>(null);
   /* WHEN THE CANDLES WENT STALE (PM's review, 2026-12-25): set by a failed load, cleared ONLY by a successful one. A recompute from a new funding or OI figure keeps it, or it cleared the age line
      while the candles were still the old ones. */
   const staleSinceRef = useRef<number | null>(null);
@@ -1101,6 +1104,8 @@ export function useEMAStrategy(
     const byInterval = TF_BY[tf] ?? '240';
 
     const load = async (): Promise<boolean> => {
+      /* ROW 216: the moment the request started; a load that was running when the device fell asleep answers with candles from before it (see the cutoff below). */
+      const requestedAt = Date.now();
       try {
         const [rawRibbon, raw1d] = await Promise.all([
           fetchOHLCV(coin, bnInterval, byInterval, 1000),
@@ -1122,8 +1127,9 @@ export function useEMAStrategy(
          * incomplete, not "this is the live bar", so the hollow marker still
          * appears on a signal awaiting confirmation. */
         const nowMs = Date.now();
-        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
-        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs - CLOSE_SKEW_MS);
+        /* Closed as of the REQUEST (row 216): the candle that was still forming when the request started is never counted as closed, however late the answer came. */
+        const cRibbon = dropForming(rawRibbon, intervalMs, requestedAt - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
+        const c1d     = dropForming(raw1d, TF_MS['1d'], requestedAt - CLOSE_SKEW_MS);
         if (cRibbon.length < 55 || c1d.length < 5) {
           /* A stable sentinel, not display text (#1024) - EMASignal.tsx maps
              this to a translated label, the same shape OnChainScore already
@@ -1136,6 +1142,7 @@ export function useEMAStrategy(
         lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
         staleSinceRef.current = null;
+        parkedSigRef.current = null;   // row 216: a good load replaces the parked signal before it computes the new one
         computeRef.current();
         return true;
       } catch (err) {
@@ -1167,22 +1174,57 @@ export function useEMAStrategy(
      * trigger and QA is right that it is the real answer - it is a larger
      * change than this one and is tracked separately on #316. */
     let timer: ReturnType<typeof setTimeout> | null = null;
+    /* ROW 216: when the timer was due and whether a load is running (lib/candleWake.ts); one load at a time. */
+    let dueAt: number | null = null;
+    let running = false;
     const scheduleNext = (ok: boolean) => {
+      running = false;
       if (cancelled || !mountedRef.current) return;
+      /* A load that failed while the signal was put aside for being outdated gives it back, with its age: last good value, not a failure line. */
+      const parked = parkedSigRef.current;
+      parkedSigRef.current = null;
+      if (!ok && parked) setSig({ ...parked, staleSince: parked.staleSince ?? lastGoodAtRef.current });
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
-      if (ok && lateLoad) { lateLoad = false; timer = setTimeout(tick, LATE_REPEAT_MS); return; }
-      timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
+      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok ? untilClose : Math.min(untilClose, 60_000);
+      if (ok && lateLoad) lateLoad = false;
+      dueAt = Date.now() + wait;
+      timer = setTimeout(tick, wait);
     };
     // Driven by the RESOLVED value, not by a rejection: load() catches its own
     // errors to surface them in the UI, so the rejection branch would be dead
     // code and every failure would wait out a full candle period.
-    const tick = () => { void load().then(scheduleNext); };
+    const tick = () => {
+      if (running || cancelled) return;
+      running = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      dueAt = null;
+      /* Row 216: an unexpected rejection still reaches scheduleNext (which clears `running`), so a wake-up can always load again. Each venue read in
+         fetchOHLCV ends after 12 s, so a load always ends. */
+      void load().catch(() => false).then(scheduleNext);
+    };
 
-    void load().then(scheduleNext);
+    tick();
+
+    /* ROW 216: THE TIMER IS WOKEN WHEN A SLEEP FROZE IT. Past its due time the load runs at once. When the signal on screen belongs to a candle that is no
+       longer the newest closed one, it is put aside first (the loading state, no markers of the old signal), and given back with its age if the load fails. */
+    const offWake = wakeWhenOverdue(() => dueAt, () => {
+      if (running || cancelled) return;
+      const last = candlesRef.current?.cRibbon?.at(-1)?.time ?? null;
+      if (newerCandleClosed(last, intervalMs, Date.now())) {
+        setSig(prev => {
+          if (prev.loading || prev.error || prev.verdict === 'LOADING') return prev;
+          parkedSigRef.current = prev;
+          return STRATEGY_LOADING;
+        });
+      }
+      tick();
+    });
 
     return () => {
       cancelled = true;
+      offWake();
+      parkedSigRef.current = null;
       if (timer) clearTimeout(timer);
     };
   }, [coin, tf]);
@@ -1190,6 +1232,9 @@ export function useEMAStrategy(
   /* Funding/OI ticks and anti-chop filter changes: re-derive conditions from the
      cached candles - no refetch, no LOADING flash, chart markers stay put. */
   useEffect(() => {
+    /* Row 216: while a signal is parked for an overdue load, a funding or OI tick must not recompute on the OLD candles and put the old signal back
+       as current. The load that is running computes from the new candles. */
+    if (parkedSigRef.current) return;
     computeRef.current();
      // feedGraceOver (#1651): the grace expiring changes the Funding Rate row's
      // text from "loading…" to "unavailable" with no new data arriving, so it has

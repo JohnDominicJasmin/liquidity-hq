@@ -30,9 +30,15 @@ const toStructure = (c: OHLCV): StructureCandle => ({ timestamp: c.time, open: c
 
 export interface ChannelFit { upper: DetectedStructure['rails'][number]; lower: DetectedStructure['rails'][number]; dir: 'falling' | 'rising' | 'flat'; }
 
+/* HOW THE CHANNEL STRATEGY ASKS THE DETECTOR (row 201): a rail's touches count from the rail's first point, and the minimums below are set for that counting. Only this
+   strategy asks this way: the chart's structure layer and Draw structure keep the detector's own defaults. The lines the strategy draws are the rails it judged (railLine). */
+export const CHANNEL_DETECT: { touchesFromFirstPivot: boolean; tolerance: { pct: number }; minExtraTouches: number; minDerivedTouches: number } = {
+  touchesFromFirstPivot: true, tolerance: { pct: 0.003 }, minExtraTouches: 3, minDerivedTouches: 3,
+};
+
 /** The channel the detector finds on `candles` (all of them), as two rails and a direction; null when there is none. Indices are into `candles`. */
-export function findChannel(candles: readonly OHLCV[], timeframe: string): ChannelFit | null {
-  const res = detectStructures(candles.map(toStructure), { timeframe });
+export function findChannel(candles: readonly OHLCV[], timeframe: string, opts: typeof CHANNEL_DETECT = CHANNEL_DETECT): ChannelFit | null {
+  const res = detectStructures(candles.map(toStructure), { timeframe, ...opts });
   const ch = res.structures.find(s => s.kind === 'channel');
   if (!ch || ch.rails.length !== 2) return null;
   const lower = ch.rails.find(r => r.side === 'low'), upper = ch.rails.find(r => r.side === 'high');
