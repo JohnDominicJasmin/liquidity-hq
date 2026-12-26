@@ -17,6 +17,7 @@ import { useLabels } from '@/lib/labels';
 import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { wakeWhenOverdue } from '@/lib/candleWake';
 import { dateLocale } from '@/lib/dateLocale';
 import { useKeptChoice, useKeptText } from '@/lib/useKeptChoice';
 
@@ -385,6 +386,11 @@ export default function FundingTerminal() {
     return () => clearInterval(id);
   }, []);
   useRefetchOnResume(() => setHistTick(n => n + 1), 5 * 60_000);
+  /* A FROZEN 30-MINUTE TIMER IS WOKEN (the row 216 helper, lib/candleWake.ts): the next history read is due 30 minutes after the last one; once that is
+     15 s past (a laptop that woke with the tab in front fires no resume event), it is read again (visible tab only, like the interval). */
+  const histDueRef = useRef<number>(Date.now() + 30 * 60_000);
+  useEffect(() => { histDueRef.current = Date.now() + 30 * 60_000; }, [histTick]);
+  useEffect(() => wakeWhenOverdue(() => histDueRef.current, () => { if (!document.hidden) setHistTick(n => n + 1); }), []);
 
   useEffect(() => {
     let cancelled = false;

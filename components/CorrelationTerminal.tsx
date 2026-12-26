@@ -13,6 +13,7 @@ import { tintPct } from '@/lib/correlationRamp';
 import type { LabelKey } from '@/lib/labelKeys';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { wakeWhenOverdue } from '@/lib/candleWake';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
 import { closedCloses, pctReturns, pearson, btcAltAverage, weakestPairs } from '@/lib/correlationMath';
@@ -219,6 +220,12 @@ export default function CorrelationTerminal() {
     return () => clearInterval(id);
   }, []);
   useRefetchOnResume(() => { retryRef.current = true; setRetryTick(n => n + 1); }, 60_000);
+  /* A FROZEN 10-MINUTE TIMER IS WOKEN (the row 216 helper, lib/candleWake.ts): where timers stand still (a phone, a frozen tab, a laptop that woke with the
+     tab in front, which fires no resume event) the matrix was not read again until the interval ran. The next read is due 10 minutes after the last one;
+     once that is 15 s past, the matrix is read again (visible tab only, like the interval). */
+  const corrDueRef = useRef<number>(Date.now() + 10 * 60_000);
+  useEffect(() => { corrDueRef.current = Date.now() + 10 * 60_000; }, [retryTick]);
+  useEffect(() => wakeWhenOverdue(() => corrDueRef.current, () => { if (!document.hidden) { retryRef.current = true; setRetryTick(n => n + 1); } }), []);
 
   const matrix: (number | null)[][] = COINS.map((a, i) =>
     COINS.map((b, j) => {
