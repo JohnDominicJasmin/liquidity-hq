@@ -2,7 +2,7 @@
  * PICTURES FOR THE OWNER: the SAME stubbed answer of /api/ops/me (500) on dev (before) and on the PR head (after), at 1280 and 390, dark. Also: the 403 answer (unchanged: "Access denied"), a 502, and Try again after a 500 (the second answer is 200: the console opens).
  * The account is the A fixture of the throwaway local database; /api/ops/me is answered by a page route, nothing is read from or written to any ops endpoint. Prints "[OPS3648] ..." lines and attaches the picture of the page. Local stack only; dispatch-only. */
 import { test, expect } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -18,7 +18,7 @@ for (const [label, status] of [['500', 500], ['401', 401], ['502', 502], ['403',
     await page.route(/\/api\/ops\/me(\?|$)/, (r) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ error: 'stub' }) }));
     await page.route(/\/api\/ops\/labels(\?|$)/, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
     try {
-      await gotoSignedIn(page, '/ops'); await page.waitForTimeout(6_000);
+      await page.goto('/ops', { waitUntil: 'domcontentloaded' });   /* not gotoSignedIn: its sanity check wants four controls, and an error screen has two */ await page.waitForTimeout(6_000);
       const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
       const notAdmin = /not an admin account/i.test(text), couldNot = /Could not check your access/i.test(text), denied = /Access denied/i.test(text);
       say(`${label} ${W}x${H}: "Could not check your access": ${couldNot}; "Access denied": ${denied}; "not an admin account": ${notAdmin}; buttons: ${JSON.stringify(await page.getByRole('button').allInnerTexts())}`);
@@ -34,7 +34,7 @@ test('ops gate: Try again after a 500 re-runs the check and a 200 lands on the c
   const page = await ctx.newPage(); await installPaidAiFence(page); let calls = 0;
   await page.route(/\/api\/ops\/me(\?|$)/, (r) => { calls++; return calls === 1 ? r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'owner', email: 'qa@example.test' }) }); });
   try {
-    await gotoSignedIn(page, '/ops'); await page.waitForTimeout(5_000);
+    await page.goto('/ops', { waitUntil: 'domcontentloaded' });   /* not gotoSignedIn: its sanity check wants four controls, and an error screen has two */ await page.waitForTimeout(5_000);
     const first = /Could not check your access/i.test(await page.locator('body').innerText()); say(`Try again: first answer 500: "Could not check your access" shown: ${first}`);
     const btn = page.getByRole('button', { name: /try again/i }).first(); const there = await btn.count(); say(`Try again: the button is ${there ? 'there' : 'NOT there (dev has none)'}`);
     if (there) { await btn.click(); await page.waitForTimeout(5_000); }
