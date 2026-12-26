@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { standinPlan, MODES } from '../qa/aiStandin.mjs';
+import { standinPlan, MODES, contradictionFrom } from '../qa/aiStandin.mjs';
+import { extractReadInputs, dropContradictingClauses } from '../lib/readSanity.ts';
 import { answerText, answerWasCutOff } from '../lib/xaiAnswer.ts';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'standin-')); const file = path.join(dir, 'mode.json'); const setMode = (m: Record<string, unknown>) => writeFileSync(file, JSON.stringify(m));
@@ -49,4 +50,17 @@ test('S4. the module never fetches, and the intercept\'s stand-in branch returns
   const a = src.indexOf("process.env.QA_AI_STANDIN === '1'"), b = src.indexOf('FAIL CLOSED FOR PAID AI'); assert.ok(a > 0 && b > a, 'CONTROL: the stand-in branch sits before the fail-closed block');
   assert.doesNotMatch(src.slice(a, b), /realFetch/, 'the stand-in branch can reach realFetch');
   assert.match(src.slice(a, b), /return new Response\(out\.body/, 'the stand-in branch does not return its own answer');
+});
+
+test('S5. the contradicting answer is built from the request numbers and is a real contradiction', () => {
+  for (const [close, ema, side] of [[100, 90, 'below'], [80, 90, 'above'], [3500, 3400, 'below']] as const) {
+    const req = JSON.stringify({ messages: [{ role: 'user', content: `Coin: X\nLast Close: $${close.toLocaleString('en-US')}\nEMA 9: $${ema.toLocaleString('en-US')}` }] });
+    const text = contradictionFrom(req)!; assert.ok(text, `no answer for close ${close} ema ${ema}`);
+    const reasoning = /REASONING:\s*([\s\S]*)$/.exec(text)![1]; assert.match(reasoning, new RegExp(`${side} EMA 9`, 'i'), `the claim is on the wrong side (${side})`);
+    const r = dropContradictingClauses(reasoning, extractReadInputs(`Last Close: $${close}\nEMA 9: $${ema}`)); assert.equal(r.text.trim(), '', `the app keeps part of it: ${JSON.stringify(r.text)}`); assert.ok(r.dropped.length >= 2, 'each sentence is dropped');
+  }
+  assert.equal(contradictionFrom('no numbers here'), null); assert.equal(contradictionFrom('Last Close: $100\nEMA 9: $100.05'), null, 'a price on top of the average is no claim to contradict');
+  setMode({ mode: 'contradict' }); const logs: Array<Record<string, unknown>> = [];
+  const plan = standinPlan('https://api.x.ai/v1/chat/completions', 'POST', file, (e: unknown) => logs.push(e as Record<string, unknown>), JSON.stringify({ messages: [{ content: 'Last Close: $100\nEMA 9: $90' }] })) as { body: string };
+  assert.match(JSON.parse(plan.body).choices[0].message.content, /below EMA 9/); assert.equal(logs[0].contradictionBuilt, true);
 });

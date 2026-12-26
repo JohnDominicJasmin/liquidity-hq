@@ -10,6 +10,15 @@ const CONTRADICT_TEXT = 'SIGNAL: BULLISH\nCONFIDENCE: 90\nCOUNTED: bullish: 0 ()
 const json = (status, body) => ({ status, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
 const refused = (why) => json(502, { error: `qa stand-in refused: ${why}` });
 
+/** A CONTRADICTING ANSWER BUILT FROM THE REQUEST'S OWN NUMBERS (PM 26 Dec): every sentence of the reasoning says price is on the WRONG side of EMA 9 for the Last Close and EMA 9 the request carries (close above EMA 9 -> "below", close below -> "above"). Null when the request has no such numbers. */
+export function contradictionFrom(body) {
+  const num = (re) => { const m = re.exec(typeof body === 'string' ? body.replace(/\\n/g, '\n') : ''); return m ? Number(m[1].replace(/,/g, '')) : null; };
+  const close = num(/Last Close:\s*\$([\d,]+(?:\.\d+)?)/), ema9 = num(/EMA 9:\s*\$([\d,]+(?:\.\d+)?)/);
+  if (close == null || ema9 == null || !(ema9 > 0) || Math.abs(close - ema9) / ema9 < 0.002) return null;
+  const wrong = close > ema9 ? 'below' : 'above';
+  return `SIGNAL: BULLISH\nCONFIDENCE: 80\nCOUNTED: bullish: 3 (EMA stack, RSI, volume) | bearish: 1 (funding)\nCATALYSTS:\n- None in the input\nCHART_ANALYSIS: Price sits ${wrong} EMA 9 on this chart, which marks the trend.\nREASONING: Price is ${wrong} EMA 9 right now and that decides the trend. The last candle closed ${wrong} EMA 9 so the move is confirmed.`;
+}
+
 export function readMode(file) {
   try { const m = JSON.parse(readFileSync(file, 'utf8')); return m && typeof m === 'object' ? m : { mode: 'ok' }; } catch { return { mode: 'ok' }; }
 }
@@ -25,7 +34,9 @@ export function standinPlan(url, method, modeFile, log, body) {
   if (method !== 'POST' || (path !== '/v1/chat/completions' && path !== '/v1/responses')) return finish(refused(`unknown x.ai path ${method} ${path}`), { kind: 'refused' });
   if (!MODES.includes(mode)) return finish(refused(`unknown mode ${mode}`), { kind: 'refused' });
   const deep = path === '/v1/responses';
-  const text = typeof m.text === 'string' ? m.text : (mode === 'contradict' ? CONTRADICT_TEXT : OK_TEXT);
+  const built = mode === 'contradict' ? contradictionFrom(body) : null;
+  if (mode === 'contradict') entry.contradictionBuilt = built != null;   /* logged: false means the request carried no numbers to contradict */
+  const text = typeof m.text === 'string' ? m.text : (mode === 'contradict' ? (built ?? CONTRADICT_TEXT) : OK_TEXT);
   const answer = (content, cut) => (deep
     ? json(200, { model: 'grok-4.3', status: cut ? 'incomplete' : 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: content }] }], usage: { input_tokens: 1200, output_tokens: 320 }, citations: [] })
     : json(200, { model: 'grok-4.3', choices: [{ message: { content }, finish_reason: cut ? 'length' : 'stop' }], usage: { prompt_tokens: 1200, completion_tokens: 320 } }));
