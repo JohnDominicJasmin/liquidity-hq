@@ -91,8 +91,11 @@ test.describe('A failed settings read must not present or persist an empty selec
       // recovery path rather than a permanently-broken one.
       let injecting = true;
       let injectedFailureCount = 0;
+      /* THE RETRY'S ANSWER IS HELD BACK (27 Dec, CI on the new head: red on both tries): the local database answers at once, so the "Try again" button was back to enabled before the check below looked at it (the same cell was green on 921132e5b only by the race). Real connections take longer; the retry's read is held for one second so the pending state is on screen for the check. If the button is STILL not disabled with the hold, it is a real fault. */
+      let holdMs = 0;
       await page.route(`${SUPABASE_URL}/rest/v1/**`, async route => {
         const url = route.request().url();
+        if (!injecting && holdMs && /user_settings/.test(url)) await new Promise<void>((res) => setTimeout(res, holdMs));
         if (!injecting || !/user_settings/.test(url)) return route.fallback();
         injectedFailureCount++;
         return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'simulated failure' }) });
@@ -122,7 +125,7 @@ test.describe('A failed settings read must not present or persist an empty selec
       expect(strategySelectionPatchCount, 'no strategy_selection PATCH should have fired from a state with nothing clickable in it').toBe(0);
 
       // Recover: let the next settings read through for real, then retry.
-      injecting = false;
+      injecting = false; holdMs = 1000;
       await retryBtn.click();
 
       // THE PENDING STATE (added in a follow-up commit, d918d9cb, after
