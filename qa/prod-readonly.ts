@@ -237,6 +237,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-device-clock-hosted': 'signs in as the A fixture on the HOSTED dev project (a dev-project account that does not exist on production) and skips unless the app points at a hosted project; runs only with ci.yml cloud_db.',
   'channel-box-rails': 'signs in as the A fixture (a dev-project account that does not exist on production); changes timeframe, coin and strategy under the channel box; local-database runs only.',
   'channel-box-interact': 'signs in as the A fixture (a dev-project account that does not exist on production); drags chart lines under the box; local-database runs only.',
+  'telegram-undo-3622': 'signs in as the A fixture and writes a made-up telegram_chat_id on the throwaway local database (a dev-project account that does not exist on production); local-database runs only.',
   'channel-box-heights': 'signs in as the A fixture (a dev-project account that does not exist on production) and drags the chart height; local-database runs only.',
   'arena-device-clock-3530': 'signs in as the A fixture through the real login form on a throwaway local database with a 600 s token life (a dev-project account that does not exist on production); dispatch-only (QA_SWEEP).',
   'arena-tf-deeplink-probe': 'signs in as the A fixture (a dev-project account that does not exist on production); five loads of a tf=15m deep link per coin; dispatch-only (QA_SWEEP).',
