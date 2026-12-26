@@ -83,3 +83,45 @@ for (const [W, H] of [[1280, 900], [390, 844]] as const) {
     } finally { await ctx.close().catch(() => {}); }
   });
 }
+
+/* THE CALL BLOCK'S HEIGHT: with the sentence ("No trade box: ...") the call block is as tall as with "Wrong if beyond ..." (the sentence fits the one-line levels row), at 390, 768 and 1280, in English and Russian. The SAME build loads a close-stop call (0.032 %) and then a wide-stop call (about 0.37 %, "Wrong if beyond") of the same strategy, and the two heights are compared; a difference of more than 1 px fails. */
+import { serveShippedWords, answerAccountLanguage } from './_shippedLabels';
+function wideSeries(end: number, n = 100): C[] {
+  const L = 64_500, H = 65_500, mid = 65_000, out: C[] = []; const base = end - (n - 1) * TF, k = 1000 / 120;
+  for (let i = 0; i < n - 2; i++) {
+    const ph = i % 6; const t = base + i * TF; let o = mid, c = mid, h = mid + 20 * k, l = mid - 20 * k;
+    if (ph === 0) { o = mid + 30 * k; c = mid + 15 * k; h = H - 4 * k; l = mid; } else if (ph === 3) { o = mid - 30 * k; c = mid - 15 * k; l = L + 4 * k; h = mid; } else if (ph === 1) { o = mid + 15 * k; c = mid + 25 * k; h = mid + 40 * k; l = mid + 5 * k; }
+    else if (ph === 2) { o = mid + 10 * k; c = mid - 10 * k; h = mid + 30 * k; l = mid - 30 * k; } else if (ph === 4) { o = mid - 15 * k; c = mid - 25 * k; l = mid - 40 * k; h = mid - 5 * k; } else { o = mid - 10 * k; c = mid + 10 * k; l = mid - 30 * k; h = mid + 30 * k; }
+    out.push({ time: t, open: o, high: h, low: l, close: c, volume: 100 + i });
+  }
+  const tl = base + (n - 2) * TF; out.push({ time: tl, open: L + 300, high: L + 400, low: L - 3, close: L + 240, volume: 300 }); const last = out[out.length - 1].close; out.push({ time: tl + TF, open: last, high: last + 10, low: last - 10, close: last, volume: 50 });
+  return out;
+}
+for (const lang of ['en', 'ru'] as const) for (const [W, H] of [[390, 844], [768, 1024], [1280, 900]] as const) {
+  test(`call block height: sentence against "Wrong if beyond" in ${lang} at ${W}`, async ({ browser }) => {
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: W, height: H }, theme: 'dark', hasTouch: false, isMobile: false } as never);
+    await ctx.addInitScript((lg) => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', lg); document.cookie = `lhq_lang=${lg}; path=/`; } catch { /* private */ } }, lang);
+    const page = await ctx.newPage(); await installPaidAiFence(page); await serveShippedWords(page, lang); await answerAccountLanguage(page, lang);
+    const periodStart = Math.floor(Date.now() / TF) * TF; let wide = false;
+    await page.routeWebSocket(/.*/, (ws) => { void ws.close(); });
+    await page.route(/\/api\/market\/klines\?/, async (r) => {
+      const q = new URL(r.request().url()).searchParams; const sym = q.get('symbol') ?? ''; if (!/BTC/i.test(sym) || !/^(15|15m)$/i.test(q.get('interval') ?? '')) return r.fallback();
+      const rows = wide ? wideSeries(periodStart) : series('long', periodStart); const end = q.get('end') ? Number(q.get('end')) : Infinity; const closedOnly = q.get('closed') === '1'; const slice = rows.filter((x) => x.time <= end && (!closedOnly || x.time < periodStart)).slice(-Number(q.get('limit') ?? 500));
+      if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: sym, list: slice.slice().reverse().map((x) => [String(x.time), String(x.open), String(x.high), String(x.low), String(x.close), String(x.volume), '0']) }, retExtInfo: {}, time: Date.now() }) });
+      else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice.map((x) => [x.time, String(x.open), String(x.high), String(x.low), String(x.close), String(x.volume), x.time + TF - 1, '0', 0, '0', '0', '0'])) });
+    });
+    await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
+    const measure = async () => page.evaluate(() => { const b = document.querySelector('[data-testid="strategy-call-box"]') as HTMLElement | null; const r = b?.getBoundingClientRect(); return { h: r ? Math.round(r.height * 10) / 10 : -1, text: (b?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 220), noBox: !!document.querySelector('[data-testid="strategy-call-no-box"]'), wrongIf: !!document.querySelector('[data-testid="strategy-call-invalidation"]') }; });
+    try {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(8_000); await pickStrategy(page, 'range_bounce');
+      let a = await measure(); for (let i = 0; i < 40 && !/Buy|Sell|BUY|SELL|Покуп|Продаж|ПОКУП|ПРОДАЖ/.test(a.text); i++) { await page.waitForTimeout(1_000); a = await measure(); }
+      await page.waitForTimeout(2_500); a = await measure();
+      wide = true; await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(8_000); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(5_000);
+      let b = await measure(); for (let i = 0; i < 40 && !b.wrongIf && !b.noBox; i++) { await page.waitForTimeout(1_000); b = await measure(); }
+      say(`height ${lang} ${W}: close stop ${a.h} px (no-box sentence: ${a.noBox}, wrong-if: ${a.wrongIf}); wide stop ${b.h} px (no-box sentence: ${b.noBox}, wrong-if: ${b.wrongIf}); difference ${(a.h - b.h).toFixed(1)} px`);
+      say(`height ${lang} ${W}: close text: ${a.text}`); say(`height ${lang} ${W}: wide text: ${b.text}`);
+      expect(a.h, 'CONTROL: the call block was measured').toBeGreaterThan(0); expect(b.wrongIf, 'CONTROL: the wide-stop call shows "Wrong if beyond"').toBe(true);
+      expect(Math.abs(a.h - b.h), `the call block is ${(a.h - b.h).toFixed(1)} px taller with the close-stop sentence than with "Wrong if beyond"`).toBeLessThanOrEqual(1);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
