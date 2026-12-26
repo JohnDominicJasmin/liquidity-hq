@@ -16,7 +16,7 @@ const PAGES = ['/terms', '/refund', '/faq', '/help', '/upgrade', '/econ-calendar
 const norm = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim();
 type Row = { file: string; key: string; lang: string; text: string };
 const rows: Row[] = [];
-for (const f of MIGRATIONS) { const sql = readFileSync(new URL(`../../supabase/migrations/${f}`, import.meta.url), 'utf8'); for (const m of sql.matchAll(/\('([A-Z0-9_]+)',\s*'([a-z]{2})',\s*'((?:[^']|'')*)'\)/g)) rows.push({ file: f, key: m[1], lang: m[2], text: m[3].replace(/''/g, "'") }); }
+for (const f of MIGRATIONS) { const sql = readFileSync(`supabase/migrations/${f}`, 'utf8'); for (const m of sql.matchAll(/\('([A-Z0-9_]+)',\s*'([a-z]{2})',\s*'((?:[^']|'')*)'\)/g)) rows.push({ file: f, key: m[1], lang: m[2], text: m[3].replace(/''/g, "'") }); }
 const textOf = async (browser: import('@playwright/test').Browser, lang: string, path: string) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
