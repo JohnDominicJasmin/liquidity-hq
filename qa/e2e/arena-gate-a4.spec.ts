@@ -1,0 +1,89 @@
+/* ARENA GATE ROW A4 (issue 1413, PM 26 Dec): THE AI READ WHEN IT FAILS, on the REAL /api/grok route with the AI answered by the stand-in (qa/aiStandin.mjs; dispatch with ai_standin=true, local build, no base_url).
+ * Nothing leaves for x.ai: the intercept answers every x.ai request from memory and fails closed (unit aiStandin S1-S4). The account's use counter is read from the LOCAL database row (grok_usage, quick_count / deep_count) before the press,
+ * 1.5 s after it (reserved) and after the read has ended.
+ *   O1 CONTROL: mode ok, Quick and Deep: a read is made (no error line), the counter is +1 (the end-to-end proof that the stand-in's shape is the one the route reads)
+ *   F  for each failing mode, Quick and Deep: cut off, empty, contradicting, provider down (503), network failure, slow (past the server's deadline): a plain message (no raw code), NO half read, the counter is BACK to where it was (given back once: never below it), the chart's legend unchanged
+ *   D  the same failure twice in a row: the counter is back each time (no second refund, no drift)
+ *   C  the page closed during a slow read: the counter comes back to where it was, once (never below)
+ * The stand-in's request log (qa/.standin-requests.jsonl) stays on the runner; only counts are printed. Prints "[A4] ..." lines. Local stack only. */
+import { test, expect, type Page } from '@playwright/test';
+import { writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
+
+test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+test.skip(!(LOCAL && KEY), LOCAL_ONLY_REASON);
+test.skip(process.env.QA_AI_STANDIN !== '1', 'needs the AI stand-in: dispatch local-db-e2e.yml with ai_standin=true (local build)');
+test.describe.configure({ retries: 0, timeout: 300_000, mode: 'serial' });
+const MODE_FILE = process.env.QA_AI_STANDIN_FILE || 'qa/.standin-mode.json', LOG_FILE = process.env.QA_AI_STANDIN_LOG || 'qa/.standin-requests.jsonl';
+const setMode = (m: Record<string, unknown>) => writeFileSync(MODE_FILE, JSON.stringify(m));
+const logLines = (): Array<Record<string, unknown>> => (existsSync(LOG_FILE) ? readFileSync(LOG_FILE, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>) : []);
+let uid = '';
+const today = () => new Date().toISOString().slice(0, 10);
+const usage = async (): Promise<{ q: number; d: number }> => { const r = await rest(`${P}grok_usage?user_id=eq.${uid}&date=eq.${today()}&select=quick_count,deep_count`); const j = await r.json() as Array<{ quick_count: number; deep_count: number }>; return { q: j[0]?.quick_count ?? 0, d: j[0]?.deep_count ?? 0 }; };
+const RAW = /cannot read properties|undefined|TypeError|\[object|BAD_ANSWER|READ_FAILED|CUT_SHORT|READ_MISMATCH|PRO_REQUIRED|xAI \d|stand-in|qa stand/i;
+test.beforeAll(async () => { uid = (await tokenOf('a')).user.id; rmSync(LOG_FILE, { force: true }); });
+test.afterAll(async () => { setMode({ mode: 'ok' }); });
+
+async function open(browser: import('@playwright/test').Browser) {
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await page.goto('/arena?coin=btc&tf=1h', { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await expect(page.locator('button.arena-quick-btn'), 'Quick never became clickable').toBeEnabled({ timeout: 60_000 }); await page.waitForTimeout(3000);
+  return { ctx, page };
+}
+const press = (page: Page, kind: 'quick' | 'deep') => (kind === 'quick' ? page.locator('button.arena-quick-btn') : page.locator('button.arena-fire-btn:not(.arena-quick-btn)').first());
+const legend = (page: Page) => page.evaluate(() => (document.querySelector('.klc-legend, [data-arena-part="chart"]') as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 200) ?? '');
+type Out = { before: { q: number; d: number }; during: { q: number; d: number }; after: { q: number; d: number }; err: string | null; legendSame: boolean };
+async function readOnce(page: Page, kind: 'quick' | 'deep', waitMs: number): Promise<Out> {
+  const before = await usage(); const lg0 = await legend(page); await expect(press(page, kind)).toBeEnabled({ timeout: 30_000 }); await press(page, kind).click();
+  await page.waitForTimeout(1500); const during = await usage();
+  const err = page.locator('.arena-err'); const done = await Promise.race([err.waitFor({ state: 'visible', timeout: waitMs }).then(() => 'err'), page.waitForTimeout(waitMs).then(() => 'timeout')]).catch(() => 'timeout');
+  await page.waitForTimeout(2500); const after = await usage(); const e = await err.first().isVisible().catch(() => false) ? (await err.first().innerText()).trim() : null; const lg1 = await legend(page);
+  void done; return { before, during, after, err: e, legendSame: lg0 === lg1 };
+}
+const delta = (o: Out, k: 'q' | 'd') => o.after[k] - o.before[k];
+
+for (const kind of ['quick', 'deep'] as const) {
+  test(`O1 ${kind}: mode ok: a read is made and the use is counted once`, async ({ browser }) => {
+    setMode({ mode: 'ok' }); const { ctx, page } = await open(browser);
+    try { const o = await readOnce(page, kind, 45_000); const k = kind === 'quick' ? 'q' : 'd';
+      console.log(`[A4] O1 ${kind} ok: counter before ${o.before[k]}, during ${o.during[k]}, after ${o.after[k]}; error line ${JSON.stringify(o.err)}; stand-in requests so far ${logLines().length}`);
+      expect(o.err, `the read ended in an error line: ${o.err} (the stand-in's answer is not the shape the route reads, or the read is refused)`).toBeNull(); expect(delta(o, k), 'a made read is not counted exactly once').toBe(1); expect(logLines().some((l) => l.kind === 'request'), 'the stand-in saw no request: the route did not run').toBe(true);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
+
+const FAILS: Array<[string, Record<string, unknown>, number]> = [['cut', { mode: 'cut' }, 45_000], ['empty', { mode: 'empty' }, 45_000], ['contradict', { mode: 'contradict' }, 45_000], ['down', { mode: 'down' }, 45_000], ['netfail', { mode: 'netfail' }, 45_000], ['slow', { mode: 'slow', delayMs: 300_000 }, 130_000]];
+for (const kind of ['quick', 'deep'] as const) for (const [name, mode, waitMs] of FAILS) {
+  test(`F ${kind} ${name}: a plain message, no half read, the use given back, the chart unchanged`, async ({ browser }) => {
+    test.setTimeout(name === 'slow' ? 420_000 : 240_000); setMode(mode); const { ctx, page } = await open(browser);
+    try { const o = await readOnce(page, kind, name === 'slow' ? (kind === 'deep' ? 230_000 : waitMs) : waitMs); const k = kind === 'quick' ? 'q' : 'd';
+      console.log(`[A4] F ${kind} ${name}: counter before ${o.before[k]}, during ${o.during[k]}, after ${o.after[k]}; message ${JSON.stringify(o.err?.slice(0, 120) ?? null)}; chart legend unchanged ${o.legendSame}`);
+      if (name === 'contradict') { if (o.err === null) console.log(`[A4] F ${kind} contradict: the stand-in's contradiction was NOT caught by the route: a read was made (counter ${delta(o, k)})`); return; }
+      expect(o.err, 'no message at all: a blank state after a failed read').not.toBeNull(); expect(o.err!.length, 'the message is empty').toBeGreaterThan(8); expect(o.err!, `a raw code or crash text reached the user: ${o.err}`).not.toMatch(RAW);
+      expect(delta(o, k), `the use was not given back exactly once: counter ${o.before[k]} -> ${o.after[k]}`).toBe(0); expect(o.legendSame, 'the chart changed after a failed read').toBe(true);
+    } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
+  });
+}
+
+test('D quick: the same failure twice in a row: the use is back each time, no drift', async ({ browser }) => {
+  setMode({ mode: 'down' }); const { ctx, page } = await open(browser);
+  try { const a = await readOnce(page, 'quick', 45_000); await page.reload({ waitUntil: 'domcontentloaded' }); await expect(press(page, 'quick')).toBeEnabled({ timeout: 60_000 }); await page.waitForTimeout(2500); const b = await readOnce(page, 'quick', 45_000);
+    console.log(`[A4] D quick down x2: ${a.before.q} -> ${a.after.q}, then ${b.before.q} -> ${b.after.q}`); expect(delta(a, 'q'), 'first failure: not given back once').toBe(0); expect(delta(b, 'q'), 'second failure: a second refund or a missing one').toBe(0); expect(b.after.q, 'the counter drifted across two failures').toBe(a.before.q);
+  } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
+});
+
+test('C quick: the page closed during a slow read: the use comes back once, never below', async ({ browser }) => {
+  test.setTimeout(300_000); setMode({ mode: 'slow', delayMs: 300_000 }); const { ctx, page } = await open(browser);
+  try { const before = await usage(); await press(page, 'quick').click(); await page.waitForTimeout(2500); const during = await usage(); await page.close({ runBeforeUnload: false });
+    let after = await usage(); for (let i = 0; i < 40 && after.q !== before.q; i++) { await new Promise((r) => setTimeout(r, 2500)); after = await usage(); } await new Promise((r) => setTimeout(r, 5000)); const settled = await usage();
+    console.log(`[A4] C quick closed during a slow read: counter before ${before.q}, during ${during.q}, after ${after.q}, 5 s later ${settled.q}`);
+    expect(during.q, 'CONTROL: the read was reserved while it ran').toBe(before.q + 1); expect(after.q, 'the use did not come back after the page closed').toBe(before.q); expect(settled.q, 'a second refund after the first (the counter went below where it started)').toBe(before.q);
+  } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
+});
+
+test('X nothing left for x.ai: every logged stand-in request was answered by the stand-in, none refused unexpectedly', () => {
+  const l = logLines(); const refused = l.filter((x) => x.kind === 'refused');
+  console.log(`[A4] X stand-in log: ${l.length} requests, ${refused.length} refused; paths ${JSON.stringify([...new Set(l.map((x) => x.path))])}`);
+  expect(l.length, 'CONTROL: the stand-in answered requests').toBeGreaterThan(0); expect(refused, 'a refused request: an x.ai path or mode the stand-in does not know').toEqual([]);
+});

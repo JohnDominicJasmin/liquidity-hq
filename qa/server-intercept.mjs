@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { synthUpstream } from "./syntheticMarket.mjs";
+import { standinPlan, standinLogger } from "./aiStandin.mjs";
 
 /* Intercept the SERVER's outbound fetch, which `page.route` cannot reach.
  *
@@ -212,6 +213,20 @@ if (ENABLED) {
     }
 
     if (host) flushTally();
+
+    /* THE AI STAND-IN (QA_AI_STANDIN=1, local-database workflow with the ai_standin input and no base_url): api.x.ai is answered FROM MEMORY by qa/aiStandin.mjs so the real /api/grok route runs (reservation,
+       refund, parsing) and nothing leaves for x.ai. It fails closed: an unknown path or mode answers 502, and this branch never reaches realFetch for an x.ai host. Without the variable nothing changes: the block below stays. */
+    if (process.env.QA_AI_STANDIN === '1' && /(^|\.)x\.ai$/.test(host ?? '')) {
+      const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+      const plan = standinPlan(url, method, process.env.QA_AI_STANDIN_FILE || 'qa/.standin-mode.json', standinLogger(process.env.QA_AI_STANDIN_LOG || 'qa/.standin-requests.jsonl'))
+        ?? { status: 502, body: JSON.stringify({ error: 'qa stand-in refused: not api.x.ai' }), headers: { 'content-type': 'application/json' } };
+      served++;
+      if (plan.throws) throw new TypeError(plan.throws);
+      const sig = init && init.signal;
+      if (plan.delay) await new Promise((res, rej) => { const timer = setTimeout(res, plan.delay); if (sig) { const onAbort = () => { clearTimeout(timer); rej(sig.reason ?? new DOMException('aborted', 'AbortError')); }; if (sig.aborted) onAbort(); else sig.addEventListener('abort', onAbort, { once: true }); } });
+      const out = plan.then ?? plan;
+      return new Response(out.body, { status: out.status, headers: out.headers });
+    }
 
     /* count mode never stubs - it only observes. A measurement that alters the
      * thing being measured would answer a different question than #114 asks. */
