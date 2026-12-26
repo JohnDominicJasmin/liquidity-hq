@@ -1047,6 +1047,18 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const paSetRef                  = useRef(setPaSignals);
   const [sqHover, setSqHover]     = useState(false);
   const [rwTooltip, setRwTooltip] = useState<{ x: number; y: number; dir: 'bullish' | 'bearish' } | null>(null);
+  /* ROW 227: THE REVERSAL-WARNING BOX STAYS INSIDE THE WINDOW. It is centred on the pointer, so at 390 px it stood up to 110 px off the screen in 7
+     of 9 pointer positions. Measured before the paint, it is moved just enough to keep an 8 px margin on both sides, in any language; where it
+     already fits (any wide screen, the middle of a phone) the shift is 0 and it sits where it did. */
+  const rwBoxRef = useRef<HTMLDivElement | null>(null);
+  const [rwShift, setRwShift] = useState(0);
+  useLayoutEffect(() => {
+    const el = rwBoxRef.current;
+    if (!rwTooltip || !el) { setRwShift(0); return; }
+    const M = 8, w = el.offsetWidth, vw = document.documentElement.clientWidth;
+    const left = rwTooltip.x - w / 2, right = rwTooltip.x + w / 2;
+    setRwShift(w + 2 * M >= vw ? M - left : left < M ? M - left : right > vw - M ? vw - M - right : 0);
+  }, [rwTooltip]);
 
   // User-adjustable chart height (drag handle below the canvas), persisted.
   // null = follow the responsive CSS default (taller-than-wide on mobile);
@@ -2398,7 +2410,11 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               const endMs = timestamp - 1;
               type Bar = { timestamp: number; open: number; high: number; low: number; close: number; volume: number };
               let older: Bar[] = [];
-              if (bybitSym) {
+              /* ROW 226: OLDER PAGES COME FROM THE VENUE THAT GAVE THE FIRST PAGE (histSourceRef, set when those candles were delivered). This asked
+                 Bybit whenever the coin had a Bybit symbol, so a chart whose history came from Binance because Bybit refused loaded nothing on
+                 scroll-back until Bybit answered again. A Binance page is converted to the chart's one unit (lib/candleUnit.ts), as the first page is. */
+              const histSrc = histSourceRef.current;
+              if (bybitSym && (histSrc === 'bybit' || !bnSym)) {
                 const json = await fetchBybitKlinesRetry(bybitSym, periodToBybitInterval(period), 1000, {
                   extraParams: { end: String(endMs) },
                   isStale: stale,
@@ -2410,18 +2426,19 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                   low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
                 }));
               } else if (bnSym) {
+                const bnSource = histSrc === 'binance' ? 'binance' : 'binance-futures';   // spot answers at most 1000 rows, futures 1500
                 const res = await fetch(
-                  `/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1500&end=${endMs}`,
+                  `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=${bnSource === 'binance' ? 1000 : 1500}&end=${endMs}`,
                   { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
                 );
                 if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
                 if (res.ok) {
                   const j = await res.json() as unknown;
                   if (Array.isArray(j)) {
-                    older = (j as (string | number)[][]).map(k => ({
+                    older = (j as (string | number)[][]).map(k => toUnitOf({
                       timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
                       low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
-                    }));
+                    }, bnSym, bybitSym ?? bnSym));
                   }
                 }
               }
@@ -4933,10 +4950,10 @@ dsError
         )}
         {/* Reversal warning hover tooltip */}
         {rwTooltip && (
-          <div style={{
+          <div ref={rwBoxRef} style={{
             position: 'fixed',
             top: rwTooltip.y - 52,
-            left: rwTooltip.x,
+            left: rwTooltip.x + rwShift,
             transform: 'translateX(-50%)',
             zIndex: 9999,
             background: '#13172e',

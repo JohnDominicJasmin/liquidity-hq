@@ -4,6 +4,7 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
+import { dateLocale } from '@/lib/dateLocale';
 
 /** A strike in thousands, for the "$66K"-style rows and the lean reason: whole thousands without decimals, any other strike with one,
  *  so 65,500 reads 65.5 and not 66. */
@@ -19,9 +20,14 @@ function fmtGex(v: number): string {
 }
 
 export default function GexTable() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { store } = useMarket();
-  const { btcNetGex, btcGexFlip, btcGexLevels, btcMaxPain } = store;
+  const { btcNetGex, btcGexFlip, btcGexLevels, btcMaxPain, btcMaxPainExpiry } = store;
+  /* Row 223: the expiry the max pain belongs to, in the page's language. The UTC date on purpose: it is the contract's own date (Deribit settles
+     at 08:00 UTC), the same on every clock. */
+  const maxPainDate = btcMaxPainExpiry != null
+    ? new Date(btcMaxPainExpiry).toLocaleDateString(dateLocale(locale), { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    : null;
 
   const gexLoaded = btcNetGex !== null && btcGexLevels.length > 0;
   /* NO OPTIONS READ AFTER 15 SECONDS: the panel is left out instead of shimmering for ever (failure-text audit A18). The options fetch fails silently in the provider, so this is the only place that can tell "still coming" from "not coming". It appears by itself if the data lands later. */
@@ -65,7 +71,7 @@ export default function GexTable() {
           </div>
         )}
         {btcMaxPain != null && (
-          <div className="gex-meta">{t('GEX_TABLE_MAX_PAIN_LABEL', { price: btcMaxPain.toLocaleString() })} <span style={{ fontWeight: 400, color: 'var(--txt2)' }}>{t('GEX_TABLE_MAX_PAIN_DESC')}</span></div>
+          <div className="gex-meta">{maxPainDate ? t('GEX_TABLE_MAX_PAIN_LABEL_EXPIRY', { date: maxPainDate, price: btcMaxPain.toLocaleString() }) : t('GEX_TABLE_MAX_PAIN_LABEL', { price: btcMaxPain.toLocaleString() })} <span style={{ fontWeight: 400, color: 'var(--txt2)' }}>{t('GEX_TABLE_MAX_PAIN_DESC')}</span></div>
         )}
       </div>
 

@@ -382,7 +382,11 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
     return;
   }
 
-  const named429 = r.status === 429 && retryAfterMs > 0;
+  /* Row 228: a 503 WITH Retry-After is an overloaded exchange naming its own wait, not a ban: taken at its word like a named 429 (5 s floor)
+     and it adds no strike, so one busy moment no longer stops every call for 10 minutes and doubles the next stop. 418 and a 429 without
+     Retry-After keep the escalating cooldown. */
+  const named503 = r.status === 503 && retryAfterMs > 0;
+  const named429 = (r.status === 429 && retryAfterMs > 0) || named503;
   const namedMs = Math.min(COOLDOWN_MAX_MS, Math.max(RETRY_AFTER_FLOOR_MS, retryAfterMs));
   const alreadyOpen = now < s.openUntil;
   /* O1: ONE STOP, ONE STRIKE. Several requests in flight come back with the same ban, and each used to add a strike and double the cooldown before the open breaker was noticed (one ban
@@ -393,8 +397,10 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
     if (until > s.openUntil) { s.openUntil = until; persistBreaker(); }
     return;
   }
-  if (!alreadyOpen) s.strikes = now - s.lastTripAt < STRIKE_MEMORY_MS ? s.strikes + 1 : 1;
-  s.lastTripAt = now;
+  if (!alreadyOpen && !named503) {
+    s.strikes = now - s.lastTripAt < STRIKE_MEMORY_MS ? s.strikes + 1 : 1;
+    s.lastTripAt = now;
+  }
   /* A 429 that SAYS how long to wait is taken at its word (owner sweep 2026-11-18): Binance and Bybit send Retry-After in seconds,
      usually well under a minute, and stopping every call for the 10-minute minimum instead turned one busy second into ten minutes
      of empty cells. Floor of 5 s so a Retry-After of 0/1 cannot hammer. A ban (Binance 418) and a 429 without Retry-After keep the

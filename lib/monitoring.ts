@@ -279,7 +279,9 @@ export function isExpectedUpstreamRefusal(event: unknown): boolean {
   const values = (event as ScrubbableEvent).exception?.values ?? [];
   return values.length > 0 && values.every((v) => {
     const msg = v.value ?? '';
-    if (/^(binance|bybit|okx|hyperliquid): (cooling down|request budget spent)/.test(msg)) return true;
+    /* Row 221: the guard's queue refusals ("too many requests queued", "waited 15 s for a free slot") are the same slow-down. Their message
+       names no status, so the 429 test below never saw them, and the error's type name is not reliable in a minified browser bundle. */
+    if (/^(binance|bybit|okx|hyperliquid): (cooling down|request budget spent|too many requests queued|waited \d+ s for a free slot)/.test(msg)) return true;
     /* Row 204: Hyperliquid's weight budget, its waiting cap and a visitor's weight share are the same "slow down" by design, not faults. */
     if (/^hyperliquid: (weight budget spent|too many requests waiting for weight|this visitor's weight share is spent)/.test(msg)) return true;
     return v.type === 'HttpStatusError' && /\b(403|418|429)\b/.test(msg);

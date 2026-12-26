@@ -3117,6 +3117,7 @@
   "GEX_TABLE_NET_LABEL": "{value} net",
   "GEX_TABLE_FETCHING_SR": "Fetching…",
   "GEX_TABLE_MAX_PAIN_LABEL": "Max pain: ${price}",
+  "GEX_TABLE_MAX_PAIN_LABEL_EXPIRY": "Max pain {date}: ${price}",
   "GEX_TABLE_MAX_PAIN_DESC": "(the price where most option holders lose most at expiry)",
   "GEX_TABLE_SUBTITLE": "Where big BTC options positions sit, and whether they calm or add to price moves.",
   "GEX_TABLE_CALCULATING_SR": "Calculating from Deribit…",

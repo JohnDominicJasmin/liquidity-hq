@@ -171,7 +171,7 @@ function buildChatContext(
     basisPct: c?.perpPrice && c.price ? (c.perpPrice - c.price) / c.price * 100 : undefined,
     bidWalls: c?.orderBidWalls?.map(w => w.price),
     fng: store.fng ?? undefined, fngLabel: store.fngLabel, btcDom: store.btcDom || undefined,
-    btcPcRatio: store.btcPcRatio || undefined, btcMaxPain: store.btcMaxPain || undefined,
+    btcPcRatio: store.btcPcRatio || undefined, btcMaxPain: store.btcMaxPain || undefined, btcMaxPainExpiry: store.btcMaxPainExpiry ?? undefined,
     stablecoinSupply: store.stablecoinSupply || undefined,
     stablecoinChg30d: store.stablecoinChg30d ?? undefined,
     etfNetFlow: store.etfNetFlow ?? undefined, ethEtfNetFlow: store.ethEtfNetFlow ?? undefined,
