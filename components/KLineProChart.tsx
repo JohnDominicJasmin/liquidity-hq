@@ -8,7 +8,8 @@ import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinech
 import { installQaChartSeam } from '@/lib/qaChartSeam';
 import { COIN_DEC, CoinId, useMarket, computeSqueezeScore, venueSymbols } from '@/lib/marketStore';
 import { liftClearOfLevels } from '@/lib/chartLabelOffsets';
-import { chartDisplaySymbol, currencyPrefix, symbolDenominationFactor } from '@/lib/coins';
+import { chartDisplaySymbol, currencyPrefix } from '@/lib/coins';
+import { toUnitOf } from '@/lib/candleUnit';
 import type { CombinedResult } from '@/lib/grok';
 import type { StrategySignal } from '@/lib/useEMAStrategy';
 import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
@@ -800,7 +801,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   /* The last history that loaded, per coin and timeframe. A reload that fails (the network is still waking up after a sleep, an
      exchange refuses once) used to hand the chart an EMPTY list, which wiped candles that were on screen a moment before. With this
      a failed reload keeps them, the "couldn't load" banner and its retry still run, and the chart is never blank because of a retry. */
-  const lastGoodRef    = useRef<{ key: string; bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[] } | null>(null);
+  const lastGoodRef    = useRef<{ key: string; bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[]; src: 'binance' | 'binance-futures' | 'bybit' } | null>(null);
   const analysisIds    = useRef<string[]>([]);
   const gexLevelIds    = useRef<string[]>([]);
   const liqClusterIds  = useRef<string[]>([]);
@@ -2429,6 +2430,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             const kept = lastGoodRef.current;
             if (!kept || kept.key !== loadKey || !kept.bars.length) return false;
             deliveredGenRef.current = myGen;
+            histSourceRef.current = kept.src;   // row 158: the remembered source is the kept candles' own
             callback(kept.bars, { forward: true });
             /* T5 (PM's review, 2026-12-25): kept candles that are behind now (the newest is more than one candle old past the settle time) are still shown, but
                the retry is scheduled and the existing notice says so (historyFailed drives both). Kept candles that are current raise nothing. */
@@ -2437,8 +2439,11 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             if (keptMs && newestOpen + 2 * keptMs + CLOSE_SKEW_MS < Date.now()) markHistoryFailed(true);
             return true;
           };
-          const applyBars = (bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[]) => {
-            if (bars.length) lastGoodRef.current = { key: loadKey, bars };
+          /* Row 158: the source is set HERE, when the candles are delivered, never before a stale() check: the Binance path used to set it first, so a
+             superseded load could leave it on Binance while the candles on screen were Bybit's, and the gap backfill then read the wrong venue. */
+          const applyBars = (bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[], src: 'binance' | 'binance-futures' | 'bybit') => {
+            histSourceRef.current = src;
+            if (bars.length) lastGoodRef.current = { key: loadKey, bars, src };
             if (bars.length) {
               lastCloseRef.current = bars[bars.length - 1].close;
               srSetRef.current(computeSRLevels(bars, bars[bars.length - 1].close));
@@ -2491,8 +2496,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                 low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
               }));
               if (bars.length) {
-                histSourceRef.current = 'bybit';
-                applyBars(bars);
+                applyBars(bars, 'bybit');
                 handled = true;
               } else if (!bnSym) {
                 // Every attempt failed (json === null - a real refusal, not a
@@ -2501,7 +2505,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                 // silent - say so rather than a chart with nothing on it and
                 // no explanation.
                 /* A FAILED LOAD THAT KEPT THE LAST GOOD CANDLES SHOWS NO FAILURE LINE (failing-text sweep 2, owner's rule: last good value, not a failure): the flag is raised only when nothing was kept. */
-                if (!(json === null && keepLastGood())) { if (json === null) markHistoryFailed(true); applyBars([]); }
+                if (!(json === null && keepLastGood())) { if (json === null) markHistoryFailed(true); applyBars([], 'bybit'); }
                 handled = true;
               }
               // else: Bybit had nothing (refused after retries, or genuinely
@@ -2562,16 +2566,15 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                  block does not blank the chart. Ordering changed; resilience
                  kept. */
               let result = await tryFetch(`/api/market/klines?source=binance&symbol=${bnSym}&interval=${iv}&limit=1500`);
-              if (result) {
-                histSourceRef.current = 'binance';
-              } else {
+              let src: 'binance' | 'binance-futures' = 'binance';
+              if (!result) {
                 result = await tryFetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${iv}&limit=1500`);
                 /* Remember WHICH feed the history came from, so the gap backfill
                    (#313) refills from the same one. Without this, a spot outage
                    would give futures history and a spot backfill - the exact
                    mismatch #359 is about, re-created in the recovery path and
                    only on the day something else was already broken. */
-                if (result) histSourceRef.current = 'binance-futures';
+                if (result) src = 'binance-futures';
               }
               let raw = result?.data ?? [];
               if (stale()) return; // superseded by a newer switch - drop it
@@ -2586,19 +2589,23 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               // Tying the true-set to the exact bars this call is about to
               // apply means the label always matches what's actually drawn.
               if (result?.viaBybitFallback) setHistoryViaServerBybitFallback(true);
-              const bars = raw.map(k => ({
+              /* ROW 158: ONE UNIT PER COIN. The chart draws a coin in its Bybit symbol's unit when it has one (the Bybit stream, its gap backfill and the
+                 older pages all arrive in it), so a Binance history is converted once, here, before S/R, structure, the ribbon, the last close and the kept
+                 candles see it. A no-op for every coin whose two venues share a scale; for sats, tag, toshi and turbo it is the 10x or 1000x. */
+              const unitSym = bybitSym ?? bnSym;
+              const bars = raw.map(k => toUnitOf({
                 timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
                 low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
-              }));
+              }, bnSym, unitSym));
               if (!bars.length) {
                 console.error('[chart] no kline source reachable for', bnSym, iv);
                 // #1073: both Bybit (after retry) and Binance spot+futures came
                 // up empty - the same "silent blank chart" defect class, for a
                 // coin that DOES have a fallback. Surface it the same way.
               }
-              if (bars.length === 0 && keepLastGood()) { /* last good candles kept: no failure line */ } else { if (bars.length === 0) markHistoryFailed(true); applyBars(bars); }
+              if (bars.length === 0 && keepLastGood()) { /* last good candles kept: no failure line */ } else { if (bars.length === 0) markHistoryFailed(true); applyBars(bars, src); }
             } else if (!handled) {
-              applyBars([]);
+              applyBars([], histSourceRef.current);
             }
             endFade();
             setLoadingTf(null);
@@ -3530,12 +3537,6 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   /* `ovLabelProbe` also changes when the strategy's position box shows or hides, so the effect below (whose dependency list is pinned) redraws the entry, stop and target lines it gives way to the box. */
   // '#f': a forming strategy mark is on the live candle, so the words of the marks near it are measured against it (S2)
   const ovLabelProbe = tl('STRAT_OV_BREAK') + (strategyBoxName != null && strategyCallFrom(strategyOverlay) ? '#box' : '') + (strategyFormingShown ? '#f' : '');
-  /* THE CHART'S PRICE UNIT, NOT THE STRATEGY'S: see the note in the effect below. A function, read inside the effects. */
-  const chartUnit = (): number => {
-    const vsy = venueSymbols(coinRef.current);
-    const chartSym = (histSourceRef.current === 'bybit' ? vsy.bybit : vsy.binance) ?? vsy.bybit ?? vsy.binance ?? '';
-    return (symbolDenominationFactor(vsy.bybit ?? vsy.binance ?? '') || 1) / (symbolDenominationFactor(chartSym) || 1);
-  };
   /* THE PICKED STRATEGY'S LIVE CALL AS A POSITION BOX (owner 2026-12-21, option B): drawn only when the page names the strategy (strategyBoxName) and it has a live BUY or SELL. Its entry, stop and target lines are then the box. */
   const strategyCall = strategyBoxName != null ? strategyCallFrom(strategyOverlay) : null;
   const strategyCallKey = strategyCall ? `${strategyCall.ts}|${strategyCall.dir}|${strategyCall.entry}|${strategyCall.stop}|${strategyCall.target}` : '';
@@ -3549,17 +3550,14 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     const ov = boxShown && strategyOverlay ? { ...strategyOverlay, levels: strategyOverlay.levels.filter(l => l.labelKey !== 'STRAT_OV_ENTRY' && l.labelKey !== 'STRAT_OV_STOP' && l.labelKey !== 'STRAT_OV_TARGET') } : strategyOverlay;
     if (!ov) return;
     const px = currencyPrefix(coinRef.current);
-    /* THE CHART'S PRICE UNIT, NOT THE STRATEGY'S (QA drawings audit #1263, PEPE: 0 of ~190 cells had an overlay in view): a 1000x contract (1000PEPE, 1000BONK, 10000SATS...) is charted on the exchange's own scaled series on purpose (klinecharts' axis collapses at tiny values, see chartDisplaySymbol in lib/coins),
-       but the strategy reads candles through fetchOHLCV, which divides by the denomination, so its levels, zones and lines were at the per-token price (0.0000038) on a chart axis reading 0.0038 and fell off the screen. Every price handed to the chart is converted to the unit of the series the chart actually drew (the venue the history came from). 1 for every ordinary coin. */
-    const vs = venueSymbols(coinRef.current);
-    const chartSym = (histSourceRef.current === 'bybit' ? vs.bybit : vs.binance) ?? vs.bybit ?? vs.binance ?? '';
-    const unit = (symbolDenominationFactor(vs.bybit ?? vs.binance ?? '') || 1) / (symbolDenominationFactor(chartSym) || 1);   /* the strategy's prices are in the unit of the PRIMARY venue's series (arenaPriceUnit): 1 when the chart drew that same series */
+    /* ONE UNIT (row 158, replacing #1263's conversion here): the chart draws every coin in its primary venue's unit (lib/candleUnit.ts), which is the
+       strategy's unit too (fetchOHLCV, arenaPriceUnit), so its levels, zones and lines are handed to the chart as they are. */
     const add = (name: string, points: Array<{ timestamp: number; value: number }>, extendData: Record<string, unknown>) => {
       if (!points.length || !points.every(p => Number.isFinite(p.timestamp) && Number.isFinite(p.value))) return;
       const id = chart.createOverlay({ name, groupId: 'strategy_overlay', lock: true, points, extendData } as OverlayCreate);
       if (typeof id === 'string') strategyOverlayIds.current.push(id);
     };
-    ov.zones.forEach((z, zi) => add('strategyZone', [{ timestamp: z.fromTs, value: z.top * unit }, { timestamp: z.toTs, value: z.bottom * unit }], { kind: z.kind, text: tl(z.labelKey), priceText: `${px}${fmtPx(((z.top + z.bottom) / 2) * unit)}`, slot: zi }));
+    ov.zones.forEach((z, zi) => add('strategyZone', [{ timestamp: z.fromTs, value: z.top }, { timestamp: z.toTs, value: z.bottom }], { kind: z.kind, text: tl(z.labelKey), priceText: `${px}${fmtPx(((z.top + z.bottom) / 2))}`, slot: zi }));
     /* A STRATEGY'S MOVING-AVERAGE LINE IS DRAWN OVER THE WHOLE HISTORY HELD, like the ribbon (PM, 2026-12-10: scrolled back, the EMA stack's four EMAs and the cross's 50 and 200 stopped at the
        strategy's own recent window). Those lines are recomputed here from the chart's bar list, which scroll-back extends; every other line (a channel rail, a swing) is the strategy's own points. */
     const fullEma = (l: { labelKey: string; labelParams?: Record<string, string | number> }): Array<{ timestamp: number; value: number }> | null => {
@@ -3570,12 +3568,12 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
       return series.length >= 2 ? series.map(q => ({ timestamp: q.timestamp, value: q.value })) : null;
     };
     /* LINE LABELS NEVER OVERLAP (owner, #1263 item 145; QA picture of #3115, BTC 1w 390: the EMA 20 and EMA 50 labels sat on each other at the right end): every polyline is built first, and each carries the last value of ALL the lines so its label can find where the others' labels sit. */
-    const lineSeries = ov.lines.map(l => fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price * unit })));
+    const lineSeries = ov.lines.map(l => fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price })));
     const lineEnds = lineSeries.map(q => (q.length ? q[q.length - 1].value : NaN));
     ov.lines.forEach((l, li) => add('strategyPolyline', lineSeries[li], { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li, ends: lineEnds, idx: li }));
     const byPrice = [...ov.levels].sort((a, b) => a.price - b.price);
-    const prices = byPrice.map(l => l.price * unit);
-    ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price * unit }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price * unit)}` }));
+    const prices = byPrice.map(l => l.price);
+    ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price)}` }));
     /* The live call and the strategy's last few PAST signals on the candles in view (lib/strategies/chartDrawings.ts recentSignals), each with its word (S2)
        and its distance in candles to the nearest other strategy mark, the forming one on the live candle included, so a word that would run into the
        next mark is left out (strategyMarker). */
@@ -3609,8 +3607,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     callBoxIds.current.forEach(id => chart.removeOverlay({ id }));
     callBoxIds.current = [];
     if (!strategyCall || strategyBoxName == null) return;
-    const unit = chartUnit(), px = currencyPrefix(coinRef.current);
-    const entry = strategyCall.entry * unit, stop = strategyCall.stop * unit, target = strategyCall.target != null ? strategyCall.target * unit : null;
+    const px = currencyPrefix(coinRef.current);
+    const entry = strategyCall.entry, stop = strategyCall.stop, target = strategyCall.target != null ? strategyCall.target : null;
     const pct = (v: number) => { const x = (v - entry) / entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
     const id = chart.createOverlay({ name: 'positionBox', groupId: 'strategy_box', lock: true, zLevel: BOX_Z_LEVEL,
       points: [{ timestamp: strategyCall.ts, value: entry }, { timestamp: strategyCall.ts, value: target ?? entry }, { timestamp: strategyCall.ts, value: stop }],
@@ -3640,20 +3638,20 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     const list = chart.getDataList();
     if (!list || list.length < 2) return;
     const fromTs = list[Math.max(0, list.length - 40)].timestamp;
-    const unit = chartUnit(), px = currencyPrefix(coinRef.current);
+    const px = currencyPrefix(coinRef.current);
     const add = (name: string, points: Array<{ timestamp: number; value: number }>, extendData: Record<string, unknown>) => {
       if (!points.every(pt => Number.isFinite(pt.timestamp) && Number.isFinite(pt.value))) return;
       const id = chart.createOverlay({ name, groupId: 'read_overlay', lock: true, points, extendData } as OverlayCreate);
       if (typeof id === 'string') readOverlayIds.current.push(id);
     };
     const byPrice = [...readDrawing.levels].sort((a, b) => a.price - b.price);
-    const prices = byPrice.map(l => l.price * unit);
+    const prices = byPrice.map(l => l.price);
     const nameKey = { support: 'READ_DRAW_SUPPORT', resistance: 'READ_DRAW_RESISTANCE', watch: 'READ_DRAW_WATCH', cancel: 'READ_DRAW_CANCEL' } as const;
-    readDrawing.levels.forEach(l => add('strategyLevelLine', [{ timestamp: fromTs, value: l.price * unit }], {
+    readDrawing.levels.forEach(l => add('strategyLevelLine', [{ timestamp: fromTs, value: l.price }], {
       role: l.kind === 'watch' ? 'confirm' : l.kind === 'cancel' ? 'invalid' : 'ref', prices, rank: byPrice.indexOf(l), slotBase: 0,
-      text: `${tl(nameKey[l.kind])} ${px}${fmtPx(l.price * unit)}`,
+      text: `${tl(nameKey[l.kind])} ${px}${fmtPx(l.price)}`,
     }));
-    if (readDrawing.band) add('readBand', [{ timestamp: fromTs, value: readDrawing.band.hi * unit }, { timestamp: fromTs, value: readDrawing.band.lo * unit }], { text: `${tl('READ_DRAW_LIQUIDITY')} ${px}${fmtPx(readDrawing.band.lo * unit)}–${px}${fmtPx(readDrawing.band.hi * unit)}` });
+    if (readDrawing.band) add('readBand', [{ timestamp: fromTs, value: readDrawing.band.hi }, { timestamp: fromTs, value: readDrawing.band.lo }], { text: `${tl('READ_DRAW_LIQUIDITY')} ${px}${fmtPx(readDrawing.band.lo)}–${px}${fmtPx(readDrawing.band.hi)}` });
   }, [readDrawing, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── The picked strategy's forming arrow, redrawn as the live price moves ──

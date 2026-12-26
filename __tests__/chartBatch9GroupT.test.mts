@@ -76,8 +76,8 @@ test('T5. a failed load that keeps old candles which are behind now schedules th
   const IV = 900_000; const now = Math.floor(Date.now() / IV) * IV + 60_000;
   const run = async (lastBarOpen: number) => {
     const failed: boolean[] = []; const delivered: unknown[] = [];
-    const f = compile(inner, ['lastGoodRef', 'loadKey', 'deliveredGenRef', 'myGen', 'callback', 'markHistoryFailed', 'tf', 'TF_MS', 'period', 'periodMs', 'CLOSE_SKEW_MS', 'coin']);
-    const kept = await guarded(() => f({ current: { key: 'k', bars: [{ timestamp: lastBarOpen, open: 1, high: 1, low: 1, close: 1, volume: 1 }] } }, 'k', { current: 0 }, 1, (b: unknown) => delivered.push(b), (v: boolean) => failed.push(v), '15m', { '15m': IV }, { span: 15, type: 'minute' }, IV, 3000, 'btc'));
+    const f = compile(inner, ['lastGoodRef', 'loadKey', 'deliveredGenRef', 'myGen', 'callback', 'markHistoryFailed', 'tf', 'TF_MS', 'period', 'periodMs', 'CLOSE_SKEW_MS', 'coin', 'histSourceRef']);   /* RE-ANCHORED for #3646: keepLastGood also restores the source of the candles it keeps */
+    const kept = await guarded(() => f({ current: { key: 'k', bars: [{ timestamp: lastBarOpen, open: 1, high: 1, low: 1, close: 1, volume: 1 }] } }, 'k', { current: 0 }, 1, (b: unknown) => delivered.push(b), (v: boolean) => failed.push(v), '15m', { '15m': IV }, { span: 15, type: 'minute' }, IV, 3000, 'btc', { current: 'bybit' }));
     return { kept, failed, delivered: delivered.length };
   };
   const behind = await run(now - 8 * IV); const current = await run(Math.floor(now / IV) * IV);
