@@ -101,6 +101,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       try {
         const wantsBtc = !!def.needsBtc && coin !== 'btc';
         const wanted = candlesWanted(def, tfMs, Date.now());
+        /* ROW 216: the moment the request STARTED. A read that was running when the device fell asleep answers with candles from before the sleep; a
+           cutoff taken after the answer would count the candle that was still forming at the request as closed, with unfinished numbers. */
+        const requestedAt = Date.now();
         const [raw, btcRaw] = await Promise.all([
           fetchOHLCV(coin, TF_BN[tf], TF_BY[tf], wanted),
           wantsBtc ? fetchOHLCV('btc', TF_BN[tf], TF_BY[tf], 300) : Promise.resolve(undefined),
@@ -108,7 +111,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         if (cancelled) return;
         /* CLOSED MEANS CLOSED IN THE CACHE TOO (PM's review, 2026-12-25): the closed-candle cache turns over CLOSE_SKEW_MS after a boundary, so a candle that ended less than that ago may still be
            an unfinished copy. It counts as forming until then, and the reload below waits past the turnover. */
-        const cutoff = Date.now() - CLOSE_SKEW_MS;
+        const cutoff = requestedAt - CLOSE_SKEW_MS;   // row 216: the request's own moment; `late` below still compares with now, so a stale answer is read again soon
         const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, cutoff) : undefined;
         const closed = dropForming(raw, tfMs, cutoff);
         late = endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
@@ -155,8 +158,11 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         if (!cancelled) setState(prev => (!prev.result ? (fails >= 2 ? { result: null, loading: false, error: true } : { result: null, loading: true, error: false }) : { ...prev, loading: false, error: false, staleSince: prev.staleSince ?? lastOkAt }));
         failed = true;
         if (!cancelled) setState(prev => (prev.outdated ? { ...prev, outdated: false } : prev));   // row 216: a failed new read gives the call back, with its age
+      } finally {
+        /* Row 216: whatever happens in the read (an early return, a throw anywhere), `running` never stays true, so a later wake-up can always read again.
+           The read itself always ends: fetchOHLCV gives each venue 12 s (lib/useEMAStrategy.ts deadlineSignal). */
+        running = false;
       }
-      running = false;
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
       if (!cancelled) {
         const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);

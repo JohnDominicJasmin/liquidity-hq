@@ -1104,6 +1104,8 @@ export function useEMAStrategy(
     const byInterval = TF_BY[tf] ?? '240';
 
     const load = async (): Promise<boolean> => {
+      /* ROW 216: the moment the request started; a load that was running when the device fell asleep answers with candles from before it (see the cutoff below). */
+      const requestedAt = Date.now();
       try {
         const [rawRibbon, raw1d] = await Promise.all([
           fetchOHLCV(coin, bnInterval, byInterval, 1000),
@@ -1125,8 +1127,9 @@ export function useEMAStrategy(
          * incomplete, not "this is the live bar", so the hollow marker still
          * appears on a signal awaiting confirmation. */
         const nowMs = Date.now();
-        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
-        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs - CLOSE_SKEW_MS);
+        /* Closed as of the REQUEST (row 216): the candle that was still forming when the request started is never counted as closed, however late the answer came. */
+        const cRibbon = dropForming(rawRibbon, intervalMs, requestedAt - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
+        const c1d     = dropForming(raw1d, TF_MS['1d'], requestedAt - CLOSE_SKEW_MS);
         if (cRibbon.length < 55 || c1d.length < 5) {
           /* A stable sentinel, not display text (#1024) - EMASignal.tsx maps
              this to a translated label, the same shape OnChainScore already
@@ -1139,6 +1142,7 @@ export function useEMAStrategy(
         lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
         staleSinceRef.current = null;
+        parkedSigRef.current = null;   // row 216: a good load replaces the parked signal before it computes the new one
         computeRef.current();
         return true;
       } catch (err) {
@@ -1195,7 +1199,9 @@ export function useEMAStrategy(
       running = true;
       if (timer) { clearTimeout(timer); timer = null; }
       dueAt = null;
-      void load().then(scheduleNext);
+      /* Row 216: an unexpected rejection still reaches scheduleNext (which clears `running`), so a wake-up can always load again. Each venue read in
+         fetchOHLCV ends after 12 s, so a load always ends. */
+      void load().catch(() => false).then(scheduleNext);
     };
 
     tick();
@@ -1226,6 +1232,9 @@ export function useEMAStrategy(
   /* Funding/OI ticks and anti-chop filter changes: re-derive conditions from the
      cached candles - no refetch, no LOADING flash, chart markers stay put. */
   useEffect(() => {
+    /* Row 216: while a signal is parked for an overdue load, a funding or OI tick must not recompute on the OLD candles and put the old signal back
+       as current. The load that is running computes from the new candles. */
+    if (parkedSigRef.current) return;
     computeRef.current();
      // feedGraceOver (#1651): the grace expiring changes the Funding Rate row's
      // text from "loading…" to "unavailable" with no new data arriving, so it has

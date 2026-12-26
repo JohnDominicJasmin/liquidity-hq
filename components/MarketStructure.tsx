@@ -145,6 +145,7 @@ export default function MarketStructure({ coin, onData }: Props) {
     const run = ++runRef.current;
     let ok = false;
     let lastOpen: number | null = null;   // the newest closed candle read (S2: a late venue is read again soon)
+    const requestedAt = Date.now();   // row 216: closed as of the request, not of a late answer (a read running when the device fell asleep)
     setLoading(true); setErr('');
     try {
       const binSym = BINANCE_SYMS[coin] as string | undefined;
@@ -185,7 +186,7 @@ export default function MarketStructure({ coin, onData }: Props) {
 
       if (run !== runRef.current) return null;
       /* closed 4h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
-      const closedBars = dropFormingBy(candles, k => k.t, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS);
+      const closedBars = dropFormingBy(candles, k => k.t, 4 * 3_600_000, requestedAt - CLOSE_SKEW_MS);
       const ms = analyzeStructure(closedBars);
       lastOpen = closedBars.length ? closedBars[closedBars.length - 1].t : null;
       setData(ms);
@@ -214,8 +215,10 @@ export default function MarketStructure({ coin, onData }: Props) {
       running = true;
       if (timer) { clearTimeout(timer); timer = undefined; }
       dueAt = null;
-      const read = await load();
-      running = false;
+      /* Row 216: `running` is cleared even if load throws unexpectedly, so a wake-up can always read again. load ends: fetchQuiet gives Binance 20 s,
+         the Bybit fallback three tries of 15 s. */
+      let read: Awaited<ReturnType<typeof load>> = null;
+      try { read = await load(); } finally { running = false; }
       if (stopped) return;
       // S2 (PM's review of #3584): a read that ended before the 4h candle that just closed (the venue is late) is read again soon, as the two signal hooks do.
       const late = read != null && endsBeforeJustClosed(read.lastOpen, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS);
