@@ -97,11 +97,18 @@ function wideSeries(end: number, n = 100): C[] {
   const tl = base + (n - 2) * TF; out.push({ time: tl, open: L + 300, high: L + 400, low: L - 3, close: L + 240, volume: 300 }); const last = out[out.length - 1].close; out.push({ time: tl + TF, open: last, high: last + 10, low: last - 10, close: last, volume: 50 });
   return out;
 }
-for (const lang of ['en', 'ru'] as const) for (const [W, H] of [[390, 844], [768, 1024], [1280, 900]] as const) {
-  test(`call block height: sentence against "Wrong if beyond" in ${lang} at ${W}`, async ({ browser }) => {
+/* the cases: every width in en and ru with the line that ships; ko and zh at 1280; and Russian at 1280 with the two candidate lines fed to the page (PM, 26 Dec: the line was shortened) */
+const NEW_RU = 'Без блока: стоп не покроет издержки.', FALLBACK_RU = 'Без блока: стоп слишком близко.';
+const CASES: Array<[string, number, number, string | null, string]> = [];
+for (const lang of ['en', 'ru']) for (const [W, H] of [[390, 844], [768, 1024], [1280, 900]] as const) CASES.push([lang, W, H, null, lang]);
+for (const lang of ['ko', 'zh']) CASES.push([lang, 1280, 900, null, lang]);
+CASES.push(['ru', 1280, 900, NEW_RU, 'ru new line'], ['ru', 1280, 900, FALLBACK_RU, 'ru fallback line']);
+for (const [lang, W, H, override, name] of CASES) {
+  test(`call block height: sentence against "Wrong if beyond" in ${name} at ${W}`, async ({ browser }) => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: W, height: H }, theme: 'dark', hasTouch: false, isMobile: false } as never);
     await ctx.addInitScript((lg) => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', lg); document.cookie = `lhq_lang=${lg}; path=/`; } catch { /* private */ } }, lang);
-    const page = await ctx.newPage(); await installPaidAiFence(page); await serveShippedWords(page, lang); await answerAccountLanguage(page, lang);
+    const page = await ctx.newPage(); await installPaidAiFence(page); const served = await serveShippedWords(page, lang); await answerAccountLanguage(page, lang);
+    if (override) { const real = await (await page.request.get(`/api/labels?locale=${lang}`)).json() as Record<string, unknown>; const wrapped = real && typeof real === 'object' && 'labels' in real && typeof real.labels === 'object'; await page.route('**/api/labels**', async (rt) => { if (new URL(rt.request().url()).searchParams.get('locale') !== lang) return rt.fallback(); const table = { ...served, STRAT_NO_BOX_STOP_TOO_CLOSE: override }; await rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wrapped ? { ...real, labels: table } : table) }); }); }
     const periodStart = Math.floor(Date.now() / TF) * TF; let wide = false;
     await page.routeWebSocket(/.*/, (ws) => { void ws.close(); });
     await page.route(/\/api\/market\/klines\?/, async (r) => {
@@ -118,8 +125,8 @@ for (const lang of ['en', 'ru'] as const) for (const [W, H] of [[390, 844], [768
       await page.waitForTimeout(2_500); a = await measure();
       wide = true; await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(8_000); await openStrategyPanel(page); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(5_000);
       let b = await measure(); for (let i = 0; i < 40 && !b.wrongIf && !b.noBox; i++) { await page.waitForTimeout(1_000); b = await measure(); }
-      say(`height ${lang} ${W}: close stop ${a.h} px (no-box sentence: ${a.noBox}, wrong-if: ${a.wrongIf}); wide stop ${b.h} px (no-box sentence: ${b.noBox}, wrong-if: ${b.wrongIf}); difference ${(a.h - b.h).toFixed(1)} px`);
-      say(`height ${lang} ${W}: close text: ${a.text}`); say(`height ${lang} ${W}: wide text: ${b.text}`);
+      say(`height ${name} ${W}: close stop ${a.h} px (no-box sentence: ${a.noBox}, wrong-if: ${a.wrongIf}); wide stop ${b.h} px (no-box sentence: ${b.noBox}, wrong-if: ${b.wrongIf}); difference ${(a.h - b.h).toFixed(1)} px`);
+      say(`height ${name} ${W}: close text: ${a.text}`); say(`height ${name} ${W}: wide text: ${b.text}`);
       expect(a.h, 'CONTROL: the call block was measured').toBeGreaterThan(0); expect(b.wrongIf, 'CONTROL: the wide-stop call shows "Wrong if beyond"').toBe(true);
       expect(Math.abs(a.h - b.h), `the call block is ${(a.h - b.h).toFixed(1)} px taller with the close-stop sentence than with "Wrong if beyond"`).toBeLessThanOrEqual(1);
     } finally { await ctx.close().catch(() => {}); }
