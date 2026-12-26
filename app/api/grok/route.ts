@@ -631,7 +631,7 @@ export async function POST(req: NextRequest) {
      * actually paid. */
     let handedBack: number | null = null;
     if (!spent.current) {
-      handedBack = await refundUsageColumn(userId, column, reservedOn);
+      handedBack = await refundUsageColumn(userId, column, reservedOn); await refundUsageColumn(userId, column, reservedOn);
     }
     /* THE CLIENT IS TOLD, in the same shape as the other refusals: a code the page turns into a translated line, whether the use went back, and the corrected counter (the chip used to keep the reserved count and the page
        showed this route's English sentence). `usageResult.count` is the reserved count when the refund did not land. */
