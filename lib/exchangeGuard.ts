@@ -49,10 +49,11 @@ const NON_EXCHANGE_TIMEOUT_MS = 5_000;
 export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance's 2,400 per minute
 /* HYPERLIQUID'S OWN LIMIT IS WEIGHT, NOT A COUNT (row 204): 1,200 weight a minute per address; an account read is 2, the asset list, vault details and a
    candle snapshot 20 and up. The liquidation sweep and the daily census send their own requests (lib/hlSweep.ts, lib/hlCensus.ts) and take about 800 of
-   it at their worst; every Hyperliquid call that goes through this guard (the candle fallback, the price backup, the market snapshot) shares this
-   budget, so together they stay under the venue's limit even in a venue-wide outage, when the candle fallback is asked for everything. */
+   it at their worst; every Hyperliquid call that goes through this guard (candle reads on /api/market/klines?source=hyperliquid, the price backup, the
+   market snapshot) shares this budget, so together they stay under the venue's limit. No page of the app asks for Hyperliquid candles today (charts
+   read Bybit, then Binance, then OKX), so candle reads here come from direct calls to the route; the budget holds whoever makes them. */
 export const HL_WEIGHT_BUDGET_PER_MIN = 300;
-/** Candle snapshots (the candle fallback, and range reads a visitor's chart can ask for) may use at most this much of it, so the price backup and the
+/** Candle snapshots (any candle read on the klines route's Hyperliquid source, range or not) may use at most this much of it, so the price backup and the
  *  market snapshot always keep the rest. */
 export const HL_CANDLE_WEIGHT_MAX_PER_MIN = 200;
 /** At most this many Hyperliquid requests wait for weight at once; more are refused (429) at once. */
