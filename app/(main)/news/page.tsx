@@ -545,6 +545,19 @@ export default function NewsPage() {
   const geoAlertKeys = new Set(catalysts.map(c => c.headline.slice(0, 50)));
   const extraGeo = geoEvents.filter(g => !geoAlertKeys.has(g.headline.slice(0, 50)));
 
+  /* ROW 210: ALL IS EVERY STORY THE PAGE HAS. The war and politics stories (geoEvents) were shown in Top stories but not in All, and "Stories loaded"
+     did not count them, so All could show 1 while Top stories showed 7. All now holds every alert plus every geo story no alert already carries (the
+     same first-50-characters key Top stories uses, against ALL alerts here), newest first, and the count is the length of that same list. Each geo
+     story keeps the card it has in Top stories. Whale transfers are not stories and stay in Top stories only. */
+  const anyAlertKeys = new Set(alerts.map(a => a.headline.slice(0, 50)));
+  const allGeo = geoEvents.filter(g => !anyAlertKeys.has(g.headline.slice(0, 50)));
+  type AllItem = { kind: 'alert'; a: (typeof alerts)[number]; ts: number } | { kind: 'geo'; g: (typeof geoEvents)[number]; ts: number };
+  const allItems: AllItem[] = [
+    ...alerts.map(a => ({ kind: 'alert' as const, a, ts: a.ts })),
+    ...allGeo.map(g => ({ kind: 'geo' as const, g, ts: g.ts })),
+  ].sort((x, y) => y.ts - x.ts);
+  const storyCount = allItems.length;
+
   const hasHighImpact = catalysts.length > 0 || whaleAlerts.length > 0 || extraGeo.length > 0;
   const foryouFallback = !hasHighImpact && cryptoNews.length > 0;
 
@@ -565,8 +578,30 @@ export default function NewsPage() {
   };
 
   const isEmpty = (tab !== 'events' && tab !== 'foryou' && tab !== 'breaking') &&
-    tabContent[tab as Exclude<Tab,'events'|'breaking'>].length === 0;
+    (tab === 'all' ? allItems.length : tabContent[tab as Exclude<Tab,'events'|'breaking'>].length) === 0;
   const foryouEmpty = tab === 'foryou' && !hasHighImpact && cryptoNews.length === 0;
+
+  /* ── A war or politics story (geoEvents): the same card in Top stories and in All ── */
+  function GeoCard({ g }: { g: (typeof geoEvents)[number] }) {
+    return (
+      <article className="ncard-grid ncard-grid-text">
+        <div className="ncard-grid-body">
+          <div className="ncard-grid-top">
+            <div className="ncard-tags">
+              <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{geoTagText(g.tag, t)}</span>
+              <SourcePill source={g.source} />
+            </div>
+            <span className="ncard-meta">{timeAgo(g.ts, t, nowMs)}</span>
+          </div>
+          <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
+          <div className="ncard-grid-actions">
+            <ImpactChip note={geoNoteText(g.tag, g.note, t)} color="var(--txt3)" whole />
+            <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   /* ── Render a feed with optional hero treatment for first card ── */
   function Feed({ items, showHero = false }: { items: typeof alerts; showHero?: boolean }) {
@@ -596,8 +631,8 @@ export default function NewsPage() {
           )}
           {/* NO "0 alerts" BEFORE THE FEED HAS ANSWERED (bounty PM-B16, unknown is not zero): the count shows once the alerts have loaded or some are in; a feed that failed says nothing here (the page says it below). */}
           {(alertsLoaded || alerts.length > 0) && (
-            <span style={{ marginLeft: 8, fontWeight: 700, color: alerts.length > 0 ? 'var(--green)' : 'var(--txt3)' }}>
-              {t('NEWS_ALERT_COUNT2', { count: alerts.length })}
+            <span style={{ marginLeft: 8, fontWeight: 700, color: storyCount > 0 ? 'var(--green)' : 'var(--txt3)' }}>
+              {t('NEWS_ALERT_COUNT2', { count: storyCount })}
             </span>
           )}
         </div>
@@ -734,24 +769,7 @@ export default function NewsPage() {
           {tabContent.foryou.map((a, i) => <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0 && whaleAlerts.length === 0} />)}
 
           {/* Extra geo events */}
-          {extraGeo.map((g, i) => (
-            <article key={i} className="ncard-grid ncard-grid-text">
-              <div className="ncard-grid-body">
-                <div className="ncard-grid-top">
-                  <div className="ncard-tags">
-                    <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{geoTagText(g.tag, t)}</span>
-                    <SourcePill source={g.source} />
-                  </div>
-                  <span className="ncard-meta">{timeAgo(g.ts, t, nowMs)}</span>
-                </div>
-                <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
-                <div className="ncard-grid-actions">
-                  <ImpactChip note={geoNoteText(g.tag, g.note, t)} color="var(--txt3)" whole />
-                  <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
-                </div>
-              </div>
-            </article>
-          ))}
+          {extraGeo.map((g, i) => <GeoCard key={i} g={g} />)}
         </div>
       )}
 
@@ -800,9 +818,13 @@ export default function NewsPage() {
               )}
             </div>
           )}
-          {tabContent[tab as Exclude<Tab,'events'|'breaking'>].map((a, i) => (
-            <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />
-          ))}
+          {tab === 'all'
+            ? allItems.map((it, i) => it.kind === 'alert'
+              ? <NewsCard key={it.a.id} a={it.a} nowMs={nowMs} hero={i === 0} />
+              : <GeoCard key={`geo-${it.g.ts}-${it.g.headline.slice(0, 50)}`} g={it.g} />)
+            : tabContent[tab as Exclude<Tab,'events'|'breaking'>].map((a, i) => (
+              <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />
+            ))}
         </div>
       )}
 
