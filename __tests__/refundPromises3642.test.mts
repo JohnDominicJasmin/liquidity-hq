@@ -27,7 +27,7 @@ test('B1. cut short / empty / mismatch promise a give-back only with refunded tr
 });
 
 test('B2. the 503 line says "nothing was charged" only with refunded true', () => {
-  const line = (body: Record<string, unknown>) => aiErrorText(t as never, { status: 503 } as never, body as never);
+  const line = (body: Record<string, unknown>) => aiErrorText(t as never, { status: 503 } as never, body as never, 'AI_ERR_UNAVAILABLE_PLAIN' as never);
   assert.equal(line({ refunded: true }), 'AI_ERR_UNAVAILABLE'); for (const b of [{ refunded: false }, {}, { refunded: 'true' }, { refunded: null }]) assert.equal(line(b), 'AI_ERR_UNAVAILABLE_PLAIN', `body ${JSON.stringify(b)} must not promise`);
   assert.match(defaults.AI_ERR_UNAVAILABLE, /nothing was charged/i, 'CONTROL: the refunded line is the promise'); assert.equal(defaults.AI_ERR_UNAVAILABLE_PLAIN, 'AI is unavailable right now. Try again in a few minutes.', 'the plain line');
 });
