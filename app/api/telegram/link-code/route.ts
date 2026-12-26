@@ -6,6 +6,7 @@ import { T } from '@/lib/tables';
 import { makeLinkCode } from '@/lib/telegramLinkCode';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped, BODY_CAPS } from '@/lib/requestBody';
 import { getEntitlementStatus } from '@/lib/entitlements';
 import { sealRestore, openRestore, chatRevokedSince, chatLinkedToSince, spendRestore } from '@/lib/telegramRestore';
 
@@ -172,8 +173,9 @@ export async function PATCH(req: NextRequest) {
   if (!auth.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!rateLimit(`tg-restore:${auth.user.id}`, 10, 60_000)) return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
 
-  let body: { restore?: unknown } = {};
-  try { body = await req.json() as { restore?: unknown }; } catch { /* no body: refused below */ }
+  const capped = await readJsonCapped(req, BODY_CAPS.telegramRestore);
+  if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+  const body = (capped.value ?? {}) as { restore?: unknown };
   const claim = openRestore(body.restore);
   if (!claim || claim.userId !== auth.user.id.toLowerCase()) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
   /* the chat said /stop, blocked the bot or can no longer receive since the value was made: it is not brought back */
