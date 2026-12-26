@@ -664,11 +664,33 @@ export default function AlertsPage() {
     const item = priceAlerts[index];
     if (!item) return;
     const putItBack = () => setPriceAlerts(prev => putBack(prev, item, index, a => a.id));
-    // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back, with the reason.
+    /* SENT NOW, NOT WHEN THE UNDO RUNS OUT (PM, 2026-12-26): a delete sent as the page closed could be lost (QA run 51863563398), and the alert then came back and kept firing.
+       Off the screen and deleted on the server at once; a refused delete puts it back, with the reason. Undo asks the server for it back (restorePriceAlert). The toast's own
+       time-up step only waits for the delete, so an add right after it (removeOldestAndAdd) still sees the delete done first. */
     setPriceAlerts(prev => prev.filter(a => a.id !== id));
-    undo.start(() => removePriceAlert(id, putItBack), putItBack, 'alert');
+    const sent = removePriceAlert(id, putItBack);
+    undo.start(() => sent.then(() => undefined), () => { void restorePriceAlert(id, sent, putItBack); }, 'alert');
   };
-  const removePriceAlert = async (id: number, putItBack: () => void) => {
+  /* The Undo: waits for the delete's answer, then asks for the alert back. Back = shown at its old place; refused or failed = it stays deleted, and the page says so. */
+  const restorePriceAlert = async (id: number, sent: Promise<boolean>, putItBack: () => void) => {
+    if (!(await sent)) return;   // the delete was refused: the alert is already back on screen
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(`/api/price-alerts?id=${id}`, {
+        method: 'PATCH',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ restore: true }),
+        signal: deadlineSignal(15_000),
+      });
+      const d = await res.json().catch(() => ({} as { ok?: boolean; error?: string }));
+      if (!res.ok || !d.ok) { setPaError(alertErrorText(t, res.status, d.error, 'UNDO_FAILED')); reportShownHttp('alerts', 'UNDO_FAILED', res.status); return; }
+      putItBack();
+    } catch {
+      setPaError(t('UNDO_FAILED'));
+      reportShownHttp('alerts', 'UNDO_FAILED', null);
+    }
+  };
+  const removePriceAlert = async (id: number, putItBack: () => void): Promise<boolean> => {
     try {
       const token = await getAuthToken();
       const res = await fetch(`/api/price-alerts?id=${id}`, {
@@ -677,11 +699,13 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status); return; }
+      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status); return false; }
+      return true;
     } catch {
       putItBack();
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED'));
       reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', null);
+      return false;
     }
   };
 
