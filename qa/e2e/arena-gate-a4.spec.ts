@@ -39,9 +39,10 @@ async function open(browser: import('@playwright/test').Browser, refunds = 0) {
 }
 const press = (page: Page, kind: 'quick' | 'deep') => (kind === 'quick' ? page.locator('button.arena-quick-btn').first() : page.locator('button.arena-fire-btn:not(.arena-quick-btn)').first());
 /* the chart as drawn, without its live numbers (the legend text moves with every tick): the number of candles and the overlays by name */
-const legend = (page: Page) => page.evaluate(() => { const s = (window as unknown as { __LHQ_QA_CHART__?: { get: () => { candles?: unknown[]; overlays?: Array<{ name?: string }> } | null } }).__LHQ_QA_CHART__?.get(); if (!s) return 'no chart seam'; return JSON.stringify({ n: s.candles?.length ?? -1, names: [...new Set((s.overlays ?? []).map((o) => o.name ?? '?'))].sort() }); });
+const legend = (page: Page) => page.evaluate(() => { const s = (window as unknown as { __LHQ_QA_CHART__?: { get: () => { candles?: Array<{ timestamp: number; open?: number; high?: number; low?: number; close?: number }>; overlays?: Array<{ name?: string }> } | null } }).__LHQ_QA_CHART__?.get(); if (!s) return 'no chart seam'; return JSON.stringify({ c: (s.candles ?? []).map((k) => `${k.timestamp}:${k.open}:${k.high}:${k.low}:${k.close}`), names: [...new Set((s.overlays ?? []).map((o) => o.name ?? '?'))].sort() }); });
 /* same chart: no fewer candles, at most one more (a new period may begin during a long wait), and no overlay KIND that was not there before (a half read would add one); live marks of a kind already there may come and go */
-const sameChart = (a: string, b: string) => { try { const x = JSON.parse(a) as { n: number; names: string[] }, y = JSON.parse(b) as { n: number; names: string[] }; return y.n >= x.n && y.n <= x.n + 1 && y.names.every((nm) => x.names.includes(nm)); } catch { return a === b; } };
+const sameChart = (a: string, b: string) => { try { const x = JSON.parse(a) as { c: string[]; names: string[] }, y = JSON.parse(b) as { c: string[]; names: string[] }; const keep = x.c.length - 1;   /* every candle but the last (the one still forming) must be exactly as it was: the same times and the same prices; one more candle at the end is allowed */
+    return x.c.length > 0 && y.c.length >= x.c.length && y.c.length <= x.c.length + 1 && x.c.slice(0, keep).every((v, i) => y.c[i] === v) && y.names.every((nm) => x.names.includes(nm)); } catch { return a === b; } };
 type Out = { before: { q: number; d: number }; during: { q: number; d: number }; after: { q: number; d: number }; err: string | null; legendSame: boolean };
 async function readOnce(page: Page, kind: 'quick' | 'deep', waitMs: number): Promise<Out> {
   const before = await usage(); const lg0 = await legend(page); await expect(press(page, kind)).toBeEnabled({ timeout: 30_000 }); await press(page, kind).click();
@@ -144,6 +145,16 @@ for (const name of ['down', 'netfail', 'empty']) {
 test('CH ok: a chat answer is counted once', async ({ browser }) => {
   test.setTimeout(240_000); setMode({ mode: 'ok' }); const { ctx, page } = await open(browser);
   try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ok: chat_count before ${o.before.c} after ${o.after.c}, chat_search_count before ${o.before.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel starts: ${JSON.stringify(o.head)}`); expect(o.after.s + o.after.c - o.before.s - o.before.c, 'an answered chat is counted exactly once, on one of the two counters').toBe(1); } finally { await ctx.close().catch(() => {}); }
+});
+
+test('S0 CONTROL: the chart compare fails when an older candle changed, passes for one more candle at the end', () => {
+  const mk = (c: string[], names = ['a']) => JSON.stringify({ c, names });
+  const base = mk(['1:1:2:0:1', '2:1:2:0:1', '3:1:2:0:1']);
+  expect(sameChart(base, base), 'identical').toBe(true); expect(sameChart(base, mk(['1:1:2:0:1', '2:1:2:0:1', '3:9:9:0:9'])), 'the last (forming) candle may move').toBe(true);
+  expect(sameChart(base, mk(['1:1:2:0:1', '2:1:2:0:1', '3:1:2:0:1', '4:1:2:0:1'])), 'one more candle at the end').toBe(true);
+  expect(sameChart(base, mk(['1:1:2:0:1', '2:1:2:0:7', '3:1:2:0:1'])), 'an OLDER candle changed: must fail').toBe(false); expect(sameChart(base, mk(['2:1:2:0:1', '3:1:2:0:1', '4:1:2:0:1'])), 'the series shifted: must fail').toBe(false);
+  expect(sameChart(base, mk(['1:1:2:0:1', '2:1:2:0:1', '3:1:2:0:1', '4:1:2:0:1', '5:1:2:0:1'])), 'two more candles: must fail').toBe(false); expect(sameChart(base, mk(['1:1:2:0:1', '2:1:2:0:1', '3:1:2:0:1'], ['a', 'halfRead'])), 'a new overlay kind: must fail').toBe(false);
+  expect(sameChart(base, mk(['1:1:2:0:1'])), 'fewer candles: must fail').toBe(false);
 });
 
 test('X nothing left for x.ai: every logged stand-in request was answered by the stand-in, none refused unexpectedly', () => {
