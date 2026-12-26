@@ -20,7 +20,7 @@ export async function plantSession(ctx: BrowserContext) {
 
 /** the captcha script of the login page is a third party the runner blocks; this answers it with a widget that succeeds at once, so the real form can be submitted (K7) */
 export async function stubCaptcha(ctx: BrowserContext) {
-  await ctx.route(/challenges\.cloudflare\.com/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: `(function(){var n=0;window.turnstile={render:function(el,o){setTimeout(function(){try{o.callback&&o.callback('qa-captcha-token')}catch(e){}},30);return 'w'+(n++)},reset:function(){},remove:function(){},getResponse:function(){return 'qa-captcha-token'},isExpired:function(){return false},execute:function(){}};var cb=new URL(document.currentScript.src).searchParams.get('onload');if(cb&&window[cb])window[cb]();})();` }));
+  await ctx.route(/challenges\.cloudflare\.com/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: `(function(){var n=0;window.turnstile={render:function(el,o){var id=(typeof el==='string'?el:(el&&el.id)||'?');setTimeout(function(){try{o.callback&&o.callback('qa-captcha-token');(window.__tsDone=window.__tsDone||{})[id]=true}catch(e){}},30);return 'w'+(n++)},reset:function(){},remove:function(){},getResponse:function(){return 'qa-captcha-token'},isExpired:function(){return false},execute:function(){}};var cb=new URL(document.currentScript.src).searchParams.get('onload');if(cb&&window[cb])window[cb]();})();` }));
 }
 
 export async function signInThroughTheForm(page: Page) {
@@ -29,6 +29,8 @@ export async function signInThroughTheForm(page: Page) {
   await page.getByText('Use password instead', { exact: true }).click({ timeout: 15_000 });
   await page.fill('[data-testid="login-email"]', FIXTURES.aEmail);
   await page.fill('input[type=password]', FIXTURES.aPassword);
+  /* a person types for seconds; Enter within milliseconds of the password widget rendering beat the check's token and answered "Please complete the verification check" (26 Dec, run 51891337645 shows the form works with the token in): wait for the stubbed check to answer first */
+  await page.waitForFunction(() => !!(window as unknown as { __tsDone?: Record<string, boolean> }).__tsDone?.['cf-turnstile-password'], null, { timeout: 20_000 });
   await page.press('input[type=password]', 'Enter');
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 45_000 });
   await page.waitForTimeout(3_000);

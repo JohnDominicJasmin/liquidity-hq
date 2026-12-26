@@ -129,3 +129,15 @@ test('V5. the labels the row needs exist and are different words', () => {
   assert.equal(new Set(states).size, states.length, 'two states share one word, so the row could not tell them apart');
   const reg = read('lib/labelKeys.ts'); for (const k of keys) assert.ok(reg.includes(`'${k}'`) || reg.includes(`"${k}"`), `${k} is not in the label registry`);
 });
+
+test('V6. EVERY UNAVAILABLE CELL CARRIES ITS SHORT FORM (#3524, PM 26 Dec: on a phone the CSS shows only data-short, "N/A"; a cell without it shows the long word and breaks the row at 320 px in Russian)', () => {
+  const N_A = EN.ARENA_VERDICT_UNAVAILABLE_SHORT; assert.ok(N_A && N_A !== W.unavailable, 'CONTROL: the short form exists and differs from the long word');
+  const want = (c: Cell & { short?: string }, what: string) => { assert.equal(c.text, W.unavailable, `${what}: the cell must say the long word`); assert.equal(c.short, N_A, `${what}: the unavailable cell has no short form`); };
+  want(cells((i) => { i.ai.error = true; }).ai, 'AI read error');
+  want(cells((i) => { i.planUnknown = true; }).confluence, 'Confluence with the plan unknown');
+  want(cells((i) => { i.confluence = { coin: 'btc', state: 'unavailable', text: '' }; }).confluence, 'Confluence unavailable');
+  want(cells((i) => { i.ema.error = true; }).ema, 'EMA ribbon error');
+  want(cells((i) => { i.ema.aboveCeiling = true; }).ema, 'EMA ribbon above the ceiling');
+  want(cells((i) => { i.timeframes = { coin: 'btc', state: 'unavailable', text: '' }; }).timeframes, 'Timeframes unavailable');
+  want(cells((i) => { i.strategy.picked = true; i.strategy.unavailable = true; }).strategy, 'Strategy unavailable');
+});
