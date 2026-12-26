@@ -6438,6 +6438,17 @@ html[lang="ar"] .lp-h1-accent {
 
 /* Navigation */
 .obw-nav { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-6); }
+/* ROW 211: ON A SHORT SCREEN THE BUTTONS STAY INSIDE THE WINDOW (the rule the tour and upgrade windows follow since row 55). At 390 x 560 step 1's
+   Continue sat at 601 to 647 of 560, below the edge until the visitor scrolled. The wizard scrolls inside .obw-root, so the button row sticks to its
+   bottom edge and the content above it scrolls underneath; the band behind it is the page's own background, so nothing looks different where the
+   whole step fits. */
+@media (max-height: 760px) {
+  .obw-nav {
+    position: sticky; bottom: 0; z-index: 1;
+    background: var(--bg);
+    padding: var(--space-3) 0 max(var(--space-3), env(safe-area-inset-bottom));
+  }
+}
 .obw-btn {
   font-family: var(--font-mono), monospace; font-size: var(--fs-micro); font-weight: 700;
   border-radius: var(--radius-sharp);
