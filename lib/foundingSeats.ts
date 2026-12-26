@@ -1,7 +1,7 @@
 /* THE 50 FOUNDING PLACES, COUNTED ON THE SERVER (#1630, PM decision 2026-12-25).
  *
  * - "First 50" is the first 50 people who EVER paid a founding plan. Each place is one row of an append-only table with no link to the account
- *   (migration 20261225l, founding_places), so neither leaving nor deleting the account gives a place back.
+ *   (migration 20261227b, founding_places), so neither leaving nor deleting the account gives a place back.
  * - Test and owner accounts are never counted: their places are written with excluded = true, from PRICING_EXCLUDED_ACCOUNT_IDS (comma-separated,
  *   set on the service, never in the repository).
  * - A count that cannot be read is null. The page then shows the standard price (lib/pricing.ts tierFor) and the server refuses a founding

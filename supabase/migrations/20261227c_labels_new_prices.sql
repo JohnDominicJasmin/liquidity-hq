@@ -1,6 +1,6 @@
--- NOT PART OF RELEASE v2026.12.25: it belongs to the new prices (feature/new-prices, #1630) and is not on dev; do not run it with this release.
+-- THE PRICE RELEASE (#1630), after the early release: run order 20261227b, c, d, e BEFORE the deploy, 20261227f AFTER it (see each file).
 -- RUN ORDER: BEFORE the deploy of the new prices. Only NEW keys (nothing the live site reads), so it changes nothing visible until the new
--- version is live. Its partner 20261225n runs AFTER that deploy.
+-- version is live. Its partner 20261227f runs AFTER that deploy.
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The new prices (#1630): the new /upgrade page (UPGRADE_OFFER_*, UPGRADE_CMP_*) and the member's price in Settings (SETTINGS_SUB_PRICE_*).
 -- en, ko, zh, ru; ko, zh and ru are AI-drafted. Upserts only.

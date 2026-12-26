@@ -1,4 +1,4 @@
--- FOR THE NEXT RELEASE AFTER v2026.12.26 (not in v2026.12.25 or v2026.12.26): the monthly AI limit for free and trial users (feature/free-ai-monthly-limit, #1630). It is not
+-- THE PRICE RELEASE (#1630), after the early release: run order 20261227b, c, d, e BEFORE the deploy, 20261227f AFTER it (see each file). FOR THE NEXT RELEASE AFTER v2026.12.26 (not in v2026.12.25 or v2026.12.26): the monthly AI limit for free and trial users (feature/free-ai-monthly-limit, #1630). It is not
 -- on dev yet; run it with the release that ships that branch. RUN ORDER: BEFORE the deploy (a new key only, nothing the live site reads).
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The sentence a free or trial visitor sees when the month's pool is used up; English approved by PM on 25 Dec 2026, ko, zh and ru AI-drafted.

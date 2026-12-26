@@ -1,4 +1,4 @@
--- NOT PART OF RELEASE v2026.12.25: it belongs to the new prices (feature/new-prices, #1630) and is not on dev; do not run it with this release.
+-- THE PRICE RELEASE (#1630), after the early release: run order 20261227b, c, d, e BEFORE the deploy, 20261227f AFTER it (see each file).
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- New prices (#1630, owner decision 2026-12-25): the first 50 people who EVER paid a founding plan hold the 50 founding places, and a place never
 -- opens again. The places are kept in their own APPEND-ONLY table with NO link to the account (no foreign key, no user id), so neither leaving

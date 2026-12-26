@@ -1,7 +1,7 @@
--- NOT PART OF RELEASE v2026.12.25: it belongs to the new prices (feature/new-prices, #1630) and is not on dev; do not run it with this release.
+-- THE PRICE RELEASE (#1630), after the early release: run order 20261227b, c, d, e BEFORE the deploy, 20261227f AFTER it (see each file).
 -- RUN ORDER: AFTER the deploy of the new prices, as soon as the new version answers (/api/version). It rewrites keys the live site reads: run
 -- before that deploy, today's FAQ would show {seats} and {fm} and the old page would say $29 while its checkout charges $49. Its partner
--- 20261225m runs BEFORE the deploy.
+-- 20261227c runs BEFORE the deploy.
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- No old price in any label any more (#1630, PM's site check): the six keys that still said $49, $490 or $20 in en, ko, zh, ru and ar (read on
 -- the dev database, 25 Dec 2026) are rewritten: FAQ_Q_PRO_PRICE_A becomes a template filled from lib/pricing.ts, the price keys no page reads any

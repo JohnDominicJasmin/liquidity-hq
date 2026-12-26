@@ -175,7 +175,7 @@ export async function spendCapBlock(
     }
 
     /* #1630: the month's pool for free and trial together. Only spend made while NOT paying counts (lhq_ai_spend_unpaid_since, migration
-       20261225o): a busy paying member never switches a free account off. A read that fails is thrown and refused below, as today. */
+       20261227d): a busy paying member never switches a free account off. A read that fails is thrown and refused below, as today. */
     const poolRes = await db.rpc('lhq_ai_spend_unpaid_since', { p_since: monthStartIsoUtc(nowMs) });
     if (poolRes.error) throw poolRes.error;
     if (spendSumToUsd(firstRow(poolRes.data)) >= FREE_MONTHLY_POOL_USD) {
