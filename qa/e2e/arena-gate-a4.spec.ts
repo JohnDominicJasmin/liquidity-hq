@@ -7,7 +7,7 @@
  *   C  the page closed during a slow read: the counter comes back to where it was, once (never below)
  * The stand-in's request log (qa/.standin-requests.jsonl) stays on the runner; only counts are printed. Prints "[A4] ..." lines. Local stack only. */
 import { test, expect, type Page } from '@playwright/test';
-import { writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
 
@@ -22,7 +22,8 @@ let uid = '';
 const today = () => new Date().toISOString().slice(0, 10);
 const usage = async (): Promise<{ q: number; d: number }> => { const r = await rest(`${P}grok_usage?user_id=eq.${uid}&date=eq.${today()}&select=quick_count,deep_count`); const j = await r.json() as Array<{ quick_count: number; deep_count: number }>; return { q: j[0]?.quick_count ?? 0, d: j[0]?.deep_count ?? 0 }; };
 const RAW = /cannot read properties|undefined|TypeError|\[object|BAD_ANSWER|READ_FAILED|CUT_SHORT|READ_MISMATCH|PRO_REQUIRED|xAI \d|stand-in|qa stand/i;
-test.beforeAll(async () => { uid = (await tokenOf('a')).user.id; rmSync(LOG_FILE, { force: true }); });
+/* the log is NOT cleared here: a failed test restarts the worker and this hook runs again, which wiped the log and made X red for a reason that is not the app (seen in a planted run) */
+test.beforeAll(async () => { uid = (await tokenOf('a')).user.id; });
 test.afterAll(async () => { setMode({ mode: 'ok' }); });
 
 async function open(browser: import('@playwright/test').Browser) {
