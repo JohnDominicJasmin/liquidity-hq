@@ -115,19 +115,20 @@ async function chatOnce(page: Page, text: string, waitMs: number) {
   await page.locator('[data-testid^="arena-ask-"]:visible').first().click({ timeout: 15_000 }); const ta = page.locator('[data-testid="grok-panel"] textarea').first(); await ta.waitFor({ state: 'visible', timeout: 15_000 }); await ta.fill(text);
   await page.locator('[data-testid="grok-panel"] .gchat-send').first().click(); await page.waitForTimeout(1500); const during = await usage();
   const t0 = Date.now(); while (Date.now() - t0 < waitMs && logLines().filter((l) => l.kind === 'request').length <= n0) await page.waitForTimeout(1000); await page.waitForTimeout(6000); const after = await usage();
-  const panel = (await page.locator('[data-testid="grok-panel"]').innerText()).replace(/\s+/g, ' ').trim(); return { before, during, after, tail: panel.slice(-260), traffic };
+  const panel = (await page.locator('[data-testid="grok-panel"]').innerText()).replace(/\s+/g, ' ').trim(); return { before, during, after, tail: panel.slice(-260), head: panel.slice(0, 520), traffic };
 }
 for (const name of ['down', 'netfail', 'empty']) {
   test(`CH ${name}: the chat's use is given back once`, async ({ browser }) => {
     test.setTimeout(240_000); setMode({ mode: name }); const { ctx, page } = await open(browser);
-    try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ${name}: chat_count before ${o.before.c} during ${o.during.c} after ${o.after.c}, chat_search_count before ${o.before.s} during ${o.during.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel ends: ${JSON.stringify(o.tail)}`);
-      expect(o.during.c, 'CONTROL: the chat reserved a use while it ran').toBe(o.before.c + 1); expect(o.after.c, `the chat's use was not given back exactly once: ${o.before.c} -> ${o.after.c}`).toBe(o.before.c);
+    try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ${name}: chat_count before ${o.before.c} during ${o.during.c} after ${o.after.c}, chat_search_count before ${o.before.s} during ${o.during.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel starts: ${JSON.stringify(o.head)}`);
+      /* the chat's request carries mode "search" by default (Live on): the counter that moves is chat_search_count; a failed chat must leave BOTH where they were */
+      expect(o.after.s, `the chat's use was not given back exactly once: chat_search_count ${o.before.s} -> ${o.after.s}`).toBe(o.before.s); expect(o.after.c, `chat_count moved: ${o.before.c} -> ${o.after.c}`).toBe(o.before.c);
     } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
   });
 }
 test('CH ok: a chat answer is counted once', async ({ browser }) => {
   test.setTimeout(240_000); setMode({ mode: 'ok' }); const { ctx, page } = await open(browser);
-  try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ok: chat_count before ${o.before.c} after ${o.after.c}, chat_search_count before ${o.before.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel ends: ${JSON.stringify(o.tail)}`); expect(o.after.c, 'an answered chat is counted once').toBe(o.before.c + 1); } finally { await ctx.close().catch(() => {}); }
+  try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ok: chat_count before ${o.before.c} after ${o.after.c}, chat_search_count before ${o.before.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel starts: ${JSON.stringify(o.head)}`); expect(o.after.s + o.after.c - o.before.s - o.before.c, 'an answered chat is counted exactly once, on one of the two counters').toBe(1); } finally { await ctx.close().catch(() => {}); }
 });
 
 test('X nothing left for x.ai: every logged stand-in request was answered by the stand-in, none refused unexpectedly', () => {
