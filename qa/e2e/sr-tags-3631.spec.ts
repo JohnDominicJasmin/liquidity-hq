@@ -35,7 +35,7 @@ const gaps = async (page: Page) => { const s = await snap(page); const ys = (s?.
 
 for (const [W, H] of [[1280, 900], [390, 844]] as const) {
   test(`S/R tags at ${W} x ${H}: two close levels, no tag covers another`, async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: W, height: H }, theme: 'dark', hasTouch: W < 800, isMobile: W < 800 } as never); await ctx.addInitScript(init);
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: W, height: H }, theme: 'dark', hasTouch: false, isMobile: false } as never); await ctx.addInitScript(init);   /* a 390-wide WINDOW without touch emulation: the chart answers the mouse (on a touch device the price axis does not take a mouse drag); the layout follows the width */
     const page = await ctx.newPage(); await installPaidAiFence(page);
     const sh = periodStart() - REC[REC.length - 1][0]; const rows = REC.map((r) => [r[0] + sh, r[1], r[2], r[3], r[4], r[5], r[6]] as Row);
     await page.routeWebSocket(/.*/, (ws) => { void ws.close(); });
