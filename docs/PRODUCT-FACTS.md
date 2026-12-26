@@ -130,8 +130,8 @@ Owner decision at the time: use ALL THREE (superseded 2026-10-17: Whop only).
 All sales final (Return policy PDF uploaded to Whop; the /upgrade Whop panel says "All sales are final"). Once paid, service continues to period end; refund and dispute events never revoke Pro: they are recorded and flagged only. $0 / promo / hand-added Whop members get no Pro by default: they go to review and the owner decides case by case.
 
 ## Whop state, 2026-10-19/20 (verified by PM)
-- Plan checkout links (each opened signed out, price confirmed): $49/month `https://whop.com/checkout/plan_5dwC4qy2nSoS9`; $490/year `https://whop.com/checkout/plan_VahzsWgFwGgnP`; $20 every 2 weeks `https://whop.com/checkout/plan_irN54MDYn9Otb`. Set on `liquidity-hq-qa` only (`NEXT_PUBLIC_WHOP_CHECKOUT_*`), with `WHOP_WEBHOOK_SECRET`; production unchanged, payments still off.
-- Hidden TEST plan `plan_Lt14d8fRCCBIa` ($1/month, recurring, not on the store page) for one real payment to record the webhook body. Never a Pro plan; cancel the membership and archive the plan after the test.
+- Plan checkout links (each opened signed out, price confirmed): $49/month (checkout link: in Render, not in the repo); $490/year (checkout link: in Render, not in the repo); $20 every 2 weeks (checkout link: in Render, not in the repo). Set on `liquidity-hq-qa` only (`NEXT_PUBLIC_WHOP_CHECKOUT_*`), with `WHOP_WEBHOOK_SECRET`; production unchanged, payments still off.
+- Hidden TEST plan (id: in Whop, not in the repo) ($1/month, recurring, not on the store page) for one real payment to record the webhook body. Never a Pro plan; cancel the membership and archive the plan after the test.
 - Whop shows "~~$25~~ $20 / 2 weeks, Save 20%" by itself (no compare-at price is set); it reads as a comparison with the $49 monthly plan. Owner: keep.
 - Product cover: real Arena screenshot with a real Deep Research read. Business logo: the app icon (`public/icons/icon-512.png`).
 - Whop Discover: submitted 2026-10-19 23:02 UTC; status "Pending review for Discover".

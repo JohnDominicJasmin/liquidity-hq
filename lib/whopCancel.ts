@@ -38,8 +38,13 @@ export function canCancelHere(env: Env = process.env): boolean {
 
 /** The API host follows the checkout link's host: a link on sandbox.whop.com means the sandbox API. Read from the link's HOST alone, so a link without a plan id in its path
  *  (which getWhopEmbed needs) still picks the right host. */
+/* #1630: the seven plans' links, the three sold before and the four new ones (lib/checkoutPlan.ts WHOP_CHECKOUT_*), so the host is right for a member on
+   any of them. Before this it read only the old three, so with those unset on release day a sandbox site would call the live API. A membership is
+   cancelled by its own id; the plan only decides which Whop (sandbox or live) is asked. */
+const NEW_PLAN_LINK_KEYS = ['WHOP_CHECKOUT_FOUNDING_MONTHLY', 'WHOP_CHECKOUT_FOUNDING_ANNUAL', 'WHOP_CHECKOUT_STANDARD_MONTHLY', 'WHOP_CHECKOUT_STANDARD_ANNUAL'] as const;
 export function whopApiBase(env: Env = process.env): string {
-  const link = whopCheckoutBase('monthly', env) ?? whopCheckoutBase('annual', env) ?? whopCheckoutBase('fortnightly', env);
+  const link = whopCheckoutBase('monthly', env) ?? whopCheckoutBase('annual', env) ?? whopCheckoutBase('fortnightly', env)
+    ?? NEW_PLAN_LINK_KEYS.map(k => (env[k] ?? '').trim()).find(Boolean) ?? null;
   let host = '';
   try { host = link ? new URL(link).hostname : ''; } catch { host = ''; }
   return host === 'sandbox.whop.com' ? 'https://sandbox-api.whop.com/api/v1' : 'https://api.whop.com/api/v1';

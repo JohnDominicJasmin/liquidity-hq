@@ -195,16 +195,10 @@ export const SEARCH_CALL_COST_USD = priceTokens(SEARCH_CALL_TOKENS);
 // What one Pro account brings in per month, by the plan it bought (#1403) -
 // used only for the /ops margin figures (cost vs revenue). The plan is
 // lhq_user_subscriptions.plan (migration 20261001h), under the names
-// lib/checkout.ts gives the payment links. Per month:
-//   monthly      $49 a month                                      $49.00
-//   annual       $490 a year / 12                                 $40.83
-//   fortnightly  $20 every two weeks (card, when it exists) and
-//                $10 a week (BoomFi has no two-week interval) are
-//                the same money: 20 x 26 / 12 = 10 x 52 / 12       $43.33
-// Before plans were recorded every Pro account was counted as monthly, which
-// read a fortnightly account ~13% low and an annual one ~20% high. Keep in
-// sync with the UPGRADE_PRICE_* label defaults. Since #1630 the numbers come
-// from lib/pricing.ts, the one place that holds the prices.
+// lib/checkout.ts gives the payment links: the price per month each plan
+// really brings in, a yearly plan divided by 12. Since #1630 the numbers come
+// from lib/pricing.ts, the one place that holds the prices, so none is typed
+// here.
 /* #1630: every plan a row can record, the old three and the four new ones, at the price that member really pays. */
 export const PRO_PRICE_USD_PER_MONTH_BY_PLAN: Record<PlanId, number> = Object.fromEntries(PLAN_IDS.map(p => [p, planUsdPerMonth(p)])) as Record<PlanId, number>;
 
