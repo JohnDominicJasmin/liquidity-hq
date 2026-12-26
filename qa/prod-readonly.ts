@@ -93,6 +93,11 @@ export type Needs = 'none' | 'pro' | 'free';
 /** Specs that may run against production. `needs` is the account tier the spec signs in as
  *  (fixture A is Pro, B is free); 'none' is anonymous. */
 export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; note?: string }> = [
+  { spec: 'site-sweep-bar-control', needs: 'none', note: 'control of the sweep bottom-bar check: GETs of public pages, then removes padding in the page with a style tag (nothing is sent); no write' },
+  { spec: 'site-sweep-public', needs: 'none', note: 'the whole-site sweep, the public pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-app-out', needs: 'none', note: 'the whole-site sweep, the app pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-intl', needs: 'none', note: 'the whole-site sweep, the language pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-hidden', needs: 'none', note: 'the hidden pages: only their redirect and that nothing links to them; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'seo-server-h1', needs: 'none', note: 'raw server HTML of every sitemap page: exactly one h1; GETs only, no browser script run' },
   { spec: 'labels-live-check', needs: 'none', note: 'four GETs of /api/labels and one of /api/version, plus the deployed commit\'s lib/labelDefaults.en.json from the public repository; prints counts and key names only; no browser page is opened' },
   { spec: 'lcp-breakdown', needs: 'none', note: 'signed-out LCP element and timing breakdown at 390 px, normal and slow 3G, repeat visit and client-side navigation; GETs only' },
@@ -191,6 +196,31 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'arena-forming-marks': 're-times recorded real candles so a chosen candle is the running one, serves them to a runner build with no live feed and compares the hollow mark with the detector run in node; signs in as the A fixture; read-only; dispatch-only',
+  'arena-gate-a1b': 'cuts recorded real candles at a candle where a strategy fires, serves them to a runner build and compares the chart marks and box with the detector run in node; signs in as the A fixture; dispatch-only',
+  'arena-gate-a1': 'picks every strategy on a runner build with recorded real candles served from fixture files and compares the chart marks with the detector run in node; signs in as the A fixture; dispatch-only',
+  'arena-strategy-marks-3596': 'picks every strategy on a runner build with the QA chart seam and synthetic candles, signs in as the A fixture, takes the owner pictures; dispatch-only',
+  'nav-windows': 'V5, V6 and V7 of the navigation cases (Arena tab, coin picker, windows closed by Back) on a runner build: signs in as the A and B fixtures and drives pages; no server write, never run on production.',
+  'maintenance-race-3619': 'P5a on a runner build: holds a market read, stubs the config answer as maintenance, releases the read and counts what the app asks next; read-only, the answers are stubbed, dispatch-only',
+  'nav-v-cases': 'the owner navigation cases V1-V12, P1-P5 and the maintenance controls on a runner build: signs in as the A and B fixtures and drives pages; read-only on the server (the config answer is stubbed); dispatch-only',
+  'site-sweep-app-free': 'the whole-site sweep as the Free fixture account: there is no such account on production',
+  'site-sweep-app-pro': 'the whole-site sweep as the Pro fixture account: there is no such account on production',
+  'site-sweep-ops': 'turns a normal fixture account away from /ops and /admin: there is no such account on production',
+  'pay3594-owed-mail': 'writes and deletes rows in the LOCAL runner database only (throwaway accounts and webhook event rows) and runs the owed-mail job with recorder senders; skips unless the app points at 127.0.0.1 / localhost',
+  'dry-powder-language-86': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the dry powder routes; row 86; dispatch-only',
+  'whale-labels-i1': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the exchange sockets; rows 65 and 66; dispatch-only',
+  'arena-a7-a9': 'launch gate A7 and A9: signs in as the A fixture (a dev-project account that does not exist on production) and drives the Arena on a runner build with the synthetic ticker; dispatch-only',
+  'settings-w1-stale-reread': 'signs in as the B fixture (a dev-project account that does not exist on production) and edits and restores its Account size on a runner build; dispatch-only',
+  'calc-live-fill-3595': 'changes the coin and types nothing on the server; drives /calc on a runner build with the synthetic ticker; dispatch-only',
+  'whop-no-outbound': 'counts requests to Whop hosts from a runner build with fake checkout links and signs in as the A and B fixtures; dispatch-only, local database',
+  'pay3583-d5-checkout-return': 'signs in as the A and B fixtures and stubs the subscription and entitlement reads; local stack only',
+  'pay3583-d6-sign-in-again': 'creates and removes a throwaway account on the runner local Auth and sets its sign-in back with psql; local stack only',
+  'pay3583-direct-write': 'signs in as the A fixture and writes probe rows on the runner local database; local stack only',
+  'pay3583-d7-refund-cap': 'writes a usage row on the runner local database and calls the give-back function with the local service key; local stack only',
+  'rsi-reversal-hover-390': 'signs in as the A fixture (a dev-project account that does not exist on production); hovers the reversal markers of the runner synthetic candles',
+  'chart-batch9': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the alert routes and the kline feed; batch 9 main chart',
+  'arena-phone-lists-keyboard-3570': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production) for its Pro and Free halves; the keyboard and screen-reader check of the two phone chart lists at 390 and 360 px (Tab order, Enter, Escape, focus, aria-expanded, switch names and states); dispatch-only (E2E_BASE_URL or QA_SWEEP).',
+  'terms-termination-refund-3531': 'expects the rows of migration 20261223b, which production does not have until PM applies it; read-only GETs, judged on the runner database after apply-label-migrations (#3531)',
   'setup-chip-steady': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3439)',
   'upgrade-pending-late': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check (#3445, 142y)',
   'arena-matrix': 'a QA sweep on the runner build: signs in as the A and B fixtures, reads the dev-only chart seam; never part of the default suite (QA_SWEEP)',
