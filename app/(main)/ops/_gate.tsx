@@ -51,7 +51,7 @@ export default function OpsGate({ preAuthLabels, children }: { preAuthLabels: La
     };
   }, [parentLabels, preAuthLabels, consoleLabels]);
   const { t } = labels;
-  const [state, setState] = useState<'checking' | 'ok' | 'denied' | 'secondFactor'>('checking');
+  const [state, setState] = useState<'checking' | 'ok' | 'denied' | 'secondFactor' | 'failed'>('checking');
   // Bumped after a code is accepted: the same user, a stronger session, so the check runs again.
   const [recheck, setRecheck] = useState(0);
   const [role, setRole] = useState<'owner' | 'staff' | null>(null);
@@ -89,8 +89,9 @@ export default function OpsGate({ preAuthLabels, children }: { preAuthLabels: La
           adminFetch('/api/ops/labels').catch(() => null),
         ]);
       } catch {
-        /* A request that threw or timed out must not leave the gate on "checking" for ever: it ends on the same screen as any failed check. */
-        if (alive) setState('denied');
+        /* A request that threw or timed out must not leave the gate on "checking" for ever. It is not an answer about the account, so it says the check
+           did not finish and offers to try again (row 143: it used to say "not an admin account" to the owner on a timeout). */
+        if (alive) setState('failed');
         return;
       }
       if (!alive) return;
@@ -102,6 +103,9 @@ export default function OpsGate({ preAuthLabels, children }: { preAuthLabels: La
         setRole(j.role === 'owner' ? 'owner' : 'staff');
         setState('ok');
       } else {
+        /* ONLY A 403 IS "NOT AN ADMIN". A 401 (the session ended), a 5xx or a missing answer says nothing about the account's role, so it ends on
+           "could not check" with Try again, never on the access-denied screen (row 143). */
+        if (!res || res.status !== 403) { setState('failed'); return; }
         const body = res && res.status === 403 ? await res.json().catch(() => null) as { code?: string } | null : null;
         if (!alive) return;
         setState(body?.code === 'MFA_REQUIRED' ? 'secondFactor' : 'denied');
@@ -143,6 +147,23 @@ export default function OpsGate({ preAuthLabels, children }: { preAuthLabels: La
               {signingOut ? <span className="login-spinner" /> : t('OPS_LAYOUT_SIGN_OUT_SWITCH')}
             </button>
             <Link href="/" className={styles.pagerBtn}>{t('OPS_LAYOUT_BACK_TO_APP')}</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (state === 'failed') {
+    return (
+      <div className={styles.denyWrap}>
+        <div className={styles.denyCard}>
+          <div className={styles.denyTitle}>{t('OPS_LAYOUT_CHECK_FAILED_TITLE')}</div>
+          <p className={styles.denyText}>{t('OPS_LAYOUT_CHECK_FAILED_TEXT')}</p>
+          <div className={styles.denyActions}>
+            <button className={styles.pagerBtn} onClick={() => setRecheck(n => n + 1)}>{t('OPS_LAYOUT_CHECK_TRY_AGAIN')}</button>
+            <button className={styles.pagerBtn} disabled={signingOut} onClick={signOutAndSwitch}>
+              {signingOut ? <span className="login-spinner" /> : t('OPS_LAYOUT_SIGN_OUT_SWITCH')}
+            </button>
           </div>
         </div>
       </div>
