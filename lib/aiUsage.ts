@@ -325,6 +325,19 @@ const REFUND_QUICK_RETRY_MS = [400, 1_200];
 const REFUND_LATE_RETRY_MS = [10_000, 60_000, 300_000];
 
 export async function refundUsageColumn(userId: string, column: string, reservedOn: string): Promise<number | null> {
+  const o = await refundUsageOutcome(userId, column, reservedOn);
+  return o.state === 'given' ? o.count : null;
+}
+
+/** ROW 215: WHICH OF THREE THINGS HAPPENED TO A REFUND, so a page never promises one that will not come.
+ *   given    the database gave the use back now; `count` is the corrected counter
+ *   queued   it did not land yet and is written down to be finished later (the pending-refunds queue, or the in-memory retries): the use WILL come back
+ *   refused  the database answered without a refund (no usage row, or the daily refund cap of 20 is reached; refund_ai_usage returns null), or the
+ *            refund function is not deployed: nothing was queued and nothing will come back
+ *  refundUsageColumn above keeps its old answer (the count when given, else null) for every route that only needs that. */
+export type RefundOutcome = { state: 'given'; count: number } | { state: 'queued' } | { state: 'refused' };
+
+export async function refundUsageOutcome(userId: string, column: string, reservedOn: string): Promise<RefundOutcome> {
   let r = await refundUsageColumnOnce(userId, column, reservedOn);
   for (const wait of REFUND_QUICK_RETRY_MS) {
     if (r.kind !== 'failed') break;
@@ -332,8 +345,12 @@ export async function refundUsageColumn(userId: string, column: string, reserved
     r = await refundUsageColumnOnce(userId, column, reservedOn);
   }
   // Still not landed: queue it in the database so a restart cannot lose it (app/api/ai-refunds/retry finishes it). If even the queue write fails, the in-memory tries are the fallback.
-  if (r.kind === 'failed' && !(await queuePendingRefund(userId, column, reservedOn))) scheduleLateRefunds(userId, column, reservedOn, 0);
-  return r.kind === 'done' ? r.count : null;
+  if (r.kind === 'failed') {
+    if (!(await queuePendingRefund(userId, column, reservedOn))) scheduleLateRefunds(userId, column, reservedOn, 0);
+    return { state: 'queued' };
+  }
+  if (r.kind === 'done' && typeof r.count === 'number') return { state: 'given', count: r.count };
+  return { state: 'refused' };
 }
 
 function scheduleLateRefunds(userId: string, column: string, reservedOn: string, attempt: number): void {

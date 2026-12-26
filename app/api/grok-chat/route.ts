@@ -23,7 +23,7 @@ import { T } from '@/lib/tables';
 import { getUsageTierStatus, getPlanSnapshot } from '@/lib/entitlements';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { AI_LIMITS, type UsageTier } from '@/lib/limits';
-import { incrementUsageColumn, rateLimitMessage, refundUsageColumn, todayUtc, blockedResponse } from '@/lib/aiUsage';
+import { incrementUsageColumn, rateLimitMessage, refundUsageColumn, refundUsageOutcome, todayUtc, blockedResponse } from '@/lib/aiUsage';
 import { apiError } from '@/lib/apiError';
 import { clampMaxTokens } from '@/lib/grokTokenClamp';
 import { GROK_SERVER_CHAT_MS, GROK_SERVER_CHAT_SEARCH_MS } from '@/lib/grokDeadlines';
@@ -226,11 +226,14 @@ export async function POST(req: NextRequest) {
       const cutOff = answerWasCutOff(data);
       if (cutOff) console.error(`[grok-chat] CUT_SHORT mode=${isSearch ? 'search' : 'chat'} chars=${text.length}`);
       if (!text) {
-        const refunded = await giveBack();
+        /* Row 215: whether the use really came back, said as the other two replies say it, so the page promises it only when it did. */
+        const refundOut = await refundUsageOutcome(userId, column, today);
+        const refunded = refundOut.state === 'given' ? refundOut.count : null;
         if (refunded !== null) reservedCount = refunded;
         return NextResponse.json({
           error: cutOff ? 'This answer was cut short.' : mismatch ? "This answer didn't match the market data." : 'The AI sent no answer.',
           code: cutOff ? 'CUT_SHORT' : mismatch ? 'READ_MISMATCH' : 'EMPTY_ANSWER',
+          refunded: refunded !== null, refundState: refundOut.state,
           usage: { chat_used: isSearch ? chatUsed : reservedCount, chat_limit: chatLimit, search_used: isSearch ? reservedCount : searchUsed, search_limit: searchLimit },
         }, { status: 502 });
       }
@@ -246,8 +249,10 @@ export async function POST(req: NextRequest) {
     }
 
     // xAI refused: the use goes back, and the answer says so generically. Its error body is not passed through.
-    await giveBack();
-    return apiError('grok-chat', new Error(`xAI answered ${status}`), 502, 'AI service error');
+    /* Row 214: `refunded` says whether the use really came back (refundUsageColumn gives null when it could not), the same field the catch below
+       sends, so the page says "nothing was charged" only when it is true. */
+    const back = await giveBack();
+    return apiError('grok-chat', new Error(`xAI answered ${status}`), 502, 'AI service error', { code: 'UPSTREAM_FAILED', refunded: back !== null });
   } catch (e) {
     const back = billed ? null : await giveBack();   // a throw before the 2xx (network error, the deadline, a non-JSON body)
     const fixed = back ?? usageResult.count;

@@ -253,11 +253,12 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const n = candles.length;
+  const prefixMemo = new Map<string, unknown>();   // one run, one series: a detector may keep prefix-only results here (types.ts prefixMemo)
   for (let k = n - 2; k >= Math.max(def.minCandles - 1, n - 1 - windowBars); k--) {
     if (now() - t0 > budgetMs) break;
     const upTo = candles.slice(0, k + 1);
     const at = candles[k].time;
-    const r = def.detect(upTo, { ...ctx, btcCandles: ctx.btcCandles?.filter(c => c.time <= at) });
+    const r = def.detect(upTo, { ...ctx, prefixMemo, btcCandles: ctx.btcCandles?.filter(c => c.time <= at) });
     if (r.verdict === 'wait' || r.signalTimestamp == null || !r.signalDir) continue;
     const id = `${r.signalDir}:${r.signalTimestamp}`;
     if (seen.has(id)) continue;

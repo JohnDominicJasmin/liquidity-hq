@@ -288,6 +288,8 @@ export interface FitQualityOptions {
    *  whose claim is about where bars closed, not where they wicked. */
   side: 'high' | 'low' | 'close';
   tolerance: TouchTolerance;
+  /** Candles before this index are not counted (a rail's touches from its own first pivot on, row 201). Absent: every candle counts. */
+  fromIndex?: number;
 }
 
 export interface FitQuality {
@@ -336,6 +338,7 @@ export function measureFit(
   options: FitQualityOptions,
 ): FitQuality {
   const { side, tolerance } = options;
+  const from = Math.max(0, options.fromIndex ?? 0);
   const band = 'pct' in tolerance ? tolerance.pct : tolerance.abs;
   if (!Number.isFinite(band) || band < 0) {
     throw new RangeError(`measureFit: tolerance must be finite and >= 0 (got ${band})`);
@@ -345,7 +348,7 @@ export function measureFit(
   let firstTouchTimestamp: number | null = null;
   let lastTouchTimestamp: number | null = null;
 
-  for (let i = 0; i < candles.length; i++) {
+  for (let i = from; i < candles.length; i++) {
     const candle = candles[i];
     const price = side === 'high' ? candle.high : side === 'low' ? candle.low : candle.close;
     if (!Number.isFinite(price)) continue;

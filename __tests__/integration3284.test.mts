@@ -16,13 +16,21 @@ const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, strin
 const ALERTS = strip(read('app/(main)/alerts/page.tsx'));
 const block = (s: string, from: string, len: number) => { const i = s.indexOf(from); assert.ok(i > 0, `CONTROL: ${from.slice(0, 40)} not found`); return s.slice(i, i + len); };
 
-test('I1. alert delete: off the screen, server delete after the Undo time, Undo restores one row into the current list, failures restore with the reason, 15 s deadline', () => {
-  const d = block(ALERTS, 'const deletePriceAlert = (id: number) => {', 700);
+test('I1. alert delete: off the screen, the server delete SENT AT ONCE, Undo asks the server to put it back, failures restore with the reason, 15 s deadlines', () => {
+  /* RE-ANCHORED 2026-12-26 (#3625, PM): the delete used to go out when the Undo time ran out and was lost when the page closed (QA run 51863563398). Now it is sent in the same handler as the toast, and the Undo asks for the row back (PATCH restore). */
+  const d = block(ALERTS, 'const deletePriceAlert = (id: number) => {', 900);
   assert.ok(/const putItBack = \(\) => setPriceAlerts\(prev => putBack\(prev, item, index, a => a\.id\)\);/.test(d), 'Undo does not put back one row into the current list');
-  assert.ok(/setPriceAlerts\(prev => prev\.filter\(a => a\.id !== id\)\);/.test(d) && /undo\.start\(\(\) => removePriceAlert\(id, putItBack\), putItBack, 'alert'\)/.test(d), 'the row is not taken off the screen first, or the server delete is not after the Undo time');
-  const r = block(ALERTS, 'const removePriceAlert = async (id: number, putItBack: () => void) => {', 900);
+  assert.ok(/setPriceAlerts\(prev => prev\.filter\(a => a\.id !== id\)\);/.test(d), 'the row is not taken off the screen first');
+  const sent = d.indexOf('const sent = removePriceAlert(id, putItBack);'), start = d.indexOf('undo.start(');
+  assert.ok(sent >= 0 && start > sent, 'the server delete is not sent before the toast timer starts');
+  assert.ok(/undo\.start\(\(\) => sent\.then\(\(\) => undefined\), \(\) => \{ void restorePriceAlert\(id, sent, putItBack\); \}, 'alert'\)/.test(d), 'the toast\'s time-up step does more than wait for the delete, or the Undo does not ask the server to put the row back');
+  const r = block(ALERTS, 'const removePriceAlert = async (id: number, putItBack: () => void): Promise<boolean> => {', 900);
   assert.ok(/method: 'DELETE'/.test(r) && /signal: deadlineSignal\(15_000\)/.test(r), 'the delete has no 15 s deadline');
   assert.ok(/if \(!res\.ok\) \{ putItBack\(\); setPaError\(/.test(r) && /\} catch \{\s*putItBack\(\);\s*setPaError\(t\('ALERTS_REMOVE_ALERT_FAILED'\)\);/.test(r), 'a refused or failed delete does not put the row back with its reason');
+  const u = block(ALERTS, 'const restorePriceAlert = async (id: number, sent: Promise<boolean>, putItBack: () => void) => {', 1200);
+  assert.ok(/method: 'PATCH'/.test(u) && /restore: true/.test(u) && /signal: deadlineSignal\(15_000\)/.test(u), 'the put-back is not a PATCH { restore: true } with a 15 s deadline');
+  assert.ok(u.indexOf('await sent') >= 0 && u.indexOf('await sent') < u.indexOf('fetch('), 'the put-back is sent before the delete has answered');
+  assert.ok(/UNDO_FAILED/.test(u), 'a refused put-back does not say UNDO_FAILED');
 });
 
 test('I2. Replace oldest alert: delete the oldest with a deadline inside a try, then add', () => {

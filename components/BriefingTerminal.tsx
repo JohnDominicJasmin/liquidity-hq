@@ -348,7 +348,8 @@ export default function BriefingTerminal() {
               ? t('BRIEFING_TOO_SLOW')
               : res.status === 502 && !data.code
                 ? t('BRIEFING_EMPTY')
-                : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
+                /* No fallback key (PM, row 215): the mapper's own API_ERR_GENERIC, "Something went wrong. Try again. (code)", tells the visitor what to do; "Unknown error" did not. */
+                : apiErrorText(t, res.status, data.code, data.error, undefined, data.refunded === true)
         );
       } else {
         setBrief(data.briefing ?? '');

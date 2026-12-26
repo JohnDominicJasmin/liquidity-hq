@@ -40,7 +40,8 @@
  * probe can both tell "no candles" from "refused".
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { cached } from '@/lib/apiCache';
+import { cached, cachedPeek } from '@/lib/apiCache';
+import { keptBybitCandles } from '@/lib/keptCandles';
 import { intervalToMs, closedCandleKey, CLOSE_SKEW_MS } from '@/lib/candles';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { apiError } from '@/lib/apiError';
@@ -674,8 +675,9 @@ export async function GET(req: NextRequest) {
     ? (ivMs != null ? `:closed:${closedCandleKey(ivMs, Date.now())}` : ':closed')
     : '';
 
+  /* Declared above the try so the refusal path below can read the same key (row 208). */
+  const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}`;
   try {
-    const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}`;
     const raw = isRange
       /* The range path gets the Hyperliquid fetcher too, unlike OKX's - `candleSnapshot` takes
          `startTime`/`endTime` natively, so a range is its NATURAL shape rather than a paged
@@ -814,6 +816,30 @@ export async function GET(req: NextRequest) {
     }
 
     reportHealth(`${source}:klines-proxy`, 'market', false, status ? `upstream ${status}` : String(e));
+
+    /* ROW 208: WHEN BYBIT REFUSES, THE LAST GOOD CANDLES FOR THIS SAME KEY, IF THEY STILL DESCRIBE THE MARKET NOW. At :00, :15 and :30 Bybit refuses
+       this server for some seconds (retCode 10006, then the breaker's "cooling down"), and every visitor read in that window was a 502. Only for a
+       latest-N live read: a closed=1 reader keeps the refusal (an old answer must never reach a signal as if it were current), and a range read
+       keeps it too (a paginated walk assembles pages and must not get one from another moment). The kept answer is the one `cached()` stored for
+       exactly this key (source, symbol, interval, limit; a held failure lives in a separate map and is never returned by cachedPeek). keptBybitCandles
+       removes every row that closed after it was read, and gives nothing when the answer is older than the candle that just closed. It is served
+       with Cache-Control no-store and is never written back, so the next good read replaces it at once; X-LHQ-Candles says what it is. */
+    if (source === 'bybit' && !isRange && !closedOnly && (status === 429 || status === 418)) {
+      const iv = intervalToMs(interval);
+      const hit = iv != null ? cachedPeek<unknown>(key, 2 * iv) : null;
+      const kept = hit && iv != null ? keptBybitCandles(hit.data, hit.ts, iv, Date.now()) : null;
+      if (kept) {
+        console.info(`[market-klines] bybit refused (${status}); served the last good ${symbol} ${interval} candles from ${new Date(hit!.ts).toISOString()}`);
+        return NextResponse.json(sliceToLimit(source, kept, limitRaw), {
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-LHQ-Candles': 'last-good',
+            'X-LHQ-Candles-Fetched-At': new Date(hit!.ts).toISOString(),
+          },
+        });
+      }
+    }
+
     logDeep502({ route: '/api/market/klines', kind: 'klines-upstream', upstream: source, upstreamStatus: typeof status === 'number' ? status : null, coin: symbol, ms: Date.now() - t0 });
     /* 502 with the upstream status attached: "refused" must be distinguishable
        from "no candles", which is the whole of #228. */
