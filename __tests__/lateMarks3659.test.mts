@@ -13,6 +13,7 @@
  *   T1  Telegram: no older signal after a newer one seen (inside three candles or not), the seen mark stays; a new signal is still queued
  *   T2  Telegram: the push key holds the signal's own timestamp (two different signals of one direction are two keys, the same signal one key)
  *   T3  Telegram: the owed path still sends an already-seen signal to the owed chats only
+ * EDGE (PM 2026-12-27, stays as the app has it): the app treats the move as unmeasurable, so the signal is KEPT, when the candle just before the 12-candle run is index 13 or lower (ATR(14) first exists at index 13, the app asks for 14); one signal position (candle 25 of a series) sits on that edge. Kept is the safe side; the oracles here use the app's 14.
  * NOT here (needs the live page): that the marks do not shrink at a candle close, that a coin, timeframe or strategy switch starts clean, the freeze with a slowed processor: browser spec. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
