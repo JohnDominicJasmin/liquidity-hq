@@ -3,7 +3,7 @@
  *   P1 header: coin picker (price and change), then the FOUR icon buttons (Quick Research, Deep Research, Ask LiquidityAI, Set Alert): a name each, 44 x 44 at least, no text, soft corners (radius above 4 px, not a circle: #3570, picture 12), the colour painted as a 32 x 32 square inside the 44 x 44 box, a visible focus ring from the keyboard, still four after a tab change; no bottom action bar; each appears ONCE
  *   P2 the verdict row: AI read, Signals, Ribbon, Times, Strategy (the short labels on a phone), words only; tapping a verdict opens ITS tab and its content comes into view; Free: the Signals cell says Pro and opens the With-Pro card
  *   P3 seven tabs in order Read, Strategy, Ribbon, Signals, Times, Market, History; tapping a tab brings its content into view; the open tab is remembered after a reload
- *   P4 ONE small line (VWAP, OI, Funding, Health); the toolbar is one row (1m 5m 15m 1h 4h 1d, More, Layers, Fullscreen) and only ONE timeframe looks selected; Layers opens the Strategy tab; the drag bar is under the chart; the strategy row is the only picker and reaches Let the read choose, Custom and all 16 strategies by mouse and by keyboard
+ *   P4 ONE small line (VWAP, OI, Funding, Health); the toolbar is one row (1m 5m 15m 1h 4h 1d, More, Layers, Fullscreen) and only ONE timeframe looks selected; Layers opens its own list on the chart (since #3570); the drag bar is under the chart; the strategy row is the only picker and reaches Let the read choose, Custom and all 16 strategies by mouse and by keyboard
  *   P5 (390 x 844) the tab strip starts at y 688 or higher up (600 before #3566); at least TWO lines (48 px) of the open tab are above the bottom bar (PM decision 2026-12-25, picture 8 replaces the four-line rule); the chart and the verdict row are on the first screen; the verdict row keeps its height while data arrives; run counts and "How this page works" at the bottom
  *   P6 no sideways page scroll (also 320), no cut text and no layout shift (at most 0.1) over a load and a switch through all seven tabs
  *   P7 each verdict equals what its tab says
@@ -12,6 +12,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence, isPaidAiPath, assertNoUnstubbedPaidAi } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
+import { expectOneRow } from './_oneRow';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
@@ -98,11 +99,18 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
       await expect(page.locator('[data-arena-part="coin-grade-line"]').first(), 'Health is missing from the small line').toBeVisible(); expect(st.h, `the small line is ${st.h} px tall: more than one line`).toBeLessThanOrEqual(36);
       // the toolbar: one row, one selected timeframe, More, Layers, Fullscreen; Layers opens the Strategy tab
       const bar = page.locator('[data-arena-part="chart-controls"]').first();
-      expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the chart toolbar wraps to more than one row').toBeLessThanOrEqual(56);
+      await expectOneRow(bar, 'the chart toolbar wraps to more than one row');
       const looksOn = await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|30m|1h|2h|4h|1d|1w|1M|More)/.test(t)));
       expect(looksOn.length, `${looksOn.length} timeframe buttons look selected: ${JSON.stringify(looksOn)}`).toBe(1);
       await expect(bar.locator('.klc-more-btn'), 'More is missing').toBeVisible(); await expect(bar.locator('.klc-layers-btn'), 'Layers is missing').toBeVisible(); await expect(bar.locator('.klc-fullscreen-btn').first(), 'Fullscreen is missing').toBeVisible();   /* #3570: up to 640 px the button is an icon and its words (.klc-fs-text) are hidden */
-      await tab(page, 'market').click(); await bar.locator('.klc-layers-btn').click(); await page.waitForTimeout(900); expect(await selected(page, 'strategy'), 'Layers did not open the Strategy tab').toBe(true);
+      /* RE-ANCHORED 26 Dec (PM, from the code): since #3570 (pictures 11 and 12) the phone Layers button opens its OWN list on the chart (a dialog, "Show on the chart", KLineProChart phoneMenu 'layers') and no longer opens the Strategy tab. */
+      await tab(page, 'market').click(); const layersBtn = bar.locator('.klc-layers-btn'); await layersBtn.click(); await page.waitForTimeout(900);
+      const menu = page.locator('.klc-pmenu-layers[role="dialog"]'); await expect(menu, 'Layers did not open its list on the chart').toBeVisible();
+      expect(await layersBtn.getAttribute('aria-expanded'), 'the Layers button does not say it is open').toBe('true');
+      expect((await menu.locator('.klc-pmenu-title').innerText()).trim(), 'the Layers list has no title').not.toBe('');
+      expect(await menu.locator('.klc-pmenu-row').count(), 'the Layers list has fewer than four entries (EMA, RSI, S/R, Structure at least)').toBeGreaterThanOrEqual(4);
+      await page.keyboard.press('Escape'); await page.waitForTimeout(500); await expect(menu, 'Escape did not close the Layers list').toBeHidden();
+      expect(await layersBtn.getAttribute('aria-expanded'), 'the Layers button still says it is open after the list closed').toBe('false');
       expect(await page.locator('.klc-resize-handle').first().isVisible(), 'the drag bar is not drawn under the chart').toBe(true);
       const tops = await page.evaluate(() => { const top = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }; return { chart: top('[data-arena-part="chart"]'), strat: top('[data-arena-part="strategy-picker"]') }; });
       expect(tops.strat!, 'the strategy row is under the chart').toBeGreaterThan(tops.chart!);
@@ -183,7 +191,7 @@ for (const who of WHOS) for (const w of [390, 430, 500]) if ((!process.env.AUDIT
     for (const want of ['1m', '5m', '15m', '1h', '4h', '1d']) { const x = shown.find((s) => s.t === want); expect(x, `${want} is not drawn in the toolbar at ${w} px (drawn: ${JSON.stringify(names)})`).toBeTruthy(); expect(x!.left, `${want} starts off the left edge`).toBeGreaterThanOrEqual(0); expect(x!.right, `${want} ends past the right edge (${x!.right} > ${w})`).toBeLessThanOrEqual(w); }
     for (const re of [/^More/, /Layers/, /Fullscreen/]) expect(shown.some((s) => re.test(s.t) && s.right <= w && s.left >= 0), `${re} is not on screen at ${w} px (drawn: ${JSON.stringify(names)})`).toBe(true);
     for (const re of [/^EMA ribbon/i, /^RSI/i, /^S\/R/i, /^Structure/i]) expect(shown.some((s) => re.test(s.t)), `${re} is drawn in the phone toolbar at ${w} px (drawn: ${JSON.stringify(names)})`).toBe(false);
-    expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the toolbar is more than one row').toBeLessThanOrEqual(56);
+    await expectOneRow(bar, 'the toolbar is more than one row');
     const tf = bar.locator('.klc-tf-btn', { hasText: /^1h$/ }).first(); await tf.click({ timeout: 8_000 }); await page.waitForTimeout(1500);
     expect(await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|1h|2h|4h|1d|1w|1M)$/.test(t))), 'after a real tap on 1h only 1h looks selected').toEqual(['1h']);
   } finally { await ctx.close().catch(() => {}); }
