@@ -31,6 +31,9 @@ for (const lang of ['en', 'ru'] as const) for (const mode of ['same-day', 'next-
       const frames = await page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames); expect(frames.length, 'CONTROL: the card was seen').toBeGreaterThan(3);
       const first = frames[0], last = frames[frames.length - 1]; const maxH = Math.max(...frames.map((f) => f.h)), minH = Math.min(...frames.map((f) => f.h));
       say(`${lang} ${mode}: first frame at ${first.t} ms: height ${first.h}, holiday row ${first.row}; last frame at ${last.t} ms: height ${last.h}, holiday row ${last.row}; heights seen ${minH} to ${maxH}; ${frames.length} frames; hydration errors: ${errors.length}${errors[0] ? ' (' + errors[0] + ')' : ''}`);
+      const timeline: string[] = []; for (const f of frames) { const prev = timeline.length ? timeline[timeline.length - 1] : ''; const s = `${f.h}/${f.row ? 'row' : '-'}`; if (!prev.startsWith(s + '@')) timeline.push(`${s}@${f.t}ms`); }
+      say(`${lang} ${mode}: timeline (height/holiday row @ time of the change): ${timeline.slice(0, 14).join(' ')}`);
+      const cardHtml = await page.evaluate(() => (document.querySelector('.sc-wrap') as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 260) ?? ''); say(`${lang} ${mode}: the card text at the end: ${cardHtml}`);
       const serverHtml = await (await page.request.get('/briefing')).text(); say(`${lang} ${mode}: the server's own HTML carries the holiday text: ${HOLIDAY_TEXT.test(serverHtml)}`);
       const shot = await page.screenshot({ fullPage: false }).catch(() => null); if (shot) await test.info().attach(`briefing-${lang}-${mode}`, { body: shot, contentType: 'image/png' });
       expect(HOLIDAY_TEXT.test(serverHtml) || first.row, 'CONTROL: the server is on a holiday (the fake clock took)').toBe(true);
