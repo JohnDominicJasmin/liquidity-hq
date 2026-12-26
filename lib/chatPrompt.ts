@@ -236,7 +236,7 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
       : ctx.cvdDivergence === 'bearish' ? 'BEARISH - price rising but net selling rising (distribution)' : 'None'),
     ln('MA20 (15m)', ctx.ma20 != null ? fmtPrice(ctx.ma20) : '-'),
     ln('Vol ratio', ctx.volRatio != null ? ctx.volRatio.toFixed(2) + 'x' : '-'),
-    ln('CVD (200)', ctx.cvd != null ? (ctx.cvd >= 0 ? '+' : '-') + (Math.abs(ctx.cvd) / 1000).toFixed(1) + 'K' : '-'),
+    ln('CVD (1h)', ctx.cvd != null ? (ctx.cvd >= 0 ? '+' : '-') + (Math.abs(ctx.cvd) / 1000).toFixed(1) + 'K' : '-'),
     ln('Funding', or(ctx.funding)),
     ln('Open Interest', ctx.oi != null ? '$' + (ctx.oi / 1e9).toFixed(2) + 'B' : '-'),
     ln(ctx.ratioVenue ? `Long/Short % (${ctx.ratioVenue}, accounts, 1h)` : 'Long/Short %', ctx.longRatio != null ? (ctx.longRatio * 100).toFixed(1) + '% / ' + ((ctx.shortRatio ?? 0) * 100).toFixed(1) + '%' + ratioNote(ctx.longRatio, ctx.shortRatio ?? 0) : '-'),

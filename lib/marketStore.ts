@@ -51,10 +51,12 @@ export interface CoinData {
   rsiDaily: number | null;   // 1D RSI - long-term bias signal
   rsiWeekly: number | null;  // 1W RSI - long-term bias signal
   rsiMonthly: number | null; // 1M RSI - long-term bias signal
-  /* cumulative volume delta */
+  /* CVD (row 225, lib/cvdRule.ts): the last closed hour's net taker volume in quote currency, from the snapshot's 15-minute candles; null = unknown */
   cvd: number | null;
-  /* CVD vs price divergence signal */
+  /* the hourly divergence of that hour: price moved 1.5% or more against the net taker flow */
   cvdDivergence: 'bullish' | 'bearish' | null;
+  /* sellers into strength over the last closed 12 hours (price up 1% or more, takers net selling); the distribution score's input. null = unknown */
+  sellers12h?: boolean | null;
   /* volume profile */
   poc: number | null;   // Point of Control - price with most volume
   vah: number | null;   // Value Area High (top of 70% vol range)

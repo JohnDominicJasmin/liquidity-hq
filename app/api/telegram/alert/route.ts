@@ -7,8 +7,9 @@ import { T } from '@/lib/tables';
 import { isDeadChatReason } from '@/lib/telegramDeadChat';
 import { formatAlertTally } from '@/lib/alertTally';
 import { isOutcomeTracked, persistAlertFires } from '@/lib/alertOutcomes';
-import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS, COIN_LABELS, COINS, OKX_SYMS, symbolDenominationFactor } from '@/lib/coins';
+import { BINANCE_SYMS, BYBIT_SYMS, COIN_LABELS, COINS, OKX_SYMS, symbolDenominationFactor } from '@/lib/coins';
 import { computeDistributionScore, DistributionInputs } from '@/lib/distribution';
+import { takerWindow, hourDivergence, sellersIntoStrength, CVD_HOUR_CANDLES, SELLERS_WINDOW_CANDLES } from '@/lib/cvdRule';
 import { bootstrapReadings, trendBetween } from '@/lib/oiTrendWindow';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { checkCronAuth } from '@/lib/cronAuth';
@@ -820,10 +821,27 @@ const runCounters = { bybitKlineCalls: 0, candleCacheHits: 0 };
 /* One request per coin per pass for Bybit's 5-minute open-interest series: checkOISpike and checkDistribution asked for the same URL
    (same symbol, intervalTime=5min, limit=13) independently. Cleared with the counters at the start of every pass. */
 const bybitOi5mThisPass = new Map<string, Promise<{ result?: { list?: Array<Record<string, unknown>> } } | null>>();
+/* Row 225: ONE read per coin per pass of the Binance futures 15-minute candles both CVD readings take (lib/cvdRule.ts): the hourly
+   divergence (checkCVD) and the 12-hour "sellers into strength" (checkDistribution). The same candles and the same rule as the site's
+   snapshot, so the alert and the chip cannot disagree. 49 rows: the 48 closed ones of the 12-hour window, and the forming one. */
+const futures15mThisPass = new Map<string, Promise<unknown[][] | null>>();
+function futures15m(sym: string): Promise<unknown[][] | null> {
+  let p = futures15mThisPass.get(sym);
+  if (!p) {
+    p = exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=15m&limit=${SELLERS_WINDOW_CANDLES + 1}`,
+      { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
+      .then(async r => (r.ok ? (await r.json()) as unknown[][] : null))
+      .then(rows => (Array.isArray(rows) ? rows : null))
+      .catch(() => null);
+    futures15mThisPass.set(sym, p);
+  }
+  return p;
+}
 function resetRunCounters(): void {
   runCounters.bybitKlineCalls = 0;
   runCounters.candleCacheHits = 0;
   bybitOi5mThisPass.clear();
+  futures15mThisPass.clear();
   passBybit.refused = {}; passBybit.retried = 0; passBybit.rescued = 0; passBybit.fallbackOkx = 0; passBybit.sleptMs = 0;
 }
 
@@ -1430,64 +1448,23 @@ async function checkOISpike(stamp: string, prices: Record<string, number>, queue
 /* ════════════════════════════════════════
    7. CVD DIVERGENCE
    ════════════════════════════════════════ */
-interface TakerVolItem { buyVol: string; sellVol: string; timestamp: number }
-
 async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCounts): Promise<string[]> {
   const fired: string[] = [];
-  /* SKIP A COIN SPOT CANNOT ANSWER FOR, INSTEAD OF ASKING AND COUNTING A SKIP.
-   *
-   * This check needs BOTH legs, and the first is Binance SPOT klines while `BINANCE_PERP` is just
-   * an alias for `BINANCE_SYMS` - a FUTURES map built from `fapi/v1/exchangeInfo`. `SPXUSDT` is on
-   * futures and not on spot, so that leg was a guaranteed 400 and `noteSkip` fired for SPX on every
-   * single run of the cron.
-   *
-   * Two reasons that is worth a line rather than leaving it to fail:
-   *
-   *   1. `skipCounts` exists to report TRANSIENT upstream trouble (#1270). A permanently impossible
-   *      request inflates it every run, which makes the number less useful for the thing it is for -
-   *      a real Binance outage now has to be spotted against a non-zero floor.
-   *   2. It spends a request and 7s of timeout budget on an answer that cannot exist.
-   *
-   * SPX genuinely has no CVD under this definition, because the spot klines leg has no source. That
-   * is a gap, not a fix - recorded here and on the PR rather than papered over with the futures
-   * klines, which would change what the number MEANS for one coin out of 46. */
-  const cvdCoins = Object.entries(BINANCE_PERP)
-    .filter(([coin]) => BINANCE_SPOT_SYMS[coin] !== undefined);
-  await runBatched(cvdCoins.map(([coin, sym]) => async () => {
+  /* ROW 225: THE SITE'S RULE, FROM THE SAME CANDLES (lib/cvdRule.ts). This paired Binance SPOT hourly candles (the last hourly close to
+     the price now, so five minutes of price at :05) with FUTURES taker volume over the last twelve 5-minute periods: two venues and two
+     different windows. Now both legs are the last 4 CLOSED 15-minute futures candles, the hour the site's CVD chip shows, so every
+     futures coin has one (SPX included, which spot never listed). One request per coin per pass, shared with checkDistribution. */
+  await runBatched(Object.entries(BINANCE_PERP).map(([coin, sym]) => async () => {
     try {
-      const [kRes, tvRes] = await Promise.allSettled([
-        exchangeFetch(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=1h&limit=2`, { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
-        // #1266: was /futures/data/takerBuySellVol - that's the COIN-M (dapi)
-        // path, which 404s on fapi (USD-M) for every symbol, every time.
-        // Confirmed live: this was a 100% failure, not intermittent - CVD
-        // never actually ran. /futures/data/takerlongshortRatio is the
-        // correct USD-M path, verified live to return the same buyVol/
-        // sellVol/timestamp shape TakerVolItem already expects below.
-        exchangeFetch(`https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=${sym}&period=5m&limit=12`, { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
-      ]);
-      // One skip per coin if either leg failed, not one per endpoint - both
-      // legs feed the SAME check for this coin, so counting each separately
-      // would double-count a single skipped CVD check as two.
-      if (kRes.status !== 'fulfilled' || !kRes.value.ok || tvRes.status !== 'fulfilled' || !tvRes.value.ok) {
-        noteSkip(skipCounts, 'binance');
-        return;
-      }
-
-      const klines  = await kRes.value.json() as Array<unknown[]>;
-      const tvData  = await tvRes.value.json() as TakerVolItem[];
-      if (klines.length < 2 || tvData.length < 6) return;
-
-      const prevClose      = parseFloat(klines[0][4] as string);
-      const currClose      = parseFloat(klines[1][4] as string);
-      const priceChangePct = (currClose - prevClose) / prevClose * 100;
-
-      let totalBuy = 0, totalSell = 0;
-      for (const item of tvData) { totalBuy += parseFloat(item.buyVol); totalSell += parseFloat(item.sellVol); }
-      const netCVD = totalBuy - totalSell;
+      const rows = await futures15m(sym);
+      if (!rows) { noteSkip(skipCounts, 'binance'); return; }
+      const hour = takerWindow(rows, CVD_HOUR_CANDLES);
+      if (!hour) return;
+      const div = hourDivergence(hour);
+      const priceChangePct = hour.pricePct;
       const label  = LABELS[coin];
-      const THRESH = 1.5;
 
-      if (priceChangePct > THRESH && netCVD < 0 && !onCooldown(`cvd_bear_${coin}`, CD.cvd)) {
+      if (div === 'bearish' && !onCooldown(`cvd_bear_${coin}`, CD.cvd)) {
         queue.push({
           coin, dir: 'short', ruleKey: 'cvd', name: `${label} bearish CVD divergence`,
           title: `Bearish CVD Divergence`,
@@ -1495,7 +1472,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
         });
         markSent(`cvd_bear_${coin}`); fired.push(`${label} bearish CVD divergence`);
       }
-      if (priceChangePct < -THRESH && netCVD > 0 && !onCooldown(`cvd_bull_${coin}`, CD.cvd)) {
+      if (div === 'bullish' && !onCooldown(`cvd_bull_${coin}`, CD.cvd)) {
         queue.push({
           coin, dir: 'long', ruleKey: 'cvd', name: `${label} bullish CVD divergence`,
           title: `Bullish CVD Divergence`,
@@ -2076,7 +2053,7 @@ async function checkSqueezeAlerts(
    Server-side twin of the Dashboard's Distribution Tracker. Scoring lives in
    lib/distribution.ts (shared with the client) - this function only derives
    the inputs from Binance futures data: 1h klines carry taker-buy volume
-   (field 9) for the sell-flow + CVD proxy, topLongShortPositionRatio gives
+   (field 9) for the sell-flow, the 15-minute ones (lib/cvdRule.ts) for sellers into strength, topLongShortPositionRatio gives
    whale positioning, funding from
    frMap. The OI trend is the one exception: it comes from BYBIT, through the
    same bootstrapReadings + trendBetween the dashboard uses, so the two cannot
@@ -2136,13 +2113,11 @@ async function checkDistribution(
         const tb5 = tbVols.slice(-5).reduce((a, b) => a + b, 0);
         const takerBuyRatio = v5 > 0 ? tb5 / v5 : null;
 
-        // CVD proxy over the last 12h: delta = taker buys − taker sells.
-        // Bearish divergence = price up over the window while net delta is selling.
-        const v12  = vols.slice(-12).reduce((a, b) => a + b, 0);
-        const tb12 = tbVols.slice(-12).reduce((a, b) => a + b, 0);
-        const base12 = closes[closes.length - 13];
-        const px12Pct = base12 > 0 ? (price - base12) / base12 * 100 : 0;
-        const cvdDivergence: 'bearish' | null = (px12Pct >= 1 && (2 * tb12 - v12) < 0) ? 'bearish' : null;
+        /* Sellers into strength over the last closed 12 hours (row 225): the site's distribution input, the same rule from the same
+           15-minute candles (lib/cvdRule.ts). It read the hourly candles here (13 back to the forming one) and the site the hourly
+           CVD divergence instead; null when the candles did not come, so the score counts it as missing rather than as "not seen". */
+        const half = takerWindow(await futures15m(sym), SELLERS_WINDOW_CANDLES);
+        const sellers12h = half ? sellersIntoStrength(half) : null;
 
         /* OI trend vs price: ONE SOURCE, ONE WINDOW and ONE CODE PATH with the dashboard (#1617 the rule, #1696 the source).
            bootstrapReadings takes Bybit's newest OI point and the one exactly 60 minutes before it, pairs each with the open of the
@@ -2174,7 +2149,7 @@ async function checkDistribution(
 
         const res = computeDistributionScore({
           change24hPct,
-          cvdDivergence,
+          sellers12h,
           takerBuyRatio,
           oiTrend,
           whaleLongRatio,
