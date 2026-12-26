@@ -24,10 +24,24 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:
  *   REVOKED a chat that said /stop, blocked the bot, or can no longer receive (the alert run's dead chats) is noted with the time, and a value made before that is refused.
  * Both live in this process for RESTORE_TTL_MS (the webhook, the alert run and this route are one service). A restart inside that minute forgets them; the row guard
  * (empty chat, same updated_at, same account, no other account holding the chat) still holds then. */
-const store = ((globalThis as { __lhqTgRestore?: { used: Map<string, number>; revoked: Map<string, number> } }).__lhqTgRestore ??= { used: new Map(), revoked: new Map() });
+const store = ((globalThis as { __lhqTgRestore?: { used: Map<string, number>; revoked: Map<string, number>; linked: Map<string, { userId: string; at: number }> } }).__lhqTgRestore ??= { used: new Map(), revoked: new Map(), linked: new Map() });
+store.linked ??= new Map();
 function prune(nowMs: number) {
   for (const [k, until] of store.used) if (until < nowMs) store.used.delete(k);
   for (const [k, at] of store.revoked) if (at + RESTORE_TTL_MS < nowMs) store.revoked.delete(k);
+  for (const [k, v] of store.linked) if (v.at + RESTORE_TTL_MS < nowMs) store.linked.delete(k);
+}
+/** The bot linked this chat to this account (a confirmed code): a signal no browser can write, used to tell a real new link from a moved timestamp. */
+export function noteChatLinked(chatId: string | number, userId: string, nowMs: number = Date.now()): void {
+  const id = String(chatId).trim();
+  if (!id || !userId) return;
+  prune(nowMs);
+  store.linked.set(id, { userId: userId.toLowerCase(), at: nowMs });
+}
+/** True when the bot linked the chat to this account at or after `sinceMs`. */
+export function chatLinkedToSince(chatId: string, userId: string, sinceMs: number): boolean {
+  const v = store.linked.get(chatId);
+  return !!v && v.userId === userId.toLowerCase() && v.at >= sinceMs;
 }
 /** A chat stopped receiving by its own choice or for good: a restore value made before now must not bring it back. */
 export function noteChatRevoked(chatId: string | number, nowMs: number = Date.now()): void {

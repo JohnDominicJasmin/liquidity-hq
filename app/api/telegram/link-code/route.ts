@@ -7,7 +7,7 @@ import { makeLinkCode } from '@/lib/telegramLinkCode';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { getEntitlementStatus } from '@/lib/entitlements';
-import { sealRestore, openRestore, chatRevokedSince, spendRestore } from '@/lib/telegramRestore';
+import { sealRestore, openRestore, chatRevokedSince, chatLinkedToSince, spendRestore } from '@/lib/telegramRestore';
 
 export const dynamic = 'force-dynamic';
 
@@ -201,11 +201,19 @@ export async function PATCH(req: NextRequest) {
     if (chatRevokedSince(claim.chatId, claim.issuedAt)) {
       /* Only what THIS Undo wrote is taken back: the row must still carry this write's own updated_at, so a link the same account made again a moment later is never wiped (PM). */
       const callerId = auth.user.id;
-      const takeBack = async () => {
-        if (!restoredAt) return { error: new Error('no updated_at from the restore') };
-        const { error: e } = await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() })
-          .eq('user_id', callerId).eq('telegram_chat_id', claim.chatId).eq('updated_at', restoredAt);
-        return { error: e };
+      /* No row matched by this write's updated_at: either the bot really linked the chat to this account again (kept), or the timestamp was moved by the browser (the row's
+         timestamp alone is not a guard), so the chat is cleared by account and chat. The bot's own note of a confirmed link decides, never the timestamp. */
+      const takeBack = async (): Promise<{ error: unknown }> => {
+        if (restoredAt) {
+          const { data: hit, error: e } = await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() })
+            .eq('user_id', callerId).eq('telegram_chat_id', claim.chatId).eq('updated_at', restoredAt).select('user_id');
+          if (e) return { error: e };
+          if (Array.isArray(hit) && hit.length > 0) return { error: null };
+        }
+        if (chatLinkedToSince(claim.chatId, callerId, claim.issuedAt)) return { error: null };   // a real new link by the bot: kept
+        const { error: e2 } = await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() })
+          .eq('user_id', callerId).eq('telegram_chat_id', claim.chatId);
+        return { error: e2 };
       };
       /* A failed take-back is not silent: tried once more, then logged and answered as a server error, never as a plain "not restorable" while the chat stays linked (PM). */
       let tb = await takeBack();

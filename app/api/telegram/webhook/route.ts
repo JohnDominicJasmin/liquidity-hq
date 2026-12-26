@@ -10,7 +10,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
 import { planKindOfRow } from '@/lib/paidPeriod';
-import { noteChatRevoked } from '@/lib/telegramRestore';
+import { noteChatRevoked, noteChatLinked } from '@/lib/telegramRestore';
 import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, BOT_PLAN_FREE, botStatusText } from '@/lib/telegramBotText';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 import { seedAlertDefaults } from '@/lib/alertDefaults';
@@ -369,6 +369,7 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     if (othersErr) throw new Error(othersErr.message);
     displaced = others?.length ?? 0;
   } catch (e) { console.error('[telegram/webhook] could not clear another account from this chat', e instanceof Error ? e.message : 'unknown'); }
+  finally { noteChatRevoked(chat.id); noteChatLinked(chat.id, claimed.user_id); }   // after the displacement too, whatever its result (#3622); the link is the bot's, for the Undo's take-back
   /* The default mutes (lib/alertDefaults.ts) before the first alert run can reach this chat; a failure leaves them to the next subscribe or the /alerts page. */
   if (!(await seedAlertDefaults(claimed.user_id)).ok) console.error('[telegram/webhook] default alert mutes not written; the /alerts page writes them');
   await answer(tgText('TG_WH_CONNECTED_SHORT', L.labels));
