@@ -162,7 +162,8 @@ export interface SettingsContextValue {
   // #1347 item 2: this is also StrategyPanel's Retry action once
   // settingsLoadStatus is 'error', so its own failure path must manage that
   // status too - see the sticky-'ready' comment on its implementation.
-  refresh:    () => Promise<void>;
+  /** True when the row was read and applied (a fresh read of the server's state); false when it failed or was superseded. */
+  refresh:    () => Promise<boolean>;
   // The save toast's "Try again" (owner, 2026-10-01, #1498): re-sends the
   // last save that failed on every attempt. A no-op when nothing failed.
   retrySave:  () => void;
@@ -178,7 +179,7 @@ export const SettingsContext = createContext<SettingsContextValue>({
   saveStatus: 'idle',
   update:     () => {},
   saveNow:    async () => false,
-  refresh:    async () => {},
+  refresh:    async () => false,
   retrySave:  () => {},
   chosen:     new Set<string>(),
 });

@@ -155,13 +155,15 @@ test('S1. the admin password sign-in sends the human-check token', () => {
 const HOOK = read('app/api/telegram/webhook/route.ts');
 test('S2. /stop answers "could not save" when the save failed', async () => {
   const block = cut(HOOK, /if \(\/\^\\\/stop\(@\\w\+\)\?\$\/i\.test\(text\)\) \{/);
-  const said: string[] = [];
+  const said: string[] = []; const notes: string[] = [];
   const fn = run<() => Promise<void>>(`${strip(`async function f(): Promise<void> { ${block} }`)}\nreturn f;`, scopeOf({
     text: '/stop', chat: { id: 7 }, T: { user_settings: 'user_settings' }, pageButton: () => ({}), BOT_SAVE_FAILED,
     getSupabaseAdmin: () => ({ from: () => ({ update: () => ({ eq: async () => ({ error: { message: 'db down' } }) }) }) }),
     say: async (t: string) => { said.push(t); },
+    noteChatRevoked: (id: unknown) => { notes.push(String(id)); },   // #3622: /stop notes the chat before its clear, so an Undo made earlier cannot bring it back
   }));
   await fn();
+  assert.deepEqual(notes, ['7'], '/stop must note the chat as revoked BEFORE its clear and not after a clear that failed (#3622)');
   assert.equal(said.length, 1, 'CONTROL: one reply');
   assert.doesNotMatch(said[0], /Disconnected/, `the chat is told "${said[0].slice(0, 40)}..." although the save failed`);
   assert.ok(said[0].includes(BOT_SAVE_FAILED), `the reply is "${said[0].slice(0, 50)}"`);

@@ -306,7 +306,10 @@ export default function AlertsPage() {
     let id: ReturnType<typeof setTimeout>;
     const tick = () => {
       attempts += 1;
-      refreshSettings();
+      /* A FRESH READ WHILE A CODE IS OUT IS THE SERVER'S TRUTH (PM's row, 2026-12-26): the mask of a disconnected chat (unlinkedChatId) exists for a LATE read that started
+         before the disconnect landed. A read made while a new code is out started long after it, so it lifts the mask: linking the SAME chat again shows Connected at once,
+         even when the settings read right after the disconnect had failed. */
+      void refreshSettings().then(ok => { if (ok) setUnlinkedChatId(null); }).catch(() => {});
       id = setTimeout(tick, attempts > LINK_POLL_MAX ? LINK_POLL_MS * 5 : LINK_POLL_MS);
     };
     id = setTimeout(tick, LINK_POLL_MS);
@@ -746,40 +749,90 @@ export default function AlertsPage() {
   /* 142au: one tap used to unlink, and reconnecting is the whole flow again. */
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
-  /* Q4 (PM's review, 2026-12-25): the disconnect can run when the page closes (the undo toast flushes on pagehide), so its token is fetched when the person confirms, and the request is sent with
-     keepalive: an await before it, or a request without keepalive, died with the page. */
-  const disconnectTokenRef = useRef<string | null>(null);
-  const disconnectTelegram = async () => {
+  /* ROW 116 (PM, 2026-12-26): THE DISCONNECT IS SENT AT THE CONFIRM, while the page is alive. It used to wait for the six-second Undo and go out as the page closed (pagehide),
+     and a request sent from a closing page cannot be trusted: QA's run 51863563398 lost 4 of 10 with the request already made. Now the card changes at once AND the DELETE goes
+     out at once; a failure puts the card back with ALERTS_DISCONNECT_FAILED. The Undo toast is unchanged (six seconds, same text): Undo asks the server to put the link back
+     (PATCH, with the sealed value the DELETE returned; lib/telegramRestore.ts), and leaving, closing or doing nothing sends nothing. Undo before the DELETE has answered waits for
+     the answer first. A refused or failed put-back says so and leaves the card at Not connected, which is then true.
+     Q11 (row 123) holds: the chat being removed is masked from the confirm (unlinkedChatId), so a late settings read cannot show Connected; a put-back that worked lifts the mask. */
+  const disconnectReqRef = useRef<Promise<{ ok: boolean; restore: string | null }> | null>(null);
+  const disconnectToastLiveRef = useRef(false);   // the Undo on screen is this disconnect's (another Undo started on the page ends it)
+  const afterDisconnectReadRef = useRef<Promise<void> | null>(null);   // the settings read after the DELETE; the read after a put-back starts only once it is over (reads are applied in the order they answer)
+  const sendDisconnect = async (chatBefore: string | null): Promise<{ ok: boolean; restore: string | null }> => {
     setDisconnecting(true);
-    setDisconnectError('');
     try {
-      const chatBefore = settings.telegram_chat_id ?? null;
-      const token = disconnectTokenRef.current ?? await getAuthToken();
+      const token = await getAuthToken();
+      if (!token) throw new Error('no token');
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        keepalive: true,
+        headers: { Authorization: `Bearer ${token}` },
+        keepalive: true,   // a person can confirm and leave within half a second, while this is still on its way (PM)
+        signal: deadlineSignal(15_000),
+      });
+      const d = await res.json() as { ok?: boolean; restore?: unknown };
+      if (!res.ok || !d.ok) throw new Error('disconnect failed');
+      /* the answer decides; the settings read after it is on its own, so a slow or failed read neither delays Undo nor reads as a failed disconnect (the mask covers the card) */
+      afterDisconnectReadRef.current = Promise.resolve().then(() => refreshSettings()).then(() => undefined, () => undefined);
+      return { ok: true, restore: typeof d.restore === 'string' ? d.restore : null };
+    } catch {
+      /* the card goes back: the mask is lifted, the toast (if still this one) is closed, the error shows on the Connected card */
+      if (chatBefore) setUnlinkedChatId(prev => (prev === chatBefore ? null : prev));
+      reportShownHttp('alerts', 'ALERTS_DISCONNECT_FAILED', null);
+      setDisconnectError(t('ALERTS_DISCONNECT_FAILED'));
+      if (disconnectToastLiveRef.current) undo.undoNow();
+      setDisconnectPending(false);
+      return { ok: false, restore: null };
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
+  /* The Undo of the toast, and of Connect Telegram while the toast is up. */
+  const undoDisconnect = async () => {
+    disconnectToastLiveRef.current = false;
+    const req = disconnectReqRef.current;
+    disconnectReqRef.current = null;
+    if (!req) { setDisconnectPending(false); return; }
+    const r = await req;   // Undo before the DELETE answered: its answer first
+    if (!r.ok) { setDisconnectPending(false); return; }   // nothing was disconnected; the card is already back
+    try {
+      if (!r.restore) throw new Error('no restore value');
+      const token = await getAuthToken();
+      if (!token) throw new Error('no token');
+      const res = await fetch('/api/telegram/link-code', {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ restore: r.restore }),
         signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean };
-      if (!res.ok || !d.ok) throw new Error('disconnect failed');
-      if (chatBefore) setUnlinkedChatId(chatBefore);
-      await refreshSettings();
+      if (!res.ok || !d.ok) throw new Error('restore refused');
+      setUnlinkedChatId(null);
     } catch {
-      reportShownHttp('alerts', 'ALERTS_DISCONNECT_FAILED', null);
-      setDisconnectError(t('ALERTS_DISCONNECT_FAILED'));
+      reportShownHttp('alerts', 'ALERTS_UNDO_DISCONNECT_FAILED', null);
+      setLinkError(t('ALERTS_UNDO_DISCONNECT_FAILED'));
+      setDisconnectPending(false);
+      return;
     }
-    setDisconnecting(false);
+    /* put back: the card is Connected again as soon as the settings hold the chat. The read is on its own, after the read the DELETE started, so that older read cannot land last. */
     setDisconnectPending(false);
+    const earlier = afterDisconnectReadRef.current;
+    afterDisconnectReadRef.current = null;
+    void (async () => { try { if (earlier) await earlier; await refreshSettings(); } catch { /* the next read shows it */ } })();
   };
 
-  /* The sheet's Disconnect: the card changes now, the real disconnect runs when the six seconds are up. Undo puts the card back, nothing was sent; so does Connect Telegram while the toast is up (PM: it keeps the existing connection and burns no new code). */
+  /* The sheet's Disconnect: the card changes now and the DELETE goes now; the toast offers the Undo for six seconds. Connect Telegram while the toast is up means Undo (PM: it keeps
+     the existing connection and burns no new code). */
   const confirmDisconnectNow = () => {
     setConfirmDisconnect(false);
     setDisconnectError('');
+    setLinkError('');
+    const chatBefore = settings.telegram_chat_id || null;
+    if (chatBefore) setUnlinkedChatId(chatBefore);
     setDisconnectPending(true);
-    void getAuthToken().then(tok => { disconnectTokenRef.current = tok ?? null; }).catch(() => {});
-    undo.start(disconnectTelegram, () => setDisconnectPending(false), 'telegram');
+    disconnectReqRef.current = sendDisconnect(chatBefore);
+    disconnectToastLiveRef.current = true;
+    undo.start(() => { disconnectToastLiveRef.current = false; disconnectReqRef.current = null; setDisconnectPending(false); }, () => { void undoDisconnect(); }, 'telegram');
   };
 
   const botLink = botUsername ? `https://t.me/${botUsername}` : null;
