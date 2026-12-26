@@ -17,6 +17,7 @@ import { COINS, type CoinId } from './coins.ts';
 import { priceText as fmtPrice, signedUsd } from './numberFormat.ts';
 import { INDICATOR_SETTINGS_RULE, INDICATOR_SETTINGS_SHAPE } from './indicatorSettingsText.ts';
 import { ratioNote } from './crowding.ts';
+import { maxPainExpiryText } from './maxPainExpiry.ts';
 
 export interface ChatContext {
   coin: CoinId;
@@ -32,7 +33,7 @@ export interface ChatContext {
   basisPct?: number;
   bidWalls?: number[];
   fng?: number; fngLabel?: string; btcDom?: number;
-  btcPcRatio?: number; btcMaxPain?: number;
+  btcPcRatio?: number; btcMaxPain?: number; btcMaxPainExpiry?: number;
   stablecoinSupply?: number; stablecoinChg30d?: number; etfNetFlow?: number; ethEtfNetFlow?: number; btcExchangeNetFlow?: number;
   /** The settled US session (YYYY-MM-DD) each ETF figure belongs to; a figure without its day is not sent (#1651 L117). */
   etfFlowDate?: string; ethEtfFlowDate?: string;
@@ -119,7 +120,7 @@ export function parseChatContext(raw: unknown): ChatContext | null {
     squeeze: str(r.squeeze, 80), basisPct: num(r.basisPct),
     bidWalls: Array.isArray(r.bidWalls) ? r.bidWalls.map(num).filter((x): x is number => x !== undefined).slice(0, 5) : undefined,
     fng: num(r.fng), fngLabel: str(r.fngLabel, 40), btcDom: num(r.btcDom),
-    btcPcRatio: num(r.btcPcRatio), btcMaxPain: num(r.btcMaxPain),
+    btcPcRatio: num(r.btcPcRatio), btcMaxPain: num(r.btcMaxPain), btcMaxPainExpiry: num(r.btcMaxPainExpiry),
     stablecoinSupply: num(r.stablecoinSupply), stablecoinChg30d: num(r.stablecoinChg30d), etfNetFlow: num(r.etfNetFlow), ethEtfNetFlow: num(r.ethEtfNetFlow),
     etfFlowDate: flowDay(r.etfFlowDate), ethEtfFlowDate: flowDay(r.ethEtfFlowDate),
     btcExchangeNetFlow: num(r.btcExchangeNetFlow),
@@ -250,7 +251,9 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     // BTC's option market says nothing direct about another coin's: only a BTC chat gets it (#1631 B).
     ...(isBtc ? [
       ln('BTC options put/call ratio', ctx.btcPcRatio != null ? ctx.btcPcRatio.toFixed(2) : '-'),
-      ln('BTC options max pain', ctx.btcMaxPain != null ? fmtPrice(ctx.btcMaxPain) : '-'),
+      ln('BTC options max pain', ctx.btcMaxPain != null
+        ? fmtPrice(ctx.btcMaxPain) + (maxPainExpiryText(ctx.btcMaxPainExpiry) ? ` (expiry ${maxPainExpiryText(ctx.btcMaxPainExpiry)})` : '')
+        : '-'),
     ] : []),
     ln('Stablecoin supply', ctx.stablecoinSupply != null
       ? '$' + ctx.stablecoinSupply.toFixed(1) + 'B' + (ctx.stablecoinChg30d != null

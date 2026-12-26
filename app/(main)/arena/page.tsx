@@ -62,6 +62,7 @@ import ArenaSoundLink from '@/components/ArenaSoundLink';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { computeDistributionScore, distributionColor, DistributionInputs } from '@/lib/distribution';
+import { maxPainExpiryText } from '@/lib/maxPainExpiry';
 import { withAlpha } from '@/lib/color';
 import { PageHintBox, PageHintLink } from '@/components/PageHint';
 import StrategyPanel, { type RunKind } from '@/components/StrategyPanel';
@@ -1657,7 +1658,9 @@ function ArenaContent() {
     const pcRatio = store.btcPcRatio != null
       ? store.btcPcRatio.toFixed(2) + (store.btcPcRatio > 1.2 ? ' (bearish - more puts)' : store.btcPcRatio < 0.7 ? ' (bullish - more calls)' : ' (neutral)')
       : '-';
-    const maxPain = store.btcMaxPain != null ? '$' + store.btcMaxPain.toLocaleString() : '-';
+    const maxPain = store.btcMaxPain != null
+      ? '$' + store.btcMaxPain.toLocaleString() + (maxPainExpiryText(store.btcMaxPainExpiry) ? ` (expiry ${maxPainExpiryText(store.btcMaxPainExpiry)})` : '')
+      : '-';
 
     /* Exchange net flow */
     const exchangeNetFlow = store.btcExchangeNetFlow != null
