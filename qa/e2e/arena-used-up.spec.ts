@@ -2,7 +2,7 @@
  *   U1 used up (GET /api/grok answers quick 50/50, deep 10/10): at 390 and 768 a tap on Quick or Deep from another tab makes ZERO POSTs, opens the Read tab, shows the counts line below the app bar, and the buttons are aria-disabled and not disabled;
  *      at 1440 the line is not shown; the look: at 390 background, colour and opacity equal the same button with `disabled` (away and hovered, dark and light); from 981 the background equals it but the TEXT is the muted colour (differs from Ask LiquidityAI, 4.5:1 on its ground, icon opacity 0.5)
  *   U2 a 429 on the read: counts 49/9, tap Quick, the answer is 429 RATE_LIMIT: the AI read cell does not say "Unavailable"
- *   U3 the drag bar `div.klc-resize-handle`: 28 px high at 390 / 640 / 768, 16 px from 981; the chart block and the tab strip do not move (379 / 599.5 at 390 x 844 since #3570, was 371 / 589.5, 568 / 792.5 at 768 x 1024, as Dev measured on dev); arrows and a drag change the height
+ *   U3 the drag bar `div.klc-resize-handle`: 28 px high at 390 / 640 / 768, 16 px from 981; the chart block and the tab strip do not move (466.8 / 687.3 at 390 x 844 since #3566, was 379 / 599.5 since #3570 and 371 / 589.5 before it; 568 / 792.5 at 768 x 1024, as Dev measured on dev); arrows and a drag change the height
  *   U4 layout shift over a load and the seven tabs at 768 (360 / 390 / 430 are P6-P7 of arena-phone-layout)
  * NOT covered here: the setup chip's two places (needs the data path: funding 0.1%, long ratio 0.72, a 2-touch resistance within 0.8%); its absence from the toolbar up to 640 px and the six timeframes are P12 of arena-phone-layout. */
 import { test, expect, type Page } from '@playwright/test';
@@ -105,8 +105,9 @@ test('U2 390: a 429 on the read keeps the AI read cell\'s old word ("Not run yet
   } finally { await ctx.close().catch(() => {}); }
 });
 
-// 390 x 844 re-anchored 2026-12-25 for #3570 (phone header and toolbar, pictures 11 and 12): the chart block is 8 px taller (371 to 379) and the tab strip 10 px lower (589.5 to 599.5); measured on the PR head, run 51706629558. 768 is unchanged (tab strip within 2 px).
-const BASE: Record<string, { wrap: number; tab: number }> = { '390x844': { wrap: 379, tab: 599.5 }, '768x1024': { wrap: 568, tab: 792.5 } };
+// 390 x 844 re-anchored 2026-12-25 for #3570 (phone header and toolbar, pictures 11 and 12): the chart block was 8 px taller (371 to 379) and the tab strip 10 px lower (589.5 to 599.5); measured on the PR head, run 51706629558. 768 is unchanged (tab strip within 2 px).
+// 390 x 844 re-anchored again 2026-12-25 for #3566 (the chart starts taller: up to 640 px wide the canvas is max(old rule, 45svh); at 844 the canvas goes from 292 to 379.8, so everything under it moves down 87.8 px): chart block 379 -> 466.8, tab strip 599.5 -> 687.3. The numbers are the arithmetic of the PR's CSS rule and were MEASURED, signed in as the Pro fixture A, on dev df8b391ae (run 51718983836): 466.8 and 687.3, the drag bar 28 px, aria-valuenow 380. 768 x 1024 is above 640 px, so the new rule does not apply: 568 and 794.5 there, as before.
+const BASE: Record<string, { wrap: number; tab: number }> = { '390x844': { wrap: 466.8, tab: 687.3 }, '768x1024': { wrap: 568, tab: 792.5 } };
 for (const [w, h] of [[390, 844], [640, 900], [768, 1024], [981, 900], [1440, 900]] as Array<[number, number]>) test(`U3 ${w}x${h}: the drag bar height, nothing below it moves, arrows and drag change the height`, async ({ browser }) => {
   test.setTimeout(240_000);
   const { ctx, page } = await open(browser, w, h, 'dark', { qu: 3, ql: 50, du: 1, dl: 10 });
