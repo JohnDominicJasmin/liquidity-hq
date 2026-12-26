@@ -39,6 +39,7 @@ import { dateLocale } from '@/lib/dateLocale';
 import { ageLabel } from '@/lib/ageLabel';
 import { GEO_TAG_KEYS } from '@/lib/newsGeoLabels';
 import { notableSignals, notableEnglish, type Notable } from '@/lib/briefingSignals';
+import { cvdSourceExists } from '@/lib/cvdRule';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
 
@@ -174,7 +175,7 @@ function buildBriefingContext(
     const chg = c.change != null ? (c.change >= 0 ? '+' : '') + c.change.toFixed(2) + '%' : '-';
     const fr  = c.fundingRate != null ? (c.fundingRate * 100).toFixed(3) + '%' : '-';
     const rsi = c.rsi14 != null ? Math.round(c.rsi14) : '-';
-    const cvd = c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
+    const cvd = !cvdSourceExists(id) ? 'unavailable' : c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
     const oi  = c.oiTrend ?? '-';
     lines.push(`${id.toUpperCase()}: ${chg} | FR ${fr} | RSI ${rsi} | CVD ${cvd} | OI trend (60 min) ${oi}`);
   }

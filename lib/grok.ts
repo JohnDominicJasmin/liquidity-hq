@@ -486,7 +486,7 @@ export function buildPrompt(ctx: GrokContext): string {
     `RSI (14, 1h):  ${ctx.rsi1h}`,
     `RSI (14, 4h):  ${ctx.rsi4h}`,
     `RSI (14, 1D):  ${ctx.rsiDaily}`,
-    `CVD (last 200 trades):  ${ctx.cvd}`,
+    `CVD (1h):  ${ctx.cvd}`,
     `CVD Divergence:  ${ctx.cvdDivergence}`,
     `Absorption Detector (15M):  ${ctx.absorptionScore}`,
     '(Absorption = high volume + small candle bodies → big player absorbing orders. ACCUM = buyers absorbing sells, price should fall but holds → hidden accumulation. DISTRIB = sellers absorbing buys, price should rise but stalls → hidden distribution. Strong + CVD confirm + 1H confirm = high conviction.)',

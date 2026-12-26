@@ -17,6 +17,7 @@ import { COINS, type CoinId } from './coins.ts';
 import { priceText as fmtPrice, signedUsd } from './numberFormat.ts';
 import { INDICATOR_SETTINGS_RULE, INDICATOR_SETTINGS_SHAPE } from './indicatorSettingsText.ts';
 import { ratioNote } from './crowding.ts';
+import { cvdSourceExists, cvdUsdText, cvdDivergenceText } from './cvdRule.ts';
 
 export interface ChatContext {
   coin: CoinId;
@@ -232,11 +233,10 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     ln('24h Change', ctx.change != null ? pct(ctx.change, 2) : '-'),
     ln('High/Low', ctx.high != null && ctx.low != null ? `${fmtPrice(ctx.high)} / ${fmtPrice(ctx.low)}` : '-'),
     ln('RSI 15m/1h/4h/1D', [0, 1, 2, 3].map((i) => (rsi[i] != null ? (rsi[i] as number).toFixed(0) : '-')).join(' / ')),
-    ln('CVD Divergence', ctx.cvdDivergence === 'bullish' ? 'BULLISH - price falling but net buying rising'
-      : ctx.cvdDivergence === 'bearish' ? 'BEARISH - price rising but net selling rising (distribution)' : 'None'),
+    ln('CVD Divergence', !cvdSourceExists(ctx.coin) ? 'unavailable for this coin' : cvdDivergenceText(ctx.cvdDivergence, ctx.cvd != null)),
     ln('MA20 (15m)', ctx.ma20 != null ? fmtPrice(ctx.ma20) : '-'),
     ln('Vol ratio', ctx.volRatio != null ? ctx.volRatio.toFixed(2) + 'x' : '-'),
-    ln('CVD (200)', ctx.cvd != null ? (ctx.cvd >= 0 ? '+' : '-') + (Math.abs(ctx.cvd) / 1000).toFixed(1) + 'K' : '-'),
+    ln('CVD (1h)', !cvdSourceExists(ctx.coin) ? 'unavailable for this coin' : ctx.cvd != null ? cvdUsdText(ctx.cvd) : '-'),
     ln('Funding', or(ctx.funding)),
     ln('Open Interest', ctx.oi != null ? '$' + (ctx.oi / 1e9).toFixed(2) + 'B' : '-'),
     ln(ctx.ratioVenue ? `Long/Short % (${ctx.ratioVenue}, accounts, 1h)` : 'Long/Short %', ctx.longRatio != null ? (ctx.longRatio * 100).toFixed(1) + '% / ' + ((ctx.shortRatio ?? 0) * 100).toFixed(1) + '%' + ratioNote(ctx.longRatio, ctx.shortRatio ?? 0) : '-'),

@@ -1,6 +1,7 @@
 import { computeRSI14 } from './rsi.ts';
 import { detectPatterns } from './patterns.ts';
 import { notEnoughMovement } from './deadSeries.ts';
+import { cvdReadings } from './cvdRule.ts';
 
 /* Everything MarketProvider used to derive from a coin's 15-minute candles,
  * lifted out verbatim so app/api/market/snapshot can compute it once on the
@@ -14,7 +15,7 @@ import { notEnoughMovement } from './deadSeries.ts';
  *
  * Binance kline array indices, since they are otherwise unreadable:
  *   [1] open  [2] high  [3] low  [4] close
- *   [5] base volume     [7] quote volume     [9] taker buy base volume
+ *   [5] base volume     [7] quote volume     [9] taker buy base volume     [10] taker buy quote volume
  */
 
 export interface KlineMetrics {
@@ -27,6 +28,11 @@ export interface KlineMetrics {
   vwap: number | null;
   takerBuyRatio: number | null;
   chartPattern: string | null;
+  /** Row 225 (lib/cvdRule.ts): the last closed hour's net taker volume in quote currency, its divergence, and the 12-hour
+   *  "sellers into strength" reading, all from these same candles. Null = unknown (a Bybit candle has no taker split). */
+  cvd: number | null;
+  cvdDivergence: 'bullish' | 'bearish' | null;
+  sellers12h: boolean | null;
 }
 
 /** Volume-profile resolution. 60 buckets over the high-low range. */
@@ -147,5 +153,7 @@ export function computeKlineMetrics(allKlines: string[][]): KlineMetrics | null 
     volRatio: avg > 0 ? current / avg : 1,
     ma20, rsi14, poc, vah, val, vwap, takerBuyRatio,
     chartPattern: patterns.length > 0 ? patterns.join('; ') : null,
+    // Every candle given (up to 121), not the 100-candle metric window: the 12-hour reading needs 48 closed ones.
+    ...cvdReadings(allKlines),
   };
 }

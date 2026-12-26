@@ -62,6 +62,7 @@ import ArenaSoundLink from '@/components/ArenaSoundLink';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { computeDistributionScore, distributionColor, DistributionInputs } from '@/lib/distribution';
+import { cvdSourceExists, cvdUsdText, cvdDivergenceText } from '@/lib/cvdRule';
 import { withAlpha } from '@/lib/color';
 import { PageHintBox, PageHintLink } from '@/components/PageHint';
 import StrategyPanel, { type RunKind } from '@/components/StrategyPanel';
@@ -119,7 +120,7 @@ function detectPatterns(candles: Candle[]): string { return detectPatternsStr(ca
 function distInputsFromCoin(d: CoinData, belowVwap?: boolean | null): DistributionInputs {
   return {
     change24hPct:   d.change ?? null,
-    cvdDivergence:  d.cvdDivergence,
+    sellers12h:     d.sellers12h ?? null,
     takerBuyRatio:  d.takerBuyRatio,
     takerBasis:     d.takerBasis,
     oiTrend:        d.oiTrend,
@@ -1612,16 +1613,12 @@ function ArenaContent() {
     const numberFields = arenaNumberFields(coin, priceUnit);
 
 
-    /* CVD */
-    const cvd = coin?.cvd != null
-      ? (coin.cvd >= 0 ? '+' : '') + (coin.cvd / 1000).toFixed(1) + 'K'
-        + (coin.cvd > 0 ? ' (net buying)' : ' (net selling)')
+    /* CVD: the last closed hour (lib/cvdRule.ts). A coin with no Binance candles cannot have one, and the AI is told so rather than "-". */
+    const cvdPossible = cvdSourceExists(selectedCoin);
+    const cvd = !cvdPossible ? 'unavailable for this coin' : coin?.cvd != null
+      ? cvdUsdText(coin.cvd) + (coin.cvd > 0 ? ' (net buying)' : ' (net selling)')
       : '-';
-    const cvdDivergence = coin?.cvdDivergence
-      ? coin.cvdDivergence === 'bullish'
-        ? 'BULLISH DIVERGENCE DETECTED - price falling but net buying rising (smart money accumulating)'
-        : 'BEARISH DIVERGENCE DETECTED - price rising but net selling rising (distribution)'
-      : 'None';
+    const cvdDivergence = !cvdPossible ? 'unavailable for this coin' : cvdDivergenceText(coin?.cvdDivergence, coin?.cvd != null);
 
     /* Basis */
     const basis = coin?.perpPrice != null && coin?.price
@@ -1895,7 +1892,7 @@ function ArenaContent() {
       setupScan: (() => {
         const sq = computeSqueezeScore(coin);
         const oiChip  = coin?.oiTrend   ? { strong_up: 'Open Int ↑↑', weak_up: 'Open Int ↑', weak_down: 'Open Int ↓', strong_down: 'Open Int ↓↓' }[coin.oiTrend] ?? 'Open Int -' : 'Open Int -';
-        const cvdChip = coin?.cvdDivergence === 'bullish' ? 'CVD ↑' : coin?.cvdDivergence === 'bearish' ? 'CVD ↓' : 'CVD -';
+        const cvdChip = !cvdSourceExists(selectedCoin) ? 'CVD unavailable' : coin?.cvdDivergence === 'bullish' ? 'CVD ↑' : coin?.cvdDivergence === 'bearish' ? 'CVD ↓' : 'CVD -';
         const tkr     = coin?.takerBuyRatio != null ? 'Tkr ' + (coin.takerBuyRatio * 100).toFixed(0) + '%' : 'Tkr -';
         const rsi     = coin?.rsi14 != null ? 'RSI ' + Math.round(coin.rsi14) : 'RSI -';
         return `${sq.enough ? `Score ${sq.score}/100 · ${sq.label}` : 'Score unavailable'} · ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
@@ -2777,7 +2774,7 @@ function ArenaContent() {
           <span style={{ flex: 1 }} />
           {/* Coin Health grade badge */}
           {(() => {
-            const h = computeCoinHealth(store.coins[selectedCoin]);
+            const h = computeCoinHealth(store.coins[selectedCoin], selectedCoin);
             /* `title` stays for the mouse tooltip; it is NOT the accessible
                name here. title only names an element as a last-resort fallback
                and is skipped by several screen readers, so #874's fix does not
@@ -3128,7 +3125,7 @@ function ArenaContent() {
       {/* VWAP, open interest and funding rate as one line above the chart, from 981 px (approved layout, 2026-12-22); the Market tab's cards carry them below that. */}
       <div className="arena-mkt-strip" data-arena-part="market-strip"><CoinMarketSnapshot coin={selectedCoin} tf={readTf} variant="strip" extra={(() => {
         /* THE PHONE'S ONE SMALL LINE ENDS WITH THE HEALTH GRADE (approved phone layout, 2026-12-22): the picker's own grade chip is not drawn there. */
-        const hs = computeCoinHealth(store.coins[selectedCoin]);
+        const hs = computeCoinHealth(store.coins[selectedCoin], selectedCoin);
         return <><span className="cms-strip-label">{t('ARENA_HEAD_HEALTH')}</span><b className="cms-strip-val" data-arena-part="coin-grade-line" title={healthGradeName(hs.grade, hs.labelKey, t)} {...healthGradeA11y(hs.grade, hs.labelKey, t)} style={{ color: hs.color }}>{hs.partial ? '-' : hs.grade}</b></>;
       })()} /></div>
       {/* #1596: a coin outside BTC/ETH/SOL for an account that has not paid (Free or free trial): a clean chart, and this one line. No
@@ -3757,6 +3754,7 @@ function ArenaContent() {
         const sqzKnown = computeSqueezeScore(coinD).enough;   // T2: known when the selected coin has the data
         const tfKnown  = [coinD?.rsi14, coinD?.rsi1h, coinD?.rsi4h].some(r => r != null);
         const cvdKnown = coinD?.cvd != null;
+        const cvdPossibleHere = cvdSourceExists(selectedCoin);   // a coin with no Binance candles says "unavailable", always (lib/cvdRule.ts)
         // Ribbon chip reads relative to the verdict (agrees/opposes/neutral), not as its
         // own absolute up/down claim - "Trend down" next to a LONG verdict read like the
         // page was contradicting itself, when really it's one input the AI weighed against
@@ -3794,7 +3792,7 @@ function ArenaContent() {
           /* No funding reading once the grace period is over: the chip is not drawn at all (owner's no-"unavailable" order, PM 2026-11-18). */
           ...(frPct == null && feedGraceOver ? [] : [{ id: 'funding', k: t('ARENA_FCHIP_FUNDING'),   v: frPct == null ? t('ARENA_FCHIP_V_LOADING') : frPct >= 0.03 ? t('ARENA_FCHIP_V_LONG_HEAVY') : frPct <= -0.02 ? t('ARENA_FCHIP_V_SHORT_HEAVY') : t('ARENA_FCHIP_V_NEUTRAL'), c: frPct == null ? NC : frPct >= 0.03 ? RC : frPct <= -0.02 ? GC : NC, a: '•' }]),
           ...(!tfKnown && feedGraceOver ? [] : [{ ...({ id: 'multitf', k: t('ARENA_FCHIP_MULTI_TF'),  v: !tfKnown ? t('ARENA_FCHIP_V_LOADING') : tfBull >= 2 ? t('ARENA_FCHIP_V_TF_UP', { n: tfBull }) : tfBear >= 2 ? t('ARENA_FCHIP_V_TF_DOWN', { n: tfBear }) : (tfBull > 0 && tfBear > 0) ? t('ARENA_FCHIP_V_CONFLICTING') : t('ARENA_FCHIP_V_MIXED'), c: tfBull >= 2 ? GC : tfBear >= 2 ? RC : NC, a: tfBull >= 2 ? '↑' : tfBear >= 2 ? '↓' : '•' }), ...(!tfKnown ? { c: NC, a: '•' } : {}) }]),
-          ...(!cvdKnown && feedGraceOver ? [] : [{ ...({ id: 'cvd',     k: t('ARENA_FCHIP_WHALE_CVD'), v: !cvdKnown ? t('ARENA_FCHIP_V_LOADING') : coinD?.cvdDivergence === 'bullish' ? t('ARENA_FCHIP_V_BULLISH') : coinD?.cvdDivergence === 'bearish' ? t('ARENA_FCHIP_V_BEARISH') : t('ARENA_FCHIP_V_FLAT'), c: coinD?.cvdDivergence === 'bullish' ? GC : coinD?.cvdDivergence === 'bearish' ? RC : NC, a: coinD?.cvdDivergence === 'bullish' ? '↑' : coinD?.cvdDivergence === 'bearish' ? '↓' : '•' }), ...(!cvdKnown ? { c: NC, a: '•' } : {}) }]),
+          ...(cvdPossibleHere && !cvdKnown && feedGraceOver ? [] : [{ ...({ id: 'cvd',     k: t('ARENA_FCHIP_WHALE_CVD'), v: !cvdPossibleHere ? t('CVD_UNAVAILABLE') : !cvdKnown ? t('ARENA_FCHIP_V_LOADING') : coinD?.cvdDivergence === 'bullish' ? t('ARENA_FCHIP_V_BULLISH') : coinD?.cvdDivergence === 'bearish' ? t('ARENA_FCHIP_V_BEARISH') : t('ARENA_FCHIP_V_FLAT'), c: coinD?.cvdDivergence === 'bullish' ? GC : coinD?.cvdDivergence === 'bearish' ? RC : NC, a: coinD?.cvdDivergence === 'bullish' ? '↑' : coinD?.cvdDivergence === 'bearish' ? '↓' : '•' }), ...(!cvdKnown ? { c: NC, a: '•' } : {}) }]),
         ];
         const prevQuickSignal = quickSignals[selectedCoin];
         const showOverride = !!(

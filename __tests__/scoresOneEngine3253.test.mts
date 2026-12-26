@@ -93,7 +93,7 @@ test('Q4. the job and the settings field: the old private score is gone, every s
   assert.deepEqual([clampThreshold('squeeze_threshold', 39), clampThreshold('squeeze_threshold', 40), clampThreshold('squeeze_threshold', 95), clampThreshold('squeeze_threshold', 100), clampThreshold('squeeze_threshold', 101)], [40, 40, 95, 100, 100]);
 });
 
-const D = (o: Partial<DistributionInputs> = {}): DistributionInputs => ({ change24hPct: 5, cvdDivergence: null, takerBuyRatio: null, oiTrend: null, whaleLongRatio: null, fundingRatePct: null, volRatio: null, priceBelowVwap: null, ...o });
+const D = (o: Partial<DistributionInputs> = {}): DistributionInputs => ({ change24hPct: 5, sellers12h: null, takerBuyRatio: null, oiTrend: null, whaleLongRatio: null, fundingRatePct: null, volRatio: null, priceBelowVwap: null, ...o });
 
 test('Q5. distribution: weak_up (open interest down with price up = short covering) scores nothing; weak_down scores 8 "Positions unwinding"; the strong trends score nothing; a "trades" taker sample counts as missing', () => {
   const up = computeDistributionScore(D({ oiTrend: 'weak_up' }))!; assert.equal(up.score, 0); assert.ok(!up.reasons.some((r) => /Longs exiting|unwinding/.test(r)), up.reasons.join('|'));

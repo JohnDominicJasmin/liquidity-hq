@@ -7,6 +7,7 @@ import type { RealYield } from './realYield.ts';
 import { healthLabelKey } from './healthGradeA11y.ts';
 import type { HealthLabelKey } from './healthGradeA11y.ts';
 import { fmtUsdCompactBody } from './fmtUsdCompact.ts';
+import { cvdSourceExists } from './cvdRule.ts';
 export type { CoinId } from './coins.ts';
 export { COINS, UNIVERSE_COINS, UNIVERSE_SYM_TO_COIN, BINANCE_SYMS, BYBIT_SYMS, COIN_DEC, COIN_LABELS, coinLabel, venueSymbols } from './coins.ts';
 
@@ -51,10 +52,12 @@ export interface CoinData {
   rsiDaily: number | null;   // 1D RSI - long-term bias signal
   rsiWeekly: number | null;  // 1W RSI - long-term bias signal
   rsiMonthly: number | null; // 1M RSI - long-term bias signal
-  /* cumulative volume delta */
+  /* CVD (row 225, lib/cvdRule.ts): the last closed hour's net taker volume in quote currency, from the snapshot's 15-minute candles; null = unknown */
   cvd: number | null;
-  /* CVD vs price divergence signal */
+  /* the hourly divergence of that hour: price moved 1.5% or more against the net taker flow */
   cvdDivergence: 'bullish' | 'bearish' | null;
+  /* sellers into strength over the last closed 12 hours (price up 1% or more, takers net selling); the distribution score's input. null = unknown */
+  sellers12h?: boolean | null;
   /* volume profile */
   poc: number | null;   // Point of Control - price with most volume
   vah: number | null;   // Value Area High (top of 70% vol range)
@@ -340,7 +343,7 @@ export function computeSqueezeScore(coin: CoinData | undefined): {
    A = multiple signals aligned, high-probability trade
    F = no clear signal, skip this coin
    ───────────────────────────────────────────────────────────────────────── */
-export function computeCoinHealth(coin: CoinData | undefined): {
+export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): {
   score: number;
   grade: 'A' | 'B' | 'C' | 'D' | 'F';
   color: string;
@@ -519,7 +522,7 @@ export function computeCoinHealth(coin: CoinData | undefined): {
   const missing: Array<'rsi' | 'oi' | 'cvd'> = [];
   if (coin.rsi14 == null) missing.push('rsi');
   if (coin.oi == null) missing.push('oi');
-  if (coin.cvd == null) missing.push('cvd');
+  if (coin.cvd == null && (coinId === undefined || cvdSourceExists(coinId))) missing.push('cvd');   // a coin that cannot have one is not missing it (lib/cvdRule.ts)
   const headroom = (missing.includes('rsi') ? 20 : 0) + (missing.includes('oi') ? 13 : 0) + (missing.includes('cvd') ? 12 : 0);
   const gradeOf = (n: number): 'A' | 'B' | 'C' | 'D' | 'F' => n >= 78 ? 'A' : n >= 60 ? 'B' : n >= 42 ? 'C' : n >= 25 ? 'D' : 'F';
   const best = mixed ? Math.min(77, Math.min(100, pts + headroom)) : Math.min(100, pts + headroom);

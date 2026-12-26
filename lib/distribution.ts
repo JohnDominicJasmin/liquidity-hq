@@ -13,7 +13,9 @@
 
 export interface DistributionInputs {
   change24hPct:   number | null;   // 24h % move - distribution needs prior strength
-  cvdDivergence:  'bullish' | 'bearish' | null;  // bearish = price up but net selling
+  /** Sellers into strength over the last closed 12 hours (lib/cvdRule.ts, the same rule as the Telegram alert): true = price up 1%+ while
+   *  takers net selling, false = read and not seen, null = unknown. Row 225: it was the hourly CVD divergence, whose null meant both. */
+  sellers12h:     boolean | null;
   takerBuyRatio:  number | null;   // 0–1 · low = aggressive sellers hitting bids
   /** 'trades' = the last-500-trades sample of a Bybit-only coin (seconds to minutes): it is counted as MISSING here, as the squeeze score does (S11). */
   takerBasis?:    'candles' | 'trades';
@@ -53,7 +55,7 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
 
   // 1 - Sellers into strength (max 25): the classic distribution tell -
   //     price still rising while cumulative delta turns net-sell.
-  if (d.cvdDivergence === 'bearish') { score += 25; reasons.push('Sellers into strength'); }
+  if (d.sellers12h === true) { score += 25; reasons.push('Sellers into strength'); }
 
   // 2 - Aggressive sell flow (max 15): takers hitting bids while price is up
   if (taker != null) {
@@ -104,7 +106,7 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
      NOT RENDERED YET - the presentation of a partial score is the owner's
      ruling. See components/AccumulationTracker.tsx for the twin. */
   const INPUTS = [
-    d.change24hPct, d.cvdDivergence, taker, d.oiTrend,
+    d.change24hPct, d.sellers12h, taker, d.oiTrend,
     d.whaleLongRatio, d.fundingRatePct, d.volRatio, d.priceBelowVwap,
   ];
   const inputsPresent = INPUTS.filter(v => v != null).length;
@@ -128,7 +130,7 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
      it only bites when something else is also missing, which is the current
      staging state rather than the permanent baseline. */
   const scoreableMax = Math.min(100,
-    (d.cvdDivergence  != null ? 25 : 0) +
+    (d.sellers12h     != null ? 25 : 0) +
     (taker            != null ? 15 : 0) +
     (d.oiTrend        != null ? 8 : 0) +
     (d.whaleLongRatio != null ? 15 : 0) +
