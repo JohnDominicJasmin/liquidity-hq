@@ -134,7 +134,7 @@ function world(n: number, opts: { failPost?: boolean; failRestore?: boolean; fai
   });
   const oldestExpr = /const oldestAlert = (.*);\n/.exec(PAGE)?.[1] ?? '';
   const stubs: Record<string, unknown> = {
-    undo, putBack, fetch: fetchStub, getAuthToken: async () => 'token', deadlineSignal: () => undefined, t: (k: string) => k, alertErrorText: (_t: unknown, _s: number, e?: string, fb?: string) => e ?? fb, reportShownHttp() {}, shownStatusOf: () => null, track: { alertCreated() {} }, t: (k: string) => k,
+    undo, putBack, fetch: fetchStub, getAuthToken: async () => 'token', deadlineSignal: () => undefined, alertErrorText: (_t: unknown, _s: number, e?: string, fb?: string) => e ?? fb, reportShownHttp() {}, shownStatusOf: () => null, track: { alertCreated() {} }, t: (k: string) => k,
     useCallback: (f: unknown) => f, window: { dispatchEvent() {} }, authLoading: false, signedIn: true, paFailTickRef: { current: 0 }, paPrice: '5', paCoin: 'btc', paDir: 'above', paLabel: '', ALERT_LIMIT: 50,
     setPriceAlerts: (v: unknown) => { state.priceAlerts = typeof v === 'function' ? (v as (p: Alert[]) => Alert[])(state.priceAlerts) : (v as Alert[]); },
     setPaAtLimit: (v: boolean) => { state.paAtLimit = v; }, setPaError: (v: string) => { state.paError = v; },
