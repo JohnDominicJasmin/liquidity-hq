@@ -756,7 +756,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE EARLY RELEASE. Text by Dev at PM's request.
        PENDING: `date` and `tag` are set on the release day (the tag's UTC date, rule 22, and the tag PM cuts); nothing else depends on them.
-       ONE LINE PER PR, in order: #3640, #3630, #3636, #3639, #3635, #3646, #3647, #3631, #3645, #3634, #3626, #3627, #3609, #3610, #3611, #3612, #3613, #3618, #3650, #3655
+       ONE LINE PER PR, in order: #3640, #3630, #3636, #3639, #3635, #3646, #3647, #3631, #3645, #3634, #3626, #3627, #3609, #3610, #3611, #3612, #3613, #3618, #3650, #3655, #3659
        (#3609 to #3618 from the batch #3648). A PR that does not make the release takes its line out. */
     date: '2026-12-27',
     tag: 'v2026.12.27',
@@ -781,6 +781,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "If a Telegram alert does not reach your chat, it is sent again on the next run.",
       "A strategy call whose stop is too close to the price to cover trading costs shows no trade box, and says why.",
       "The Morning Briefing's session card keeps its height while the page loads.",
+      "A Buy or Sell signal is no longer shown once the price has already moved too far, and with a strategy picked the chart shows more of that strategy's own past signals.",
     ],
   },
   {
