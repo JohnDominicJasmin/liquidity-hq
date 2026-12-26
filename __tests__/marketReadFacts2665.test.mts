@@ -31,7 +31,14 @@ test('F1. the three bands read exactly the described words, the scores did not m
   for (const fng of [25, 40, 60, 75, 85, 95]) for (const fr of [0.0003, -0.0003, 0.001, -0.001, 0]) for (const walls of [false, true]) {
     const bid = walls ? [{ price: 99.9, size: 100 }] : null; const r = computeMarketRead(store(fng, coin({ fundingRate: fr, orderBidWalls: bid as never }))); if (r.band === 'good' && !good) good = r;
   }
-  if (good) { assert.ok(good.score! >= 70); assert.equal(good.verdict, 'Strong conditions'); assert.equal(good.sub, 'Time of week, Fear & Greed and funding all score high.'); } else console.log('[MR] no input combination reached the good band at this clock: the good words are pinned by F3 and F5 only');
+  /* RE-ANCHORED 25 Dec (#3614, row 68): at Wednesday 12:00 UTC the time of week scores 10 + 10 of 45, so after the fix a strong read there says "Some of these readings score high and some do not."; only a clock where all three score high says "all score high" (the Sunday 16:00 UTC case below). */
+  if (good) { assert.ok(good.score! >= 70); assert.equal(good.verdict, 'Strong conditions'); assert.equal(good.sub, 'Some of these readings score high and some do not.', 'Wednesday 12:00 UTC: time of week is not high, so "all score high" must not be said'); } else console.log('[MR] no input combination reached the good band at this clock: the good words are pinned by F3 and F5 only');
+  {
+    const SUN = Date.parse('2026-10-04T16:00:00Z'); t.mock.timers.setTime(SUN);
+    const all = computeMarketRead(store(10, coin({ fundingRate: -0.0005 })));
+    assert.equal(all.band, 'good', 'CONTROL: Sunday 16:00 UTC with fear and negative funding is a strong read');
+    assert.equal(all.sub, 'Time of week, Fear & Greed and funding all score high.', 'Sunday 16:00 UTC: all three score high, the sentence must be said');
+  }
   /* every band's words: at most 12 words in the sub, no advice in anything the card prints */
   for (const [fng, fr] of [[62, 0.0003], [50, 0], [10, 0], [90, 0.001], [30, -0.001], [75, 0.0003]] as const) {
     const r = computeMarketRead(store(fng, coin({ fundingRate: fr }))); assert.ok(words(r.sub) <= 12, `sub "${r.sub}" is ${words(r.sub)} words`);

@@ -27,12 +27,12 @@ test('N1. the too-few branch sets an `unavailable` state with STRAT_NA_TOO_FEW a
   assert.ok(/fails >= 2 \? \{ result: null, loading: false, error: true \} : \{ result: null, loading: true, error: false \}/.test(catchBody), 'N5: a failed fetch must still be the generic error, but only from the SECOND failed read in a row; the first one keeps the loading skeleton');
   assert.ok(!/STRAT_NA_TOO_FEW/.test(catchBody), 'the failure path must not claim too few candles');
 });
-test('N2. the sentence for the audit examples: ema_cross needs 601 1d candles (aapl has 226, nvda 237); ema_stack needs 230', () => {
-  assert.equal(CROSS_MIN, 601); assert.equal(STACK_MIN, 230);
+test('N2. the sentence for the audit examples: ema_cross needs 601 1d candles (aapl has 226, nvda 237); ema_stack needs 601 too (RE-ANCHORED 2026-12-25, #3602)', () => {
+  assert.equal(CROSS_MIN, 601); assert.equal(STACK_MIN, 601);
   const en = (JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>).STRAT_NA_TOO_FEW;
   assert.equal(fill(en, { need: String(CROSS_MIN), tf: '1d', coin: 'AAPL', have: '226' }), 'Needs 601 1d candles; AAPL has 226.');
   assert.equal(fill(en, { need: String(CROSS_MIN), tf: '1d', coin: 'NVDA', have: '237' }), 'Needs 601 1d candles; NVDA has 237.');
-  assert.equal(fill(en, { need: String(STACK_MIN), tf: '1d', coin: 'AAPL', have: '226' }), 'Needs 230 1d candles; AAPL has 226.');
+  assert.equal(fill(en, { need: String(STACK_MIN), tf: '1d', coin: 'AAPL', have: '226' }), 'Needs 601 1d candles; AAPL has 226.');
 });
 test('N3. the label is registered and exists in en, ko, zh, ru, ar with all four placeholders (a locale that dropped one would print a raw {have})', () => {
   assert.ok((LABEL_KEYS as readonly string[]).includes('STRAT_NA_TOO_FEW'), 'not registered in labelKeys');

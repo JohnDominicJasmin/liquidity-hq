@@ -104,6 +104,7 @@ import { sentenceCase } from '@/lib/sentenceCase';
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
 import { useKeptChoice } from '@/lib/useKeptChoice';
+import { arenaDefaultsStamp, arenaVisitChoice, readArenaVisit, writeArenaVisit } from '@/lib/arenaVisit';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -1062,14 +1063,31 @@ function ArenaContent() {
    *
    * A click-opened panel is deliberately NOT closed by mouse-out; only a
    * hover-opened one is, which is what openedByHover tracks. */
-  const handleScannerHoverEnter = () => {
-    if (scannerOpen) return;
+  /* ONLY A REAL HOVER OPENS IT (PM, 25 Dec 2026, V6 at 390): the picker opened again about a second after Back had closed it. Back closed it; the page under
+     a resting pointer moved, the browser sent a mouse enter for that, and this timer opened the list again (and with it a new history step). So the timer
+     starts only on a device that can hover (not a touch screen, whose tap also sends a mouse enter) and only when the mouse itself moves inside: an enter
+     the page made by moving under a still pointer has no movement and opens nothing. */
+  const hoverArmed = useRef(false);
+  const canHover = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches === true;
+  const startHoverOpen = () => {
+    if (scannerOpen || hoverOpenTimer.current) return;
     hoverOpenTimer.current = setTimeout(() => {
+      hoverOpenTimer.current = null;
       openedByHover.current = true;
       setScannerOpen(true);
     }, 800);
   };
+  const handleScannerHoverEnter = () => {
+    if (scannerOpen || !canHover()) return;
+    hoverArmed.current = true;
+  };
+  const handleScannerHoverMove = (e: { movementX: number; movementY: number }) => {
+    if (!hoverArmed.current || (e.movementX === 0 && e.movementY === 0)) return;
+    hoverArmed.current = false;
+    startHoverOpen();
+  };
   const handleScannerHoverLeave = () => {
+    hoverArmed.current = false;
     if (hoverOpenTimer.current) { clearTimeout(hoverOpenTimer.current); hoverOpenTimer.current = null; }
     if (openedByHover.current) {
       openedByHover.current = false;
@@ -1223,6 +1241,11 @@ function ArenaContent() {
     if (!hadTfParamAtMount && !tfTouchedRef.current && ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'].includes(settings.default_tf)) {
       setReadTf(settings.default_tf as ChartTf);
     }
+    /* Row 203: within one visit, the last coin and timeframe come back instead of the defaults (lib/arenaVisit.ts says when they do not). A link
+       that names them still wins, and so does a choice made while the settings were loading. */
+    const visit = arenaVisitChoice(readArenaVisit(), user?.id ?? null, arenaDefaultsStamp(settings.default_coin, settings.default_tf), UNIVERSE_COINS as string[], CHART_TFS);
+    if (visit.coin && !hadCoinParamAtMount && !coinTouchedRef.current) setSelectedCoin(visit.coin as CoinId);
+    if (visit.tf && !hadTfParamAtMount && !tfTouchedRef.current) setReadTf(visit.tf as ChartTf);
     // #1020: seed the Strategy Panel selection from the account, once, the
     // same way coin/tf are seeded above. Uses the raw setters, not the
     // update()-wrapped handlers below - this is a read, not a user edit,
@@ -1245,6 +1268,16 @@ function ArenaContent() {
     if (findStrategy(settings.arena_strategy)) setArenaStrategyState(settings.arena_strategy);
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
   }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Row 203: this visit's coin and timeframe, kept once the page has seeded from the account (before that the state holds placeholders).
+     While the plan is not known yet (loading, or a read that failed), a coin outside the Free list is kept as locked, so it is not brought back:
+     if the person leaves before the plan arrives, the next opening falls back to the saved default coin. Once the plan is known the entry is
+     written again with the real answer. */
+  const visitCoinLocked = coinLocked || ((signalPlan === 'pending' || signalPlan === null) && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin));
+  useEffect(() => {
+    if (settingsLoadStatus !== 'ready' || !arenaInitRef.current) return;
+    writeArenaVisit({ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp(settings.default_coin, settings.default_tf), uid: user?.id ?? null, coinLocked: visitCoinLocked });
+  }, [selectedCoin, readTf, settingsLoadStatus, settings.default_coin, settings.default_tf, user?.id, visitCoinLocked]);
 
   /* ── Pro gate: fast timeframes ──
      Intercepts every timeframe switch (chart toolbar buttons come through
@@ -2255,18 +2288,24 @@ function ArenaContent() {
       if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
         const cut = (e as { code?: string }).code === 'CUT_SHORT';
         const back = (e as { refunded?: boolean }).refunded === true;
+        /* ROW 215: "we are giving this read back" only when the server QUEUED the refund; a refused one (the daily refund cap) gets the plain line,
+           with no promise. A missing refundState (an older server) keeps today's sentence. */
+        const refused = !back && (e as { refundState?: string }).refundState === 'refused';
         setReadCanRetry(true);
-        setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
+        setReadError(t(refused ? 'ARENA_READ_FAILED' : cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
         return;
       }
-      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter.
+         ROW 214: the line says "this read was not counted" when, and only when, the server says the use came back (`refunded: true`), the same rule as
+         the cut-short read. False or missing (a refund that failed, or a browser that lost the connection) keeps the plain line, never a promise. */
       if ((e as { code?: string }).code === 'READ_FAILED') {
-        shown('ARENA_READ_FAILED', 'server');
+        const back = (e as { refunded?: boolean }).refunded === true;
+        shown(back ? 'ARENA_READ_FAILED_NOT_COUNTED' : 'ARENA_READ_FAILED', 'server');
         setReadCanRetry(true);
-        setReadError(t('ARENA_READ_FAILED'));
+        setReadError(t(back ? 'ARENA_READ_FAILED_NOT_COUNTED' : 'ARENA_READ_FAILED'));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
@@ -2298,6 +2337,7 @@ function ArenaContent() {
         setReadCanRetry(true);
         setReadError(t((e as { refunded?: boolean }).refunded === true
           ? 'ARENA_READ_BAD_ANSWER'
+          : (e as { refundState?: string }).refundState === 'refused' ? 'ARENA_READ_FAILED'   // row 215: a refused refund promises nothing
           : 'ARENA_READ_BAD_ANSWER_COUNTED'));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
@@ -2653,6 +2693,7 @@ function ArenaContent() {
         data-testid="scanner-trigger"
         style={{ position: 'relative', marginBottom: 12 }}
         onMouseEnter={handleScannerHoverEnter}
+        onMouseMove={handleScannerHoverMove}
         onMouseLeave={handleScannerHoverLeave}
       >
         {/* ── Compact trigger bar ──
@@ -2677,6 +2718,7 @@ function ArenaContent() {
                and cancel any pending hover-open so it cannot reopen behind
                a click that just closed it. */
             openedByHover.current = false;
+            hoverArmed.current = false;
             if (hoverOpenTimer.current) { clearTimeout(hoverOpenTimer.current); hoverOpenTimer.current = null; }
             setScannerOpen(v => { if (v) setScannerSearch(''); return !v; });
             if (!scannerOpen) setTimeout(() => scannerSearchRef.current?.focus(), 60);
@@ -3096,7 +3138,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {

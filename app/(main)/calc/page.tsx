@@ -11,6 +11,8 @@ import FundingCostCalc  from '@/components/FundingCostCalc';
 import DcaCalc          from '@/components/DcaCalc';
 import { useLabels } from '@/lib/labels';
 import PageHint from '@/components/PageHint';
+import { useKeptChoice, readKept, writeKept } from '@/lib/useKeptChoice';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 const TABS = [
   { id: 'sizer',       key: 'CALC_TAB_SIZER'       },
@@ -23,10 +25,13 @@ const TABS = [
 
 function CalcPageContent() {
   const searchParams = useSearchParams();
-  const [tab, setTab] = useState('sizer');
+  // V13 (navigation plan, 2026-12-25): the open calculator is kept for this browser tab.
+  const [tab, setTab] = useKeptChoice<string>('calc_tab', 'sizer', TABS.map(x => x.id));
   // 142dh: a calculator, once opened, stays on the page and is only hidden, so what was typed in it is there on the way back.
   const [opened, setOpened] = useState<readonly string[]>(['sizer']);
   const openTab = (id: string) => { setTab(id); setOpened(prev => (prev.includes(id) ? prev : [...prev, id])); };
+  // A kept tab read back after mount is opened too.
+  useEffect(() => { setOpened(prev => (prev.includes(tab) ? prev : [...prev, tab])); }, [tab]);
   const { t } = useLabels();
 
   // Coin selection lives here, one level above the tabs, so it survives
@@ -37,12 +42,23 @@ function CalcPageContent() {
     return (COINS as string[]).includes(c) ? c as CoinId : '';
   });
   const [coinMenuOpen, setCoinMenuOpen] = useState(false);
+  // V13: phone Back closes only the coin menu.
+  useBackCloses(coinMenuOpen, () => setCoinMenuOpen(false), 'calc-coin');
+  // V13: a coin named in the link wins; without one, the kept pick comes back.
+  useEffect(() => {
+    if (searchParams.get('coin')) return;
+    const kept = readKept<CoinId>('calc_coin', COINS as readonly CoinId[]);
+    if (kept) setCoin(kept);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const coinMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const url = new URL(window.location.href);
     if (coin) url.searchParams.set('coin', coin); else url.searchParams.delete('coin');
-    window.history.replaceState(null, '', url.toString());
+    writeKept('calc_coin', coin);
+    // V13: the history entry keeps its state (Next's own and the Back marks); a null here broke Back after a coin pick.
+    window.history.replaceState(window.history.state, '', url.toString());
   }, [coin]);
 
   useEffect(() => {

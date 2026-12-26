@@ -174,7 +174,8 @@ export async function spendCapBlock(
   } catch {
     // Ledger read failed - the third state.
     if (tier === 'pro') return failClosedOnUnreadable ? { blocked: true, reason: 'ledger_unreadable' } : { blocked: false };
-    return { blocked: true, reason: 'free_daily' };
+    // F4 (PM's review, 2026-12-25): an unreadable ledger is OUR fault, not a limit the free account reached: still closed, but answered 503 "unavailable" (aiUsage maps it to 'error').
+    return { blocked: true, reason: 'ledger_unreadable' };
   }
 }
 

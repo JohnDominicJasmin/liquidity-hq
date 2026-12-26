@@ -18,6 +18,7 @@ import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { dateLocale } from '@/lib/dateLocale';
+import { useKeptChoice, useKeptText } from '@/lib/useKeptChoice';
 
 /** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
 function OverviewTitle({ children }: { children: React.ReactNode }) {
@@ -361,14 +362,15 @@ export default function FundingTerminal() {
   const { theme }             = useTheme();
   const isLight = theme === 'light';
   const [history, setHistory] = useState<FRHistory>({});
-  const [selected, setSelected] = useState<CoinId>('btc');
-  const [rangeKey, setRangeKey] = useState<RangeKey>('7d');
+  // V13 (navigation plan, 2026-12-25): the picked coin, range and search are kept for this browser tab; signing out clears them.
+  const [selected, setSelected] = useKeptChoice<CoinId>('funding_coin', 'btc', COINS as readonly CoinId[]);
+  const [rangeKey, setRangeKey] = useKeptChoice<RangeKey>('funding_range', '7d', RANGES.map(r => r.key));
   const [loading, setLoading]   = useState(true);
   /* The regime overview below is left out until the first live rates land and would push the whole table down when it does: its space is held for the first 10 s (lib/useHoldSpace.ts). */
   const holdOverview = useHoldSpace(10_000);
   /* Coins whose funding history is Bybit's, the venue of the Current column. A row with history from Binance instead says so. */
   const [bybitCoins, setBybitCoins] = useState<CoinId[]>([]);
-  const [frSearch, setFrSearch] = useState('');
+  const [frSearch, setFrSearch] = useKeptText('funding_search');
 
   const fullChartRef = useRef<HTMLCanvasElement>(null);
   const sparkRefs    = useRef<Partial<Record<CoinId, HTMLCanvasElement>>>({});

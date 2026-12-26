@@ -19,7 +19,7 @@ import { selectionForPlan } from '@/lib/strategyRegistry';
 import { aiCoinAllowed, normalizeCoinId } from '@/lib/signalCoinGate';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { AI_LIMITS, GATED_TFS, isGatedTf, type UsageTier } from '@/lib/limits';
-import { incrementUsageColumn, rateLimitMessage, refundUsageColumn, todayUtc } from '@/lib/aiUsage';
+import { incrementUsageColumn, rateLimitMessage, refundUsageColumn, refundUsageOutcome, todayUtc } from '@/lib/aiUsage';
 import { apiError } from '@/lib/apiError';
 import { getUserCompat, getUserCompatForBilledCall } from '@/lib/authUser';
 import { anonServerClient, userClient } from '@/lib/supabase-user';
@@ -513,9 +513,10 @@ export async function POST(req: NextRequest) {
       || usageResult.reason === 'disabled';
     const blockedBody = { error: rateLimitMessage(usageResult.reason, limit, label), usage: allUsage() };
     if (ourFault) {
-      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE' }, { status: 503 });
+      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE' }, { status: 503, headers: { 'x-ai-reason': usageResult.reason } });
     }
-    return NextResponse.json({ ...blockedBody, code: 'RATE_LIMIT' }, { status: 429 });
+    // F4: which cap was hit, as blockedResponse sends it, so the page can tell a monthly cap from a daily one.
+    return NextResponse.json({ ...blockedBody, code: 'RATE_LIMIT' }, { status: 429, headers: { 'x-ai-reason': usageResult.reason } });
   }
 
   /* The notes the server may add to the reasoning, in the reader's language. Started here so the (cached) label read overlaps the AI call. */
@@ -629,14 +630,17 @@ export async function POST(req: NextRequest) {
      * written under, not today's, so a Deep call that crossed UTC midnight credits the row that
      * actually paid. */
     let handedBack: number | null = null;
+    let refundState: 'given' | 'queued' | 'refused' = 'refused';   // row 215: after a 2xx nothing is handed back, which is a refusal for the page's sentence
     if (!spent.current) {
-      handedBack = await refundUsageColumn(userId, column, reservedOn);
+      const refundOut = await refundUsageOutcome(userId, column, reservedOn);
+      refundState = refundOut.state;
+      handedBack = refundOut.state === 'given' ? refundOut.count : null;
     }
     /* THE CLIENT IS TOLD, in the same shape as the other refusals: a code the page turns into a translated line, whether the use went back, and the corrected counter (the chip used to keep the reserved count and the page
        showed this route's English sentence). `usageResult.count` is the reserved count when the refund did not land. */
     const nowCount = handedBack ?? usageResult.count;
     return apiError('grok', e, 500, 'AI service error', {
-      code: 'READ_FAILED', refunded: handedBack !== null,
+      code: 'READ_FAILED', refunded: handedBack !== null, refundState,
       usage: {
         deep_used:     type === 'deep'  ? nowCount : deepUsed,  deep_limit:     deepLimit,
         quick_used:    type === 'quick' ? nowCount : quickUsed, quick_limit:    quickLimit,
@@ -681,8 +685,8 @@ export async function POST(req: NextRequest) {
      and "wait for" missing, and the use stayed counted. It is refused and handed back; the log line says how often it happens. */
   if (cutOff) {
     console.error(`[grok] CUT_SHORT type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} engine=${usedEngine} chars=${text.trim().length}`);
-    const refunded = await refundUsageColumn(userId, column, reservedOn);
-    return NextResponse.json({ error: GROK_CUT_SHORT_MESSAGE, code: 'CUT_SHORT', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
+    const refundOut = await refundUsageOutcome(userId, column, reservedOn); const refunded = refundOut.state === 'given' ? refundOut.count : null;   // row 215: given / queued / refused
+    return NextResponse.json({ error: GROK_CUT_SHORT_MESSAGE, code: 'CUT_SHORT', refunded: refunded !== null, refundState: refundOut.state, usage: usageAfterRefund(refunded) }, { status: 502 });
   }
   let restated = false;
   if (!parseVerdict(text)) {
@@ -693,8 +697,8 @@ export async function POST(req: NextRequest) {
          report. Without a line here the eventual FIX is also unverifiable on prod: we would ship it and have no way to know. */
       logDeep502({ route: '/api/grok', kind: 'grok-empty', upstream: usedEngine === 'grok' ? 'xai' : 'anthropic', upstreamStatus: null, coin: String(coin), ms: Date.now() - t0 });
       console.error(`[grok] BAD_ANSWER empty-text type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} restated=false`);
-      const refunded = await refundUsageColumn(userId, column, reservedOn);
-      return NextResponse.json({ error: GROK_EMPTY_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
+      const refundOut = await refundUsageOutcome(userId, column, reservedOn); const refunded = refundOut.state === 'given' ? refundOut.count : null;   // row 215: given / queued / refused
+      return NextResponse.json({ error: GROK_EMPTY_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, refundState: refundOut.state, usage: usageAfterRefund(refunded) }, { status: 502 });
     }
     const v = await restateVerdict(text, userId, usedEngine);
     if (!v) {
@@ -702,8 +706,8 @@ export async function POST(req: NextRequest) {
          empty, and the distinction is the first thing anyone debugging this will want. */
       logDeep502({ route: '/api/grok', kind: 'grok-unreadable', upstream: usedEngine === 'grok' ? 'xai' : 'anthropic', upstreamStatus: null, coin: String(coin), ms: Date.now() - t0 });
       console.error(`[grok] BAD_ANSWER unreadable-verdict type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} restated=true chars=${text.trim().length} head=${JSON.stringify(logHead(text.trim()))}`);
-      const refunded = await refundUsageColumn(userId, column, reservedOn);
-      return NextResponse.json({ error: GROK_UNREADABLE_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
+      const refundOut = await refundUsageOutcome(userId, column, reservedOn); const refunded = refundOut.state === 'given' ? refundOut.count : null;   // row 215: given / queued / refused
+      return NextResponse.json({ error: GROK_UNREADABLE_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, refundState: refundOut.state, usage: usageAfterRefund(refunded) }, { status: 502 });
     }
     text = `SIGNAL: ${v.signal}\nCONFIDENCE: ${v.confidence}\n${text}`;
     restated = true;
@@ -725,15 +729,15 @@ export async function POST(req: NextRequest) {
        answer through that this one rejected, which should be impossible and is the first thing worth knowing. */
     logDeep502({ route: '/api/grok', kind: 'grok-strict-refused', upstream: usedEngine === 'grok' ? 'xai' : 'anthropic', upstreamStatus: null, coin: String(coin), ms: Date.now() - t0 });
     console.error(`[grok] BAD_ANSWER strict-read-refused type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} restated=${restated} chars=${text.trim().length} head=${JSON.stringify(logHead(text.trim()))}`);
-    const refunded = await refundUsageColumn(userId, column, reservedOn);
-    return NextResponse.json({ error: GROK_UNREADABLE_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
+    const refundOut = await refundUsageOutcome(userId, column, reservedOn); const refunded = refundOut.state === 'given' ? refundOut.count : null;   // row 215: given / queued / refused
+    return NextResponse.json({ error: GROK_UNREADABLE_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, refundState: refundOut.state, usage: usageAfterRefund(refunded) }, { status: 502 });
   }
   const result = applyPriceSupport(applyResultChecks({ ...parsed, citations }, prompt, await notesP), prompt, range);
   /* EVERY SENTENCE OF THE REASONING CONTRADICTED THE MARKET DATA: the guard removed all of it, and the read is not shown (it used to put the original back). The use is handed back. */
   if (result.checks?.includes(READ_MISMATCH_CHECK)) {
     console.error(`[grok] READ_MISMATCH type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} engine=${usedEngine}`);
-    const refunded = await refundUsageColumn(userId, column, reservedOn);
-    return NextResponse.json({ error: GROK_MISMATCH_MESSAGE, code: 'READ_MISMATCH', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
+    const refundOut = await refundUsageOutcome(userId, column, reservedOn); const refunded = refundOut.state === 'given' ? refundOut.count : null;   // row 215: given / queued / refused
+    return NextResponse.json({ error: GROK_MISMATCH_MESSAGE, code: 'READ_MISMATCH', refunded: refunded !== null, refundState: refundOut.state, usage: usageAfterRefund(refunded) }, { status: 502 });
   }
   /* THE INPUTS THIS READ WAS GIVEN, one line each (PM audit: a read contradicted its own EMA9/VWAP and there was no way to tell what it had been handed). Numbers only: no user, no prompt text. */
   {

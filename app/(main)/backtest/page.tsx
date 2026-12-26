@@ -12,6 +12,7 @@ import { useLabels } from '@/lib/labels';
 import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 /* Tickers offered in the token unlock box: the coins the app tracks plus the tokens whose unlocks people ask about most (the same examples the page names). */
 const UNLOCK_SUGGESTIONS = [...new Set([...COINS.map(c => c.toUpperCase()), 'ARB', 'OP', 'PYTH', 'JUP', 'STRK', 'SUI', 'W', 'ZK', 'EIGEN'])].sort();
@@ -87,8 +88,9 @@ function parseSection(text: string, key: string): string {
 export default function BacktestPage() {
   const { t, locale } = useLabels();
   const { user, entitlementStatus, retryEntitlements, loading: authLoading } = useAuth();
-  const [tf, setTf]               = useState<TF>('1h');
-  const [coinScope, setCoinScope] = useState<'majors' | 'all'>('majors');
+  // V13: the timeframe and coin set are kept for this browser tab.
+  const [tf, setTf]               = useKeptChoice<TF>('backtest_tf', '1h', TIMEFRAMES);
+  const [coinScope, setCoinScope] = useKeptChoice<'majors' | 'all'>('backtest_scope', 'majors', ['majors', 'all']);
   const [running, setRunning]     = useState(false);
   const [progress, setProgress]   = useState<{ done: number; total: number; coin: string } | null>(null);
   const [result, setResult]       = useState<BacktestRunResult | null>(null);

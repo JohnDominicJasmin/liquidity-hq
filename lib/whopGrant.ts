@@ -198,7 +198,7 @@ export async function noteWhopFailedPayment(
   i: { event: Record<string, unknown> },
   env: Record<string, string | undefined> = process.env,
   now: Date = new Date(),
-): Promise<{ kind: 'recorded'; accountId: string; tell: boolean } | { kind: 'ignored'; reason: string } | { kind: 'error'; err: unknown }> {
+): Promise<{ kind: 'recorded'; accountId: string; tell: boolean; key: string } | { kind: 'ignored'; reason: string } | { kind: 'error'; err: unknown }> {
   const payment = readWhopPayment(i.event);
   if (!payment || payment.kind !== 'payment_failed' || !payment.membershipId) return { kind: 'ignored', reason: 'no_membership' };
   if (!whopCompanyMatches(payment, env.WHOP_COMPANY_ID)) return { kind: 'ignored', reason: 'company_does_not_match' };
@@ -219,7 +219,7 @@ export async function noteWhopFailedPayment(
   const { error: writeErr } = await sb.from(T.whop_webhook_events)
     .update({ body: { ...body, payment_failed_at: now.toISOString() } }).eq('payload_hash', key);
   if (writeErr) return { kind: 'error', err: writeErr };
-  return { kind: 'recorded', accountId: body.account_id, tell };
+  return { kind: 'recorded', accountId: body.account_id, tell, key };
 }
 
 /** Every membership linked to an account, newest first (the same order as above), with the state recorded on each link. Null = the read failed. */

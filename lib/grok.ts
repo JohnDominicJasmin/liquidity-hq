@@ -78,7 +78,7 @@ export async function callGrokViaProxy(
 
   if (!res.ok) {
     /* `?? {}`: a failure whose body is the JSON literal `null` parsed to null and threw a TypeError at the first `err.` read, before any code or log line (QA review of #2723). */
-    const err = ((await res.json().catch(() => ({}))) ?? {}) as { error?: string; code?: string; refunded?: boolean; usage?: GrokUsageInfo };
+    const err = ((await res.json().catch(() => ({}))) ?? {}) as { error?: string; code?: string; refunded?: boolean; refundState?: 'given' | 'queued' | 'refused'; usage?: GrokUsageInfo };
     // The Pro gate (#1263) answers 403 { error: 'PRO_REQUIRED', message } with the code in
     // `error`, not `code`. Passed on as a code so the caller can show its own labelled locked
     // state - used as the message it reached Arena's banner as the raw text "PRO_REQUIRED".
@@ -117,7 +117,7 @@ export async function callGrokViaProxy(
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`
       : err.error ?? 'The AI read failed. Try again.';  // never the vendor name (product UI says "AI" only)
     /* `reason` is which cap was hit (the server's x-ai-reason header), so the page can say it in the customer's language and clock instead of showing the server's English sentence (PM-B65). */
-    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, usage: err.usage, status: res.status, reason: res.headers?.get?.('x-ai-reason') ?? '' });
+    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, refundState: err.refundState, usage: err.usage, status: res.status, reason: res.headers?.get?.('x-ai-reason') ?? '' });
   }
 
   /* The answer is checked here, once, because every reader downstream (the page's raid alert, the result card, the history, the saved

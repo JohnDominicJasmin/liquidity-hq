@@ -118,6 +118,7 @@ export default function ResearchAiTools() {
   async function runStrategyResearch() {
     if (!srPrompt.trim()) return;
     setSrRunning(true); setSrError(null); setSrResult(null);
+    setPsResult(null); setPsError(null); setPsCopied(false);   // M3 (release review): a new research never keeps the previous research's script
     const r = await call<{ analysis?: string }>('/api/strategy-research', { description: srPrompt, locale }, 'RESEARCH_TOOLS_SR_FAILED');
     if (r.ok) setSrResult(r.json.analysis ?? null); else setSrError(r.message);
     setSrRunning(false);

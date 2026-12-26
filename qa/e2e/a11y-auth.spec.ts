@@ -318,6 +318,12 @@ test.describe('accessibility (signed in)', () => {
         await page.waitForSelector('input[type=password]', { state: 'visible', timeout: 20_000 });
       }
 
+      /* THE LOGIN FORM KEEPS ITS CHOICE (25 Dec, rows 180 / V11 and V12: the password form picked in the previous cell is kept, so /login opens on the PASSWORD form and the magic-link cell pressed Enter in a password form: no request, no error). The magic-link cell now picks the magic-link form first. */
+      if (label === '/login magic link') {
+        const toMagic = page.getByRole('button', { name: /use magic link instead/i }).first();
+        if (await toMagic.isVisible().catch(() => false)) { await toMagic.click(); await page.waitForSelector('[data-testid="login-email"]', { state: 'visible', timeout: 20_000 }); }
+      }
+
       // (1) present, announced and EMPTY before the error exists. Stamp it.
       const before = await page.evaluate(() => {
         const el = document.querySelector('[data-testid="login-error"]');
