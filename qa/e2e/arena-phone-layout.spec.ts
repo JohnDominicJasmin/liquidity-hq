@@ -3,7 +3,7 @@
  *   P1 header: coin picker (price and change), then the FOUR icon buttons (Quick Research, Deep Research, Ask LiquidityAI, Set Alert): a name each, 44 x 44 at least, no text, soft corners (radius above 4 px, not a circle: #3570, picture 12), the colour painted as a 32 x 32 square inside the 44 x 44 box, a visible focus ring from the keyboard, still four after a tab change; no bottom action bar; each appears ONCE
  *   P2 the verdict row: AI read, Signals, Ribbon, Times, Strategy (the short labels on a phone), words only; tapping a verdict opens ITS tab and its content comes into view; Free: the Signals cell says Pro and opens the With-Pro card
  *   P3 seven tabs in order Read, Strategy, Ribbon, Signals, Times, Market, History; tapping a tab brings its content into view; the open tab is remembered after a reload
- *   P4 ONE small line (VWAP, OI, Funding, Health); the toolbar is one row (1m 5m 15m 1h 4h 1d, More, Layers, Fullscreen) and only ONE timeframe looks selected; Layers opens the Strategy tab; the drag bar is under the chart; the strategy row is the only picker and reaches Let the read choose, Custom and all 16 strategies by mouse and by keyboard
+ *   P4 ONE small line (VWAP, OI, Funding, Health); the toolbar is one row (1m 5m 15m 1h 4h 1d, More, Layers, Fullscreen) and only ONE timeframe looks selected; Layers opens its own list on the chart (since #3570); the drag bar is under the chart; the strategy row is the only picker and reaches Let the read choose, Custom and all 16 strategies by mouse and by keyboard
  *   P5 (390 x 844) the tab strip starts at y 688 or higher up (600 before #3566); at least TWO lines (48 px) of the open tab are above the bottom bar (PM decision 2026-12-25, picture 8 replaces the four-line rule); the chart and the verdict row are on the first screen; the verdict row keeps its height while data arrives; run counts and "How this page works" at the bottom
  *   P6 no sideways page scroll (also 320), no cut text and no layout shift (at most 0.1) over a load and a switch through all seven tabs
  *   P7 each verdict equals what its tab says
@@ -103,7 +103,14 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
       const looksOn = await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|30m|1h|2h|4h|1d|1w|1M|More)/.test(t)));
       expect(looksOn.length, `${looksOn.length} timeframe buttons look selected: ${JSON.stringify(looksOn)}`).toBe(1);
       await expect(bar.locator('.klc-more-btn'), 'More is missing').toBeVisible(); await expect(bar.locator('.klc-layers-btn'), 'Layers is missing').toBeVisible(); await expect(bar.locator('.klc-fullscreen-btn').first(), 'Fullscreen is missing').toBeVisible();   /* #3570: up to 640 px the button is an icon and its words (.klc-fs-text) are hidden */
-      await tab(page, 'market').click(); await bar.locator('.klc-layers-btn').click(); await page.waitForTimeout(900); expect(await selected(page, 'strategy'), 'Layers did not open the Strategy tab').toBe(true);
+      /* RE-ANCHORED 26 Dec (PM, from the code): since #3570 (pictures 11 and 12) the phone Layers button opens its OWN list on the chart (a dialog, "Show on the chart", KLineProChart phoneMenu 'layers') and no longer opens the Strategy tab. */
+      await tab(page, 'market').click(); const layersBtn = bar.locator('.klc-layers-btn'); await layersBtn.click(); await page.waitForTimeout(900);
+      const menu = page.locator('.klc-pmenu-layers[role="dialog"]'); await expect(menu, 'Layers did not open its list on the chart').toBeVisible();
+      expect(await layersBtn.getAttribute('aria-expanded'), 'the Layers button does not say it is open').toBe('true');
+      expect((await menu.locator('.klc-pmenu-title').innerText()).trim(), 'the Layers list has no title').not.toBe('');
+      expect(await menu.locator('.klc-pmenu-row').count(), 'the Layers list has fewer than four entries (EMA, RSI, S/R, Structure at least)').toBeGreaterThanOrEqual(4);
+      await page.keyboard.press('Escape'); await page.waitForTimeout(500); await expect(menu, 'Escape did not close the Layers list').toBeHidden();
+      expect(await layersBtn.getAttribute('aria-expanded'), 'the Layers button still says it is open after the list closed').toBe('false');
       expect(await page.locator('.klc-resize-handle').first().isVisible(), 'the drag bar is not drawn under the chart').toBe(true);
       const tops = await page.evaluate(() => { const top = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }; return { chart: top('[data-arena-part="chart"]'), strat: top('[data-arena-part="strategy-picker"]') }; });
       expect(tops.strat!, 'the strategy row is under the chart').toBeGreaterThan(tops.chart!);
