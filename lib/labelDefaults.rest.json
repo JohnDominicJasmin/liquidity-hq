@@ -147,6 +147,7 @@
   "STRAT_VERDICT_WAIT": "WAIT",
   "ARENA_READ_TIMEOUT": "The AI read took too long and was stopped. Please try again.",
   "ARENA_READ_FAILED": "The AI read did not finish. Try again in a moment.",
+  "ARENA_READ_FAILED_NOT_COUNTED": "The AI read did not finish. This read was not counted - try again in a moment.",
   "STRAT_TF_UNAVAILABLE": "Not available on this timeframe. Use 1m-1d.",
   "STRAT_LINES_ONLY_MISSING": "On {tf} only the lines are drawn, with no buy or sell call. Not drawn yet: {missing}. {need} {tf} candles are needed; {have} loaded.",
   "STRAT_LINES_ONLY_OK": "On {tf} only the lines are drawn, with no buy or sell call.",
