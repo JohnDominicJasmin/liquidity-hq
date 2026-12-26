@@ -10984,3 +10984,6 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
   .klc-toolbar > .sq-badge { display: none; }
   .klc-sq-note { display: block; }
 }
+
+/* PLANT (temporary, deleted after its run): one landing block moved by 8 px */
+section:nth-of-type(2) { position: relative; top: 8px; }
