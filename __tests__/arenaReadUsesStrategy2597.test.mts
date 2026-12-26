@@ -9,6 +9,7 @@
  *   I1  the four indicators (SMA, Parabolic SAR, MACD, Bollinger): the reading text carries the name and a value that matches an INDEPENDENT computation on the same candles (SMA exact, Bollinger exact either std convention,
  *       PSAR and MACD within 0.5% - an EMA seed convention differs by a hair on a long series).
  *   I2  an indicator with no value yet (warm-up) is OMITTED, never sent as a guess. */
+import { stopTooClose } from '../lib/strategies/shared.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import labelDefaults from '../lib/labelDefaults.en.json' with { type: 'json' };
@@ -74,6 +75,7 @@ test('S0. CONTROL: the registry has 16 strategies and the series makes most of t
   assert.ok(either >= 8, `only ${either} candle-only strategies ever fire on the control series: the level assertions would be mostly WAIT`);
 });
 
+const tally = { tooClose: 0, wide: 0 };   /* RE-ANCHORED for #3650 (row 219): a call whose stop is within 0.30 % of its entry carries the no-trade-levels sentence instead of its levels; a wider one keeps them */
 for (const def of STRATEGIES) {
   const name = tEn(def.nameKey);
   const windows: Array<[string, number]> = [['WAIT-or-latest', ALL.length]];
@@ -99,7 +101,15 @@ for (const def of STRATEGIES) {
         assert.ok(block.includes(`${name}: ${word}.`), `${type}: the block lacks "${name}: ${word}." for ${label}; got: ${block.slice(0, 300)}`);
         assert.ok(block.includes(`Reason: ${strategyReasonText(def, d, tEn as never)}`), `${type}: the block lacks the strategy's reason sentence`);
         assert.ok(block.includes(`must name "${name}"`), `${type}: the read is not told to name the strategy`);
-        if (d.verdict !== 'wait') {
+        const stopOf = typeof d.params.stop === 'number' ? d.params.stop : d.params.inv;
+        const tooClose = d.verdict !== 'wait' && stopTooClose(d.params.entry, stopOf);
+        if (tooClose) {
+          if (type === 'quick') tally.tooClose++;
+          assert.ok(block.includes('No trade levels for this call: its stop is too close to the price to cover trading costs. Do not give an entry, stop or target for this call.'), `${type}: a ${label} with a stop within 0.30 % lacks the no-trade-levels sentence; got: ${block.slice(0, 400)}`);
+          const line = block.split('\n').find((l) => l.startsWith(`${name}:`)) ?? ''; assert.ok(!/Levels:|\b(entry|stop|target) \$/.test(line), `${type}: a too-close call still carries levels: ${line}`);
+          assert.ok(/Signal (on the latest closed candle|\d+ closed candles? ago)\./.test(block), `${type}: no signal age on a too-close ${label}`);
+        } else if (d.verdict !== 'wait') {
+          if (type === 'quick') tally.wide++;
           for (const k of ['entry', 'stop', 'target'] as const) {
             const v = k === 'stop' ? (typeof d.params.stop === 'number' ? d.params.stop : d.params.inv) : d.params[k];
             if (typeof v === 'number' && Number.isFinite(v)) assert.ok(block.includes(`${k} ${priceText(v)}`), `${type}: ${label} lacks "${k} ${priceText(v)}" (the strategy's own ${k})`);
@@ -110,6 +120,11 @@ for (const def of STRATEGIES) {
     });
   }
 }
+
+test('S1c. CONTROL (#3650): the series makes both kinds of call: some with a stop within 0.30 % (the sentence), some with a wider stop (the levels)', () => {
+  assert.ok(tally.tooClose >= 1, `no call on the control series has a stop within 0.30 %: the sentence is never asserted (${tally.tooClose})`); assert.ok(tally.wide >= 1, `no call on the control series has a wider stop: the levels are never asserted (${tally.wide})`);
+  console.log(`# S1c: ${tally.tooClose} too-close calls, ${tally.wide} calls with their levels`);
+});
 
 test('S2. the strategies that need a live input say NO READING (the cause) and never a WAIT when the input is missing', () => {
   for (const id of NEEDS_LIVE) {
