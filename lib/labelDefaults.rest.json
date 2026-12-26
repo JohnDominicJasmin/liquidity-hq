@@ -3534,6 +3534,8 @@
   "SWITCH_YEARLY_TITLE": "Switch to yearly?",
   "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
   "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
+  "SWITCH_YEARLY_PAY_BODY": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
+  "SWITCH_YEARLY_PAY_BODY_NO_DATE": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_CONTINUE": "Continue to payment",
   "SWITCH_YEARLY_KEEP": "Keep monthly",
   "SWITCH_YEARLY_EMBED_FAILED": "Checkout couldn't load. Try again, or pay on Whop.",
