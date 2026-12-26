@@ -41,8 +41,12 @@ test('B3. the chat route\'s empty / cut / mismatch reply says whether the use ca
 test('B4. the briefing: refunded on cut short and mismatch, passed by the page, a plain line without a promise', () => {
   const route = read('app/api/briefing/route.ts');
   assert.match(route, /code: 'CUT_SHORT', refunded: back !== null \}/); assert.match(route, /code: 'READ_MISMATCH', refunded: back !== null \}/);
-  const page = read('components/BriefingTerminal.tsx'); assert.match(page, /apiErrorText\(t, res\.status, data\.code, data\.error, 'BRIEFING_UNKNOWN_ERROR', data\.refunded === true\)/, 'the briefing page passes the route\'s refunded as the sixth argument');
-  assert.equal(defaults.BRIEFING_UNKNOWN_ERROR, 'Something went wrong. Try again.', 'the briefing\'s plain line (PM 26 Dec)');
+  const page = read('components/BriefingTerminal.tsx'); assert.match(page, /apiErrorText\(t, res\.status, data\.code, data\.error, undefined, data\.refunded === true\)/, 'the briefing page passes the route\'s refunded as the sixth argument, with the mapper\'s own generic line as the plain one');
+  /* what the briefing visitor reads, with the real English and the variables filled the way t() fills them: no promise, never a raw {code} */
+  const real = (k: string, v?: Record<string, string | number>) => (defaults[k] ?? k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m));
+  for (const [status, code] of [[502, 'CUT_SHORT'], [502, 'READ_MISMATCH'], [502, 'EMPTY_ANSWER'], [502, undefined], [500, undefined], [504, undefined], [400, undefined]] as const) for (const refunded of [false, true]) { const s = apiErrorText(real as never, status, code, undefined, undefined, refunded);
+    assert.equal(/[{}]/.test(s), false, `a raw placeholder reached the briefing visitor (${status} ${code} refunded ${refunded}): ${s}`); assert.ok(s.trim().length > 8, `an empty line (${status} ${code})`); if (!refunded) assert.equal(PROMISE.test(s), false, `a refused refund promises: ${s}`); }
+  assert.equal(apiErrorText(real as never, 502, 'CUT_SHORT', undefined, undefined, false), 'Something went wrong. Try again. (CUT_SHORT)', 'the briefing line for a refused cut-short read'); assert.equal(apiErrorText(real as never, 502, undefined, undefined, undefined, false), 'Something went wrong. Try again. (HTTP 502)', 'a code-less failure');
 });
 
 test('B5. the chat page: a 200 without text is the plain "not answered" line', () => {
@@ -52,6 +56,6 @@ test('B5. the chat page: a 200 without text is the plain "not answered" line', (
 });
 
 test('B6. the English of every line a refused refund may show promises nothing', () => {
-  for (const k of ['CHAT_NOT_ANSWERED', 'BRIEFING_UNKNOWN_ERROR', 'AI_ERR_UNAVAILABLE_PLAIN', 'ARENA_READ_FAILED', 'API_ERR_GENERIC']) { assert.ok(defaults[k], `${k} has an English default`); assert.equal(PROMISE.test(defaults[k]), false, `${k} promises something: ${defaults[k]}`); }
+  for (const k of ['CHAT_NOT_ANSWERED', 'AI_ERR_UNAVAILABLE_PLAIN', 'ARENA_READ_FAILED', 'API_ERR_GENERIC']) { assert.ok(defaults[k], `${k} has an English default`); assert.equal(PROMISE.test(defaults[k]), false, `${k} promises something: ${defaults[k]}`); }
   for (const k of ['API_ERR_CUT_SHORT', 'API_ERR_EMPTY_ANSWER', 'API_ERR_MISMATCH', 'AI_ERR_UNAVAILABLE']) assert.match(defaults[k], PROMISE, `CONTROL: ${k} is a line that promises (said only with refunded true)`);
 });
