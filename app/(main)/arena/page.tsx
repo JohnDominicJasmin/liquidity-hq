@@ -2272,8 +2272,11 @@ function ArenaContent() {
       if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
         const cut = (e as { code?: string }).code === 'CUT_SHORT';
         const back = (e as { refunded?: boolean }).refunded === true;
+        /* ROW 215: "we are giving this read back" only when the server QUEUED the refund; a refused one (the daily refund cap) gets the plain line,
+           with no promise. A missing refundState (an older server) keeps today's sentence. */
+        const refused = !back && (e as { refundState?: string }).refundState === 'refused';
         setReadCanRetry(true);
-        setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
+        setReadError(t(refused ? 'ARENA_READ_FAILED' : cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
@@ -2315,6 +2318,7 @@ function ArenaContent() {
         setReadCanRetry(true);
         setReadError(t((e as { refunded?: boolean }).refunded === true
           ? 'ARENA_READ_BAD_ANSWER'
+          : (e as { refundState?: string }).refundState === 'refused' ? 'ARENA_READ_FAILED'   // row 215: a refused refund promises nothing
           : 'ARENA_READ_BAD_ANSWER_COUNTED'));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
