@@ -162,7 +162,7 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
       await load(p, p.k); push(frame(p, o, Math.max(h, long ? tgt : stp), Math.min(l, long ? stp : tgt), cl)); await statusIs('L5 both', p, 'stopped');
       /* Z4: THE DEFAULT BUY/SELL MARKS (no strategy picked) after the same sleep. Times are normalised to the RECORDED candle time (the page is re-timed). */
       const tfm = TF_MS[p.tf]; const rowsE = REC[p.sym][p.tf];
-      const marks = async (sh: number) => { const s = (await snap(page))!; return s.overlays.filter((x) => x.name === 'emaSignal').map((x) => `${(x.extendData as { dir?: string } | undefined)?.dir ?? '?'}:${(x.points?.[0]?.timestamp ?? 0) - sh}`).sort(); };
+      const marks = async (sh: number) => { const s = (await snap(page))!; return s.overlays.filter((x) => x.name === 'emaSignal').map((x) => `${(x.extendData as { dir?: string } | undefined)?.dir ?? '?'}:${(x.points?.[0]?.timestamp ?? 0) - sh}`).sort((a, b) => Number(a.split(':')[1]) - Number(b.split(':')[1])); };
       const loadPlain = async (k: number) => { await clearSavedStrategyOfA(); const sh = periodStart(tfm) - rowsE[k][0]; cur = { sym: p.sym, tf: p.tf, last: k, sh }; socks.length = 0;
         await page.evaluate(() => { const w = window as unknown as { __skew?: number; __vis?: string }; w.__skew = 0; w.__vis = 'visible'; }).catch(() => {}); await gotoSignedIn(page, `/arena?coin=${p.coin}&tf=${p.tf}`); await page.waitForTimeout(12_000);
         const rr = rowsE[k]; push(frame(p, +rr[1], +rr[2], +rr[3], +rr[4])); await page.waitForTimeout(1500); return sh; };
@@ -175,9 +175,10 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
         const sh2 = periodStart(tfm) + 3 * tfm - rowsE[k2][0]; cur = { sym: p.sym, tf: p.tf, last: k2, sh: sh2 };
         await page.evaluate((ms) => { const w = window as unknown as { __skew: number; __vis: string }; w.__skew += ms; w.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }, 3 * tfm); await page.waitForTimeout(15_000);
         const slept = await marks(sh2); await shot('a6-z4-slept'); const shF = await loadPlain(k2); const fresh = await marks(shF); await shot('a6-z4-fresh');
-        console.log(`[A6] Z4 COMPARE: default marks after sleep ${JSON.stringify(slept.slice(-3))}; fresh load of the same candles ${JSON.stringify(fresh.slice(-3))}`);
+        const onlySlept = slept.filter((m) => !fresh.includes(m)), onlyFresh = fresh.filter((m) => !slept.includes(m));
+        console.log(`[A6] Z4 COMPARE: ${slept.length} marks after sleep, ${fresh.length} on a fresh load of the same candles; only on the slept page ${JSON.stringify(onlySlept)}; only on the fresh load ${JSON.stringify(onlyFresh)}; the mark that should arrive is on candle time ${lastTs}`);
         say('Z4 CONTROL a fresh load shows the new mark', fresh.some((m) => Number(m.split(':')[1]) === lastTs), `fresh marks ${JSON.stringify(fresh.slice(-3))}`);
-        say('Z4 default marks after sleep = a fresh load', JSON.stringify(slept) === JSON.stringify(fresh), `slept ${JSON.stringify(slept.slice(-3))} vs fresh ${JSON.stringify(fresh.slice(-3))}`); } }
+        say('Z4 default marks after sleep = a fresh load', onlySlept.length === 0 && onlyFresh.length === 0, `only on the slept page ${JSON.stringify(onlySlept)}; only on the fresh load ${JSON.stringify(onlyFresh)}`); } }
   } finally { await ctx.close().catch(() => {}); }
   expect(bad, 'the box status differs from the written rule').toEqual([]);
 });
