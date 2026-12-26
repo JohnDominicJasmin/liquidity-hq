@@ -5,6 +5,8 @@ import LabelsSeed from '@/components/LabelsSeed';
 import { resolveOfferedLocale } from '@/lib/locales';
 import { getLabels } from '@/lib/labelsServer';
 import DEFAULT_EN_LABELS from '@/lib/labelDefaults.en.json';
+import ServerHolidays from '@/components/ServerHolidays';
+import { getActiveHolidays } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Morning Briefing', robots: NOINDEX_APP_PAGE };
 
@@ -16,14 +18,16 @@ const SEED_WAIT_MS = 600;
    indexable text (NOINDEX), so it gives up no shared edge cache. English visitors (no cookie) get the page exactly as before. */
 export default async function BriefingLayout({ children }: { children: React.ReactNode }) {
   const locale = resolveOfferedLocale((await cookies()).get('lhq_lang')?.value);
-  if (locale === 'en') return <>{children}</>;
+  /* Row 188: today's market holidays at the request, so the session card draws its holiday row in the first frame (components/ServerHolidays.tsx). */
+  const holidays = getActiveHolidays(new Date());
+  if (locale === 'en') return <ServerHolidays holidays={holidays}>{children}</ServerHolidays>;
   const table = await Promise.race([
     getLabels(locale).then(r => (r.state === 'failed' ? null : r.data)).catch(() => null),
     new Promise<null>(resolve => setTimeout(() => resolve(null), SEED_WAIT_MS)),
   ]);
-  if (!table) return <>{children}</>;
+  if (!table) return <ServerHolidays holidays={holidays}>{children}</ServerHolidays>;
   // Only the keys that differ from the English defaults travel in the page (LabelsSeed layers them over those defaults).
   const en = DEFAULT_EN_LABELS as Record<string, string>;
   const diff = Object.fromEntries(Object.entries(table).filter(([k, v]) => en[k] !== v));
-  return <LabelsSeed locale={locale} labels={diff}>{children}</LabelsSeed>;
+  return <ServerHolidays holidays={holidays}><LabelsSeed locale={locale} labels={diff}>{children}</LabelsSeed></ServerHolidays>;
 }
