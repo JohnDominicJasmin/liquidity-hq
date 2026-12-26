@@ -11,6 +11,7 @@
  *   P11 a body over the 4 KB cap is 413, no database call (final head)     P8 a chat held by another account is not restored     P9 a database error on that check is "not restorable"     P10 a /stop that lands during the write is taken back
  *   W1 the webhook notes a revoked chat before AND after /stop's clear, and the kicked / left clear and the confirm; the alert run notes its dead chats
  *   G1..G5 the page: the DELETE goes out in the same handler as undo.start, before any timer; the commit sends nothing; keepalive only on the DELETE; Undo awaits the DELETE before its PATCH; a failed PATCH shows the label and keeps the mask
+ *   U1-U5 (#3643) a value is sealed and opened only by the running copy, after its first 120 s (RESTORE_START_MARGIN_MS); the process start is the real one (uptime), not the import
  *   L1 the new label exists in the keys, the English defaults and the migration (five languages, upserts only) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,18 +28,20 @@ const load = (rel: string, mocks: Record<string, unknown>) => {
 };
 
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'qa-test-service-role-key-3622';
+/* RE-ANCHORED for #3643: a value is sealed only after the first RESTORE_START_MARGIN_MS of the process. These cells use their own made-up clocks (1,000,000 ms and so on), so the process is set to have started at 0: the start margin is not what they test (U1-U5 do, with an explicit start). */
+(globalThis as { __lhqProcessStartedAt?: number }).__lhqProcessStartedAt = 0;
 const UID = '11111111-2222-4333-8444-555555555555';
 const UID2 = '99999999-2222-4333-8444-555555555555';
 const CHAT = '-1001234567890123';
 const T0 = '2026-12-26T10:00:00.000Z';
 
 type Restore = {
-  sealRestore: (c: { userId: string; chatId: string; updatedAt: string }, env?: Record<string, string | undefined>, nowMs?: number) => string | null;
-  openRestore: (v: unknown, env?: Record<string, string | undefined>, nowMs?: number) => { userId: string; chatId: string; updatedAt: string; exp: number; nonce: string; issuedAt: number } | null;
+  sealRestore: (c: { userId: string; chatId: string; updatedAt: string }, env?: Record<string, string | undefined>, nowMs?: number, startedAt?: number) => string | null;
+  openRestore: (v: unknown, env?: Record<string, string | undefined>, nowMs?: number, startedAt?: number) => { userId: string; chatId: string; updatedAt: string; exp: number; nonce: string; issuedAt: number } | null;
   spendRestore: (c: { nonce: string; exp: number }, nowMs?: number) => boolean;
   noteChatRevoked: (id: string | number, nowMs?: number) => void; chatRevokedSince: (id: string, since: number) => boolean;
   noteChatLinked: (id: string | number, user: string, nowMs?: number) => void; chatLinkedToSince: (id: string, user: string, since: number) => boolean;
-  RESTORE_TTL_MS: number;
+  RESTORE_TTL_MS: number; RESTORE_START_MARGIN_MS: number; PROCESS_STARTED_AT: number; fromRunningCopy: (issuedAt: number, startedAt?: number) => boolean;
 };
 const R = load('lib/telegramRestore.ts', { 'node:crypto': nodeCrypto }) as unknown as Restore;
 const ENV = { SUPABASE_SERVICE_ROLE_KEY: 'qa-test-service-role-key-3622' };
@@ -312,4 +315,39 @@ test('L1. the new label is in the keys, the English defaults and a migration wit
   const sql = read('supabase/migrations/20261226c_labels_telegram_undo.sql');
   for (const l of ['en', 'ko', 'zh', 'ru', 'ar']) assert.match(sql, new RegExp(`'${l}'`), `no ${l} row in the migration`);
   assert.doesNotMatch(sql, /\b(delete\s+from|drop\s|alter\s|truncate)\b/i, 'the migration is not upserts only'); assert.match(sql, /on conflict/i, 'the migration has no upsert');
+});
+
+/* ───────────── #3643: only values from the running copy ───────────── */
+test('U1. a value is sealed only after the first 120 s of the process', () => {
+  const START = 50_000_000; const M = R.RESTORE_START_MARGIN_MS; assert.equal(M, 120_000, 'CONTROL: the margin is the 120 s of the PR');
+  const c = { userId: UID, chatId: CHAT, updatedAt: T0 };
+  assert.equal(R.sealRestore(c, ENV, START, START), null, 'at the start: none'); assert.equal(R.sealRestore(c, ENV, START + M - 1, START), null, 'one millisecond inside the margin: none');
+  assert.ok(R.sealRestore(c, ENV, START + M, START), 'at the end of the margin it works'); assert.ok(R.sealRestore(c, ENV, START + M + 30_000, START), 'later it works');
+  assert.equal(R.fromRunningCopy(START + M - 1, START), false); assert.equal(R.fromRunningCopy(START + M, START), true); assert.equal(R.fromRunningCopy(NaN, START), false, 'no time, no value');
+});
+test('U2. a value sealed before the start of this copy is refused', () => {
+  const OLD_START = 10_000_000; const v = R.sealRestore({ userId: UID, chatId: CHAT, updatedAt: T0 }, ENV, OLD_START + 200_000, OLD_START)!; assert.ok(v, 'CONTROL: the old copy sealed it');
+  const NEW_START = OLD_START + 220_000;   // the new copy started 20 s after the old copy sealed it (a deploy)
+  assert.equal(R.openRestore(v, ENV, OLD_START + 210_000, NEW_START), null, 'sealed before this copy started: refused');
+  assert.ok(R.openRestore(v, ENV, OLD_START + 210_000, OLD_START), 'CONTROL: the copy that sealed it opens it');
+});
+test('U3. a value sealed inside the start margin is refused, one sealed after it opens', () => {
+  const START = 20_000_000; const M = R.RESTORE_START_MARGIN_MS; const seal = (at: number) => R.sealRestore({ userId: UID, chatId: CHAT, updatedAt: T0 }, ENV, at, 0)!;   // sealed with a start of 0 so it exists, then judged by this copy's start
+  const inside = seal(START + M - 1), after = seal(START + M);
+  assert.equal(R.openRestore(inside, ENV, START + M + 5_000, START), null, 'issued inside the margin: refused'); assert.ok(R.openRestore(after, ENV, START + M + 5_000, START), 'issued at the end of the margin: opens');
+  assert.equal(R.openRestore(after, ENV, START + M + R.RESTORE_TTL_MS + 1, START), null, 'CONTROL: still null after 60 s');
+});
+test('U4. the same value twice is refused (spent on the first use)', () => {
+  const START = 30_000_000; const v = R.sealRestore({ userId: UID, chatId: CHAT, updatedAt: T0 }, ENV, START + 300_000, START)!; const c = R.openRestore(v, ENV, START + 301_000, START)!; assert.ok(c);
+  assert.equal(R.spendRestore(c, START + 301_000), true, 'the first use'); assert.equal(R.spendRestore(c, START + 302_000), false, 'the second use');
+});
+test('U5. a process that has been up for 10 minutes and loads the file only now seals at once; one up for 5 s does not', () => {
+  const g = globalThis as { __lhqProcessStartedAt?: number }; const saved = g.__lhqProcessStartedAt; const realUptime = process.uptime;
+  try {
+    const fresh = (uptimeS: number) => { delete g.__lhqProcessStartedAt; (process as { uptime: () => number }).uptime = () => uptimeS; return load('lib/telegramRestore.ts', { 'node:crypto': nodeCrypto }) as unknown as Restore; };
+    const c = { userId: UID, chatId: CHAT, updatedAt: T0 };
+    const old = fresh(600); assert.ok(Math.abs(old.PROCESS_STARTED_AT - (Date.now() - 600_000)) < 5_000, `the start is taken from the process uptime, not from the import: ${Date.now() - old.PROCESS_STARTED_AT} ms ago`);
+    assert.ok(old.sealRestore(c, ENV), 'a process up for 10 minutes seals at once'); assert.ok(old.openRestore(old.sealRestore(c, ENV), ENV), 'and opens its own value');
+    const young = fresh(5); assert.equal(young.sealRestore(c, ENV), null, 'a process up for 5 s seals none (the deploy window)');
+  } finally { (process as { uptime: () => number }).uptime = realUptime; if (saved === undefined) delete g.__lhqProcessStartedAt; else g.__lhqProcessStartedAt = saved; }
 });

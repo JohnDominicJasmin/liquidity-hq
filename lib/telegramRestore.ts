@@ -67,6 +67,22 @@ type Env = Record<string, string | undefined>;
 
 /** How long the Undo can put the link back after the DELETE: the toast is six seconds (it pauses while pointed at), so a minute is room for a slow answer and nothing more. */
 export const RESTORE_TTL_MS = 60_000;
+
+/* UNDO ONLY FOR VALUES FROM THE RUNNING COPY (row 216 follow-up, PM 26 Dec). The spent values, revoked chats and confirmed links above live in this process.
+   A new copy does not know what an older one saw, and during a deploy the old and the new copy run side by side for a moment: a value the old copy
+   sealed, or a /stop only the old copy heard, would be unknown here. So for RESTORE_START_MARGIN_MS after this process started no value is sealed, and
+   a value issued before the end of that margin is refused. The margin covers the value's life (RESTORE_TTL_MS, 60 s) and the old copy's shutdown
+   (Render's default 30 s; render.yaml sets no other), with room. In those two minutes after a deploy the Undo answers "could not undo, connect again". */
+export const RESTORE_START_MARGIN_MS = 120_000;
+const gStart = globalThis as { __lhqProcessStartedAt?: number };
+/* The REAL start of this process, not the moment this file is first imported: a route's code may be loaded only at its first request, hours after the
+   deploy, and taking that moment would refuse the first Undo of the day. Still once per process; `__lhqProcessStartedAt` lets a test set it. */
+const realStart = (): number => (typeof process !== 'undefined' && typeof process.uptime === 'function' ? Date.now() - Math.round(process.uptime() * 1000) : Date.now());
+export const PROCESS_STARTED_AT: number = (gStart.__lhqProcessStartedAt ??= realStart());
+/** True when a value issued at `issuedAt` comes from this running copy, after its start margin. */
+export function fromRunningCopy(issuedAt: number, startedAt: number = PROCESS_STARTED_AT): boolean {
+  return Number.isFinite(issuedAt) && issuedAt >= startedAt + RESTORE_START_MARGIN_MS;
+}
 const LABEL = 'lhq-telegram-restore-v1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,7 +94,8 @@ function key(env: Env): Buffer | null {
 }
 
 /** The sealed value for one disconnect, or null when the server has no key or the facts are not usable. */
-export function sealRestore(c: Omit<RestoreClaim, 'exp' | 'nonce' | 'issuedAt'>, env: Env = process.env, nowMs: number = Date.now()): string | null {
+export function sealRestore(c: Omit<RestoreClaim, 'exp' | 'nonce' | 'issuedAt'>, env: Env = process.env, nowMs: number = Date.now(), startedAt: number = PROCESS_STARTED_AT): string | null {
+  if (!fromRunningCopy(nowMs, startedAt)) return null;   // inside the start margin: no value is offered that would be refused
   const k = key(env);
   if (!k || !UUID.test(c.userId) || !c.chatId || !c.updatedAt) return null;
   const iv = randomBytes(12);
@@ -89,7 +106,7 @@ export function sealRestore(c: Omit<RestoreClaim, 'exp' | 'nonce' | 'issuedAt'>,
 }
 
 /** What a sealed value says, only when it opens with our key, is well formed and has not expired; otherwise null. The caller still checks the account and the row. */
-export function openRestore(value: unknown, env: Env = process.env, nowMs: number = Date.now()): RestoreClaim | null {
+export function openRestore(value: unknown, env: Env = process.env, nowMs: number = Date.now(), startedAt: number = PROCESS_STARTED_AT): RestoreClaim | null {
   const k = key(env);
   if (!k || typeof value !== 'string' || value.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   const raw = Buffer.from(value, 'base64url');
@@ -100,6 +117,7 @@ export function openRestore(value: unknown, env: Env = process.env, nowMs: numbe
     const body = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')) as { u?: unknown; c?: unknown; a?: unknown; e?: unknown; n?: unknown };
     if (typeof body.u !== 'string' || !UUID.test(body.u) || typeof body.c !== 'string' || !body.c || typeof body.a !== 'string' || !body.a || typeof body.e !== 'number' || typeof body.n !== 'string' || !/^[0-9a-f]{32}$/.test(body.n)) return null;
     if (!Number.isFinite(body.e) || nowMs > body.e) return null;
+    if (!fromRunningCopy(body.e - RESTORE_TTL_MS, startedAt)) return null;   // issued by an earlier copy, or inside this copy's start margin
     return { userId: body.u, chatId: body.c, updatedAt: body.a, exp: body.e, nonce: body.n, issuedAt: body.e - RESTORE_TTL_MS };
   } catch {
     return null;   // wrong key, changed bytes, or not ours
