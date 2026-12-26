@@ -2,9 +2,8 @@
 -- RUN ORDER: BEFORE the deploy of the new prices. Only NEW keys (nothing the live site reads), so it changes nothing visible until the new
 -- version is live. Its partner 20261227f runs AFTER that deploy.
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The new prices (#1630): the new /upgrade page (UPGRADE_OFFER_*, UPGRADE_CMP_*) and the member's price in Settings (SETTINGS_SUB_PRICE_*).
--- en, ko, zh, ru; ko, zh and ru are AI-drafted. Upserts only.
--- md5(value) per row:
+-- The new prices (#1630): the new /upgrade page (UPGRADE_OFFER_*, UPGRADE_CMP_*), the member's price in Settings (SETTINGS_SUB_PRICE_*), and the switch-to-yearly sentence that names the price (SWITCH_YEARLY_PAY_BODY*, five languages: the running site reads the old SWITCH_YEARLY_BODY keys until the deploy). en, ko, zh, ru (and ar for the two new keys); ko, zh, ru and ar are AI-drafted. Upserts only.
+-- en, ko, zh, ru, ar; upserts only. md5 of each value:
 --   UPGRADE_OFFER_TITLE en 6e014cc579178edc9a580ceee5c8df97
 --   UPGRADE_OFFER_TITLE ko a75b1adc9f9723a1c19575307fc5fb7b
 --   UPGRADE_OFFER_TITLE zh 5ee658476f2449e8c294961e4f0a30de
@@ -185,6 +184,16 @@
 --   SETTINGS_SUB_PRICE_FORTNIGHTLY ko 15dc222099d5dd9a617a5c77a6e26f76
 --   SETTINGS_SUB_PRICE_FORTNIGHTLY zh 19d3ca11dd6d4b35402be8f3ba2ba0c8
 --   SETTINGS_SUB_PRICE_FORTNIGHTLY ru a3daa3a1d0d9208fd7a6559f3885fbbc
+--   SWITCH_YEARLY_PAY_BODY ar 34acecb41d9d5caf107bd2513fd89ee8
+--   SWITCH_YEARLY_PAY_BODY en 7dadd115b2e8df8546c65510295dad8d
+--   SWITCH_YEARLY_PAY_BODY ko 04d20d69a4f6e433b0aaf286110f1784
+--   SWITCH_YEARLY_PAY_BODY ru 3e4de5a702e5a53d86a61a0f76d42a87
+--   SWITCH_YEARLY_PAY_BODY zh cdd58cecc4b10b27f361cbea17ccb8e5
+--   SWITCH_YEARLY_PAY_BODY_NO_DATE ar 9d5ba5ef69c1fc158a0870eada686a74
+--   SWITCH_YEARLY_PAY_BODY_NO_DATE en a8cf8391a3237ea90f3a5f2342f8942a
+--   SWITCH_YEARLY_PAY_BODY_NO_DATE ko 5a8f4bfe7f40fc498ae80e2f74f5a99a
+--   SWITCH_YEARLY_PAY_BODY_NO_DATE ru 3f5fc2e7cfd754e613289866df3652a5
+--   SWITCH_YEARLY_PAY_BODY_NO_DATE zh f8fe3d20f11807e626f608128825d549
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -367,7 +376,17 @@ insert into lhq_labels (key, locale, value) values
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Your price: {price} every two weeks'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','내 가격: 2주마다 {price}'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','您的价格:每两周 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели')
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели'),
+  ('SWITCH_YEARLY_PAY_BODY','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
+  ('SWITCH_YEARLY_PAY_BODY','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
+  ('SWITCH_YEARLY_PAY_BODY','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
+  ('SWITCH_YEARLY_PAY_BODY','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся {date}, когда закончится этот месяц.'),
+  ('SWITCH_YEARLY_PAY_BODY','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将于 {date}（本月结束时）开始。'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية عند انتهاء هذا الشهر.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -551,5 +570,15 @@ insert into lhq_dev_labels (key, locale, value) values
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Your price: {price} every two weeks'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','내 가격: 2주마다 {price}'),
   ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','您的价格:每两周 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели')
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели'),
+  ('SWITCH_YEARLY_PAY_BODY','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
+  ('SWITCH_YEARLY_PAY_BODY','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
+  ('SWITCH_YEARLY_PAY_BODY','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
+  ('SWITCH_YEARLY_PAY_BODY','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся {date}, когда закончится этот месяц.'),
+  ('SWITCH_YEARLY_PAY_BODY','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将于 {date}（本月结束时）开始。'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية عند انتهاء هذا الشهر.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
+  ('SWITCH_YEARLY_PAY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

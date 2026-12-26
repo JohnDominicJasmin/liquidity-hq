@@ -74,12 +74,14 @@ export default function UpgradeOffer({ quote, period, onPeriod, onBuy, canBuy, b
           </p>
         )}
         {alert && <p className="uo-alert" role="alert" data-testid="upgrade-offer-alert">{alert}</p>}
-        {/* The founding line (PM, 25 Dec): its first and last sentence only while a founding place is free, from the server's own count. */}
-        <p className="uo-note" data-testid="upgrade-founding-note" data-founding={founding ? '1' : '0'}>
-          {founding && <><b>{t('UPGRADE_OFFER_FOUNDING_LEAD', { seats: FOUNDING_SEATS })}</b>{' '}</>}
+        {/* The founding note (PM, 25 Dec): shown WHOLE only while a founding place is free, from the server's own count. "Your price stays the same"
+            is promised to the first 50 members only (the Terms: everyone else may see a later price change), so the standard price shows no note at all
+            (PM, 26 Dec). Before the server has answered, its room is held, hidden, so the page does not move when the founding price arrives. */}
+        {(founding || !ready) && <p className="uo-note" data-testid="upgrade-founding-note" data-founding={founding ? '1' : '0'} aria-hidden={ready ? undefined : true} style={ready ? undefined : { visibility: 'hidden' }}>
+          <b>{t('UPGRADE_OFFER_FOUNDING_LEAD', { seats: FOUNDING_SEATS })}</b>{' '}
           {t('UPGRADE_OFFER_PRICE_STAYS')}
-          {founding && <>{' '}{t('UPGRADE_OFFER_FOUNDING_AFTER', { monthly: usd(PRICES.standard.monthly), annual: usd(PRICES.standard.annual) })}</>}
-        </p>
+          {' '}{t('UPGRADE_OFFER_FOUNDING_AFTER', { monthly: usd(PRICES.standard.monthly), annual: usd(PRICES.standard.annual) })}
+        </p>}
         <p className="uo-trust">{t('UPGRADE_OFFER_TRUST')}</p>
       </div>
       <div className="uo-shot">

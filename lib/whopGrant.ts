@@ -8,7 +8,7 @@ import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { setWhopCancelAtPeriodEnd, whopMembershipBillingState } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
-import { foundingSeatsTaken, takeFoundingPlace } from '@/lib/foundingSeats';
+import { excludedAccountIds, foundingSeatsTaken, takeFoundingPlace } from '@/lib/foundingSeats';
 import { FOUNDING_SEATS } from '@/lib/pricing';
 import { extendSubscription } from '@/lib/extendSubscription';
 
@@ -455,9 +455,11 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
     /* N4: on every NEW place at or past FOUNDING_SEATS (two payments at the same moment can both read 51, so not "exactly 50"; a renewal or a
        switch writes no new place and says nothing): hide the two founding plans on Whop, and tell the operations recipients either way. A new
        place past 50 is a stranger with a saved founding checkout: accepted (they keep what they paid), and each one sends this email again. */
-    const taken = place === 'new' ? await foundingSeatsTaken(sb) : null;
+    /* A test or owner account's place is written excluded and counts for nothing, so it never sends the "places full" email or hides the plans (PM, 26 Dec). */
+    const excluded = excludedAccountIds().includes(accountId);
+    const taken = place === 'new' && !excluded ? await foundingSeatsTaken(sb) : null;
     // A count that cannot be read after a new place is reported too: it may be the one that fills the places.
-    if (place === 'new' && taken === null) apiError('whop/grant', new Error(`payment ${paymentId}: a new founding place was written but the count could not be read - check whether the founding places are full`));
+    if (place === 'new' && !excluded && taken === null) apiError('whop/grant', new Error(`payment ${paymentId}: a new founding place was written but the count could not be read - check whether the founding places are full`));
     if (taken !== null && taken >= FOUNDING_SEATS) {
       // Loaded here, only on this rare path, so the grant's own imports stay as they were.
       const [{ hideFoundingPlans }, { sendFoundingPlacesAlertEmail }] = await Promise.all([import('@/lib/whopCancel'), import('@/lib/email')]);

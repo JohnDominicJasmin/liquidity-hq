@@ -7,6 +7,8 @@ import DialogShell from '@/components/DialogShell';
 import { askCheckoutPlan, hostedCheckoutUrlFor, type ServerCheckoutChoice } from '@/lib/checkout';
 import { getAuthToken } from '@/lib/supabase';
 import { usd } from '@/lib/pricing';
+import { useRouter } from 'next/navigation';
+import { signInWallHref } from '@/lib/signInWall';
 
 const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
 
@@ -19,6 +21,7 @@ const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
 export default function SwitchToYearly({ untilDate }: { untilDate: string | null }) {
   const { t, locale } = useLabels();
   const { user } = useAuth();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'confirm' | 'pay'>('confirm');
   const [embedFailed, setEmbedFailed] = useState(false);
@@ -30,6 +33,8 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
   const ask = async () => {
     setChoice(null);
     const a = await askCheckoutPlan('annual', (await getAuthToken().catch(() => null)) ?? null);
+    /* A sign-in answer: trying again here can never help, so the person signs in and comes back to Settings, as /upgrade's choosePlan does (PM, 26 Dec). */
+    if (a.kind === 'sign-in') { setOpen(false); router.push(signInWallHref('/settings', '/settings')); return; }
     setChoice(a.kind === 'ok' ? a.choice : 'unavailable');
   };
   const email = user?.email ?? null;
@@ -60,7 +65,8 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
             <p className="st-desc" role="status" style={{ margin: 0 }}>{t('UPGRADE_LOADING')}</p>
           )
         ) : step === 'confirm' ? (
-          date ? t('SWITCH_YEARLY_BODY', { price, date }) : t('SWITCH_YEARLY_BODY_NO_DATE', { price })
+          /* The first sentence names the price the server answered ("You pay {price} now.", #2971, lost in 20261213s): new keys, because the running site reads the old ones until the deploy. */
+          date ? t('SWITCH_YEARLY_PAY_BODY', { price, date }) : t('SWITCH_YEARLY_PAY_BODY_NO_DATE', { price })
         ) : embedFailed ? (
           <>
             <p className="st-desc" style={{ margin: 0 }}>{t('SWITCH_YEARLY_EMBED_FAILED')}</p>
