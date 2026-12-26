@@ -52,3 +52,34 @@ for (const dir of ['long', 'short'] as const) for (const [W, H] of [[1280, 900],
     } finally { await ctx.close().catch(() => {}); }
   });
 }
+
+/* THE DRAW STRUCTURE MENU on a channel call with a close stop: a narrow falling channel (0.2 % wide) broken up by 0.05 %: the Channel strategy calls a BUY at about 64,323 with its stop at about 64,221 (0.16 %). The picked strategy is cleared (the never-picked state), the button is Draw structure, as a person does it. */
+import { clearSavedStrategyOfA } from './_accountState';
+import { channelCandles } from '../fixtures/channelCandles';
+const TF4 = 4 * 3_600_000;
+for (const [W, H] of [[1280, 900], [390, 844]] as const) {
+  test(`Draw structure on a channel call with a close stop at ${W} x ${H}`, async ({ browser }) => {
+    await clearSavedStrategyOfA();
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: W, height: H }, theme: 'dark', hasTouch: false, isMobile: false } as never);
+    await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+    const page = await ctx.newPage(); await installPaidAiFence(page);
+    const bars = 120, t0 = Math.floor(Date.now() / TF4) * TF4 - bars * TF4; const fx = channelCandles({ dir: 'falling', bars, widthPct: 0.2, breakout: 'up', breakPct: 0.05, startMid: 65_000, slopePct: 0.01, tf: TF4, t0 });
+    const kline = fx.candles.map((c) => [c.timestamp, String(c.open), String(c.high), String(c.low), String(c.close), String(c.volume ?? 0), c.timestamp + TF4 - 1, '0', 1, '0', '0', '0']);
+    await page.routeWebSocket(/.*/, (ws) => { void ws.close(); });
+    await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
+    await page.route(/\/api\/market\/klines\?/, async (r) => {
+      const q = new URL(r.request().url()).searchParams; if (!/BTC/i.test(q.get('symbol') ?? '') || !/^(240|4h)$/i.test(q.get('interval') ?? '')) return r.fallback(); if (q.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      if (q.get('source') === 'bybit') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: q.get('symbol'), list: kline.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(kline) });
+    });
+    await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
+    try {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await page.waitForTimeout(8_000);
+      if (W <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { await page.locator('.klc-layers-btn').first().click({ timeout: 15_000 }); await page.waitForTimeout(800); }
+      const btn = page.getByRole('button', { name: /draw structure/i }).first(); await expect(btn, 'the Draw structure button is not there').toBeVisible({ timeout: 60_000 }); await btn.click(); await page.waitForTimeout(6_000);
+      const ov = await names(page); const sentence = await page.evaluate(() => [...document.querySelectorAll('.klc-draw-item')].map((e) => (e as HTMLElement).innerText).filter((t) => /No trade box/i.test(t)).length);
+      say(`channel ${W}x${H}: overlays on the chart: ${JSON.stringify(ov)}`); say(`channel ${W}x${H}: position boxes: ${ov.positionBox ?? 0}; menu sentence shown ${sentence} time(s)`);
+      const shot = await page.screenshot({ fullPage: false }).catch(() => null); if (shot) await test.info().attach(`no-trade-box-channel-menu-${W}x${H}`, { body: shot, contentType: 'image/png' });
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
