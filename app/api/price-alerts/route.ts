@@ -179,6 +179,7 @@ export async function PATCH(req: NextRequest) {
     const { data: back, error: backErr } = await sb(token).from(T.price_alerts)
       .update({ active: true, created_at: new Date().toISOString() })
       .eq('id', id).eq('user_id', user.id).eq('active', false).is('triggered_at', null)
+      .in('coin', COINS as string[])   // a coin the alert run no longer covers was switched off by the run itself (active false, no triggered_at): not brought back (PM)
       .select('id');
     if (backErr) {
       const refusal = limitRefusal(backErr);
