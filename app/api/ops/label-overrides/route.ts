@@ -46,6 +46,9 @@ export const GET = withOwner(async () => {
       .from(T.labels)
       .select('key, value')
       .eq('locale', 'en')
+      /* ORDERED BY THE UNIQUE KEY (row 144): without an order, Postgres may return the rows in a different order on each page, so a row could be
+         read twice and another never, and the report would call that one "default only". The key is unique within a locale. */
+      .order('key')
       .range(from, from + PAGE_SIZE - 1);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!batch || batch.length === 0) break;
