@@ -763,7 +763,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     tag: 'v2026.12.26',
     items: [
       "A device clock that runs ahead no longer signs you out.",
-      "The Arena moves less while it loads, on phones and desktop.",
+      "When you come back to the Arena, it moves less while it loads.",
       "The Arena chart starts taller when the page opens.",
       "On phones, the Arena header keeps the coin, price and change whole at every width, with clearer button icons.",
       "On phones, the chart toolbar shows six timeframes, a short list for the others, and one Layers list for what the chart shows.",
