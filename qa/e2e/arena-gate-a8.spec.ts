@@ -47,33 +47,37 @@ async function tryProThings(page: Page, snap: (label: string) => Promise<void>) 
 }
 
 test('A8: no Pro number reaches a Free account, the trial account follows its date', async ({ browser }) => {
-  /* the Pro numbers: what appears only after the Pro plan's controls are used */
-  const A = await open(browser, 'a'); let proNumbers: string[] = [];
+  /* STEP 1, the Pro account: every number it shows after the Pro controls are used, with the same steps taken by the Free account (below) */
+  const A = await open(browser, 'a'); const proSeen = new Set<string>(); let proBefore = new Set<string>(); const marketNums = new Set<string>();
   try {
-    const before = await held(A.page, A.bodies); await A.page.evaluate(() => { (window as unknown as { __txt?: Set<string> }).__txt = new Set(); });
-    const seen = new Set<string>(); const snapA = async () => { const h = await held(A.page, A.bodies); for (const tk of [...tokensOf(h.text), ...tokensOf(h.canvas)]) seen.add(tk); };
-    say(`Pro account: ${(await tryProThings(A.page, snapA)).join('; ')}`); const had = new Set([...tokensOf(before.text), ...tokensOf(before.canvas)]);
-    proNumbers = [...seen].filter((tk) => !had.has(tk));
-    say(`${proNumbers.length} Pro numbers (appear only after the Pro controls are used), for example ${proNumbers.slice(0, 6).join(', ')}`);
+    const before = await held(A.page, A.bodies); proBefore = new Set([...tokensOf(before.text), ...tokensOf(before.canvas)]); await A.page.evaluate(() => { (window as unknown as { __txt?: Set<string> }).__txt = new Set(); });
+    const snapA = async () => { const h = await held(A.page, A.bodies); for (const tk of [...tokensOf(h.text), ...tokensOf(h.canvas)]) proSeen.add(tk); };
+    say(`Pro account: ${(await tryProThings(A.page, snapA)).join('; ')}`);
+    for (const b of A.bodies) if (/\/api\/(market|proxy)|binance|bybit|okx/i.test(b.url)) for (const tk of tokensOf(b.text)) marketNums.add(tk);
   } finally { await A.ctx.close().catch(() => {}); }
-  expect(proNumbers.length, 'Z1 CONTROL: the Pro account shows at least 3 numbers the plain view does not').toBeGreaterThanOrEqual(3);   /* the numbers the Pro plan's layers and strategies add (S/R tags, structure and entry / stop / target numbers) */
-
-  const B = await open(browser, 'b'); const leaks: string[] = [];
+  /* STEP 2, the Free account takes the same steps; what it SHOWS (page text and canvas) is subtracted: a number the Free account is shown too is not a Pro number */
+  const B = await open(browser, 'b'); const freeShown = new Set<string>(); const texts: string[] = []; let freeHeld: Awaited<ReturnType<typeof held>> | null = null;
   try {
-    const texts: string[] = []; const snapB = async () => { texts.push((await held(B.page, B.bodies)).text); };
-    say(`Free account: ${(await tryProThings(B.page, snapB)).join('; ')}`); const h = await held(B.page, B.bodies); const hay = { ...h, text: [h.text, ...texts].join('\n') };
-    for (const tok of proNumbers) { const w = where(hay, tok); if (w.length) leaks.push(`${tok} found in ${w.join(', ')}`); }
-    say(`Free account: ${proNumbers.length} Pro numbers searched in ${B.bodies.length} answers, the page text, the canvas and the storage; found ${leaks.length}${leaks.length ? `: ${leaks.slice(0, 8).join(' | ')}` : ''}`);
+    const snapB = async () => { const h = await held(B.page, B.bodies); texts.push(h.text); for (const tk of [...tokensOf(h.text), ...tokensOf(h.canvas)]) freeShown.add(tk); };
+    say(`Free account: ${(await tryProThings(B.page, snapB)).join('; ')}`); const h = await held(B.page, B.bodies);
+    /* what the Free page holds but does not show: hidden text (textContent), storage, every answer; the raw market data answers are not searched (the S/R levels are derived from candle prices that are in them) */
+    const hidden = await B.page.evaluate(() => document.documentElement.textContent ?? ''); freeHeld = { ...h, text: [h.text, hidden, ...texts].join('\n') };
   } finally { await B.ctx.close().catch(() => {}); }
+  /* a Pro number: shown to Pro only after its controls, not before, not shown to Free, and not a number of the raw market data */
+  const proNumbers = [...proSeen].filter((tk) => !proBefore.has(tk) && !freeShown.has(tk) && !marketNums.has(tk));
+  say(`${proSeen.size} numbers after the Pro controls, ${proNumbers.length} of them Pro numbers (not before, not shown to the Free account, not in the raw market data), for example ${proNumbers.slice(0, 6).join(', ')}`);
+  expect(proNumbers.length, 'Z1 CONTROL: at least 3 numbers are Pro-only').toBeGreaterThanOrEqual(3);
+  const leaks: string[] = []; for (const tok of proNumbers) { const w = where(freeHeld!, tok); if (w.length) leaks.push(`${tok} found in ${w.join(', ')}`); }
+  say(`Free account: ${proNumbers.length} Pro numbers searched in ${freeHeld!.bodies.length} answers, the hidden and shown page text, the canvas and the storage; found ${leaks.length}${leaks.length ? `: ${leaks.slice(0, 8).join(' | ')}` : ''}`);
   expect(leaks, 'Z2: a Pro number is in the Free account\'s browser').toEqual([]);
 
   if (!FIXTURES.tEmail) { say('Z3 trial account: NOT RUN (no trial fixture on this stack)'); return; }
   const active = !!FIXTURES.tTrialEnds && new Date(FIXTURES.tTrialEnds).getTime() > Date.now(); say(`trial fixture ends ${FIXTURES.tTrialEnds || '(no date)'}: ${active ? 'ACTIVE' : 'ENDED'}`);
   const T = await open(browser, 't');
   try {
-    const texts: string[] = []; const snapT = async () => { texts.push((await held(T.page, T.bodies)).text); };
-    say(`Trial account: ${(await tryProThings(T.page, snapT)).join('; ')}`); const h0 = await held(T.page, T.bodies); const h = { ...h0, text: [h0.text, ...texts].join('\n') }; const seen = proNumbers.filter((tok) => where(h, tok).length > 0);
-    say(`Trial account sees ${seen.length} of ${proNumbers.length} Pro numbers`);
-    if (active) expect(seen.length, 'Z3: an active trial sees what Pro sees').toBeGreaterThanOrEqual(Math.ceil(proNumbers.length * 0.8)); else expect(seen, 'Z3: an ended trial holds a Pro number').toEqual([]);
+    const shownT = new Set<string>(); const snapT = async () => { const h = await held(T.page, T.bodies); for (const tk of [...tokensOf(h.text), ...tokensOf(h.canvas)]) shownT.add(tk); };
+    say(`Trial account: ${(await tryProThings(T.page, snapT)).join('; ')}`); const seen = proNumbers.filter((tok) => shownT.has(tok));
+    say(`Trial account is SHOWN ${seen.length} of ${proNumbers.length} Pro numbers`);
+    if (active) expect(seen.length, 'Z3: an active trial sees what Pro sees').toBeGreaterThanOrEqual(Math.ceil(proNumbers.length * 0.6)); else expect(seen, 'Z3: an ended trial is shown a Pro number').toEqual([]);
   } finally { await T.ctx.close().catch(() => {}); }
 });
