@@ -20,11 +20,11 @@ const setMode = (m: Record<string, unknown>) => writeFileSync(MODE_FILE, JSON.st
 const logLines = (): Array<Record<string, unknown>> => (existsSync(LOG_FILE) ? readFileSync(LOG_FILE, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>) : []);
 let uid = '';
 const today = () => new Date().toISOString().slice(0, 10);
-const usage = async (): Promise<{ q: number; d: number; c: number }> => { const r = await rest(`${P}grok_usage?user_id=eq.${uid}&date=eq.${today()}&select=quick_count,deep_count,chat_count`); const j = await r.json() as Array<{ quick_count: number; deep_count: number; chat_count: number }>; return { q: j[0]?.quick_count ?? 0, d: j[0]?.deep_count ?? 0, c: j[0]?.chat_count ?? 0 }; };
+const usage = async (): Promise<{ q: number; d: number; c: number; s: number }> => { const r = await rest(`${P}grok_usage?user_id=eq.${uid}&date=eq.${today()}&select=quick_count,deep_count,chat_count,chat_search_count`); const j = await r.json() as Array<{ quick_count: number; deep_count: number; chat_count: number; chat_search_count: number }>; return { q: j[0]?.quick_count ?? 0, d: j[0]?.deep_count ?? 0, c: j[0]?.chat_count ?? 0, s: j[0]?.chat_search_count ?? 0 }; };
 /* EVERY CELL STARTS AT 3 (PM 26 Dec): a counter at the floor hides a refund too many (it cannot go below 0), so one refund too many always shows as 2 here */
 const START = 3;
 /* refund_count is set too (PM 26 Dec): the database gives back at most 20 uses per account per UTC day, so a cell must not depend on the cells before it; refunds = 20 is the cap reached, the refund itself then fails */
-const setUsage = async (refunds = 0) => { const r = await rest(`${P}grok_usage?on_conflict=user_id,date`, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: uid, date: today(), quick_count: START, deep_count: START, chat_count: START, chat_search_count: 0, refund_count: refunds }) }); if (!r.ok) throw new Error(`could not set the counter: ${r.status}`); const u = await usage(); if (u.q !== START || u.d !== START || u.c !== START) throw new Error(`counter not at ${START}: ${JSON.stringify(u)}`); };
+const setUsage = async (refunds = 0) => { const r = await rest(`${P}grok_usage?on_conflict=user_id,date`, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: uid, date: today(), quick_count: START, deep_count: START, chat_count: START, chat_search_count: START, refund_count: refunds }) }); if (!r.ok) throw new Error(`could not set the counter: ${r.status}`); const u = await usage(); if (u.q !== START || u.d !== START || u.c !== START || u.s !== START) throw new Error(`counter not at ${START}: ${JSON.stringify(u)}`); };
 const RAW = /cannot read properties|undefined|TypeError|\[object|BAD_ANSWER|READ_FAILED|CUT_SHORT|READ_MISMATCH|PRO_REQUIRED|xAI \d|stand-in|qa stand/i;
 /* the log is NOT cleared here: a failed test restarts the worker and this hook runs again, which wiped the log and made X red for a reason that is not the app (seen in a planted run) */
 test.beforeAll(async () => { uid = (await tokenOf('a')).user.id; });
@@ -104,23 +104,26 @@ for (const kind of ['quick', 'deep'] as const) for (const name of ['cut', 'empty
 
 /* CHAT: its own reservation (chat_count). The same failures, through the Arena's own Ask AI button. Prints the last words of the panel (what the visitor reads). */
 async function chatOnce(page: Page, text: string, waitMs: number) {
+  const traffic: string[] = [];
+  page.on('request', (rq) => { if (/\/api\/grok-chat/.test(rq.url()) && rq.method() === 'POST') { try { const b = JSON.parse(rq.postData() ?? '{}') as Record<string, unknown>; traffic.push(`request mode=${JSON.stringify(b.mode)} keys=${Object.keys(b).filter((x) => x !== 'messages').join(',')}`); } catch { traffic.push('request (body not json)'); } } });
+  page.on('response', async (rs) => { if (/\/api\/grok-chat/.test(rs.url()) && rs.request().method() === 'POST') { try { const j = await rs.json() as { usage?: unknown; code?: string; error?: string; refunded?: boolean }; traffic.push(`reply ${rs.status()} code=${j.code} refunded=${j.refunded} usage=${JSON.stringify(j.usage)} error=${JSON.stringify(String(j.error ?? '').slice(0, 80))}`); } catch { traffic.push(`reply ${rs.status()} (no json)`); } } });
   const before = await usage(); const n0 = logLines().filter((l) => l.kind === 'request').length;
   await page.locator('[data-testid^="arena-ask-"]:visible').first().click({ timeout: 15_000 }); const ta = page.locator('[data-testid="grok-panel"] textarea').first(); await ta.waitFor({ state: 'visible', timeout: 15_000 }); await ta.fill(text);
   await page.locator('[data-testid="grok-panel"] .gchat-send').first().click(); await page.waitForTimeout(1500); const during = await usage();
   const t0 = Date.now(); while (Date.now() - t0 < waitMs && logLines().filter((l) => l.kind === 'request').length <= n0) await page.waitForTimeout(1000); await page.waitForTimeout(6000); const after = await usage();
-  const panel = (await page.locator('[data-testid="grok-panel"]').innerText()).replace(/\s+/g, ' ').trim(); return { before, during, after, tail: panel.slice(-260) };
+  const panel = (await page.locator('[data-testid="grok-panel"]').innerText()).replace(/\s+/g, ' ').trim(); return { before, during, after, tail: panel.slice(-260), traffic };
 }
 for (const name of ['down', 'netfail', 'empty']) {
   test(`CH ${name}: the chat's use is given back once`, async ({ browser }) => {
     test.setTimeout(240_000); setMode({ mode: name }); const { ctx, page } = await open(browser);
-    try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ${name}: chat counter before ${o.before.c}, during ${o.during.c}, after ${o.after.c}; panel ends: ${JSON.stringify(o.tail)}`);
+    try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ${name}: chat_count before ${o.before.c} during ${o.during.c} after ${o.after.c}, chat_search_count before ${o.before.s} during ${o.during.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel ends: ${JSON.stringify(o.tail)}`);
       expect(o.during.c, 'CONTROL: the chat reserved a use while it ran').toBe(o.before.c + 1); expect(o.after.c, `the chat's use was not given back exactly once: ${o.before.c} -> ${o.after.c}`).toBe(o.before.c);
     } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
   });
 }
 test('CH ok: a chat answer is counted once', async ({ browser }) => {
   test.setTimeout(240_000); setMode({ mode: 'ok' }); const { ctx, page } = await open(browser);
-  try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ok: chat counter before ${o.before.c}, after ${o.after.c}; panel ends: ${JSON.stringify(o.tail)}`); expect(o.after.c, 'an answered chat is counted once').toBe(o.before.c + 1); } finally { await ctx.close().catch(() => {}); }
+  try { const o = await chatOnce(page, 'What does the chart say right now?', 45_000); console.log(`[A4] CH ok: chat_count before ${o.before.c} after ${o.after.c}, chat_search_count before ${o.before.s} after ${o.after.s}; route: ${JSON.stringify(o.traffic)}; panel ends: ${JSON.stringify(o.tail)}`); expect(o.after.c, 'an answered chat is counted once').toBe(o.before.c + 1); } finally { await ctx.close().catch(() => {}); }
 });
 
 test('X nothing left for x.ai: every logged stand-in request was answered by the stand-in, none refused unexpectedly', () => {

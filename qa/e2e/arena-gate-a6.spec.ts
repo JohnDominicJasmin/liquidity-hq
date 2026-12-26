@@ -8,7 +8,7 @@
  *   The detector keeps a call only while its verdict stands (it gives none a candle later for the strategies in the recordings), so a call lives inside the candle after its signal: the live cells L1-L5 are that candle, the sleep cells Z are what is left of it.
  * The page's own box (its anchor candle and its price levels) is compared with the detector's call in every cell: a status on another box would not count. Prints "[A6] ..." lines. */
 import { test, expect, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { findStrategy } from '../../lib/strategies/index.ts';
@@ -17,6 +17,7 @@ import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
 import { withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
 
+mkdirSync('qa/.shots', { recursive: true });
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
 test.describe.configure({ retries: 0, timeout: 1_800_000 });
@@ -144,6 +145,11 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
         const rowsNow = rowsOf(p.sym, p.tf);
         if (!exp) say(`${cell} no stale box`, v.n === 0 && !(v.status ?? ''), `the detector gives no call on the new candles; the page has ${v.n} box(es), status ${JSON.stringify(v.status)}`);
         else { say(`${cell} box`, v.n === 1 && v.anchor != null, `the detector gives a call on the new candles; boxes on the page: ${v.n}`); say(`${cell} status`, (v.status ?? '') === wantTxt(statusOf(exp, rowsNow, k2)), `page says ${JSON.stringify(v.status)}, the written rule on the candles served says ${JSON.stringify(wantTxt(statusOf(exp, rowsNow, k2)))}`); }
+        /* ONE COMPARISON (PM 26 Dec): the same candles loaded FRESH on the same page object. A box here that a fresh load does not show is a stale box after sleep (a fault); the same box on a fresh load means the last call's box stays by design */
+        const slug = cell.replace(/[^a-z0-9]+/gi, '-').toLowerCase(); await page.locator('[data-arena-part="chart"]').first().screenshot({ path: `qa/.shots/a6-${slug}-slept.png` }).catch(() => {});
+        await load(p, k2); const f = await read(); await page.locator('[data-arena-part="chart"]').first().screenshot({ path: `qa/.shots/a6-${slug}-fresh.png` }).catch(() => {});
+        console.log(`[A6] ${cell} COMPARE: after sleep ${v.n} box(es), status ${JSON.stringify(v.status)}, anchor ${v.anchor}; fresh load of the same candles ${f.n} box(es), status ${JSON.stringify(f.status)}, anchor ${f.anchor}`);
+        say(`${cell} same as a fresh load`, f.n === v.n && (f.status ?? '') === (v.status ?? ''), `after sleep ${v.n} box(es) ${JSON.stringify(v.status)}; fresh load ${f.n} box(es) ${JSON.stringify(f.status)}`);
         delete MUT[`${p.sym}|${p.tf}`]; };
       await sleep('Z1 after a hit', true);
       await load(p, p.k); await statusIs('Z2 CONTROL open before sleep', p, 'open', 3000); await sleep('Z2 after sleep from open', false);
