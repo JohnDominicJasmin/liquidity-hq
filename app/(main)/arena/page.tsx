@@ -62,7 +62,7 @@ import ArenaSoundLink from '@/components/ArenaSoundLink';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { computeDistributionScore, distributionColor, DistributionInputs } from '@/lib/distribution';
-import { cvdSourceExists } from '@/lib/cvdRule';
+import { cvdSourceExists, cvdUsdText, cvdDivergenceText } from '@/lib/cvdRule';
 import { withAlpha } from '@/lib/color';
 import { PageHintBox, PageHintLink } from '@/components/PageHint';
 import StrategyPanel, { type RunKind } from '@/components/StrategyPanel';
@@ -1616,14 +1616,9 @@ function ArenaContent() {
     /* CVD: the last closed hour (lib/cvdRule.ts). A coin with no Binance candles cannot have one, and the AI is told so rather than "-". */
     const cvdPossible = cvdSourceExists(selectedCoin);
     const cvd = !cvdPossible ? 'unavailable for this coin' : coin?.cvd != null
-      ? (coin.cvd >= 0 ? '+' : '') + (coin.cvd / 1000).toFixed(1) + 'K'
-        + (coin.cvd > 0 ? ' (net buying)' : ' (net selling)')
+      ? cvdUsdText(coin.cvd) + (coin.cvd > 0 ? ' (net buying)' : ' (net selling)')
       : '-';
-    const cvdDivergence = !cvdPossible ? 'unavailable for this coin' : coin?.cvdDivergence
-      ? coin.cvdDivergence === 'bullish'
-        ? 'BULLISH DIVERGENCE DETECTED - price falling but net buying rising (smart money accumulating)'
-        : 'BEARISH DIVERGENCE DETECTED - price rising but net selling rising (distribution)'
-      : 'None';
+    const cvdDivergence = !cvdPossible ? 'unavailable for this coin' : cvdDivergenceText(coin?.cvdDivergence, coin?.cvd != null);
 
     /* Basis */
     const basis = coin?.perpPrice != null && coin?.price

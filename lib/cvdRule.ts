@@ -15,9 +15,10 @@
    complete gives null, never a zero or "no divergence". The health grade counts a null CVD as unread (lib/marketStore.ts headroom). */
 
 import { BINANCE_SYMS } from './coins.ts';
+import { fmtUsdCompactBody } from './fmtUsdCompact.ts';
 
 /** WHETHER A COIN CAN HAVE A CVD AT ALL (PM 2026-12-26): only a coin with a Binance symbol has candles with a taker split. A coin without one
- *  (HYPE and the other Bybit-only coins) shows "unavailable" and is never counted as missing it. Decided by the coin, never by what the last
+ *  (today PEPE, BONK and XAU; Binance lists the first two only as 1000-unit contracts) shows "unavailable" and is never counted as missing it. Decided by the coin, never by what the last
  *  read returned: a Binance coin whose read failed, or came through the Bybit fallback, is still missing it and stays partial. */
 export function cvdSourceExists(coin: string): boolean {
   return BINANCE_SYMS[coin] !== undefined;
@@ -66,6 +67,19 @@ export function hourDivergence(w: TakerWindow): 'bullish' | 'bearish' | null {
 /** Sellers into strength over a window: price up >= 1% while takers net selling. */
 export function sellersIntoStrength(w: TakerWindow): boolean {
   return w.pricePct >= SELLERS_THRESHOLD_PCT && w.net < 0;
+}
+
+/** The hour's net taker volume for the AI text and the chat: compact dollars with a sign, "-$52.3M", "+$840K" (quote volume is USD for a USDT pair). */
+export function cvdUsdText(net: number): string {
+  if (!Number.isFinite(net)) return '-';
+  return (net >= 0 ? '+' : '-') + '$' + fmtUsdCompactBody(Math.abs(net), { b: 2, m: 1, k: 1 });
+}
+
+/** The hourly divergence in words for the AI, stating the rule; '-' when the hour was not read, 'None' when it was read and showed none. */
+export function cvdDivergenceText(div: 'bullish' | 'bearish' | null | undefined, cvdKnown: boolean): string {
+  if (div === 'bullish') return `BULLISH DIVERGENCE - price down ${CVD_HOUR_THRESHOLD_PCT}% or more over the last closed hour while takers were net buyers`;
+  if (div === 'bearish') return `BEARISH DIVERGENCE - price up ${CVD_HOUR_THRESHOLD_PCT}% or more over the last closed hour while takers were net sellers`;
+  return cvdKnown ? 'None' : '-';
 }
 
 export interface CvdReadings {

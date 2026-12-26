@@ -56,7 +56,7 @@ function OiTrendBadge({ trend }: { trend: CoinData['oiTrend'] }) {
 
 function CvdBadge({ cvd, possible = true }: { cvd: CoinData['cvdDivergence']; possible?: boolean }) {
   const { t } = useLabels();
-  if (!possible) return <span className="scan-badge scan-badge-neu">{t('CVD_UNAVAILABLE')}</span>;   // no Binance candles, no CVD (lib/cvdRule.ts)
+  if (!possible) return <span className="scan-badge scan-badge-neu">{t('SETUP_SCANNER_CVD_UNAVAILABLE')}</span>;   // no Binance candles, no CVD (lib/cvdRule.ts)
   if (!cvd) return <span className="scan-badge scan-badge-neu">{t('SETUP_SCANNER_CVD_NONE')}</span>;
   if (cvd === 'bullish') return <span className="scan-badge scan-badge-bull">{t('SETUP_SCANNER_CVD_BULL')}</span>;
   return <span className="scan-badge scan-badge-bear">{t('SETUP_SCANNER_CVD_BEAR')}</span>;

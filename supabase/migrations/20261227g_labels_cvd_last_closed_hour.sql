@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Row 225: the two tooltips that named the old CVD window (the last 200 trades) now name the last closed hour; CVD_UNAVAILABLE for coins without Binance candles.
+-- Row 225: the two tooltips that named the old CVD window (the last 200 trades) now name the last closed hour; CVD_UNAVAILABLE and SETUP_SCANNER_CVD_UNAVAILABLE for coins without Binance candles.
 -- ar, en, ko, ru, zh; upserts only. md5 of each value:
 --   MARKETS_SIGNAL_TIP ar d8d9b17f2e2ccd459da14051b7435cde
 --   MARKETS_SIGNAL_TIP en 1f4c25e3cf56ff65a43ec83e0561fdb8
@@ -16,6 +16,11 @@
 --   CVD_UNAVAILABLE ko e9c0ce0e95c11e3743890846d17df228
 --   CVD_UNAVAILABLE ru 74ea205b5898ced71e3fc0122a19242e
 --   CVD_UNAVAILABLE zh d1e4a7e9ab5902ee5c645e01e23cde23
+--   SETUP_SCANNER_CVD_UNAVAILABLE ar 61c9523b4ae74b62140d353d95c52668
+--   SETUP_SCANNER_CVD_UNAVAILABLE en ed68052b3619819e9abdc4012f669d86
+--   SETUP_SCANNER_CVD_UNAVAILABLE ko 6c763a6f4d28711e4312a585006544a6
+--   SETUP_SCANNER_CVD_UNAVAILABLE ru e4d510da359dba09c0badca6ad201882
+--   SETUP_SCANNER_CVD_UNAVAILABLE zh 2879260009aae71cb8a33813322646cc
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -33,7 +38,12 @@ insert into lhq_labels (key, locale, value) values
   ('CVD_UNAVAILABLE','en','unavailable'),
   ('CVD_UNAVAILABLE','ko','사용 불가'),
   ('CVD_UNAVAILABLE','ru','недоступно'),
-  ('CVD_UNAVAILABLE','zh','不可用')
+  ('CVD_UNAVAILABLE','zh','不可用'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','ar','التدفق غير متاح'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','en','Net flow unavailable'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','ko','순흐름 사용 불가'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','ru','Поток недоступен'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','zh','净流向 不可用')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -52,5 +62,10 @@ insert into lhq_dev_labels (key, locale, value) values
   ('CVD_UNAVAILABLE','en','unavailable'),
   ('CVD_UNAVAILABLE','ko','사용 불가'),
   ('CVD_UNAVAILABLE','ru','недоступно'),
-  ('CVD_UNAVAILABLE','zh','不可用')
+  ('CVD_UNAVAILABLE','zh','不可用'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','ar','التدفق غير متاح'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','en','Net flow unavailable'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','ko','순흐름 사용 불가'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','ru','Поток недоступен'),
+  ('SETUP_SCANNER_CVD_UNAVAILABLE','zh','净流向 不可用')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

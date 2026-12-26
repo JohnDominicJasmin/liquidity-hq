@@ -4945,6 +4945,7 @@ export const LABEL_KEYS = [
   'ARENA_FCHIP_V_BEARISH',
   'ARENA_FCHIP_V_FLAT',
   'CVD_UNAVAILABLE',
+  'SETUP_SCANNER_CVD_UNAVAILABLE',
   // The notes the server adds to an AI read's reasoning (lib/grok.ts ENGLISH_READ_NOTES), read by /api/grok in the reader's language.
   'ARENA_READ_NOTE_TIER_UNCHECKED',
   'ARENA_READ_NOTE_TIER_COUNTED',
