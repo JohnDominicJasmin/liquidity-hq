@@ -2,7 +2,7 @@
  * THE CANDLES: 100 candles of 15 minutes sideways around 65,000 (a band of 120), touching both edges, then a last CLOSED candle that bounces: BUY off the low edge (entry 64,958, stop 64,937: 0.032 %) or SELL off the high edge (entry 65,042, stop 65,063: 0.032 %); one forming candle inside the band. The strategy is range_bounce. The series was run through the real detector first (a call with those levels).
  * Per cell it prints "[NTB3650] ..." lines (the strategy, the verdict, the call box text, which overlays are on the chart: the position box and the Entry / Stop / Target lines) and attaches the picture of the Arena. Local stack only; dispatch-only. */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -41,8 +41,7 @@ for (const dir of ['long', 'short'] as const) for (const [W, H] of [[1280, 900],
     });
     await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
     try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); const sel = page.getByTestId('strategy-set-select').first(); await sel.waitFor({ state: 'visible', timeout: 90_000 }); await expect(sel).toBeEnabled({ timeout: 90_000 }); await page.waitForTimeout(6_000);
-      await sel.selectOption('range_bounce', { timeout: 30_000 });
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(8_000); await pickStrategy(page, 'range_bounce');
       let box = ''; for (let i = 0; i < 60; i++) { box = await page.evaluate(() => (document.querySelector('[data-testid="strategy-call-box"]') as HTMLElement | null)?.innerText ?? ''); if (/Buy|Sell|BUY|SELL/.test(box)) break; await page.waitForTimeout(1_000); }
       await page.waitForTimeout(3_000);
       const ov = await names(page); const callBox = await page.evaluate(() => (document.querySelector('[data-testid="strategy-call-box"]') as HTMLElement | null)?.innerText ?? '');
