@@ -45,7 +45,7 @@ const shiftRows = (rows: Row[], sh: number): Row[] => rows.map((r) => [r[0] + sh
 const periodStart = (tfMs: number) => Math.floor(Date.now() / tfMs) * tfMs;
 const usable = (id: string, coin: string, tfMs: number) => { const d = findStrategy(id)!; return !d.needsLive && !d.needsTaker && !strategyUnavailable(id, coin, tfMs); };
 
-type Call = { ts: number; dir: 'long' | 'short'; entry: number; stop: number; target: number };
+type Call = { ts: number; dir: 'long' | 'short'; entry: number; stop: number; target: number; tooClose?: boolean };
 /** the detector's own call on the closed candles, when rows[0..kLast-1] are closed and row kLast is the running candle; null on a wait or without target */
 function callAt(id: string, coin: string, sym: string, tf: string, kLast: number): Call | null {
   const def = findStrategy(id)!; const tfMs = TF_MS[tf]; const rows = rowsOf(sym, tf).slice(0, kLast + 1); const all = cands(rows);
@@ -57,7 +57,7 @@ function callAt(id: string, coin: string, sym: string, tf: string, kLast: number
   let ov; try { ov = withWatchedDrawing(def, def.detect(use, cx), use, cx).overlay; } catch { return null; }
   if (!ov?.marker) return null; const at = (key: string) => { const l = ov!.levels.find((x: { labelKey: string }) => x.labelKey === key); return l && Number.isFinite(l.price) ? l.price : null; };
   const entry = at('STRAT_OV_ENTRY'), stop = at('STRAT_OV_STOP'), target = at('STRAT_OV_TARGET');
-  if (entry == null || stop == null || target == null || entry === stop) return null; if (stopTooClose(entry, stop)) { tooClose++; return null; }   /* #3650: a call whose stop is within 0.30 % of its entry has no box on the page, so it cannot be a cell of this gate */ return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target };
+  if (entry == null || stop == null || target == null || entry === stop) return null; if (stopTooClose(entry, stop)) { tooClose++; return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target, tooClose: true }; }   /* #3650: a call whose stop is within 0.30 % of its entry has no box on the page, so it cannot be a cell of this gate */ return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target };
 }
 /** the written rule on the candles after the signal candle (rows up to and including kLast) */
 function statusOf(call: Call, rows: Row[], kLast: number): 'open' | 'target' | 'stopped' {
@@ -70,11 +70,12 @@ const sameCall = (a: Call, b: Call) => a.ts === b.ts && a.dir === b.dir && Math.
 const touchesBoth = (call: Call, r: Row) => { const hi = +r[2], lo = +r[3]; return (call.dir === 'long' ? lo <= call.stop && hi >= call.target : hi >= call.stop && lo <= call.target); };
 
 type Pick = { id: string; coin: string; sym: string; tf: string; k: number; call: Call; status: 'open' | 'target' | 'stopped'; both?: boolean };
+const closeOnes: Array<{ id: string; coin: string; sym: string; tf: string; k: number; call: Call; status: 'open' }> = [];
 function plan() {
   const want: Record<string, Pick | null> = { S1: null, S2: null, S3: null, S4: null };
   outer: for (const id of IDS) for (const tf of TFS) for (const [coin, sym] of COINS) {
     const tfMs = TF_MS[tf]; if (!usable(id, coin, tfMs)) continue; const rows = REC[sym][tf]; const def = findStrategy(id)!; const need = Math.max(def.minCandles, 50) + 1;
-    for (let k = Math.max(need, rows.length - 160); k < rows.length; k++) { const c = callAt(id, coin, sym, tf, k); if (!c) continue; const st = statusOf(c, rows, k);
+    for (let k = Math.max(need, rows.length - 160); k < rows.length; k++) { const c = callAt(id, coin, sym, tf, k); if (!c) continue; if (c.tooClose) { if (closeOnes.length < 2 && !closeOnes.some((x) => x.id === id && x.coin === coin && x.tf === tf)) closeOnes.push({ id, coin, sym, tf, k, call: c, status: 'open' }); continue; } const st = statusOf(c, rows, k);
       const mk = (extra: Partial<Pick> = {}): Pick => ({ id, coin, sym, tf, k, call: c, status: st, ...extra });
       if (st === 'open' && !want.S1) want.S1 = mk(); if (st === 'target' && !want.S2) want.S2 = mk(); if (st === 'stopped' && !want.S3) want.S3 = mk();
       if (!want.S4 && st === 'stopped') { for (let i = 0; i <= k; i++) if (rows[i][0] > c.ts && touchesBoth(c, rows[i])) { want.S4 = mk({ both: true }); break; } }
@@ -136,6 +137,10 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
   };
   try {
     for (const c of ['S1', 'S2', 'S3', 'S4']) { const p = want[c]; if (!p) continue; await load(p, p.k); await statusIs(c, p, p.status, 3000); }
+    /* THE OTHER SIDE OF #3650: a call whose stop is within 0.30 % of its entry has NO box on the chart, and the call box says why */
+    say('C0 CONTROL', closeOnes.length >= 1, `calls with a close stop exist in the recordings: ${closeOnes.length} chosen`);
+    for (const [i, p] of closeOnes.entries()) { await load(p as unknown as Pick, p.k); await page.waitForTimeout(2500); const v = await read(); const sentence = await page.evaluate(() => (document.querySelector('[data-testid="strategy-call-no-box"]') as HTMLElement | null)?.innerText ?? ''); const verdict = await page.evaluate(() => !!document.querySelector('[data-testid="strategy-call-verdict"]'));
+      say(`C${i + 1} close stop (${p.id} ${p.coin} ${p.tf}, stop ${(Math.abs(p.call.entry - p.call.stop) / p.call.entry * 100).toFixed(3)} % from the entry)`, v.n === 0 && /No trade box/i.test(sentence) && verdict, `boxes on the chart ${v.n} (want 0); call box sentence ${JSON.stringify(sentence)}; the Buy/Sell call still shown: ${verdict}`); await shot(`close-stop-${i + 1}`); }
     const p = want.S1;
     if (p) { const r = REC[p.sym][p.tf][p.k]; const o = +r[1], h = +r[2], l = +r[3], cl = +r[4]; const long = p.call.dir === 'long'; const tgt = p.call.target, stp = p.call.stop;
       const hitT = () => frame(p, o, long ? Math.max(h, tgt) : h, long ? l : Math.min(l, tgt), tgt), hitS = () => frame(p, o, long ? h : Math.max(h, stp), long ? Math.min(l, stp) : l, stp);
