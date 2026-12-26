@@ -71,7 +71,7 @@ export function detectVwapReclaim(candles: readonly OHLCV[], ctx: StrategyContex
     if (run < BELOW_BARS) continue;
     let brokeWhileCurrent = false;
     for (let i = k + 1; i < m && i <= k + FRESH_BARS - 1 && !brokeWhileCurrent; i++) brokeWhileCurrent = s === 1 ? session[i].close < vwap[k] : session[i].close > vwap[k];
-    if (brokeWhileCurrent) return { ...WAIT, params: s === 1 ? { endedBuy: true } : { endedSell: true }, overlay: { levels: [], zones: [], lines: [vwapLine], marker: null } };
+    if (brokeWhileCurrent) return { ...WAIT, params: s === 1 ? { endedBuy: true, endedAt: session[k].time } : { endedSell: true, endedAt: session[k].time }, overlay: { levels: [], zones: [], lines: [vwapLine], marker: null } };
     break;   /* the latest signal did not end by a break: nothing to say */
   }
   return { ...WAIT, overlay: { levels: [], zones: [], lines: [vwapLine], marker: null } };

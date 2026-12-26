@@ -2327,6 +2327,10 @@ async function checkEMASignal(
         /* Seen, so everyone it reached has it; a chat that surely did not receive it is still owed it while the signal is inside its age limit. */
         const owedTo = emaSignalLastTs.get(dedupKey) === latest.timestamp ? owedChats(owedKey) : null;
         if (emaSignalLastTs.get(dedupKey) === latest.timestamp && !owedTo) continue;
+        /* NEVER AN OLDER SIGNAL AFTER A NEWER ONE (PM 2026-12-26): when the newest signal, already sent, is hidden later (the chase rule at this deploy, or a
+           move right at its limit whose ATR shifts a little with the window), the newest left is an OLDER one. It is not news; it is not sent. */
+        const seenTs = emaSignalLastTs.get(dedupKey);
+        if (seenTs != null && latest.timestamp < seenTs) continue;
         /* AN OLD SIGNAL IS NOT NEWS (owner sweep 2026-11-18): switching a timeframe on sent whatever signal its chart last had, days old,
            with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent.
            ITS AGE COUNTS FROM THE CANDLE THAT CONFIRMED IT (PM's review, 2026-12-25), not from the EMA9/20 cross (latest.timestamp, the armIndex): a confirmation two or more candles after the
@@ -2352,7 +2356,9 @@ async function checkEMASignal(
           canonicalHit: !mode.antiChopMode,
           onSent: markSeen,
           owed: { key: owedKey, until: confirmedAt + 3 * (TF_MS[tf] ?? 0), ...(owedTo ? { only: owedTo } : {}) },
-          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
+          /* Per SIGNAL, not per direction (no chased signal, PM 2026-12-26): a skipped Buy can leave two Sells in a row, and the second is a new signal that
+             must be pushed; the same signal is still pushed once. */
+          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}_${latest.timestamp}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
           body:
             `${latest.dir === 'long' ? '🟢' : '🔴'} <b>${label}/USDT ${dirWord} (${tfLabel})</b>\n\n` +
             `Entry: <b>$${fmtP(latest.entryPrice)}</b>\n` +
