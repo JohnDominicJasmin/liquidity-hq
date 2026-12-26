@@ -2,7 +2,7 @@
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
-import { placeLineLabels, polylineYAt, type LineLabelIn, type LineLabelOut, type PaneBox } from '@/lib/lineLabelPlacement';
+import { stepClearOfTags, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -713,13 +713,6 @@ function srTagLayout(chart: KChart | null, prices: number[]): Map<number, number
   }
   return out;
 }
-/** Everything one strategy draws with a line label, handed to each of its line overlays so all of them work out the same label layout (lib/lineLabelPlacement.ts). `key` names the label; `px` is the coin's price prefix, as the S/R tags print it. */
-type LineLabelGroup = {
-  id: string; px: string;
-  lines: Array<{ key: string; text: string; pts: Array<{ timestamp: number; value: number }> }>;
-  levels: Array<{ key: string; text: string; price: number; fromTs: number }>;
-};
-let lineLabelGroupSeq = 0;
 /** The centre y (px) of each visible S/R tag, at the place the layout above draws it. */
 function srTagCenters(chart: KChart | null, prices: number[]): number[] {
   return [...srTagLayout(chart, prices).values()].map(base => base - SR_TAG_H / 2);
@@ -2072,51 +2065,23 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           return `rgb(${i.map((v, k) => Math.round(v * a + g[k] * (1 - a))).join(', ')})`;
         };
         const labelStyles = (ink: string) => ({ style: 'stroke_fill', color: ink, size: 10, weight: '700', backgroundColor: solidTint(ink, 0.08), borderColor: withAlpha(ink, 0.55), borderSize: 1, borderRadius: 3, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 });
-        /* A STRATEGY LINE'S LABEL STAYS NEXT TO ITS LINE (PM, 2026-12-27, QA full run on qa 921132e5b, BTC 1d Channel breakout at 1280 px: "Channel bottom" was walked about 34 px down through a pile of S/R tags, one hop of 14 px per tag, then the clamp to the pane's foot put it back onto "S $66,382").
-           Every label of the picked strategy's lines and levels is placed by one rule (lib/lineLabelPlacement.ts): at its place or up to one label height up or down; if the tags or another label leave no room there, LEFT along its line, clear of the tags' width. The boxes are the drawn ones: the label's text, padding and border, and each S/R tag where srTagLayout draws it. All overlays of a strategy share one layout, worked out once per change of the inputs. */
+        /* THE TAG STEP OF THE LINE LABELS WORKS ON DRAWN BOXES (PM, 2026-12-27, QA full run on qa 921132e5b, BTC 1d Channel breakout at 1280 px: "Channel bottom" was walked down one 14 px hop per S/R tag, then the clamp to the pane's foot put it back on "S $66,382").
+           The steps for labels against labels stay as they were; only the tag step and the final clamp are replaced by lib/lineLabelPlacement.ts stepClearOfTags, which needs the boxes as drawn: a label is its text, 4 + 4 padding and a 1 px border (16 px tall with the border), a tag is its text and 5 + 5 padding, 13 px tall, where srTagLayout puts it, right-aligned 6 px from the edge. */
         const textW = (text: string, size: number): number => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const w = (kc as any).utils?.calcTextWidth?.(text, size, '700');
           return typeof w === 'number' && isFinite(w) ? w : text.length * size * 0.62;
         };
-        const LINE_LABEL_H = 14 + 2;   // labelStyles: 10 px text, 2 + 2 padding, and its 1 px border on both sides
+        const LINE_LABEL_H = 14 + 2;
         const lineLabelW = (text: string) => textW(text, 10) + 8 + 2;
-        const layoutMemo = new Map<string, { sig: string; lay: Map<string, LineLabelOut> }>();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const groupLayout = (chart: any, group: LineLabelGroup, paneW: number, paneH: number): Map<string, LineLabelOut> => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const toPx = (p: Array<{ timestamp: number; value: number }>): Array<{ x: number; y: number }> => { const r = (chart as any).convertToPixel?.(p, { paneId: 'candle_pane' }); return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })); };
-          const bars = chart.getDataList?.() ?? [];
-          const vr = chart.getVisibleRange?.() ?? { from: 0 };
-          const fromTs: number = bars[Math.max(0, (vr.from ?? 0) - 1)]?.timestamp ?? -Infinity;
-          const labels: LineLabelIn[] = [];
-          for (const l of group.lines) {
-            let i0 = l.pts.findIndex(p => p.timestamp >= fromTs);
-            if (i0 < 0) i0 = l.pts.length - 1;
-            const px = toPx(l.pts.slice(Math.max(0, i0 - 1))).filter(q => isFinite(q.x) && isFinite(q.y));
-            if (!px.length || px.every(q => q.x < 0) || px.every(q => q.y < 0) || px.every(q => q.y > paneH)) continue;   // the line's edge label (left / above / below) is drawn instead
-            const end = px[px.length - 1];
-            labels.push({ key: l.key, w: lineLabelW(l.text), h: LINE_LABEL_H, x: end.x + 4, cy: end.y, lineY: (x: number) => polylineYAt(px, x), minX: Math.max(1, px[0].x) });
-          }
-          for (const v of group.levels) {
-            const c = toPx([{ timestamp: v.fromTs, value: v.price }])[0];
-            if (!c || !isFinite(c.x) || !isFinite(c.y) || c.y < 0 || c.y > paneH) continue;   // off the price window: its edge label is drawn instead
-            const x0 = Math.max(0, c.x);
-            if (x0 >= paneW) continue;
-            labels.push({ key: v.key, w: lineLabelW(v.text), h: LINE_LABEL_H, x: Math.min(paneW - 6, Math.max(6, x0 + 6)), cy: c.y - 3 - (LINE_LABEL_H / 2 - 1), lineY: () => c.y, minX: 1 });   // drawn with baseline 'bottom' at c.y - 3, as before: the 14 px text box's centre is 7 px above that
-          }
-          const tagBoxes: PaneBox[] = [];
+        const srTagBoxes = (chart: any, paneW: number, px: string): PaneBox[] => {
+          const out: PaneBox[] = [];
           for (const [price, base] of srTagLayout(chart, srTagsOf(chart))) {
-            const tw = Math.max(textW(`R ${group.px}${fmtPx(price)}`, 9), textW(`S ${group.px}${fmtPx(price)}`, 9)) + 10;   // srLevelLine: 9 px bold, 5 + 5 padding, right-aligned 6 px from the edge
-            tagBoxes.push({ x: paneW - 6 - tw, y: base - SR_TAG_H, w: tw, h: SR_TAG_H });
+            const tw = Math.max(textW(`R ${px}${fmtPx(price)}`, 9), textW(`S ${px}${fmtPx(price)}`, 9)) + 10;
+            out.push({ x: paneW - 6 - tw, y: base - SR_TAG_H, w: tw, h: SR_TAG_H });
           }
-          const sig = JSON.stringify([paneW, paneH, labels.map(q => [q.key, Math.round(q.x * 10), Math.round(q.cy * 10), Math.round(q.minX), Math.round(q.lineY(q.minX + 1))]), tagBoxes.map(b => [Math.round(b.x), Math.round(b.y * 10)])]);
-          const hit = layoutMemo.get(group.id);
-          if (hit && hit.sig === sig) return hit.lay;
-          const lay = placeLineLabels(labels, tagBoxes, paneW, paneH);
-          layoutMemo.set(group.id, { sig, lay });
-          if (layoutMemo.size > 64) layoutMemo.delete(layoutMemo.keys().next().value as string);
-          return lay;
+          return out;
         };
         const base = { totalStep: 1, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2124,7 +2089,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           ...base, name: 'strategyLevelLine',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { role, text, prices, rank, slotBase, group, key } = overlay.extendData as { role: string; text: string; prices?: number[]; rank?: number; slotBase?: number; group?: LineLabelGroup; key?: string };
+            const { role, text, prices, rank, slotBase, fromTss, texts, px } = overlay.extendData as { role: string; text: string; prices?: number[]; rank?: number; slotBase?: number; fromTss?: number[]; texts?: string[]; px?: string };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y)) return [];
             /* A LEVEL OFF THE VISIBLE PRICE WINDOW STILL SHOWS (QA drawings audit #1263, 390 px 4h: the EMA 50 / 200 levels sat above the visible prices and the strategy drew nothing in view): its label, with its price, goes to the pane edge it lies beyond, with an arrow, stacked with the other off-window labels on that edge. */
@@ -2143,14 +2108,51 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               }
               return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chart, srTagsOf(chart)), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
-            /* THE LABEL SITS JUST ABOVE ITS LINE, AT THE LINE'S LEFT END (PM ruling #2372 kept: labels that would collide never print on each other). Where it goes when the S/R tags or another label of the strategy take that place: the shared line-label layout above (one label height up or down at most, else left along its line). */
+            /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
+               pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
+            let labelBase = c.y - 3;
+            let keptApart = false;
             const x0 = Math.max(0, c.x), x1 = bounding?.width ?? 9999;
+            let labelX = Math.min(x1 - 6, Math.max(6, x0 + 6));
+            const tagC = srTagCenters(chart, srTagsOf(chart));
+            if (prices && rank != null && chart) {
+              const GAP = 15, LO = 10, HI = paneH - 4;
+              const items: Array<{ k: number; y: number; oy: number }> = [];
+              for (let k = 0; k < prices.length; k++) {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const o = k === rank ? null : (chart as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
+                const oy = k === rank ? c.y : (Array.isArray(o) ? o[0]?.y : o?.y);
+                /* The pass below keeps the labels apart, as before; the S/R tag step now runs after it (below), on the drawn boxes, and moves only a label a tag reaches. */
+                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: oy - 3, oy });
+              }
+              items.sort((a, b) => a.y - b.y || a.k - b.k);
+              for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
+              for (let i = items.length - 1; i >= 0; i--) items[i].y = Math.min(items[i].y, i === items.length - 1 ? HI : items[i + 1].y - GAP);
+              const mine = items.find(q => q.k === rank);
+              if (mine) { labelBase = mine.y; keptApart = true; }
+              /* THE TAG STEP (PM 2026-12-27): a label a tag reaches (the old step's reach, at its natural place or where the pass put it) keeps its place if its box is clear, else moves at most one label height up or down, else left along its line; labels no tag reaches stay exactly where the pass put them. */
+              if (mine && tagC.length) {
+                const reached = (cy: number) => tagC.some(tc => Math.abs(cy - tc) < SR_TAG_APART_PX);
+                const xOf = (q: { k: number }): number => {   // the left end of level k's line (its own start candle)
+                  if (q.k === rank) return x0;
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const o = fromTss?.[q.k] != null ? (chart as any).convertToPixel?.({ timestamp: fromTss[q.k], value: prices[q.k] }, { paneId: 'candle_pane' }) : null;
+                  const ox = Array.isArray(o) ? o[0]?.x : o?.x;
+                  return typeof ox === 'number' && isFinite(ox) ? Math.max(0, ox) : x0;
+                };
+                const stack: StackLabel[] = items.map(q => ({
+                  x: Math.min(x1 - 6, Math.max(6, xOf(q) + 6)), cy: q.y - (LINE_LABEL_H / 2 - 1), w: lineLabelW(texts?.[q.k] ?? text), h: LINE_LABEL_H,
+                  touched: reached(q.oy - 3 - BOX_HALF_H) || reached(q.y - BOX_HALF_H), lineY: () => q.oy, minX: 1,
+                }));
+                const st = stepClearOfTags(stack, srTagBoxes(chart, x1, px ?? '$'), paneH)[items.indexOf(mine)];
+                if (st.moved !== 'kept') { labelBase = st.cy + (LINE_LABEL_H / 2 - 1); labelX = st.x; }
+              }
+            }
             if (x0 >= x1) return [];
-            const placed = group && key && chart ? groupLayout(chart, group, x1, paneH).get(key) : undefined;
             const ink = roleInk(role);
             return [
               { type: 'line', attrs: { coordinates: [{ x: x0, y: c.y }, { x: x1, y: c.y }] }, styles: { style: role === 'confirm' || role === 'ref' ? 'solid' : 'dashed', color: ink, size: role === 'ref' ? 1 : 1.5, dashedValue: [5, 3] } },
-              { type: 'text', attrs: { x: placed ? placed.x : Math.min(x1 - 6, Math.max(6, x0 + 6)), y: placed ? placed.cy + LINE_LABEL_H / 2 - 1 : c.y - 3, text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
+              { type: 'text', attrs: { x: labelX, y: keptApart ? labelBase : clearOfSrTags(labelBase, -BOX_HALF_H, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
             ];
           },
         });
@@ -2214,7 +2216,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           ...base, name: 'strategyPolyline',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { role, text, slot, group, key } = overlay.extendData as { role: string; text: string; slot?: number; group?: LineLabelGroup; key?: string };
+            const { role, text, slot, ends, idx, series, texts, px } = overlay.extendData as { role: string; text: string; slot?: number; ends?: number[]; idx?: number; series?: Array<Array<{ timestamp: number; value: number }>>; texts?: string[]; px?: string };
             const pts = coordinates.filter(c => c && isFinite(c.x) && isFinite(c.y));
             if (pts.length < 1) return [];
             const ink = roleInk(role);
@@ -2231,9 +2233,67 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             const end = pts[pts.length - 1];
-            /* THE LABEL STANDS JUST RIGHT OF THE LINE'S END, AT ITS HEIGHT (#1263 item 145 kept: line labels never print on each other). Where it goes when the S/R tags or another label of the strategy take that place, or the end is too near the right edge for it: the shared line-label layout above (one label height up or down at most, else left along its line). */
-            const placed = group && key && chart ? groupLayout(chart, group, bounding?.width ?? 9999, paneH).get(key) : undefined;
-            const labelX = placed ? placed.x : end.x + 4, labelY = placed ? placed.cy : end.y;
+            /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
+            let labelY = end.y;
+            let labelX = end.x + 4;
+            if (ends && idx != null && ends.length > 1 && chart) {
+              const LH = 17;
+              const ys = ends.map((v, k) => {
+                if (k === idx) return end.y;
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const o = Number.isFinite(v) ? (chart as any).convertToPixel?.({ value: v }, { paneId: 'candle_pane' }) : null;
+                const oy = Array.isArray(o) ? o[0]?.y : o?.y;
+                return typeof oy === 'number' && isFinite(oy) ? oy : NaN;
+              });
+              const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && (q.k === idx || (q.y >= 0 && q.y <= paneH))).sort((m, n) => m.y - n.y || m.k - n.k);   // a line off the pane has its own edge label and never pushes this one
+              /* ONE STACK FOR LINES AND S/R TAGS (PM, QA picture of #3115: the EMA 200 label sat over the "S $68,594" tag): a label that would land within a tag's reach moves down to just under that tag, then the stack carries on from there, so a later label never goes back onto it. */
+              /* SAME ORDER AS THE LINES, EACH AS NEAR ITS LINE AS IT CAN BE (PM, 2026-12-12, QA picture of #3115: with a nearest-spot rule the EMA 200 label jumped to the top of the others, away from its line): the labels keep the top-to-bottom order of their lines and sit at least 17 px apart. Where they are too close, the group is spread about its centre (isotonic least-squares: the smallest total movement that keeps the order and the gaps), so no label goes far from its line. Then a label that lands within 14 px of an S/R tag drops to just under it and the labels after it follow. Every line works out the same layout from the same ends, so they agree. */
+              const n = order.length;
+              const z = order.map((q, r) => q.y - r * LH);
+              const blocks: Array<{ sum: number; cnt: number }> = [];
+              for (const v of z) {
+                blocks.push({ sum: v, cnt: 1 });
+                while (blocks.length > 1 && blocks[blocks.length - 2].sum / blocks[blocks.length - 2].cnt > blocks[blocks.length - 1].sum / blocks[blocks.length - 1].cnt) {
+                  const b = blocks.pop()!; const a = blocks[blocks.length - 1]; a.sum += b.sum; a.cnt += b.cnt;
+                }
+              }
+              const pos: number[] = [];
+              for (const b of blocks) for (let c = 0; c < b.cnt; c++) pos.push(b.sum / b.cnt + pos.length * LH);
+              const lo = 10, hi = paneH - 10;
+              for (let r = 0; r < n; r++) pos[r] = Math.max(lo, pos[r]);
+              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
+              for (let r = n - 2; r >= 0; r--) if (pos[r + 1] > hi) pos[r] = Math.min(pos[r], pos[r + 1] - LH);
+              const tags = srTagCenters(chart, srTagsOf(chart));
+              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);   // the stack's last spread, as before (it ran inside the old tag loop)
+              const mine = order.findIndex(q => q.k === idx);
+              if (mine >= 0) labelY = Math.min(pos[mine], hi);
+              /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
+              if (mine >= 0 && tags.length) {
+                const W = bounding?.width ?? 9999;
+                const bars = chart.getDataList?.() ?? [];
+                const fromTs: number = bars[Math.max(0, (chart.getVisibleRange?.()?.from ?? 0) - 1)]?.timestamp ?? -Infinity;
+                const pixOf = (k: number): Array<{ x: number; y: number }> => {
+                  if (k === idx) return pts;
+                  const ser = series?.[k] ?? [];
+                  let i0 = ser.findIndex(p => p.timestamp >= fromTs); if (i0 < 0) i0 = ser.length - 1;
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const r = ser.length ? (chart as any).convertToPixel?.(ser.slice(Math.max(0, i0 - 1)), { paneId: 'candle_pane' }) : [];
+                  return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y));
+                };
+                const reached = (cy: number) => tags.some(tc => Math.abs(cy - tc) < SR_TAG_APART_PX);
+                const stack: StackLabel[] = order.map((q, r) => {
+                  const lp = pixOf(q.k), e = lp[lp.length - 1];
+                  return { x: (e ? e.x : end.x) + 4, cy: Math.min(pos[r], hi), w: lineLabelW(texts?.[q.k] ?? text), h: LINE_LABEL_H, touched: reached(pos[r]) || reached(Math.min(pos[r], hi)), lineY: (x: number) => polylineYAt(lp, x), minX: Math.max(1, lp[0]?.x ?? 1) };
+                });
+                const st = stepClearOfTags(stack, srTagBoxes(chart, W, px ?? '$'), paneH)[mine];
+                if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
+              }
+            } else if (chart && srTagsOf(chart).length) {
+              /* A STRATEGY WITH ONE LINE has no stack, and had no tag step at all: its label printed on an S/R tag. The same tag step (PM 2026-12-27): it moves only when a tag reaches it or it is drawn on one. */
+              const tags = srTagCenters(chart, srTagsOf(chart));
+              const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x) }], srTagBoxes(chart, bounding?.width ?? 9999, px ?? '$'), paneH)[0];
+              if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
+            }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
             return [
               ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
@@ -3594,17 +3654,13 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     };
     /* LINE LABELS NEVER OVERLAP (owner, #1263 item 145; QA picture of #3115, BTC 1w 390: the EMA 20 and EMA 50 labels sat on each other at the right end): every polyline is built first, and each carries the last value of ALL the lines so its label can find where the others' labels sit. */
     const lineSeries = ov.lines.map(l => fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price })));
+    const lineEnds = lineSeries.map(q => (q.length ? q[q.length - 1].value : NaN));
+    const lineTexts = ov.lines.map(l => tl(l.labelKey, l.labelParams));   // the tag step measures every label of the stack (series, texts, px)
+    ov.lines.forEach((l, li) => add('strategyPolyline', lineSeries[li], { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li, ends: lineEnds, idx: li, series: lineSeries, texts: lineTexts, px }));
     const byPrice = [...ov.levels].sort((a, b) => a.price - b.price);
     const prices = byPrice.map(l => l.price);
-    const levelText = (l: (typeof ov.levels)[number]) => `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price)}`;
-    /* ONE LABEL LAYOUT FOR THE STRATEGY'S LINES AND LEVELS (PM 2026-12-27): every overlay below carries the same group, so each label is placed knowing where the others and the S/R tags are. */
-    const group: LineLabelGroup = {
-      id: `strategy-${++lineLabelGroupSeq}`, px,
-      lines: ov.lines.map((l, li) => ({ key: `L${li}`, text: tl(l.labelKey, l.labelParams), pts: lineSeries[li] })),
-      levels: ov.levels.map((l, vi) => ({ key: `V${vi}`, text: levelText(l), price: l.price, fromTs: l.fromTs })),
-    };
-    ov.lines.forEach((l, li) => add('strategyPolyline', lineSeries[li], { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li, group, key: `L${li}` }));
-    ov.levels.forEach((l, vi) => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: levelText(l), group, key: `V${vi}` }));
+    const levelTexts = byPrice.map(l => `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price)}`), fromTss = byPrice.map(l => l.fromTs);   // the tag step measures every label of the stack
+    ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price)}`, fromTss, texts: levelTexts, px }));
     /* The live call and the strategy's last few PAST signals on the candles in view (lib/strategies/chartDrawings.ts recentSignals), each with its word (S2)
        and its distance in candles to the nearest other strategy mark, the forming one on the live candle included, so a word that would run into the
        next mark is left out (strategyMarker). */
@@ -3678,12 +3734,9 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     const byPrice = [...readDrawing.levels].sort((a, b) => a.price - b.price);
     const prices = byPrice.map(l => l.price);
     const nameKey = { support: 'READ_DRAW_SUPPORT', resistance: 'READ_DRAW_RESISTANCE', watch: 'READ_DRAW_WATCH', cancel: 'READ_DRAW_CANCEL' } as const;
-    /* The read's level labels follow the same line-label rule (PM 2026-12-27): one layout for all of them. */
-    const readText = (l: (typeof readDrawing.levels)[number]) => `${tl(nameKey[l.kind])} ${px}${fmtPx(l.price)}`;
-    const readGroup: LineLabelGroup = { id: `read-${++lineLabelGroupSeq}`, px, lines: [], levels: readDrawing.levels.map((l, vi) => ({ key: `V${vi}`, text: readText(l), price: l.price, fromTs })) };
-    readDrawing.levels.forEach((l, vi) => add('strategyLevelLine', [{ timestamp: fromTs, value: l.price }], {
+    readDrawing.levels.forEach(l => add('strategyLevelLine', [{ timestamp: fromTs, value: l.price }], {
       role: l.kind === 'watch' ? 'confirm' : l.kind === 'cancel' ? 'invalid' : 'ref', prices, rank: byPrice.indexOf(l), slotBase: 0,
-      text: readText(l), group: readGroup, key: `V${vi}`,
+      text: `${tl(nameKey[l.kind])} ${px}${fmtPx(l.price)}`, fromTss: byPrice.map(() => fromTs), texts: byPrice.map(b => `${tl(nameKey[b.kind])} ${px}${fmtPx(b.price)}`), px,
     }));
     if (readDrawing.band) add('readBand', [{ timestamp: fromTs, value: readDrawing.band.hi }, { timestamp: fromTs, value: readDrawing.band.lo }], { text: `${tl('READ_DRAW_LIQUIDITY')} ${px}${fmtPx(readDrawing.band.lo)}–${px}${fmtPx(readDrawing.band.hi)}` });
   }, [readDrawing, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -4081,15 +4134,14 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     if (tooClose) setDsBoxTooClose(true);
     // The STRATEGY's own channel rails (what it measured), drawn with the box; whatever the model proposes is drawn as before. NOT when the picked Channel strategy already draws the same rails: both were drawn, so every "Channel top" / "Channel bottom" chip stood twice (PM 2026-12-24, 390 px picture).
     const strategyDrawsRails = !!strategyOverlay?.lines.some(l => l.labelKey === 'STRAT_OV_CHANNEL_TOP');
+    for (const l of strategyDrawsRails ? [] : res.overlay?.lines ?? []) {
+      const pts = l.points.map(pt => ({ timestamp: pt.ts, value: pt.price }));
+      if (pts.length >= 2 && pts.every(pt => Number.isFinite(pt.timestamp) && Number.isFinite(pt.value))) {
+        const id = chart.createOverlay({ name: 'strategyPolyline', groupId: BOX_GROUP, lock: true, points: pts, extendData: { role: l.role, text: tl(l.labelKey, l.labelParams) } } as OverlayCreate);
+        if (typeof id === 'string') boxIds.current.push(id);
+      }
+    }
     const px = currencyPrefix(coinRef.current);
-    const rails = (strategyDrawsRails ? [] : res.overlay?.lines ?? []).map(l => ({ l, text: tl(l.labelKey, l.labelParams), pts: l.points.map(pt => ({ timestamp: pt.ts, value: pt.price })) }))
-      .filter(({ pts }) => pts.length >= 2 && pts.every(pt => Number.isFinite(pt.timestamp) && Number.isFinite(pt.value)));
-    /* The rails' labels follow the same line-label rule as the picked strategy's (PM 2026-12-27): one layout for both rails. */
-    const railGroup: LineLabelGroup = { id: `rails-${++lineLabelGroupSeq}`, px, lines: rails.map(({ text, pts }, ri) => ({ key: `L${ri}`, text, pts })), levels: [] };
-    rails.forEach(({ l, text, pts }, ri) => {
-      const id = chart.createOverlay({ name: 'strategyPolyline', groupId: BOX_GROUP, lock: true, points: pts, extendData: { role: l.role, text, group: railGroup, key: `L${ri}` } } as OverlayCreate);
-      if (typeof id === 'string') boxIds.current.push(id);
-    });
     const pct = (v: number) => { const x = (v - p.entry) / p.entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
     const entryTs = res.signalTimestamp;
     const hasTarget = typeof p.target === 'number' && Number.isFinite(p.target);
