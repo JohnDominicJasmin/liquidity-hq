@@ -3047,6 +3047,7 @@
   "TRADE_JOURNAL_TAB_THESIS": "Thesis Tracker",
   "TRADE_JOURNAL_CONFIRM_DELETE_TRADE": "Delete this trade?",
   "CONFIRM_CANNOT_UNDO": "This cannot be undone.",
+  "UNDO_FAILED": "Could not undo. It stays removed.",
   "CONFIRM_KEEP_BUTTON": "Keep",
   "CONFIRM_DELETE_BUTTON": "Delete",
   "TRADE_JOURNAL_CONFIRM_DELETE_TRADE_BODY": "It is removed from your journal and your stats.",

@@ -166,6 +166,26 @@ export async function PATCH(req: NextRequest) {
   if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
   const body = capped.value as Record<string, any> | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'INVALID_INPUT', message: 'Send a JSON body.' }, { status: 400 });
+  /* THE UNDO OF A DELETE (PM, 2026-12-26). The page sends the delete at once (DELETE only marks the row inactive) and its Undo asks for the row back here: only the caller's own
+     row, only one that was deleted (inactive) and never fired (a fired alert is history, not undone), and only under the active-alert cap, all in the same UPDATE. Anything else
+     is 409 and the alert stays deleted. */
+  if (body.restore === true) {
+    const { count: activeNow, error: capErr } = await sb(token).from(T.price_alerts)
+      .select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('active', true);
+    if (capErr) return apiError('price-alerts', capErr);
+    if ((activeNow ?? 0) >= ACTIVE_ALERT_CAP) return NextResponse.json({ ok: false, error: 'ALERT_LIMIT', message: `You can have up to ${ACTIVE_ALERT_CAP} active price alerts. Delete one to add another.` }, { status: 409 });
+    const { data: back, error: backErr } = await sb(token).from(T.price_alerts)
+      .update({ active: true })
+      .eq('id', id).eq('user_id', user.id).eq('active', false).is('triggered_at', null)
+      .select('id');
+    if (backErr) {
+      const refusal = limitRefusal(backErr);
+      if (refusal) return NextResponse.json({ ok: false, error: refusal.error, message: refusal.message }, { status: 409 });
+      return apiError('price-alerts', backErr);
+    }
+    if (!back?.length) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    return NextResponse.json({ ok: true });
+  }
   const patch: Record<string, unknown> = {};
   if (body.target_price !== undefined) {
     const n = typeof body.target_price === 'number' ? body.target_price : parseFloat(String(body.target_price));
