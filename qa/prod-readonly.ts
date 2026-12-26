@@ -255,6 +255,8 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'channel-box-rails': 'signs in as the A fixture (a dev-project account that does not exist on production); changes timeframe, coin and strategy under the channel box; local-database runs only.',
   'chart-batch9': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the alert routes and the kline feed; batch 9 main chart',
   'chart-indicator-draw-failure': 'depends on a QA seam that is dead on a production build; also PATCHes settings',
+  'chart-leave-return-3647': 'signs in as the A fixture and serves candles through page routes on the throwaway local database (a dev-project account that does not exist on production); local-database runs only.',
+  'chart-one-unit-3646': 'signs in as the A fixture and serves candles through page routes on the throwaway local database (a dev-project account that does not exist on production); local-database runs only.',
   'checkout': 'clicks the checkout CTA on purpose; safe only while a route stub matches, and a missed match would create a real checkout session',
   'cls-arena-gate': 'signs in as the A and B fixtures (DEV-project accounts that do not exist on production); staging and CI',
   'cross-browser-surface': 'the #1410 cross-browser pass: staging-scoped by its own tracker, run through qa/crossbrowser.config.ts against Firefox and Brave, and it writes to the visitor\'s own localStorage to prove storage round-trips',

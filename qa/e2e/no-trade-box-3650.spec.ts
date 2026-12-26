@@ -2,7 +2,7 @@
  * THE CANDLES: 100 candles of 15 minutes sideways around 65,000 (a band of 120), touching both edges, then a last CLOSED candle that bounces: BUY off the low edge (entry 64,958, stop 64,937: 0.032 %) or SELL off the high edge (entry 65,042, stop 65,063: 0.032 %); one forming candle inside the band. The strategy is range_bounce. The series was run through the real detector first (a call with those levels).
  * Per cell it prints "[NTB3650] ..." lines (the strategy, the verdict, the call box text, which overlays are on the chart: the position box and the Entry / Stop / Target lines) and attaches the picture of the Arena. Local stack only; dispatch-only. */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, pickStrategy, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -113,10 +113,10 @@ for (const lang of ['en', 'ru'] as const) for (const [W, H] of [[390, 844], [768
     await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
     const measure = async () => page.evaluate(() => { const b = document.querySelector('[data-testid="strategy-call-box"]') as HTMLElement | null; const r = b?.getBoundingClientRect(); return { h: r ? Math.round(r.height * 10) / 10 : -1, text: (b?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 220), noBox: !!document.querySelector('[data-testid="strategy-call-no-box"]'), wrongIf: !!document.querySelector('[data-testid="strategy-call-invalidation"]') }; });
     try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(8_000); await pickStrategy(page, 'range_bounce');
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(8_000); await openStrategyPanel(page); await pickStrategy(page, 'range_bounce');
       let a = await measure(); for (let i = 0; i < 40 && !/Buy|Sell|BUY|SELL|Покуп|Продаж|ПОКУП|ПРОДАЖ/.test(a.text); i++) { await page.waitForTimeout(1_000); a = await measure(); }
       await page.waitForTimeout(2_500); a = await measure();
-      wide = true; await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(8_000); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(5_000);
+      wide = true; await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(8_000); await openStrategyPanel(page); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(5_000);
       let b = await measure(); for (let i = 0; i < 40 && !b.wrongIf && !b.noBox; i++) { await page.waitForTimeout(1_000); b = await measure(); }
       say(`height ${lang} ${W}: close stop ${a.h} px (no-box sentence: ${a.noBox}, wrong-if: ${a.wrongIf}); wide stop ${b.h} px (no-box sentence: ${b.noBox}, wrong-if: ${b.wrongIf}); difference ${(a.h - b.h).toFixed(1)} px`);
       say(`height ${lang} ${W}: close text: ${a.text}`); say(`height ${lang} ${W}: wide text: ${b.text}`);
