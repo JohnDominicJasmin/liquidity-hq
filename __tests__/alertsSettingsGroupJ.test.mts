@@ -109,8 +109,9 @@ test('J2b. a failed global sign-out does not remove this device\'s stored sessio
 
 /* ───────────── J3, J4 ───────────── */
 type Alert = { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string };
-function world(n: number, opts: { failPost?: boolean } = {}) {
-  const server = { list: Array.from({ length: n }, (_, i): Alert => ({ id: i + 1, coin: 'btc', target_price: 100 + i, direction: 'above', label: '', created_at: new Date(Date.UTC(2030, 0, 1, 0, i)).toISOString() })), next: 1000 };
+function world(n: number, opts: { failPost?: boolean; failRestore?: boolean; failDelete?: boolean; slowDelete?: boolean } = {}) {
+  let releaseDelete: () => void = () => {}; const deleteGate = new Promise<void>((res) => { releaseDelete = res; });
+  const server = { removed: new Map<number, Alert>(), calls: [] as string[], list: Array.from({ length: n }, (_, i): Alert => ({ id: i + 1, coin: 'btc', target_price: 100 + i, direction: 'above', label: '', created_at: new Date(Date.UTC(2030, 0, 1, 0, i)).toISOString() })), next: 1000 };
   const state = { priceAlerts: [...server.list] as Alert[], paAtLimit: false, paError: '' };
   let failedOnce = false; // only the first add fails
   const reply = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
@@ -121,7 +122,9 @@ function world(n: number, opts: { failPost?: boolean } = {}) {
       if (server.list.length >= 50) return reply(409, { error: 'ALERT_LIMIT' });
       const b = init?.body ? JSON.parse(init.body) as Partial<Alert> : {}; server.list.push({ id: server.next++, coin: b.coin ?? 'btc', target_price: b.target_price ?? 5, direction: b.direction ?? 'above', label: '', created_at: new Date().toISOString() }); return reply(200, { ok: true });
     }
-    if (method === 'DELETE') { const id = Number(/id=(\d+)/.exec(url)?.[1]); server.list = server.list.filter((a) => a.id !== id); return reply(200, { ok: true }); }
+    if (method === 'DELETE') { server.calls.push('DELETE'); if (opts.slowDelete) await deleteGate; if (opts.failDelete) return reply(500, {}); const id = Number(/id=(\d+)/.exec(url)?.[1]); const gone = server.list.find((a) => a.id === id); if (gone) server.removed.set(id, gone); server.list = server.list.filter((a) => a.id !== id); return reply(200, { ok: true }); }
+    /* #3625: the Undo asks the server to put the alert back: PATCH { restore: true } answers 409 ALERT_LIMIT at the cap and 409 NOT_RESTORABLE for a row that is not removed */
+    if (method === 'PATCH') { server.calls.push('PATCH'); if (opts.failRestore) return reply(500, {}); const id = Number(/id=(\d+)/.exec(url)?.[1]); if (server.list.length >= 50) return reply(409, { ok: false, error: 'ALERT_LIMIT' }); const back = server.removed.get(id); if (!back) return reply(409, { ok: false, error: 'NOT_RESTORABLE' }); server.removed.delete(id); server.list.push(back); return reply(200, { ok: true }); }
     return reply(200, { alerts: server.list });
   };
   let pending: { commit: () => unknown; restore: () => void } | null = null;
@@ -131,7 +134,7 @@ function world(n: number, opts: { failPost?: boolean } = {}) {
   });
   const oldestExpr = /const oldestAlert = (.*);\n/.exec(PAGE)?.[1] ?? '';
   const stubs: Record<string, unknown> = {
-    undo, putBack, fetch: fetchStub, getAuthToken: async () => 'token', deadlineSignal: () => undefined, alertErrorText: (_t: unknown, _s: number, e?: string, fb?: string) => e ?? fb, reportShownHttp() {}, shownStatusOf: () => null, track: { alertCreated() {} }, t: (k: string) => k,
+    undo, putBack, fetch: fetchStub, getAuthToken: async () => 'token', deadlineSignal: () => undefined, t: (k: string) => k, alertErrorText: (_t: unknown, _s: number, e?: string, fb?: string) => e ?? fb, reportShownHttp() {}, shownStatusOf: () => null, track: { alertCreated() {} }, t: (k: string) => k,
     useCallback: (f: unknown) => f, window: { dispatchEvent() {} }, authLoading: false, signedIn: true, paFailTickRef: { current: 0 }, paPrice: '5', paCoin: 'btc', paDir: 'above', paLabel: '', ALERT_LIMIT: 50,
     setPriceAlerts: (v: unknown) => { state.priceAlerts = typeof v === 'function' ? (v as (p: Alert[]) => Alert[])(state.priceAlerts) : (v as Alert[]); },
     setPaAtLimit: (v: boolean) => { state.paAtLimit = v; }, setPaError: (v: string) => { state.paError = v; },
@@ -139,10 +142,10 @@ function world(n: number, opts: { failPost?: boolean } = {}) {
   Object.defineProperty(stubs, 'priceAlerts', { get: () => state.priceAlerts });
   Object.defineProperty(stubs, 'oldestAlert', { get: () => new Function('priceAlerts', `return ${oldestExpr};`)(state.priceAlerts) });
   const load = `${strip(cut(PAGE, /const loadPriceAlerts = useCallback\(async \(\) => \{/) + ', []);')}`;
-  const fns = ['const deletePriceAlert = \\(id: number\\) => \\{', 'const removePriceAlert = async \\(id: number, putItBack: \\(\\) => void\\) => \\{', 'const addPriceAlert = async \\(\\) => \\{', 'const removeOldestAndAdd = async \\(\\) => \\{']
+  const fns = ['const deletePriceAlert = \\(id: number\\) => \\{', 'const restorePriceAlert = async \\(id: number, sent: Promise<boolean>, putItBack: \\(\\) => void\\) => \\{', 'const removePriceAlert = async \\(id: number, putItBack: \\(\\) => void\\): Promise<boolean> => \\{', 'const addPriceAlert = async \\(\\) => \\{', 'const removeOldestAndAdd = async \\(\\) => \\{']
     .map((re) => strip(cut(PAGE, new RegExp(re)))).join('\n');
   const api = run<{ deletePriceAlert: (id: number) => void; addPriceAlert: () => Promise<void>; removeOldestAndAdd: () => Promise<void> }>(`${load}\n${fns}\nreturn { deletePriceAlert, addPriceAlert, removeOldestAndAdd };`, scopeOf(stubs));
-  return { server, state, flush, ...api };
+  return { server, state, flush, undo: undo as unknown as { undoNow: () => void }, releaseDelete: () => releaseDelete(), ...api };
 }
 
 test('J3a. at 50 alerts, deleting one and adding another within the Undo time is accepted', async () => {
@@ -180,6 +183,37 @@ test('J4b. Remove oldest and add with a failing add keeps the oldest alert', asy
   await w.flush();
   assert.ok(w.server.list.some(same), 'the oldest alert is gone from the server although the add failed');
   assert.ok(w.state.priceAlerts.some(same), 'the oldest alert is gone from the list although the add failed');
+});
+
+/* ───────────── J3c-J3g: #3625 (PM, 2026-12-26): the delete is sent at once, Undo asks the server to put the alert back ───────────── */
+const tick = () => new Promise<void>((res) => setTimeout(res, 15));
+test('J3c. the DELETE is sent in the same handler as the toast, before any timer (nothing waits for the Undo time)', async () => {
+  const w = world(5); w.deletePriceAlert(2); await tick();
+  assert.deepEqual(w.server.calls, ['DELETE'], 'the delete was not sent at once'); assert.ok(!w.state.priceAlerts.some((a) => a.id === 2), 'CONTROL: the alert is off the screen');
+  const before = w.server.calls.length; await w.flush(); await tick(); assert.equal(w.server.calls.length, before, 'the toast\'s time-up step sent another request');
+});
+test('J3d. Undo asks the server for the alert back (PATCH restore) after the DELETE, and the alert is shown at its old place', async () => {
+  const w = world(5); w.deletePriceAlert(2); await tick(); w.undo.undoNow(); await tick();
+  assert.deepEqual(w.server.calls, ['DELETE', 'PATCH'], 'the Undo did not send the put-back after the delete');
+  assert.deepEqual(w.state.priceAlerts.map((a) => a.id), [1, 2, 3, 4, 5], 'the alert is not back at its old place'); assert.ok(w.server.list.some((a) => a.id === 2), 'the alert is not back on the server');
+});
+test('J3e. Undo pressed while the DELETE is still out waits for its answer before the PATCH', async () => {
+  const w = world(5, { slowDelete: true }); w.deletePriceAlert(2); await tick(); w.undo.undoNow(); await tick();
+  assert.deepEqual(w.server.calls, ['DELETE'], 'the PATCH was sent before the DELETE answered');
+  w.releaseDelete(); await tick(); await tick();
+  assert.deepEqual(w.server.calls, ['DELETE', 'PATCH'], 'the put-back never followed the delete'); assert.ok(w.state.priceAlerts.some((a) => a.id === 2), 'the alert is not back after the late answer');
+});
+test('J3f. a refused put-back (the cap, or a server error) says so, and the alert stays off the screen and the server', async () => {
+  const w = world(50); w.deletePriceAlert(1); await tick(); w.server.list.push({ id: 777, coin: 'eth', target_price: 9, direction: 'above', label: '', created_at: new Date().toISOString() }); w.undo.undoNow(); await tick();   // another device used the room meanwhile: 50 again
+  assert.ok(w.server.calls.includes('PATCH'), 'CONTROL: the put-back was tried'); assert.equal(w.state.paError, 'ALERT_LIMIT', 'the cap answer is not shown');
+  assert.ok(!w.state.priceAlerts.some((a) => a.id === 1), 'a refused put-back still shows the alert'); assert.ok(!w.server.list.some((a) => a.id === 1), 'the alert is on the server although the put-back was refused');
+  const x = world(5, { failRestore: true }); x.deletePriceAlert(2); await tick(); x.undo.undoNow(); await tick();
+  assert.equal(x.state.paError, 'UNDO_FAILED', 'a failed put-back does not say UNDO_FAILED'); assert.ok(!x.state.priceAlerts.some((a) => a.id === 2), 'a failed put-back shows the alert');
+});
+test('J3g. a refused DELETE puts the alert back with its reason, and the Undo that follows sends nothing', async () => {
+  const w = world(5, { failDelete: true }); w.deletePriceAlert(2); await tick();
+  assert.ok(w.state.priceAlerts.some((a) => a.id === 2), 'a refused delete leaves the alert off the screen'); assert.notEqual(w.state.paError, '', 'the refusal is not said');
+  w.undo.undoNow(); await tick(); assert.ok(!w.server.calls.includes('PATCH'), 'an Undo of a delete that never happened sent a put-back');
 });
 
 /* ───────────── J5 ───────────── */
