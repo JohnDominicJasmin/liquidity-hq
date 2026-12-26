@@ -27,7 +27,12 @@ async function arm(page: Page, sym: { bybit: string; binance: string }, perToken
   await page.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const s = q.get('symbol') ?? '';
     if (s.toUpperCase() === sym.bybit.toUpperCase() || s.toUpperCase() === sym.binance.toUpperCase()) {
-      if (q.get('source') === 'bybit') return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'refused' }) });
+      if (q.get('source') === 'bybit') {
+        /* the FIRST page of history is refused for our server; an OLDER page (it carries an end time) is answered, in Bybit's own unit (the 1000x / 10000x price), as the real venue does once it answers at all */
+        if (!q.get('end')) return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'refused' }) });
+        const e = Number(q.get('end')); const n = Math.min(300, Number(q.get('limit') ?? 300)); const old = rowsEndingAt(Math.min(e, hist - 400 * TF), n, liveUnit).filter((x) => (x[0] as number) <= e);
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: s, list: old.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
+      }
       if (!/^(60|1h)$/i.test(q.get('interval') ?? '')) return r.fallback();
       const end = q.get('end') ? Number(q.get('end')) : hist; const rows = rowsEndingAt(Math.min(end, hist), Math.min(300, Number(q.get('limit') ?? 500)), perToken).filter((x) => (x[0] as number) <= end);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
@@ -74,7 +79,7 @@ for (const [coin, sym, perToken, liveUnit, lo, hi] of [
       for (let i = 0; i < 6; i++) { await page.evaluate(() => { const c = (window as unknown as { __uChart?: () => { scrollToDataIndex?: (i: number) => void; scrollByDistance?: (d: number) => void } | null }).__uChart?.(); c?.scrollToDataIndex?.(0); }); await page.waitForTimeout(1_200); await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.4, { steps: 12 }); await page.mouse.up(); await page.waitForTimeout(1_200); }
       const r1 = await rangeOf(page); say(`${coin}: visible range before ${JSON.stringify(r0)}, after ${JSON.stringify(r1)}; requests with an end time: ${olderReqs.length}${olderReqs[0] ? ' (first: ' + olderReqs[0].replace(/^.*\/api/, '/api') + ')' : ''}`);
       await page.waitForTimeout(3_000); c = await closes(page); say(`${coin}: after scroll-back ${c.length} candles (was ${before}); largest step between neighbours ${(worstStep(c) * 100).toFixed(1)} %; range ${Math.min(...c)} to ${Math.max(...c)}`);
-      if (c.length > before) { expect(worstStep(c), 'a jump between two neighbouring candles after scroll-back').toBeLessThan(0.15); expect(c.filter((v) => !(v >= lo && v <= hi)).length, 'older candles in another unit').toBe(0); } else say(`${coin}: NO OLDER PAGE: the first visible index is ${r1?.realFrom ?? r1?.from} of ${r1?.n} candles (0 = the oldest candle is on the screen) and the chart sent ${olderReqs.length} requests with an end time`);
+      if (c.length > before) { expect(worstStep(c), 'a jump between two neighbouring candles after scroll-back').toBeLessThan(0.15); expect(c.filter((v) => !(v >= lo && v <= hi)).length, 'older candles in another unit').toBe(0); } else say(`${coin}: NO OLDER CANDLES: the first visible index is ${r1?.realFrom ?? r1?.from} of ${r1?.n} candles (0 = the oldest candle is on the screen) and the chart sent ${olderReqs.length} requests with an end time`);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
