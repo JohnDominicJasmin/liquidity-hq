@@ -90,7 +90,7 @@ async function enrichWithFRED(events: CalEvent[], now: Date): Promise<void> {
   for (const e of past) {
     const cfg = FRED_CFG[e.type];
     if (!cfg || !data[cfg.id]?.length) continue;
-    const v = fredActual(data[cfg.id], new Date(e.isoDate).getTime(), e.type);
+    const v = fredActual(data[cfg.id], new Date(e.isoDate).getTime(), e.type, now.getTime());   // the route's own clock (C1)
     if (v) e.actual = v;
   }
 }

@@ -40,7 +40,8 @@
  * probe can both tell "no candles" from "refused".
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { cached } from '@/lib/apiCache';
+import { cached, cachedPeek, cachedWouldFetch } from '@/lib/apiCache';
+import { keptBybitCandles } from '@/lib/keptCandles';
 import { intervalToMs, closedCandleKey, CLOSE_SKEW_MS } from '@/lib/candles';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { apiError } from '@/lib/apiError';
@@ -55,7 +56,7 @@ import {
 import { OKX_BARS, OKX_MAX_LIMIT, okxBarToMs, okxCandlesParams, okxCandlesToBareArray, okxPageCount, mergeOkxPages } from '@/lib/okx';
 import { shouldFailToBybit, canFailoverForRequest, bybitIntervalFor } from '@/lib/klinesFailover';
 import { polledCacheControl } from '@/lib/cacheHeaders';
-import { exchangeFetch } from '@/lib/exchangeGuard';
+import { exchangeFetch, hlWeightOf } from '@/lib/exchangeGuard';
 import { HttpStatusError } from '@/lib/pool';
 
 /* `okx` added for #1651. Its dialect, its response quirks and the five silent ways it returns the
@@ -245,6 +246,25 @@ const KLINES_FAIL_TTL_MS = 30_000;
 
 /** #1649: range requests per minute per IP; ours is the 429, before any upstream call. */
 const KLINES_RANGE_PER_MIN = 30;
+/* ROW 204: EACH VISITOR'S SHARE OF HYPERLIQUID'S WEIGHT. A Hyperliquid candle read that misses the cache costs weight from one budget shared by everyone
+   (lib/exchangeGuard.ts: 200 a minute for candles), so each IP may spend at most HL_IP_WEIGHT_PER_MIN of it a minute, charged only when the read
+   really goes out (a cached answer costs nothing), and no window may ask for more than HL_MAX_CANDLES candles (a chart never needs more). */
+const HL_IP_WEIGHT_PER_MIN = 50;
+const HL_MAX_CANDLES = 1500;
+const hlIpSpent = new Map<string, Array<{ t: number; w: number }>>();
+function chargeHlWeight(ip: string, w: number, now = Date.now()): boolean {
+  if (hlIpSpent.size > 5000) hlIpSpent.clear();   // bounded: a lost entry only lets one IP spend its minute again
+  const list = (hlIpSpent.get(ip) ?? []).filter((x) => now - x.t < 60_000);
+  const used = list.reduce((a, x) => a + x.w, 0);
+  if (used + w > HL_IP_WEIGHT_PER_MIN) { hlIpSpent.set(ip, list); return false; }
+  list.push({ t: now, w }); hlIpSpent.set(ip, list);
+  return true;
+}
+/** Gives back the newest charge of `w` for this IP (a read the guard refused never left). */
+function refundHlWeight(ip: string, w: number): void {
+  const list = hlIpSpent.get(ip); if (!list) return;
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].w === w) { list.splice(i, 1); return; }
+}
 const RANGE_HISTORY_TTL_MS = 6 * 60 * 60_000;
 
 /** How long a range answer is kept: 6 h once the window ended before the current candle opened (history cannot change), otherwise the
@@ -276,6 +296,44 @@ function rangeTtl(interval: string, end: string | null): number {
  * Shape is otherwise preserved exactly: Bybit keeps its {retCode, result:{list}}
  * envelope, Binance its bare array, so no client has to change how it reads a
  * response. */
+/* R2 (PM's review, 2026-12-25): A closed=1 ANSWER FROM BINANCE OR BYBIT NEVER CARRIES THE VENUE'S FORMING BAR. Both venues answer a plain limit read with their own
+   forming candle as the newest row, so for a closed caller that row is dropped whatever its time says: by our clock it may already have closed while the venue,
+   publishing a few seconds late, still shows it at a partial value. Rows that are still open by our clock are dropped as well. Shapes: Bybit newest first in
+   result.list, Binance oldest first. OKX and Hyperliquid drop their forming bar themselves (includeForming / closedOnly). */
+function dropVenueForming(source: Source, body: unknown, ivMs: number, now: number): unknown {
+  const open = (t: number) => !Number.isFinite(t) || t + ivMs > now;
+  // The venue's newest row can be its forming bar only when it is the candle that just closed or a newer one; an older newest row (a coin with no recent trades) is a closed candle.
+  const justClosed = Math.floor(now / ivMs) * ivMs - ivMs;
+  const maybeForming = (r: unknown) => { const t = Number((r as unknown[])?.[0]); return !Number.isFinite(t) || t >= justClosed; };
+  if (source === 'bybit') {
+    const b = body as { result?: { list?: unknown[] } };
+    const list = b?.result?.list;
+    if (!Array.isArray(list) || list.length === 0) return body;
+    return { ...b, result: { ...b.result, list: (maybeForming(list[0]) ? list.slice(1) : list).filter(r => !open(Number((r as unknown[])[0]))) } };
+  }
+  if (!Array.isArray(body) || body.length === 0) return body;
+  return (maybeForming(body[body.length - 1]) ? body.slice(0, -1) : body).filter(r => !open(Number((r as unknown[])[0])));
+}
+/** The open time of the newest bar in a closed answer, in either shape; null when there is none. */
+function newestOpen(source: Source, body: unknown): number | null {
+  const rows = source === 'bybit' ? (body as { result?: { list?: unknown[] } })?.result?.list : body;
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const t = Number((source === 'bybit' ? rows[0] : rows[rows.length - 1] as unknown[])?.[0 as never]);
+  return Number.isFinite(t) ? t : null;
+}
+/* A VENUE THAT HAS NOT YET PUBLISHED THE CANDLE THAT JUST CLOSED is not kept for the period: for the first LATE_WINDOW_MS after a close, a closed key whose answer ends
+   before that candle is read again in LATE_RETRY_MS buckets, and the first bucket that has it answers the key from then on. At most LATE_WINDOW_MS / LATE_RETRY_MS extra
+   entries per late key and period; the map itself is cleared when it grows past LATE_MAP_MAX (each key already carries its candle, so a lost entry only costs one read). */
+const LATE_RETRY_MS = 5_000;
+const LATE_WINDOW_MS = 60_000;
+const LATE_MAP_MAX = 500;
+const LATE = '\u0000late';
+const lateRedirect = new Map<string, string>();
+function readKeyFor(key: string, now = Date.now()): string {
+  const r = lateRedirect.get(key);
+  return r === LATE ? `${key}:late:${Math.floor(now / LATE_RETRY_MS)}` : (r ?? key);
+}
+
 function sliceToLimit(source: Source, body: unknown, n: number): unknown {
   if (source === 'bybit') {
     const b = body as { result?: { list?: unknown[] } };
@@ -574,12 +632,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const endTime = end ? Number(end) : Date.now();
-    const startTime = start ? Number(start) : endTime - (limit + 2) * ms;
+    /* The window and body worked out once, before the cache (row 204), so the cap, the visitor's charge and the request are the same window. */
+    const hlBody = hlWindowBody;
+    if (hlBody == null) throw new Error(`hyperliquid: no ms for interval ${interval}`);
     const r = await exchangeFetch(HL_INFO_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(hlCandleSnapshotBody(symbol, interval, startTime, endTime)),
+      body: hlBody,
       cache: 'no-store',
     });
     const text = await r.text();
@@ -636,18 +695,45 @@ export async function GET(req: NextRequest) {
     ? (ivMs != null ? `:closed:${closedCandleKey(ivMs, Date.now())}` : ':closed')
     : '';
 
+  /* Declared above the try so the refusal path below can read the same key (row 208). */
+  const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}`;
+  const rangeKey = `klines:range:${source}:${symbol}:${interval}:${limit}:${start ?? ''}:${end ?? ''}`;
+  /* ROW 204: A VISITOR'S HYPERLIQUID SHARE IS CHARGED BEFORE THE SHARED CACHE, never inside it. Inside the fetcher one visitor's refusal became the cached
+     answer for that key, for everyone, for the failure hold. So: a range wider than HL_MAX_CANDLES is refused here (a plain limit is checked by the route
+     already, see ONE WINDOW below); a read that the cache, a held failure or a call already in flight answers costs nothing; otherwise the visitor's share is charged now, and a 429 goes to this visitor only. The
+     charge is handed back below when the guard itself refuses the read (it never left). */
+  let hlCharge: { ip: string; w: number } | null = null;
+  /* ONE WINDOW (row 204): worked out here exactly as the fetcher used to (end, or now; start, or limit + 2 candles before the end), and used for the
+     cap, the charge and the request body. The cap applies when start is given (start only runs to now, so it can be any length); without start the
+     window is the route's own limit + 2 and its limit cap already holds. An end before the start is refused. The weight comes from hlWeightOf on
+     the very body that is sent, so the charge and the guard can never count it differently. */
+  let hlWindowBody: string | null = null;
+  if (source === 'hyperliquid') {
+    const hms = hlIntervalToMs(interval);
+    if (hms != null) {
+      const endTime = end ? Number(end) : Date.now();
+      const startTime = start ? Number(start) : endTime - (limit + 2) * hms;
+      if (endTime <= startTime) return NextResponse.json({ error: 'end must be after start' }, { status: 400 });
+      if (start && Math.ceil((endTime - startTime) / hms) > HL_MAX_CANDLES) return NextResponse.json({ error: `Window over ${HL_MAX_CANDLES} candles` }, { status: 400 });
+      hlWindowBody = JSON.stringify(hlCandleSnapshotBody(symbol, interval, startTime, endTime));
+      if (cachedWouldFetch(isRange ? rangeKey : readKeyFor(key), isRange ? rangeTtl(interval, end) : ttl, KLINES_FAIL_TTL_MS)) {
+        const w = hlWeightOf(hlWindowBody);
+        if (!chargeHlWeight(ip, w)) return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+        hlCharge = { ip, w };
+      }
+    }
+  }
   try {
-    const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}`;
     const raw = isRange
       /* The range path gets the Hyperliquid fetcher too, unlike OKX's - `candleSnapshot` takes
          `startTime`/`endTime` natively, so a range is its NATURAL shape rather than a paged
          special case. `fetchUpstream` would build a URL this venue does not answer. */
-      ? await cached(`klines:range:${source}:${symbol}:${interval}:${limit}:${start ?? ''}:${end ?? ''}`,
+      ? await cached(rangeKey,
         rangeTtl(interval, end),
         source === 'hyperliquid' ? fetchHlCandles : fetchUpstream,
         { failTtlMs: KLINES_FAIL_TTL_MS })
       : await cached(
-        key, ttl,
+        readKeyFor(key), ttl,
         source === 'okx' ? fetchOkxPaged : source === 'hyperliquid' ? fetchHlCandles : fetchUpstream,
         { failTtlMs: KLINES_FAIL_TTL_MS },
       );
@@ -655,7 +741,20 @@ export async function GET(req: NextRequest) {
        one bucket-sized copy that every caller in that bucket shares; each gets
        back the length it asked for. Range requests are returned untouched -
        the caller is paginating and set its own window. */
-    const body = isRange ? raw : sliceToLimit(source, raw, limitRaw);
+    let closedRaw = raw;
+    if (!isRange && closedOnly && ivMs != null && (source === 'bybit' || source === 'binance' || source === 'binance-futures')) {
+      const now = Date.now();
+      closedRaw = dropVenueForming(source, raw, ivMs, now);
+      const justClosed = Math.floor(now / ivMs) * ivMs - ivMs;
+      const newest = newestOpen(source, closedRaw);
+      // Late = exactly one candle behind (the venue's newest was the candle that just closed, dropped above as unfinished), inside the window after the close.
+      const late = newest === justClosed - ivMs && now - (justClosed + ivMs) < LATE_WINDOW_MS;
+      if (lateRedirect.size > LATE_MAP_MAX) lateRedirect.clear();
+      const readKey = readKeyFor(key, now);
+      if (late) lateRedirect.set(key, LATE);
+      else if (readKey !== key) lateRedirect.set(key, readKey);
+    }
+    const body = isRange ? raw : sliceToLimit(source, closedRaw, limitRaw);
 
     reportHealth(`${source}:klines-proxy`, 'market', true, `${symbol} ${interval}`);
     return NextResponse.json(body, {
@@ -667,6 +766,8 @@ export async function GET(req: NextRequest) {
     });
   } catch (e) {
     const status = (e as Error & { status?: number }).status;
+    /* Row 204: the Hyperliquid read never left (the guard's weight budget, waiting cap or cooling down, or the route's own refusal of the coin or interval): the visitor's share is given back. */
+    if (hlCharge && /^hyperliquid: (weight budget spent|too many requests waiting for weight|cooling down|refusing|no ms for interval)/.test((e as Error).message ?? '')) refundHlWeight(hlCharge.ip, hlCharge.w);
 
     /* #1077: try Bybit before giving up. Only for a Binance source with a
      * fixed limit (never a range request - PM/DevOps's rule: a paginated
@@ -740,7 +841,11 @@ export async function GET(req: NextRequest) {
           // then retried - never stored as candles.
           const rawFallback = await cached(fallbackKey, ttlFor(interval), fallbackFetch,
             { failTtlMs: KLINES_FAIL_TTL_MS });
-          const converted = bybitKlinesToBinanceShape(rawFallback, bybitPriceFactor(coin), limitRaw);
+          const fbShape = bybitKlinesToBinanceShape(rawFallback, bybitPriceFactor(coin), limitRaw + 1);
+          // The same rule as the main path (R2): a closed caller never gets the venue's forming bar from the fallback either.
+          const converted = fbShape && closedOnly && ivMs != null
+            ? (dropVenueForming('binance', fbShape, ivMs, Date.now()) as (string | number)[][]).slice(-limitRaw)
+            : fbShape?.slice(-limitRaw) ?? null;
           if (converted) {
             reportHealth(`${source}:klines-proxy`, 'market', true, `bybit-fallback ${symbol} ${interval}`);
             return NextResponse.json(converted, {
@@ -759,6 +864,30 @@ export async function GET(req: NextRequest) {
     }
 
     reportHealth(`${source}:klines-proxy`, 'market', false, status ? `upstream ${status}` : String(e));
+
+    /* ROW 208: WHEN BYBIT REFUSES, THE LAST GOOD CANDLES FOR THIS SAME KEY, IF THEY STILL DESCRIBE THE MARKET NOW. At :00, :15 and :30 Bybit refuses
+       this server for some seconds (retCode 10006, then the breaker's "cooling down"), and every visitor read in that window was a 502. Only for a
+       latest-N live read: a closed=1 reader keeps the refusal (an old answer must never reach a signal as if it were current), and a range read
+       keeps it too (a paginated walk assembles pages and must not get one from another moment). The kept answer is the one `cached()` stored for
+       exactly this key (source, symbol, interval, limit; a held failure lives in a separate map and is never returned by cachedPeek). keptBybitCandles
+       removes every row that closed after it was read, and gives nothing when the answer is older than the candle that just closed. It is served
+       with Cache-Control no-store and is never written back, so the next good read replaces it at once; X-LHQ-Candles says what it is. */
+    if (source === 'bybit' && !isRange && !closedOnly && (status === 429 || status === 418)) {
+      const iv = intervalToMs(interval);
+      const hit = iv != null ? cachedPeek<unknown>(key, 2 * iv) : null;
+      const kept = hit && iv != null ? keptBybitCandles(hit.data, hit.ts, iv, Date.now()) : null;
+      if (kept) {
+        console.info(`[market-klines] bybit refused (${status}); served the last good ${symbol} ${interval} candles from ${new Date(hit!.ts).toISOString()}`);
+        return NextResponse.json(sliceToLimit(source, kept, limitRaw), {
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-LHQ-Candles': 'last-good',
+            'X-LHQ-Candles-Fetched-At': new Date(hit!.ts).toISOString(),
+          },
+        });
+      }
+    }
+
     logDeep502({ route: '/api/market/klines', kind: 'klines-upstream', upstream: source, upstreamStatus: typeof status === 'number' ? status : null, coin: symbol, ms: Date.now() - t0 });
     /* 502 with the upstream status attached: "refused" must be distinguishable
        from "no candles", which is the whole of #228. */

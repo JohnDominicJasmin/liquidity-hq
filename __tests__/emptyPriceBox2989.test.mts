@@ -20,7 +20,7 @@ test('E1. Alerts: empty start, live price only as placeholder and hint, nothing 
   assert.ok(/placeholder=\{paNowText \?\? t\('ALERTS_PRICE_PLACEHOLDER'\)\}/.test(AL) && /id="pa-price-now"/.test(AL) && /t\('ALERTS_PRICE_NOW', \{ coin: [^}]*price: paNowText \}\)/.test(AL), 'the live price is not shown as placeholder plus hint');
   assert.ok(/value=\{paPrice\} onChange=\{e => setPaPrice\(e\.target\.value\)\}/.test(AL), 'the box is not driven by what the visitor typed');
   assert.ok(/disabled=\{paAdding \|\| !paPrice\}/.test(AL), 'Add is enabled with an empty box');
-  assert.ok(/const addPriceAlert = async \(\) => \{\s*if \(!paPrice \|\| isNaN\(parseFloat\(paPrice\)\)\) return;/.test(AL), 'addPriceAlert accepts an empty or non-numeric price');
+  assert.ok(/const addPriceAlert = async \(\) => \{\s*if \(!paPrice \|\| isNaN\(parseFloat\(paPrice\)\)\) return( false)?;/.test(AL), 'addPriceAlert accepts an empty or non-numeric price');
 });
 
 test('E2. Arena: the form restores only the visitor\'s own unsent price; placeholder and hint show the live price; save refuses an empty price', () => {

@@ -5,6 +5,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import { Lock } from '@/components/icons';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 /* ONE PRO ROW PER PAGE (owner, 2026-11-17: at most two upgrade texts per page). Locked PANELS do not render as cards or rows of their own: each registers its name here, and the first one on the page renders a single
    row where it sits - the lock icon and "With Pro: <names>" - that opens the shared upgrade sheet. The provider is keyed by the route, so a navigation starts a fresh list. Locked CONTROLS (buttons, chips) are lock
@@ -258,11 +259,13 @@ export function FullPageUpgradeGate({ title, description }: { title: string; des
 // Paywall modal shown when a free user taps a Pro-only feature. The CTA goes
 // to /upgrade (see useUpgradeHref above), never straight to a payment page.
 export default function UpgradeGateModal({ open, onClose, feature }: Props) {
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
   const ctaHref = useUpgradeHref();
   const { t } = useLabels();
   // #1243: focus-in/trap/restore. Escape is now handled inside this hook -
   // the window keydown listener below is body-scroll-lock only.
   const dialogRef = useDialogFocusTrap<HTMLDivElement>(open, onClose);
+  useBackCloses(open, onClose, 'upgrade-gate', { container: dialogRef });
 
   // Body scroll locks while open
   useEffect(() => {
@@ -288,12 +291,13 @@ export default function UpgradeGateModal({ open, onClose, feature }: Props) {
         background: 'color-mix(in srgb, var(--bg0) 82%, transparent)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 20,
+        overflowY: 'auto',   // G3: reachable on a short screen
       }}
     >
       <div
         onClick={e => e.stopPropagation()}
         style={{
-          width: '100%', maxWidth: 440,
+          width: '100%', maxWidth: 440, margin: 'auto',   // G3
           ...SURFACE,
           borderRadius: 'var(--radius-card, 12px)',
           padding: '30px 30px 26px',

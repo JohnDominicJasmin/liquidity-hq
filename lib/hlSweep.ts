@@ -12,6 +12,7 @@ import 'server-only';
 import https from 'node:https';
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
+import { selectAllRows } from './selectAllRows.ts';
 import { HL_INFO_URL, parseHlAssetCtxs } from './hyperliquid.ts';
 import { parseHlPositions, type HlPos } from './hlLevels.ts';
 
@@ -26,6 +27,8 @@ const HOLD_MS = 15 * 60 * 1000;
 /* WITH NO SNAPSHOT AT ALL THE WAIT STARTS SHORT (PM 2026-12-25): a blip right after a deploy must not leave the bands empty for a quarter of an hour. With a snapshot the wait is the full 15 minutes; without one it is 2, then 5, then 15 minutes, and a good sweep resets the steps. */
 const EMPTY_HOLDS_MS = [2 * 60 * 1000, 5 * 60 * 1000, HOLD_MS];
 const OTHER_ENV_ACCOUNTS = 20;
+/* H1: THE SWEEP'S OWN CAP, the richest tracked accounts by balance. The census table is read to the end in pages (one database answer stops at 1,000 rows; production tracks about 3,000), then cut here. */
+const SWEEP_MAX_ACCOUNTS = 3000;
 
 interface Snapshot { at: number; marks: Map<string, number>; positions: HlPos[]; accounts: number }
 
@@ -34,6 +37,8 @@ let running = false;
 let lastTry = 0;
 let holdUntil = 0;
 let missesWithoutSnap = 0;
+/* Row 205: how the last sweep ended, so the market ingest job can report it (a sweep that keeps missing used to say nothing until the layer aged out). */
+let lastRun: { at: number; reached: number; tracked: number; stopped: boolean } | null = null;
 
 function holdAfterMiss(): void {
   let wait = HOLD_MS;
@@ -62,9 +67,9 @@ function post(agent: https.Agent, body: unknown): Promise<unknown> {
 
 async function loadCensus(): Promise<string[]> {
   if (census && Date.now() - census.at < CENSUS_MS) return census.list;
-  const { data, error } = await getSupabaseAdmin().from(T.hl_census).select('address').order('balance_usd', { ascending: false }).limit(3000);
+  const { data, error } = await selectAllRows('hl-sweep:census', 'address', () => getSupabaseAdmin().from(T.hl_census).select('address, balance_usd'));
   if (error) throw new Error(error.message);
-  let list = (data ?? []).map(r => r.address as string);
+  let list = [...(data ?? [])].sort((a, b) => (Number(b.balance_usd) || 0) - (Number(a.balance_usd) || 0)).slice(0, SWEEP_MAX_ACCOUNTS).map(r => r.address as string);
   if (process.env.NEXT_PUBLIC_APP_ENV !== 'prod') list = list.slice(0, OTHER_ENV_ACCOUNTS);
   census = { at: Date.now(), list };
   return list;
@@ -90,15 +95,22 @@ async function sweep(): Promise<void> {
       }));
       /* a batch with no good answer adds its size to the run of misses; any good answer ends the run */
       failsInARow = ok === okBefore ? failsInARow + batch.length : 0;
-      if (failsInARow >= STOP_AFTER_FAILS) { holdAfterMiss(); return; }
+      if (failsInARow >= STOP_AFTER_FAILS) { lastRun = { at: Date.now(), reached: ok, tracked: list.length, stopped: true }; holdAfterMiss(); return; }
       const wait = 1000 - (Date.now() - started);
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
     }
     /* A sweep that reached fewer than half of the tracked accounts (the venue's limit was hit, or it was down) is NOT shown as current: the bands would draw a fraction of the money as if it were all of it. The last good sweep stays until it is too old (app/api/hl-levels/route.ts). */
-    if (ok >= Math.ceil(list.length / 2)) { snap = { at: Date.now(), marks, positions, accounts: ok }; missesWithoutSnap = 0; }
+    /* UNDER HALF IS A MISS AND WAITS LIKE ONE: without the hold the next tick started all ~3,000 requests again at once against a venue that had just refused most of them. */
+    lastRun = { at: Date.now(), reached: ok, tracked: list.length, stopped: false };
+    if (ok >= Math.ceil(list.length / 2)) { snap = { at: Date.now(), marks, positions, accounts: ok }; missesWithoutSnap = 0; } else holdAfterMiss();
   } finally {
     agent.destroy();
   }
+}
+
+/** Row 205: the last good sweep (its time and how many accounts it reached) and how the last sweep ended, for the ingest job's health line. Reads only. */
+export function hlSweepStatus(): { lastGoodAt: number | null; goodAccounts: number | null; lastRun: { at: number; reached: number; tracked: number; stopped: boolean } | null; running: boolean } {
+  return { lastGoodAt: snap?.at ?? null, goodAccounts: snap?.accounts ?? null, lastRun, running };
 }
 
 /** The latest snapshot (or null while the first sweep runs), starting a sweep when it is old and none is running. */

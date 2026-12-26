@@ -22,6 +22,12 @@ export interface FireForOutcome {
   price: number;
   /* WHEN the fire happened, as an ISO time, for a fire found by replaying an earlier candle (hunt S2): stored as `fired_at` and used as the time its two-candle dedup is measured from. Absent = now, as before. */
   firedAt?: string;
+  /* The venue whose candles the fire was judged on (`binance-futures`, `bybit`, `okx`): the nullable `source` column of the fire log, written for strategy fires only. Rows before the column read as Binance futures. */
+  source?: string;
+  /* WHAT THE ARENA SHOWED for a strategy fire (nullable columns `entry`, `stop`, `target`, additive; PM 2026-12-24): the entry, the stop (the "wrong if" level) and the target of the call, as the strategy returned them. A rule that shows no entry or no target stores null, never a made-up one. `price` stays the price the outcome is measured from. Nothing reads them yet. */
+  entry?: number | null;
+  stop?: number | null;
+  target?: number | null;
   /* How much agreement existed for this coin in the same scan - see the
      migration 20260801a comment for why this rather than the Arena Confluence
      Score (which the cron cannot compute: its Order Flow factor needs data that
@@ -88,12 +94,14 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
       if (windowMs > 0) {
         const at = f.firedAt ? Date.parse(f.firedAt) : NaN;
         const cutoff = new Date((Number.isFinite(at) ? at : Date.now()) - windowMs).toISOString();
-        const { data } = await admin
+        const { data, error: dupError } = await admin
           .from(T.alert_fires)
           .select('id')
           .eq('rule_key', f.ruleKey).eq('coin', f.coin).eq('dir', f.dir)
           .gte('fired_at', cutoff)
           .limit(1);
+        /* H6: AN UNREADABLE DUPLICATE CHECK IS NOT "NO DUPLICATE": the fire is not stored this run (it could be a second copy) and is counted failed, so the run is not ok and the next one tries again. */
+        if (dupError) { tally.failed++; continue; }
         if (data && data.length > 0) { tally.deduped++; continue; } // same event already logged within its cooldown window
       }
       toInsert.push(f);
@@ -106,14 +114,24 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
       agree_net:   f.agreeNet   ?? null,
       metric_value:   f.metricValue   ?? null,
       threshold_kind: f.thresholdKind ?? null,
+      ...(f.source ? { source: f.source } : {}),
+      ...(f.entry != null && Number.isFinite(f.entry) ? { entry: f.entry } : {}),
+      ...(f.stop != null && Number.isFinite(f.stop) ? { stop: f.stop } : {}),
+      ...(f.target != null && Number.isFinite(f.target) ? { target: f.target } : {}),
     }));
     let { error } = await admin.from(T.alert_fires).insert(rows);
     /* A DEPLOY THAT RUNS BEFORE ITS MIGRATION MUST NOT STOP THE FIRE LOG (#1651): if the only problem is that metric_value / threshold_kind do not exist yet, store the fires without them (null = not recorded) rather than losing them. */
-    if (error && /metric_value|threshold_kind/.test(error.message ?? "")) {
-      ({ error } = await admin.from(T.alert_fires).insert(rows.map(({ metric_value: _m, threshold_kind: _t, ...rest }) => rest)));
+    /* The two metric columns go together (one migration added both); `source`, `entry`, `stop` and `target` (a later migration) are left out one by one, only when the error names them, so a missing one never costs the others. The database names one missing column per error, so this retries until the insert works or no known column is named. */
+    let attemptRows: Array<Record<string, unknown>> = rows;
+    for (let attempt = 0; attempt < 6 && error; attempt++) {
+      const msg = error.message ?? '';
+      const gone = [...(/metric_value|threshold_kind/.test(msg) ? ['metric_value', 'threshold_kind'] : []), ...['source', 'entry', 'stop', 'target'].filter(c => new RegExp(`\\b${c}\\b`).test(msg))];
+      if (gone.length === 0) break;
+      attemptRows = attemptRows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !gone.includes(k))));
+      ({ error } = await admin.from(T.alert_fires).insert(attemptRows as typeof rows));
     }
     /* THE INSERT'S ERROR IS COUNTED, NOT DROPPED (#1651): a failed insert (or a column that is missing because a migration was not applied first) used to look exactly like a quiet scan. */
-    if (error) tally.failed = toInsert.length; else tally.stored = toInsert.length;
+    if (error) tally.failed += toInsert.length; else tally.stored = toInsert.length;
   } catch { tally.failed = tally.attempted - tally.deduped - tally.stored; /* best-effort: never break the alert cron */ }
   return tally;
 }

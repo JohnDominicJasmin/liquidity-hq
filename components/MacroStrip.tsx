@@ -142,6 +142,11 @@ export default function MacroStrip() {
           )}
           {/* WHY IT MATTERS, only when the level is a warning (PM-B62). */}
           {jpyUsd >= 158 && <div className="macro-item-why">{t('MACRO_STRIP_JPY_WHY')}</div>}
+          {/* C5 (PM's review, 2026-12-25): an old quote carries the same date stamp line as its neighbours ("Fri close"), never shown as if it were now. */}
+          {(() => {
+            const d = jpyAsOf != null ? macroStampDate(jpyAsOf, Date.now()) : null;
+            return d ? <div className="macro-item-stamp" data-testid="macro-stamp" style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: d.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</div> : null;
+          })()}
         </div>}
       </div>
     </div>

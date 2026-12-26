@@ -25,7 +25,7 @@ function sma0Ema(closes: number[], period: number): number[] {   // NaN until `p
 }
 interface Call { verdict: 'buy' | 'sell' | 'wait'; formationIdx: number; gap: number }
 function stackCall(cs: C[]): Call {
-  const n = cs.length; const wait: Call = { verdict: 'wait', formationIdx: -1, gap: -1 }; if (n < 230) return wait;
+  const n = cs.length; const wait: Call = { verdict: 'wait', formationIdx: -1, gap: -1 }; if (n < 601) return wait;
   const cl = cs.map((c) => c.close), a = sma0Ema(cl, 20), b = sma0Ema(cl, 50), c = sma0Ema(cl, 100), d = sma0Ema(cl, 200);
   const side = (i: number): 1 | -1 | 0 => (a[i] > b[i] && b[i] > c[i] && c[i] > d[i] ? 1 : a[i] < b[i] && b[i] < c[i] && c[i] < d[i] ? -1 : 0);
   const s = side(n - 1); if (s === 0) return wait;
@@ -39,14 +39,15 @@ function stackCall(cs: C[]): Call {
 }
 
 /* ── E1 by hand ── */
-test('E1a. constants: 230 candles, FRESH_BARS 3, MIN_UNSTACKED 10; under 230 candles is wait', () => {
-  assert.equal(MIN_CANDLES, 230); assert.equal(EMA_STACK.minCandles, 230); assert.equal(FRESH_BARS, 3); assert.equal(MIN_UNSTACKED, 10);
-  assert.equal(detectEmaStack(trend(229, 100, 1), ctx).verdict, 'wait');
+/* RE-ANCHORED 2026-12-25 (#3602): ema_stack reads 1000 candles and needs 601, like ema_cross: the EMA 200 of a 300-candle window was not settled (up to 11.9 percent off), and about 4 of 10 of its signals sat on another candle. Every fixture below has at least 601 candles. */
+test('E1a. constants: 601 candles, FRESH_BARS 3, MIN_UNSTACKED 10; under 601 candles is wait', () => {
+  assert.equal(MIN_CANDLES, 601); assert.equal(EMA_STACK.minCandles, 601); assert.equal(FRESH_BARS, 3); assert.equal(MIN_UNSTACKED, 10);
+  assert.equal(detectEmaStack(trend(600, 100, 1), ctx).verdict, 'wait'); assert.equal(detectEmaStack(trend(229, 100, 1), ctx).verdict, 'wait');
 });
 test('E1b. FORMATION after a long unstacked stretch: BUY on the candle the bullish stack forms, current for 3 candles then WAIT; the mirror SELLs', () => {
-  const flat = Array.from({ length: 240 }, (_, i) => candle(i, 100, 100)); const mk = (sign: 1 | -1) => { const out: C[] = flat.slice(); let p = 100; for (let i = 0; i < 70; i++) { const c = 100 + sign * 2 * (i + 1); out.push(candle(240 + i, c, p)); p = c; } return out; };
+  const flat = Array.from({ length: 600 }, (_, i) => candle(i, 100, 100)); const mk = (sign: 1 | -1) => { const out: C[] = flat.slice(); let p = 100; for (let i = 0; i < 70; i++) { const c = 100 + sign * 2 * (i + 1); out.push(candle(600 + i, c, p)); p = c; } return out; };
   for (const [sign, verdict, dir] of [[1, 'buy', 'long'], [-1, 'sell', 'short']] as const) {
-    const all = mk(sign); let first = -1; for (let k = 230; k <= all.length; k++) if (detectEmaStack(all.slice(0, k), ctx).verdict === verdict) { first = k; break; }
+    const all = mk(sign); let first = -1; for (let k = 601; k <= all.length; k++) if (detectEmaStack(all.slice(0, k), ctx).verdict === verdict) { first = k; break; }
     assert.ok(first > 0, `${verdict}: the stack never formed in the fixture`);
     const r = detectEmaStack(all.slice(0, first), ctx); assert.equal(r.signalDir, dir); assert.equal(r.signalTimestamp, all[first - 1].time, 'stamped on the formation candle');
     assert.equal(stackCall(all.slice(0, first)).verdict, verdict, 'oracle agrees'); assert.equal(stackCall(all.slice(0, first)).formationIdx, first - 1);
@@ -55,9 +56,9 @@ test('E1b. FORMATION after a long unstacked stretch: BUY on the candle the bulli
   }
 });
 test('E1c. the PULLBACK signal is gone: a candle that dips to the 20 and closes back above it in an established stack is WAIT (bullish and bearish)', () => {
-  const N = 260; const up = trend(N, 100, 1); const e = (cs: C[]) => sma0Ema(cs.map((c) => c.close), 20);
+  const N = 660; const up = trend(N, 100, 1); const e = (cs: C[]) => sma0Ema(cs.map((c) => c.close), 20);
   const upP = up.slice(); upP[N - 1] = { ...upP[N - 1], low: e(upP)[N - 1] - 0.05 };
-  const dn = trend(N, 500, -1); const dnP = dn.slice(); dnP[N - 1] = { ...dnP[N - 1], high: e(dnP)[N - 1] + 0.05 };
+  const dn = trend(N, 900, -1); const dnP = dn.slice(); dnP[N - 1] = { ...dnP[N - 1], high: e(dnP)[N - 1] + 0.05 };
   assert.equal(detectEmaStack(upP, ctx).verdict, 'wait', 'bullish pullback candle'); assert.equal(detectEmaStack(dnP, ctx).verdict, 'wait', 'bearish pullback candle');
   assert.equal(detectEmaStack(up, ctx).verdict, 'wait', 'a quiet established trend'); assert.equal(detectEmaStack(trend(N, 100, 0), ctx).verdict, 'wait', 'flat: no ordered stack');
 });
@@ -69,7 +70,7 @@ test('E1d. the stack needs ALL four in order: 20 > 50 > 100 with the 100 still u
 
 /* ── E2 a wobble does not re-arm it ── */
 test('E2. a one-candle dip under the 20 in an established stack (the stack stays in order) and the re-formation next candle is WAIT, not a new signal', () => {
-  const N = 252; const cs = trend(N, 100, 1);
+  const N = 652; const cs = trend(N, 100, 1);
   cs[N - 2] = { ...cs[N - 2], close: cs[N - 2].close - 14, low: cs[N - 2].close - 14.3 };   // the wobble: close well under the 20, the stack still in order
   const cl = cs.map((x) => x.close), a = sma0Ema(cl, 20), b = sma0Ema(cl, 50), c = sma0Ema(cl, 100), d = sma0Ema(cl, 200), w = N - 2;
   assert.ok(a[w] > b[w] && b[w] > c[w] && c[w] > d[w] && cl[w] < a[w], 'CONTROL: stack in order, close under the 20 on the wobble candle');
@@ -79,17 +80,17 @@ test('E2. a one-candle dip under the 20 in an established stack (the stack stays
 });
 
 /* ── E3 the oracle over regime-switching series ── */
-function regime(seed: number, n = 640): C[] {
+function regime(seed: number, n = 1000): C[] {
   let s = seed >>> 0; const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const out: C[] = []; let p = 1000, drift = 0, left = 0;
   for (let i = 0; i < n; i++) { if (left <= 0) { left = 25 + Math.floor(rnd() * 90); drift = (rnd() - 0.5) * 0.012 * (rnd() < 0.25 ? 0 : 1); } left--; const c = p * (1 + drift + (rnd() - 0.5) * 0.012); out.push({ time: T0 + i * TF, open: p, close: c, high: Math.max(p, c) * (1 + rnd() * 0.002), low: Math.min(p, c) * (1 - rnd() * 0.002), volume: 100 }); p = c; }
   return out;
 }
-test('E3. the app equals the oracle on every window of 240 regime-switching series; the gap boundary (9 no, 10 yes) and both directions are exercised', () => {
+test('E3. the app equals the oracle on every window (601 candles and more) of 160 regime-switching series; the gap boundary (9 no, 10 yes) and both directions are exercised', () => {
   const seen = { buy: 0, sell: 0, gap9: 0, gap10: 0, gapUnder10Wait: 0, stale: 0, windows: 0 }; const bad: string[] = [];
-  for (let seed = 1; seed <= 240; seed++) {
+  for (let seed = 1; seed <= 160; seed++) {
     const cs = regime(seed * 7919);
-    for (let end = 230; end <= cs.length; end++) {
+    for (let end = 601; end <= cs.length; end++) {
       const w = cs.slice(0, end), o = stackCall(w), app = detectEmaStack(w, ctx); seen.windows++;
       if (app.verdict !== o.verdict && bad.length < 6) bad.push(`seed ${seed} end ${end}: app ${app.verdict} oracle ${o.verdict} (formation ${o.formationIdx}, gap ${o.gap})`);
       if (o.verdict !== 'wait' && app.verdict === o.verdict && app.signalTimestamp !== w[o.formationIdx].time && bad.length < 6) bad.push(`seed ${seed} end ${end}: signal stamped ${app.signalTimestamp}, oracle formation ${w[o.formationIdx].time}`);

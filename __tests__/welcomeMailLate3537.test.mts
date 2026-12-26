@@ -124,13 +124,17 @@ test('L3b. the route is the ONLY caller of sendWelcomeEmail, so no other path ca
   assert.deepEqual(callers.filter((f) => !f.endsWith('lib/email.ts')), ['app/api/auth/welcome-email/route.ts']);
 });
 
-test('L4. no trial date, or a date nobody can read: the old behaviour, one mail', async () => {
-  for (const t of [null, 'not a date']) {
-    setup(t);
-    const r = await call();
-    assert.deepEqual(r.body, { ok: true, sent: true }, String(t));
-    assert.equal(w.mails, 1, String(t));
-  }
+test('L4. RE-ANCHORED 2026-12-25 (#3594 F1): NO trial date means NO mail (the welcome that says 14 days of Pro goes only to an account with a trial date); the claim stays so it is never sent later', async () => {
+  setup(null);
+  const r = await call();
+  assert.deepEqual(r.body, { ok: true, sent: false, outcome: 'no-trial' }, 'a welcome mail may have gone out for an account with no trial date');
+  assert.equal(w.mails, 0, 'no trial date: a mail was sent');
+});
+test('L4b. a trial date that is present but unreadable still sends the one welcome mail (the choice made in the code as of #3594; PM to confirm it is intended)', async () => {
+  setup('not a date');
+  const r = await call();
+  assert.deepEqual(r.body, { ok: true, sent: true });
+  assert.equal(w.mails, 1);
 });
 
 test('L5. an unconfirmed address that is also late: no mail and NO claim', async () => {

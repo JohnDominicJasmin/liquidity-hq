@@ -162,7 +162,8 @@ export interface SettingsContextValue {
   // #1347 item 2: this is also StrategyPanel's Retry action once
   // settingsLoadStatus is 'error', so its own failure path must manage that
   // status too - see the sticky-'ready' comment on its implementation.
-  refresh:    () => Promise<void>;
+  /** True when the row was read and applied (a fresh read of the server's state); false when it failed or was superseded. */
+  refresh:    () => Promise<boolean>;
   // The save toast's "Try again" (owner, 2026-10-01, #1498): re-sends the
   // last save that failed on every attempt. A no-op when nothing failed.
   retrySave:  () => void;
@@ -178,7 +179,7 @@ export const SettingsContext = createContext<SettingsContextValue>({
   saveStatus: 'idle',
   update:     () => {},
   saveNow:    async () => false,
-  refresh:    async () => {},
+  refresh:    async () => false,
   retrySave:  () => {},
   chosen:     new Set<string>(),
 });
@@ -233,6 +234,18 @@ export function saveLocalSettings(s: UserSettings, signedIn = true) {
      `arena_strategy: null` as "this visitor has no saved strategy". A signed-out edit wrote the default null, so the first load after signing in to an account that HAS a strategy claimed "none" and
      the call box pushed the page once. Without the key the hint claims nothing; the sign-in read writes the account's real value. */
   try { localStorage.setItem(LS_KEY, JSON.stringify(signedIn ? s : { ...s, arena_strategy: undefined })); } catch { /* ignore */ }
+}
+
+/* Settings are reset per account at sign-out: the account the cached copy belongs to is noted beside it. */
+const OWNER_KEY = 'lhq_settings_owner_v1';
+export function localSettingsOwner(): string | null {
+  try { return localStorage.getItem(OWNER_KEY); } catch { return null; }
+}
+export function markLocalSettingsOwner(userId: string) {
+  try { localStorage.setItem(OWNER_KEY, userId); } catch { /* ignore */ }
+}
+export function clearLocalSettings() {
+  try { localStorage.removeItem(LS_KEY); localStorage.removeItem(OWNER_KEY); } catch { /* ignore */ }
 }
 
 /** A confirmed sign-out: the cached strategy belonged to the account that left, so it stops speaking for the next one (same reason as above). */

@@ -1,5 +1,7 @@
 ﻿'use client';
 import { signInWallHref } from '@/lib/signInWall';
+import { BACK_STEP_GONE, currentBackMark, useBackCloses } from '@/lib/useBackCloses';
+import { CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { useUndoDelete } from '@/components/UndoToast';
 import { useNoticeToast } from '@/components/NoticeToast';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
@@ -101,6 +103,8 @@ import { sentenceCase } from '@/lib/sentenceCase';
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
+import { useKeptChoice } from '@/lib/useKeptChoice';
+import { arenaDefaultsStamp, arenaVisitChoice, readArenaVisit, writeArenaVisit } from '@/lib/arenaVisit';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -417,7 +421,7 @@ function ArenaContent() {
      to the ref before the clear runs. Carrying the coin makes staleness impossible rather than
      brief, and independent of effect order, the same way `chartAlertsCoinRef` does it. */
   const oi1hDataRef   = useRef<{ coin: CoinId | null; pct: number | null; signal: string }>({ coin: null, pct: null, signal: '-' });
-  const msDataRef     = useRef<MSData | null>(null);
+  const msDataRef     = useRef<{ coin: CoinId; d: MSData } | null>(null);   // stamped with the coin the panel computed it for (PM's review, 2026-12-25)
   // State, not a ref: the Confluence Score re-renders on it. Sourced from the
   // chart rather than recomputed here so the score votes on the same break the
   // chart marks, on whichever timeframe is being viewed.
@@ -503,7 +507,7 @@ function ArenaContent() {
     window.addEventListener('resize', apply);
     return () => { ro?.disconnect(); window.removeEventListener('resize', apply); root.style.removeProperty('--arena-rail-clear'); };
   }, []);
-  const absDataRef    = useRef<AbsorptionData | null>(null);
+  const absDataRef    = useRef<{ coin: CoinId; d: AbsorptionData } | null>(null);
   const emaSignalRef  = useRef<StrategySignal>(STRATEGY_LOADING);
   /* The strategy selection lives here rather than inside StrategyPanel
      because five things need it and four of them are outside that component:
@@ -655,7 +659,7 @@ function ArenaContent() {
     selectedCoin,
     aboveAnalysisCeiling ? '1d' : readTf,
     store.coins[selectedCoin]?.fundingRate ?? null,
-    oi1h.pct,
+    oi1h.coin === selectedCoin ? oi1h.pct : null,
     filterParams,
     deferredStrategySelection,
     feedGraceOver,
@@ -773,7 +777,8 @@ function ArenaContent() {
   }, [user, authLoading, entitlementsLoading, entitlementStatus]);
   /* A FAILED SETTINGS READ OPENS THE STRATEGY PANEL BY ITSELF (QA 2026-12-21, arena-failed-settings-read): "Couldn't load your saved indicators" and its Retry live inside the panel, which is closed until Layers is pressed, so after a failed read the user saw nothing and a failed read looked like an empty selection. The `data-layers` attribute below is `layersOpen` OR the read having failed; the Layers button itself still shows only what the user chose. */
   /* DESKTOP B (owner, 2026-12-21; 981 px and up): the tabs under the chart. AI read is the right column there, so the desktop tabs are Signals, Market and History; kept apart from the phone's tab so a resize never leaves a tab empty. */
-  const [dtab, setDtab] = useState<ArenaWideTabId>('signals');
+  // V5: the desktop tab picked stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [dtab, setDtab] = useKeptChoice<ArenaWideTabId>('arena-dtab', 'signals', ['signals', 'market', 'history']);
   const undo = useUndoDelete();
   const [detailIdx, setDetailIdx]     = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -782,6 +787,8 @@ function ArenaContent() {
   // Track last Quick signal per coin so Deep can compare and show an override notice
   const [quickSignals, setQuickSignals] = useState<Partial<Record<CoinId, string>>>({});
   const [scannerOpen, setScannerOpen]   = useState(false);
+  // V6: Back closes only the coin picker; the Arena stays (lib/useBackCloses.ts).
+  useBackCloses(scannerOpen, () => setScannerOpen(false), 'coin-picker');
   const [scannerSearch, setScannerSearch] = useState('');
   const scannerSearchRef = useRef<HTMLInputElement>(null);
   const [coinCat, setCoinCat]           = useState<CoinCategory>('all');
@@ -831,7 +838,8 @@ function ArenaContent() {
   /* Kept in this browser until sent, per account and per coin (lib/userDraft.ts, #2875 item 12). */
   const alertPriceDraft = useUserDraft(`alert-price-${selectedCoin}`, user?.id);
   const alertPrice = alertPriceDraft.value;
-  const alertNowPrice = store.coins[selectedCoin]?.price;
+  // T6: in the chart's price (the per-token feed x arenaPriceUnit), the unit the chart, the alert lines and the trader's typing are in.
+  const alertNowPrice = (store.coins[selectedCoin]?.price ?? 0) * arenaPriceUnit(selectedCoin) || undefined;
   const alertNowText = alertNowPrice ? (alertNowPrice >= 1000 ? alertNowPrice.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Number(alertNowPrice.toPrecision(6)))) : null;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
   const alertLabelDraft = useUserDraft('alert-note', user?.id);
@@ -886,7 +894,8 @@ function ArenaContent() {
       const res = await fetch('/api/price-alerts', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ coin: selectedCoin, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }),
+        // T6: typed in the chart's price, stored per token (the alert job compares it with the per-token feed).
+        body:    JSON.stringify({ coin: selectedCoin, target_price: parseFloat(alertPrice) / arenaPriceUnit(selectedCoin), direction: alertDir, label: alertLabel }),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({} as { error?: string; message?: string }));
@@ -940,12 +949,23 @@ function ArenaContent() {
      the remount sees the URL the visitor really arrived with. A real deep link is untouched: its
      params are already in the URL and are read by the initialisers either way. A failed read
      ('error') still syncs, as it always did. */
+  /* THE CHART'S OWN HISTORY STEPS (lib/useBackCloses.ts, PM's review 2026-12-25): the entry may be a step a chart list or the full-size view added; its mark is kept, or that overlay
+     cannot find its step again and leaves a dead Back behind. And when such a step is taken away, the entry under it still holds the address from before (an older timeframe), so the
+     address is written again then; only on /arena, and only when it differs. */
   useEffect(() => {
     if (settingsLoadStatus === 'loading') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('coin', selectedCoin);
-    url.searchParams.set('tf', readTf);
-    window.history.replaceState(null, '', url.toString());
+    const write = (onlyIfDifferent: boolean) => {
+      const url = new URL(window.location.href);
+      if (onlyIfDifferent && (url.pathname !== '/arena' || (url.searchParams.get('coin') === selectedCoin && url.searchParams.get('tf') === readTf))) return;
+      url.searchParams.set('coin', selectedCoin);
+      url.searchParams.set('tf', readTf);
+      const mark = currentBackMark();
+      window.history.replaceState(mark ? { __lhqBack: mark } : null, '', url.toString());
+    };
+    write(false);
+    const onStepGone = () => write(true);
+    window.addEventListener(BACK_STEP_GONE, onStepGone);
+    return () => window.removeEventListener(BACK_STEP_GONE, onStepGone);
   }, [selectedCoin, readTf, settingsLoadStatus]);
 
   /* ── Fetch alerts for selected coin (chart overlay lines) ── */
@@ -981,7 +1001,8 @@ function ArenaContent() {
         return;
       }
       const { alerts } = await res.json() as { alerts: Array<{ id: string; coin: string; target_price: number; direction: 'above' | 'below'; label?: string }> };
-      if (!cancelled) { chartAlertsCoinRef.current = selectedCoin; setChartAlerts(alerts.filter(a => a.coin === selectedCoin)); }
+      // T6: stored per token; the chart draws and drags them in its own price. Stored alerts stay as they are.
+      if (!cancelled) { chartAlertsCoinRef.current = selectedCoin; setChartAlerts(alerts.filter(a => a.coin === selectedCoin).map(a => ({ ...a, target_price: a.target_price * arenaPriceUnit(selectedCoin) }))); }
     }
     load();
     return () => { cancelled = true; };
@@ -998,16 +1019,22 @@ function ArenaContent() {
     const prevPrice = chartAlerts.find(a => a.id === id)?.target_price;
     const revert = () => {
       if (prevPrice == null) return;
-      setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: prevPrice } : a));
+      setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: prevPrice, ...(prevDir ? { direction: prevDir } : {}) } : a));
     };
-    setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: newPrice } : a));
+    /* T11: a drag across the price also sends the matching direction (a line above the price is an "above" alert). T6: newPrice is the chart's price; the
+       server stores per token. */
+    const prevDir = chartAlerts.find(a => a.id === id)?.direction;
+    const unit = arenaPriceUnit(selectedCoin);
+    const nowPerToken = store.coins[selectedCoin]?.price;
+    const dir = nowPerToken && nowPerToken > 0 ? (newPrice / unit >= nowPerToken ? 'above' : 'below') : prevDir;
+    setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: newPrice, ...(dir ? { direction: dir } : {}) } : a));
     const token = await getAuthToken();
     if (!token) { revert(); return; }
     try {
       const res = await fetch(`/api/price-alerts?id=${id}`, {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ target_price: newPrice }),
+        body:    JSON.stringify({ target_price: newPrice / unit, ...(dir && dir !== prevDir ? { direction: dir } : {}) }),
       });
       if (!res.ok) revert();
     } catch {
@@ -1036,14 +1063,31 @@ function ArenaContent() {
    *
    * A click-opened panel is deliberately NOT closed by mouse-out; only a
    * hover-opened one is, which is what openedByHover tracks. */
-  const handleScannerHoverEnter = () => {
-    if (scannerOpen) return;
+  /* ONLY A REAL HOVER OPENS IT (PM, 25 Dec 2026, V6 at 390): the picker opened again about a second after Back had closed it. Back closed it; the page under
+     a resting pointer moved, the browser sent a mouse enter for that, and this timer opened the list again (and with it a new history step). So the timer
+     starts only on a device that can hover (not a touch screen, whose tap also sends a mouse enter) and only when the mouse itself moves inside: an enter
+     the page made by moving under a still pointer has no movement and opens nothing. */
+  const hoverArmed = useRef(false);
+  const canHover = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches === true;
+  const startHoverOpen = () => {
+    if (scannerOpen || hoverOpenTimer.current) return;
     hoverOpenTimer.current = setTimeout(() => {
+      hoverOpenTimer.current = null;
       openedByHover.current = true;
       setScannerOpen(true);
     }, 800);
   };
+  const handleScannerHoverEnter = () => {
+    if (scannerOpen || !canHover()) return;
+    hoverArmed.current = true;
+  };
+  const handleScannerHoverMove = (e: { movementX: number; movementY: number }) => {
+    if (!hoverArmed.current || (e.movementX === 0 && e.movementY === 0)) return;
+    hoverArmed.current = false;
+    startHoverOpen();
+  };
   const handleScannerHoverLeave = () => {
+    hoverArmed.current = false;
     if (hoverOpenTimer.current) { clearTimeout(hoverOpenTimer.current); hoverOpenTimer.current = null; }
     if (openedByHover.current) {
       openedByHover.current = false;
@@ -1197,6 +1241,11 @@ function ArenaContent() {
     if (!hadTfParamAtMount && !tfTouchedRef.current && ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'].includes(settings.default_tf)) {
       setReadTf(settings.default_tf as ChartTf);
     }
+    /* Row 203: within one visit, the last coin and timeframe come back instead of the defaults (lib/arenaVisit.ts says when they do not). A link
+       that names them still wins, and so does a choice made while the settings were loading. */
+    const visit = arenaVisitChoice(readArenaVisit(), user?.id ?? null, arenaDefaultsStamp(settings.default_coin, settings.default_tf), UNIVERSE_COINS as string[], CHART_TFS);
+    if (visit.coin && !hadCoinParamAtMount && !coinTouchedRef.current) setSelectedCoin(visit.coin as CoinId);
+    if (visit.tf && !hadTfParamAtMount && !tfTouchedRef.current) setReadTf(visit.tf as ChartTf);
     // #1020: seed the Strategy Panel selection from the account, once, the
     // same way coin/tf are seeded above. Uses the raw setters, not the
     // update()-wrapped handlers below - this is a read, not a user edit,
@@ -1219,6 +1268,16 @@ function ArenaContent() {
     if (findStrategy(settings.arena_strategy)) setArenaStrategyState(settings.arena_strategy);
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
   }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Row 203: this visit's coin and timeframe, kept once the page has seeded from the account (before that the state holds placeholders).
+     While the plan is not known yet (loading, or a read that failed), a coin outside the Free list is kept as locked, so it is not brought back:
+     if the person leaves before the plan arrives, the next opening falls back to the saved default coin. Once the plan is known the entry is
+     written again with the real answer. */
+  const visitCoinLocked = coinLocked || ((signalPlan === 'pending' || signalPlan === null) && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin));
+  useEffect(() => {
+    if (settingsLoadStatus !== 'ready' || !arenaInitRef.current) return;
+    writeArenaVisit({ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp(settings.default_coin, settings.default_tf), uid: user?.id ?? null, coinLocked: visitCoinLocked });
+  }, [selectedCoin, readTf, settingsLoadStatus, settings.default_coin, settings.default_tf, user?.id, visitCoinLocked]);
 
   /* ── Pro gate: fast timeframes ──
      Intercepts every timeframe switch (chart toolbar buttons come through
@@ -1300,16 +1359,20 @@ function ArenaContent() {
   useEffect(() => {
     if (!emaSignal.loading) emaSignalRef.current = emaSignal;
   }, [emaSignal]);
+  /* A COIN SWITCH EMPTIES IT (PM's review, 2026-12-25): declared after the sync above, so on the switch's own render the previous coin's signal is written and then cleared; the next signal
+     the hook delivers is the new coin's. The AI read never sends one coin's ribbon under another coin's name. */
+  useEffect(() => { emaSignalRef.current = STRATEGY_LOADING; }, [selectedCoin]);
 
   /* ── Market Structure data callback - keeps ref in sync without re-renders ── */
+  /* stamped with the coin the panel is showing now: its own run guard drops a previous coin's late answer, so a report that arrives is for this coin */
   const handleMsData = useCallback((d: MSData | null) => {
-    msDataRef.current = d;
-  }, []);
+    msDataRef.current = d ? { coin: selectedCoin, d } : null;
+  }, [selectedCoin]);
 
   /* ── Absorption Detector data callback ── */
   const handleAbsData = useCallback((d: AbsorptionData | null) => {
-    absDataRef.current = d;
-  }, []);
+    absDataRef.current = d ? { coin: selectedCoin, d } : null;
+  }, [selectedCoin]);
 
 
   /* ── Persist history in sessionStorage (survives nav away + back), under the account that made the reads ── */
@@ -1846,7 +1909,7 @@ function ArenaContent() {
         return (pct >= 0 ? '+' : '') + pct.toFixed(2) + '% · ' + signal;
       })(),
       marketStructure: (() => {
-        const ms = msDataRef.current;
+        const ms = msDataRef.current?.coin === selectedCoin ? msDataRef.current.d : null;
         if (!ms) return '-';
         let s = ms.bias;
         if (ms.lastEvent) {
@@ -1859,7 +1922,7 @@ function ArenaContent() {
         return s;
       })(),
       absorptionScore: (() => {
-        const ab = absDataRef.current;
+        const ab = absDataRef.current?.coin === selectedCoin ? absDataRef.current.d : null;
         if (!ab || ab.label === 'None') return 'None';
         let s = `${ab.label} ${ab.type === 'accumulation' ? 'ACCUMULATION' : ab.type === 'distribution' ? 'DISTRIBUTION' : ''} (${ab.score}/100)`;
         if (ab.duration > 0) {
@@ -2051,8 +2114,9 @@ function ArenaContent() {
       // Structure read from the same candles already in hand - no extra fetch.
       // Deliberately independent of the EMA ribbon: the prompt is told to
       // surface a disagreement between the two rather than quietly pick one.
+      /* CLOSED CANDLES ONLY (PM's review, 2026-12-25): a break on the forming candle can undo itself before it closes. */
       const structureBreak = describeStructureSignal(latestStructureSignal(
-        candles.map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
+        dropFormingBy(candles, c => c.t, TF_MS[readTf], Date.now() - CLOSE_SKEW_MS).map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
       ), currencyPrefix(selectedCoin));
       const chartData: ChartData = {
         tf: readTf, ema9, sma200, rsi, recent20,
@@ -2224,18 +2288,24 @@ function ArenaContent() {
       if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
         const cut = (e as { code?: string }).code === 'CUT_SHORT';
         const back = (e as { refunded?: boolean }).refunded === true;
+        /* ROW 215: "we are giving this read back" only when the server QUEUED the refund; a refused one (the daily refund cap) gets the plain line,
+           with no promise. A missing refundState (an older server) keeps today's sentence. */
+        const refused = !back && (e as { refundState?: string }).refundState === 'refused';
         setReadCanRetry(true);
-        setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
+        setReadError(t(refused ? 'ARENA_READ_FAILED' : cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
         return;
       }
-      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter.
+         ROW 214: the line says "this read was not counted" when, and only when, the server says the use came back (`refunded: true`), the same rule as
+         the cut-short read. False or missing (a refund that failed, or a browser that lost the connection) keeps the plain line, never a promise. */
       if ((e as { code?: string }).code === 'READ_FAILED') {
-        shown('ARENA_READ_FAILED', 'server');
+        const back = (e as { refunded?: boolean }).refunded === true;
+        shown(back ? 'ARENA_READ_FAILED_NOT_COUNTED' : 'ARENA_READ_FAILED', 'server');
         setReadCanRetry(true);
-        setReadError(t('ARENA_READ_FAILED'));
+        setReadError(t(back ? 'ARENA_READ_FAILED_NOT_COUNTED' : 'ARENA_READ_FAILED'));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
@@ -2267,6 +2337,7 @@ function ArenaContent() {
         setReadCanRetry(true);
         setReadError(t((e as { refunded?: boolean }).refunded === true
           ? 'ARENA_READ_BAD_ANSWER'
+          : (e as { refundState?: string }).refundState === 'refused' ? 'ARENA_READ_FAILED'   // row 215: a refused refund promises nothing
           : 'ARENA_READ_BAD_ANSWER_COUNTED'));
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
@@ -2518,8 +2589,9 @@ function ArenaContent() {
         vol24:  coin?.vol24  ?? 0,
       };
     }).sort((a, b) => (b.vol24 ?? 0) - (a.vol24 ?? 0));
-  const sqzCount   = scannerRows.filter(x => x.sq.dir === 'SHORT_SQ'  && x.sq.score >= 30).length;
-  const flushCount = scannerRows.filter(x => x.sq.dir === 'LONG_LIQ'  && x.sq.score >= 30).length;
+  // T2 (PM's review, 2026-12-25): the readout is the SELECTED coin's squeeze or flush (enough data, its direction, score 30 or more), not a count over every scanner row.
+  const sqzCount   = ((q) => (q.enough && q.dir === 'SHORT_SQ' && q.score >= 30 ? 1 : 0))(computeSqueezeScore(store.coins[selectedCoin]));
+  const flushCount = ((q) => (q.enough && q.dir === 'LONG_LIQ' && q.score >= 30 ? 1 : 0))(computeSqueezeScore(store.coins[selectedCoin]));
   /* SEARCH AND CATEGORY COMBINE. `scannerRows` is already narrowed to the active category; the search narrows it further. Typing never touches the
      category and choosing a category never touches the search. The name a trader sees (NVDA) is matched as well as the id. */
   const scannerQ = scannerSearch.trim().toLowerCase();
@@ -2621,6 +2693,7 @@ function ArenaContent() {
         data-testid="scanner-trigger"
         style={{ position: 'relative', marginBottom: 12 }}
         onMouseEnter={handleScannerHoverEnter}
+        onMouseMove={handleScannerHoverMove}
         onMouseLeave={handleScannerHoverLeave}
       >
         {/* ── Compact trigger bar ──
@@ -2645,6 +2718,7 @@ function ArenaContent() {
                and cancel any pending hover-open so it cannot reopen behind
                a click that just closed it. */
             openedByHover.current = false;
+            hoverArmed.current = false;
             if (hoverOpenTimer.current) { clearTimeout(hoverOpenTimer.current); hoverOpenTimer.current = null; }
             setScannerOpen(v => { if (v) setScannerSearch(''); return !v; });
             if (!scannerOpen) setTimeout(() => scannerSearchRef.current?.focus(), 60);
@@ -3052,7 +3126,7 @@ function ArenaContent() {
         <div className="arena-ws-chart">
         <div className="arena-ws-a">
       {/* VWAP, open interest and funding rate as one line above the chart, from 981 px (approved layout, 2026-12-22); the Market tab's cards carry them below that. */}
-      <div className="arena-mkt-strip" data-arena-part="market-strip"><CoinMarketSnapshot coin={selectedCoin} variant="strip" extra={(() => {
+      <div className="arena-mkt-strip" data-arena-part="market-strip"><CoinMarketSnapshot coin={selectedCoin} tf={readTf} variant="strip" extra={(() => {
         /* THE PHONE'S ONE SMALL LINE ENDS WITH THE HEALTH GRADE (approved phone layout, 2026-12-22): the picker's own grade chip is not drawn there. */
         const hs = computeCoinHealth(store.coins[selectedCoin]);
         return <><span className="cms-strip-label">{t('ARENA_HEAD_HEALTH')}</span><b className="cms-strip-val" data-arena-part="coin-grade-line" title={healthGradeName(hs.grade, hs.labelKey, t)} {...healthGradeA11y(hs.grade, hs.labelKey, t)} style={{ color: hs.color }}>{hs.partial ? '-' : hs.grade}</b></>;
@@ -3064,7 +3138,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {
@@ -3148,7 +3222,7 @@ function ArenaContent() {
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
       <div className="av-rail-panel" data-arena-part="market-snapshot" data-pane="market" data-ptp="market" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-market">
         <div className="av-rail-panel-h">{t('ARENA_MARKET_SNAPSHOT_HEADER')}</div>
-        <CoinMarketSnapshot coin={selectedCoin} />
+        <CoinMarketSnapshot coin={selectedCoin} tf={readTf} />
         {/* SQUEEZE AND FLUSH, IN WORDS, NEXT TO THE FUNDING CARD (PM, 2026-12-23): the coin bar's colour-only dot is gone; when the scanner finds a squeeze building or a flush risk it is said here with the read card's own words. Nothing is drawn when it is quiet or unknown. */}
         {scannerRows.some(x => x.sq.enough) && (sqzCount > 0 || flushCount > 0) && (
           <p className="av-squeeze-note" data-testid="market-squeeze-note">
@@ -3379,7 +3453,7 @@ function ArenaContent() {
         <div className="arena-plan-ghost" aria-hidden="true"><ProInlineCard ghost feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => {}} /></div>
       )}
       {authLoading || entitlementStatus === 'entitled' ? (
-        <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} />
+        <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} aboveCeiling={aboveAnalysisCeiling} />
       ) : !!user && entitlementsLoading ? (
         /* The plan read is still running (signed in, auth done): entitlementStatus says 'not_entitled' until it lands, which put the page's "With Pro" row on screen for about 0.8 s for a paying account (QA, #1651). A skeleton holds the slot; the locked row mounts only once the plan is known Free. Same guard as DryPowder and OnChainScore. */
         <SkeletonCard label={t('ARENA_CONFLUENCE_GATE_TITLE')} />
@@ -3680,7 +3754,7 @@ function ArenaContent() {
         const tfArr = [coinD?.rsi14, coinD?.rsi1h, coinD?.rsi4h].map(tfBias);
         const tfBull = tfArr.filter(x => x > 0).length, tfBear = tfArr.filter(x => x < 0).length;
         /* A CHIP SPEAKS ONLY WHEN ITS INPUT ARRIVED (data integrity): without it Squeeze said "Quiet", Multi-TF "Mixed" and Whale CVD "Flat" for what was only missing. Loading mark, then the chip is left out, as the funding chip already does. */
-        const sqzKnown = scannerRows.some(x => x.sq.enough);
+        const sqzKnown = computeSqueezeScore(coinD).enough;   // T2: known when the selected coin has the data
         const tfKnown  = [coinD?.rsi14, coinD?.rsi1h, coinD?.rsi4h].some(r => r != null);
         const cvdKnown = coinD?.cvd != null;
         // Ribbon chip reads relative to the verdict (agrees/opposes/neutral), not as its

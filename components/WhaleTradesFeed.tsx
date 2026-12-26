@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useNow } from '@/lib/useNow';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
@@ -94,6 +95,24 @@ export default function WhaleTradesFeed() {
   const [msgCount, setMsgCount] = useState(0);
   const historyRef = useRef<WhaleTrade[]>([]);
   const msgRef     = useRef(0);
+  /* I1 (release review): the "last hour" totals start at zero when the page opens, so for the first hour they cover only the minutes since the feed
+     went live. Until a full hour has been collected the labels say how many minutes they cover; the net buying / selling line reads the same totals. */
+  const liveSinceRef = useRef<number | null>(null);
+  const nowMin = useNow(60_000);
+  /* PM's review of #3614: after a break in the feed of more than two minutes, the trades of that gap were never received, so the covered time starts
+     again and the totals count only the trades since the feed came back. A shorter break keeps the window. The break is measured from the LAST FRAME
+     received (`lastFrameAt`, the socket's lastMsgAt before this open), not from a close event: a sleeping laptop's socket is dropped by kick()
+     without its handlers, so no close is ever seen. */
+  const FEED_BREAK_RESET_MS = 2 * 60_000;
+  function markLive(lastFrameAt: number | null) {
+    const now = Date.now();
+    if (lastFrameAt != null && now - lastFrameAt > FEED_BREAK_RESET_MS) {
+      liveSinceRef.current = now;
+      historyRef.current = [];
+      rebuildStats(historyRef.current);
+    }
+    if (liveSinceRef.current == null) liveSinceRef.current = now;
+  }
 
   function rebuildStats(history: WhaleTrade[]) {
     const cutoff = Date.now() - STATS_WIN;
@@ -155,8 +174,9 @@ export default function WhaleTradesFeed() {
         clearTimeout(timeoutTimer);
         if (!alive) return;
         bnRetries = 0;
+        const lastFrameAt = lastMsgAt;
         lastMsgAt = Date.now();
-        setStatus('live');
+        setStatus('live'); markLive(lastFrameAt);
         if (active !== 'bybit') { active = 'binance'; return; }
         // Recovering from Bybit - don't commit the switch back immediately
         // (PR #1228 hysteresis ask). Bybit keeps running until Binance has
@@ -249,9 +269,10 @@ export default function WhaleTradesFeed() {
       bbWs = ws;
       ws.onopen = () => {
         if (!alive) return;
+        const lastFrameAt = lastMsgAt;
         lastMsgAt = Date.now();
         bbAttempt = 0;
-        setStatus('live');
+        setStatus('live'); markLive(lastFrameAt);
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_TOPICS }));
       };
       ws.onerror = () => { try { ws.close(); } catch { /* */ } };
@@ -317,6 +338,9 @@ export default function WhaleTradesFeed() {
   const netBear  = totalUsd > 0 && netFlow < -(totalUsd * 0.2);
   /* A TOTAL IS SHOWN ONLY ONCE THE FEED IS IN (data integrity): a feed still connecting, or one that failed, used to read "$0" for buys, sells and net flow, a claim nothing had been read to support. A live feed with no whale trade yet really is $0. Same gap mark as Live Liquidations. */
   const statsKnown = status === 'live' || feed.length > 0;
+  const coveredMin = liveSinceRef.current == null ? 0 : Math.floor((nowMin - liveSinceRef.current) / 60_000);
+  const partial = coveredMin < STATS_WIN / 60_000;
+  const minsShown = Math.max(1, coveredMin);
   const statGap = status === 'connecting' && !connectWaited ? '…' : t('ARENA_SCANNER_UNAVAILABLE_NARROW');
 
   return (
@@ -339,19 +363,20 @@ export default function WhaleTradesFeed() {
       {/* Stats bar */}
       <div className="wf-stats">
         <div className="wf-stat">
-          <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_BUYS')}</span>
+          <span className="wf-stat-lbl">{partial ? t('WHALE_TRADES_FEED_STAT_BUYS_MIN', { n: minsShown }) : t('WHALE_TRADES_FEED_STAT_BUYS')}</span>
           <span className="wf-stat-val" style={{ color: statsKnown ? 'var(--green)' : 'var(--txt3)' }}>{statsKnown ? fmtUSD(stats.buyUsd) : statGap}</span>
         </div>
         <div className="wf-stat-sep" />
         <div className="wf-stat" style={{ textAlign: 'center' }}>
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_NET_FLOW')}</span>
-          <span className="wf-stat-val" style={{ color: !statsKnown ? 'var(--txt3)' : netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
+          <span className="wf-stat-val" style={{ color: !statsKnown ? 'var(--txt3)' : netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
+
             {statsKnown ? <>{signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}</> : statGap}
           </span>
         </div>
         <div className="wf-stat-sep" />
         <div className="wf-stat" style={{ textAlign: 'right' }}>
-          <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_SELLS')}</span>
+          <span className="wf-stat-lbl">{partial ? t('WHALE_TRADES_FEED_STAT_SELLS_MIN', { n: minsShown }) : t('WHALE_TRADES_FEED_STAT_SELLS')}</span>
           <span className="wf-stat-val" style={{ color: statsKnown ? 'var(--red)' : 'var(--txt3)' }}>{statsKnown ? fmtUSD(stats.sellUsd) : statGap}</span>
         </div>
       </div>

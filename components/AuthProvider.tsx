@@ -6,6 +6,8 @@ import { releasePushOnThisBrowser } from '@/lib/pushRelease';
 import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
 import { serverNow } from '@/lib/serverClock';
 import { clearUserDrafts } from '@/lib/userDraft';
+import { clearKeptChoices, KEPT_PREFIX } from '@/lib/useKeptChoice';
+const KEPT_OWNER_KEY = `${KEPT_PREFIX}_owner`;
 import { adoptDeviceCopies, clearReadCopies, removeDeviceCopies } from '@/lib/accountStorage';
 import type { User } from '@supabase/supabase-js';
 import { posthog } from '@/lib/posthogLazy';
@@ -29,6 +31,8 @@ interface AuthCtx {
   role: 'free' | 'pro';
   isPro: boolean;          // PAID Pro only - use for "should we sell them Pro" (e.g. /upgrade)
   isTrial: boolean;        // inside the 14-day signup trial (Pro features, Free AI caps)
+  /** The stored role is Pro but the paid period (+48 h) is over: a renewal may still be open at the payment provider. Access is Free. */
+  paidLapsed: boolean;
   // The gate for Pro FEATURES. Replaces the old `entitled: boolean` (#1119) -
   // every call site that read `entitled`/`!entitled` needs a conscious
   // decision for 'unknown', not a type that lets it fall through unnoticed.
@@ -66,9 +70,10 @@ interface AuthCtx {
   // 'unknown', so this exists for the case where the backend recovers after
   // the user is already looking at a "couldn't verify" card.
   retryEntitlements: () => void;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<unknown>;
   /** Ends the session on EVERY device, this one included (Settings, with a confirm line). */
-  signOutAllDevices: () => Promise<void>;
+  /** Resolves to the error when the server did not sign out the other devices (J2); null when it did. */
+  signOutAllDevices: () => Promise<unknown>;
 }
 
 const AuthContext = createContext<AuthCtx>({
@@ -77,13 +82,14 @@ const AuthContext = createContext<AuthCtx>({
   role: 'free',
   isPro: false,
   isTrial: false,
+  paidLapsed: false,
   entitlementStatus: 'not_entitled',
   trialEndsAt: null,
   entitlementsLoading: true,
   entitlementsError: false,
   retryEntitlements: () => {},
   signOut: async () => {},
-  signOutAllDevices: async () => {},
+  signOutAllDevices: async () => null,
 });
 
 export function useAuth() {
@@ -238,11 +244,15 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
      reading another field (user_metadata, phone, ...) off `user`, add it
      here, or that field's changes will go unnoticed by anything keyed on
      `[user]` instead of reading it directly in render. */
+  /* `last_sign_in_at` is compared too, as a time (not as text): the sign-in-again steps (delete account, change email, set a password; app/(main)/login with
+     reauth=1, ChangeEmail, DeleteAccount) read it off `user` to see the fresh sign-in. A token refresh does not move it, so a refresh keeps the same object. */
   const setUserStable = useCallback((next: User | null) => {
-    setUser(prev => (prev?.id === next?.id && prev?.email === next?.email) ? prev : next);
+    const signedInAt = (u: User | null | undefined) => { const t = u?.last_sign_in_at ? Date.parse(u.last_sign_in_at) : NaN; return Number.isFinite(t) ? t : null; };
+    setUser(prev => (prev?.id === next?.id && prev?.email === next?.email && signedInAt(prev) === signedInAt(next)) ? prev : next);
   }, []);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<'free' | 'pro'>('free');
+  const [paidLapsed, setPaidLapsed] = useState(false);
   const [trialEndsAt, setTrialEndsAt] = useState<number | null>(null);
   // Starts true, same reasoning as `loading`: unknown until proven otherwise,
   // never a default that happens to read as correct.
@@ -276,6 +286,19 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const authMountedAtRef = useRef(Date.now());
   const firstEntitlementsRef = useRef(true);
   useEffect(() => { userIdRef.current = user?.id ?? null; }, [user]);
+  /* KEPT CHOICES BELONG TO ONE ACCOUNT (security review of #3595): the per-tab picks and typed calculator values (lib/useKeptChoice.ts) are cleared when
+     the signed-in account ends or changes in any way - an expiry, a ban, a sign-out in another tab, the idle sign-out - not only on a deliberate sign-out,
+     and a tab whose kept values were written under another account drops them when this one is resolved. */
+  useEffect(() => {
+    if (loading) return;
+    const id = user?.id ?? null;
+    let owner: string | null = null;
+    try { owner = sessionStorage.getItem(KEPT_OWNER_KEY); } catch { /* storage blocked */ }
+    // '-' is the signed-out owner: what is kept while signed out is not adopted by the account that signs in next.
+    const now = id ?? '-';
+    if (owner && owner !== now) clearKeptChoices();
+    try { sessionStorage.setItem(KEPT_OWNER_KEY, now); } catch { /* storage blocked */ }
+  }, [user, loading]);
   useEffect(() => { if (user?.id) adoptDeviceCopies(user.id); }, [user?.id]);
 
   useEffect(() => {
@@ -527,7 +550,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   // Fetch subscription role + trial window whenever the user (by id) changes,
   // or a manual retry is requested.
   useEffect(() => {
-    if (!userId) { setRole('free'); setTrialEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
+    if (!userId) { setRole('free'); setPaidLapsed(false); setTrialEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
     const sb = getSupabase();
     if (!sb) { setEntitlementsLoading(false); return; }
     // Set even though the initial state is already `true` - this effect also
@@ -598,6 +621,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         /* #1630 GO-LIVE 1: paid Pro ends when the paid time (plus the 48 h grace) ends, not only in the AI routes. A stored role of 'pro' with a
            lapsed period end reads as free here, the same rule every server reader now uses (planKindOfRow). */
         setRole(planKindOfRow(data, serverNow()) === 'pro' ? 'pro' : 'free');
+        setPaidLapsed(data?.role === 'pro' && planKindOfRow(data, serverNow()) !== 'pro');
         const t = data?.trial_ends_at ? new Date(data.trial_ends_at as string).getTime() : null;
         setTrialEndsAt(t);
         setEntitlementsLoading(false);
@@ -631,6 +655,14 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     const sb = getSupabase();
     /* This browser's push subscription goes with the sign-out (lib/pushRelease.ts), asked while the session can still say who is asking. */
     await releasePushOnThisBrowser(async () => (await sb?.auth.getSession())?.data.session?.access_token ?? null);
+    /* J2: "sign out of all devices" asks the server FIRST. When it fails nothing else changes here: the session, the activity stamp the inactivity expiry
+       reads, the typed drafts and the device copies all stay, and Settings says it did not work. */
+    let globalDone = false;
+    if (scope === 'global') {
+      const globalError = await forceSignOut(sb, { scope });
+      if (globalError) return globalError;
+      globalDone = true;
+    }
     localStorage.removeItem(LAST_ACTIVE_KEY);
     clearUserDrafts(); // signing out on purpose leaves nothing typed behind
     if (user) adoptDeviceCopies(user.id);
@@ -643,7 +675,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
      * Callers hard-navigate afterwards rather than router.push, because /login
      * bounces a signed-in user straight back (app/login/page.tsx:57) and a soft
      * navigation keeps every provider alive to be bounced by. */
-    if (await forceSignOut(sb, { scope })) {
+    const signOutError = globalDone ? null : await forceSignOut(sb, { scope });
+    if (signOutError) {
       // The success path clears the badge cache via onAuthStateChange's
       // SIGNED_OUT event above - this is the local-only fallback for when
       // the network signOut() call itself failed, which never fires that
@@ -651,6 +684,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       if (user) clearPlanBadgeCache(user.id);
       setUserStable(null);
     }
+    return null;
   };
 
   const signOut = () => signOutWithScope('local');
@@ -700,7 +734,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   return (
     <AuthContext.Provider value={{
       user, loading, role,
-      isPro, isTrial, entitlementStatus, trialEndsAt,
+      isPro, isTrial, paidLapsed, entitlementStatus, trialEndsAt,
       entitlementsLoading, entitlementsError, retryEntitlements,
       signOut, signOutAllDevices,
     }}>

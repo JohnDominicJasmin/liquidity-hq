@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { intervalToMs } from './candles.ts';
 import { audioReady, playPing, unlockAudio } from './arenaSound.ts';
-import { pingForSignalChange, readMove, signalIdentity, type Bar } from './arenaSoundTriggers.ts';
+import { pingForSignalChange, readMove, signalIdentity, signalTsOf, type Bar } from './arenaSoundTriggers.ts';
 import { DEFAULT_SOUND_PREFS, type ArenaSoundPrefs } from './arenaSoundPrefs.ts';
 
 /* THE ARENA'S SOUND ALERTS (owner-requested, 2026-11-14). Wires lib/arenaSoundTriggers.ts (the rules) to lib/arenaSound.ts (the tones).
@@ -33,7 +33,10 @@ export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, p
   const ctxRef = useRef({ enabled, coin, tf, prefs });
   ctxRef.current = { enabled, coin, tf, prefs };
   const lastVolRef = useRef<{ key: string; candle: number } | null>(null);
-  const baseRef = useRef<{ key: string; id: string | null | undefined }>({ key: '', id: undefined });
+  const baseRef = useRef<{ key: string; id: string | null | undefined; newest?: number | null }>({ key: '', id: undefined, newest: null });
+  /* Row 216: when the last FINISHED reading was seen. After a sleep the call reads again; a signal that fired on a candle during the sleep is not a
+     new event to the person coming back, so a reading that follows a gap of more than 1.5 candles is taken as the new baseline, without a ping. */
+  const lastReadingAtRef = useRef<number | null>(null);
   const lastMoveRef = useRef<{ key: string; candle: number } | null>(null);
 
   // Arm the unlock for a visitor who already answered yes: the first click or key press, never before.
@@ -51,17 +54,26 @@ export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, p
     const key = `${coin}|${tf}|${strategyId ?? ''}`;
     const base = baseRef.current;
     if (base.key !== key) {                      // a new coin or timeframe: start over, remember, never ping
-      baseRef.current = { key, id: loading ? undefined : id };
+      baseRef.current = { key, id: loading ? undefined : id, newest: loading ? null : signalTsOf(id) };
+      /* Row 216: the reading clock starts over with the new chart; the old chart's last reading must not make the first real signal here look late. */
+      lastReadingAtRef.current = loading ? null : Date.now();
       return;
     }
     if (base.id === undefined) {                 // still waiting for the first finished reading
-      if (!loading) base.id = id;
+      if (!loading) { base.id = id; base.newest = signalTsOf(id); lastReadingAtRef.current = Date.now(); }
       return;
     }
-    const kind = pingForSignalChange(base.id, id);
+    if (loading) return;                          // row 216: a loading state (also the one after a wake) is not a reading
+    const nowMs = Date.now();
+    const tfMs = intervalToMs(tf);
+    const afterGap = lastReadingAtRef.current != null && tfMs != null && nowMs - lastReadingAtRef.current > 1.5 * tfMs;
+    lastReadingAtRef.current = nowMs;
+    const kind = afterGap ? null : pingForSignalChange(base.id, id, base.newest);
     base.id = id;
+    const ts = signalTsOf(id);
+    if (ts != null && (base.newest == null || ts > base.newest)) base.newest = ts;   // S1: the newest signal seen for this coin, timeframe and strategy
     if (kind && enabled && ctxRef.current.prefs.on.signal) playPing(kind, { sound: ctxRef.current.prefs.sound, volume: ctxRef.current.prefs.volume });
-  }, [coin, tf, strategyId, id, loading, enabled]);
+  }, [coin, tf, strategyId, id, loading, enabled, signal]);   // `signal`: a new object at every read, so the gap is measured between readings (row 216)
 
   const onLiveBars = useCallback((info: LiveBarsInfo) => {
     const cur = ctxRef.current;

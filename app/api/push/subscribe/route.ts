@@ -7,6 +7,7 @@ import { fetchAuthUser } from '@/lib/authUser';
 import { validPushEndpoint, validPushKey } from '@/lib/pushEndpoint';
 import { bearerToken } from '@/lib/bearerToken';
 import { getEntitlementStatus } from '@/lib/entitlements';
+import { seedAlertDefaults } from '@/lib/alertDefaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +79,9 @@ export async function POST(req: NextRequest) {
   const others = (Array.isArray(mine) ? mine : []).map(r => r.endpoint as string).filter(e => e !== cleanEndpoint);
   const excess = others.slice(MAX_SUBSCRIPTIONS_PER_USER - 1);
   if (excess.length) await admin.from(T.push_subscriptions).delete().eq('user_id', user.id).in('endpoint', excess);
+
+  /* The default mutes (lib/alertDefaults.ts): turning on push in Settings must not mean every coin and timeframe. A failure leaves them to the /alerts page. */
+  if (!(await seedAlertDefaults(user.id)).ok) console.error('[push/subscribe] default alert mutes not written; the /alerts page writes them');
 
   return NextResponse.json({ ok: true });
 }

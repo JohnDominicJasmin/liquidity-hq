@@ -14,9 +14,9 @@ import type { RealYield } from '@/lib/realYield';
 import { detectPatterns } from '@/lib/patterns';
 import { getAuthToken, getSupabase } from '@/lib/supabase';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
-import { liveOiTrend, bootstrapReadings, trendBetween, type OiReading } from '@/lib/oiTrendWindow';
+import { liveOiTrend, bootstrapReadings, bootstrapHistory, trendBetween, oiLabelExpired, noHourOldReading, OI_LABEL_MAX_AGE_MS, type OiReading } from '@/lib/oiTrendWindow';
 import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exchangeFailover';
-import { dropSocket, onPageResume } from '@/lib/socketResume';
+import { dropSocket, onPageResume, socketNeedsReconnect } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
 
 import { WHALE_USD_THRESHOLD, type AggSummary } from '@/lib/aggTradesSummary';
@@ -100,6 +100,15 @@ export default function MarketProvider(
   { children, enabled = true }: { children: React.ReactNode; enabled?: boolean },
 ) {
   const [store, setStore] = useState<MarketStore>(defaultStore);
+  /* P5a (QA, #3592): whether the provider may still ask the network. A fresh load mounts it before the site config says maintenance; a read already out, or a
+     timer already set, checks this before its next request, so nothing new is asked once it is switched off. */
+  const enabledRef = useRef(enabled);
+  /* P5a (PM, 25 Dec): also OFF when the provider goes away. On a fresh load during maintenance AppShell shows the maintenance screen alone and the
+     provider is UNMOUNTED, never given enabled=false, so a read or timer already out asked on. A change of the prop sets it again right after the
+     cleanup, so normal use is unchanged. */
+  useEffect(() => { enabledRef.current = enabled; return () => { enabledRef.current = false; }; }, [enabled]);
+  /* The two 6-second price-backup timers are left as they are (QA's pins read those lines): when one fires after the provider is gone,
+     fetchPriceBackup's first line reads enabledRef, now false, and asks nothing. */
   /* Mirror of `store` for callbacks that must read the CURRENT value without
      depending on it. fetchSnapshot needs to know whether a coin already has a
      price before deciding to seed one; depending on `store` would rebuild the
@@ -108,6 +117,9 @@ export default function MarketProvider(
      violation (react-hooks/refs). */
   const storeRef = useRef<MarketStore>(defaultStore);
   const wsRef = useRef<WebSocket | null>(null);
+  /* When the price socket last delivered anything (or opened). A socket can stay OPEN after a sleep or a network change and deliver nothing, so
+     OPEN alone does not say it is alive (lib/socketResume.ts). */
+  const wsLastMsgRef = useRef<number | null>(null);
   const retriesRef = useRef(0);
   const urlIdxRef = useRef(0);
   const restTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -116,10 +128,18 @@ export default function MarketProvider(
   const wsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /* CVD divergence: 5-snapshot sliding window per coin */
   const cvdSnapsRef = useRef<Partial<Record<CoinId, Array<{ price: number; cvd: number }>>>>({});
+  /* O5: which venue each coin's trade sums came from last time (the agg-trades answer names the symbols Bybit answered for in viaFallback). */
+  const cvdSourceRef = useRef<Partial<Record<CoinId, 'binance' | 'bybit'>>>({});
   /* Whale dedup: track last seen aggTrade id per symbol */
   const lastAggIdRef = useRef<Partial<Record<CoinId, number>>>({});
   /* OI Trend: sliding window of last 4 OI + price readings per coin */
   const oiHistRef = useRef<Partial<Record<CoinId, OiReading[]>>>({});
+  /* Row 208: the one later try per Bybit-only coin after a poll whose three tries all failed (fetchBybitKlines). Cleared with the polling. */
+  const klineLateTryRef = useRef<Map<CoinId, ReturnType<typeof setTimeout>>>(new Map());
+  /* Row 209: when each coin's open-interest label was last ANSWERED (live poll or bootstrap). A label older than OI_LABEL_MAX_AGE_MS is cleared. */
+  const oiAnsweredAtRef = useRef<Partial<Record<CoinId, number>>>({});
+  /* When the bootstrap last ran, so a page resume re-runs it at most once per OI_LABEL_MAX_AGE_MS, never on every focus. */
+  const oiBootstrapAtRef = useRef(0);
   // #1192: the 12s mount-time retries for CMC/macro below only make sense
   // when the first attempt actually missed (Render cold start) - these track
   // that so the retry can check instead of firing unconditionally.
@@ -210,6 +230,7 @@ export default function MarketProvider(
   /* Hyperliquid, price and 24h change only, for the few rows with a proven same-asset quote (HL_PRICE_BACKUP). Asked for only the coins that still have no price
      six seconds after the main read, so a healthy load (socket and REST both answering) never makes this call for a coin that has a price. */
   const fetchPriceBackup = useCallback(async () => {
+    if (!enabledRef.current) return;   // P5a: switched off since the timer was set (maintenance, a data-free page)
     const need = Object.keys(HL_PRICE_BACKUP).filter(id => storeRef.current.coins[id as CoinId]?.price == null);
     if (!need.length) return;
     try {
@@ -248,6 +269,9 @@ export default function MarketProvider(
       const batch = encodeURIComponent(JSON.stringify(syms));
       const res = await fetch(`/api/proxy?type=binance-24hr&symbols=${batch}`, { signal: deadlineSignal(REST_POLL_TIMEOUT_MS) });
       const data = await res.json();
+      /* THE SOCKET CAME BACK WHILE THIS READ WAS IN FLIGHT: its prices are newer than this answer, and the status is "Live". Writing the REST
+         prices and "backup feed" now would move prices back and mislabel a live feed. */
+      if (wsRef.current?.readyState === WebSocket.OPEN) return;
       /* BOTH EXITS OF THIS POLL WERE SILENT - a thrown error and a body we cannot parse - and the
          panels downstream read the resulting absence as "still loading". An unparseable shape is a
          failed read, not a slow one. */
@@ -292,6 +316,7 @@ export default function MarketProvider(
 
     ws.onopen = () => {
       clearTimeout(connectTimer);
+      wsLastMsgRef.current = Date.now();
       retriesRef.current = 0; urlIdxRef.current = 0;
       if (restTimerRef.current) { clearInterval(restTimerRef.current); restTimerRef.current = null; }
       if (wsRetryRef.current)  { clearTimeout(wsRetryRef.current);   wsRetryRef.current = null; }
@@ -299,6 +324,7 @@ export default function MarketProvider(
     };
 
     ws.onmessage = (e) => {
+      wsLastMsgRef.current = Date.now();
       try {
         const msg = JSON.parse(e.data);
         const d = msg.data;
@@ -433,6 +459,7 @@ export default function MarketProvider(
           scannerRetryTimer.current = setTimeout(() => { scannerRetryTimer.current = null; fetchBybit(); }, 30_000 * scannerRetryRef.current);
         }
         setTimeout(() => { fetchPriceBackup(); }, 6000);
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         await fundingFromBinance();
         return;
       }
@@ -459,8 +486,15 @@ export default function MarketProvider(
            reading about an hour old yet there is no new answer, and the store keeps what the bootstrap set (also a 60-minute window) instead of flipping to a
            shorter one. */
         const nowT = Date.now();
-        const oiRead = liveOiTrend(oiHistRef.current[coin as CoinId] ?? [], { t: nowT, oi: curOI, price: curPrice }, nowT);
+        /* CONTRACTS, NOT DOLLARS (row 209): the trend reads `openInterest` (contracts; a 1000-prefixed contract counts 1000-token lots in every reading, so
+           the factor cancels in the percentage), never `curOI` above, which is dollars = contracts x price and moves with the price alone. A ticker with
+           no contracts figure gives no answer (NaN is unreadable), not a dollar one. `curOI` stays the size shown on the page. */
+        const curContracts = parseFloat(item.openInterest ?? '');
+        const oiRead = liveOiTrend(oiHistRef.current[coin as CoinId] ?? [], { t: nowT, oi: curContracts, price: curPrice }, nowT);
         oiHistRef.current[coin as CoinId] = oiRead.history;
+        // When the label was last answered: the 20-minute rule (oiLabelSweep in the polling effect) clears a label whose answer is older than that.
+        if (oiRead.answered) oiAnsweredAtRef.current[coin as CoinId] = nowT;
+        else if (oiRead.unreadable) delete oiAnsweredAtRef.current[coin as CoinId];
 
         /* ── Next FR estimate from mark–index spread ── */
         const markBybit  = parseFloat(item.markPrice   || '0');
@@ -485,7 +519,7 @@ export default function MarketProvider(
             : {}),
           oi: curOI,
           perpPrice: curPrice,
-          ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : {}),
+          ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : oiRead.unreadable ? { oiTrend: null, oiTrendAnswered: false } : {}),
           ...(nextFrBybit !== null ? { nextFrEstimate: nextFrBybit } : {}),
           ...(nextFtMs > 0        ? { nextFundingTime: nextFtMs }    : {}),
         };
@@ -581,6 +615,7 @@ export default function MarketProvider(
       const bnOnly = Object.keys(UNIVERSE_BINANCE_ONLY);
       let bnAnswered = bnOnly.length === 0;
       if (bnOnly.length > 0) {
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         try {
           const r = await fetch('/api/proxy?type=binance-futures-24hr&symbols=' + encodeURIComponent(JSON.stringify(bnOnly)));
           const arr: unknown = r.ok ? await r.json() : null;
@@ -732,7 +767,20 @@ export default function MarketProvider(
   // Bybit kline format (newest-first): [startTime, open, high, low, close, volume, turnover]
   const fetchBybitKlines = useCallback(async () => {
     const bybitOnly = (Object.keys(BYBIT_SYMS) as CoinId[]).filter(c => !BINANCE_SYMS[c]);
-    await Promise.allSettled(bybitOnly.map(async (coin) => {
+    /* ONE LATER TRY PER COIN WHEN ALL THREE FAILED (row 208). Bybit refuses this server for some seconds just after :00, :15, :30 and :45, right when a
+       15-minute read's kept answer has lost its candle, so the route still answers 502 there; on a first load the coins only Bybit has then showed no
+       candles, RSI or VWAP until the next poll, 3 minutes later. One more try 40 to 60 s later (random, so every visitor does not come back at once),
+       at most once per coin per poll (a later try that fails does not schedule another), dropped when the provider is switched off, cleared on unmount. */
+    const scheduleLateTry = (coin: CoinId) => {
+      const timers = klineLateTryRef.current;
+      if (timers.has(coin)) return;
+      timers.set(coin, setTimeout(() => {
+        timers.delete(coin);
+        if (!enabledRef.current) return;
+        void readCoin(coin, true);
+      }, 40_000 + Math.floor(Math.random() * 20_000)));
+    };
+    const readCoin = async (coin: CoinId, lateTry: boolean): Promise<void> => {
       const sym = BYBIT_SYMS[coin];
       try {
         // #1080: retry + r.ok shared with every other Bybit-klines caller
@@ -744,7 +792,7 @@ export default function MarketProvider(
         // #1626 C: 121 candles - the RSI reads the 120 CLOSED ones (Wilder needs the history to settle); everything else keeps reading the
         // newest 100 exactly as before (VWAP, volume profile, MA20, volume ratio).
         const d = await fetchBybitKlinesRetry(sym, '15', 121, { attemptTimeoutMs: 15_000 });
-        if (d === null) return;
+        if (d === null) { if (!lateTry) scheduleLateTry(coin); return; }
         // Bybit returns newest-first - reverse to oldest-first
         const allKlines: string[][] = [...(d.result?.list ?? [])].reverse();
         const klines: string[][] = allKlines.slice(-100);
@@ -819,6 +867,7 @@ export default function MarketProvider(
         updateCoin(coin, { rsi14, ma20, volRatio, vwap, poc, vah, val, chartPattern: patterns.length > 0 ? patterns.join('; ') : null });
 
         // Taker buy ratio from recent trades (Bybit klines don't split maker/taker)
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         try {
           const tradeRes = await fetch(
             `/api/proxy?type=recent-trade&symbol=${sym}&limit=500`
@@ -835,7 +884,8 @@ export default function MarketProvider(
         } catch { /* */ }
 
       } catch { /* */ }
-    }));
+    };
+    await Promise.allSettled(bybitOnly.map((coin) => readCoin(coin, false)));
   }, [updateCoin]);
 
   /* ── RSI for every coin and timeframe, in one server call ──
@@ -866,6 +916,7 @@ export default function MarketProvider(
       /* #1263: the route sends 5m RSI only to a Pro caller, so it needs to
          know who is asking. Signed out, it sends every timeframe except 5m. */
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       let res = await fetch('/api/market/rsi', {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -874,9 +925,11 @@ export default function MarketProvider(
       if (res.status === 401 && token) {
         try { await getSupabase()?.auth.refreshSession(); } catch { /* fall through with whatever session there is */ }
         const fresh = await getAuthToken();
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         res = await fetch('/api/market/rsi', { headers: fresh ? { Authorization: `Bearer ${fresh}` } : undefined });
         /* The refresh did not help (still the expired token, or none): ask once more WITHOUT a token, so the reader keeps at least the
            free timeframes instead of no RSI at all (QA review of #2555). */
+        if (!enabledRef.current) return;   // P5a
         if (res.status === 401) res = await fetch('/api/market/rsi');
       }
       if (!res.ok) return;
@@ -905,9 +958,10 @@ export default function MarketProvider(
       (async () => {
         /* The SERVER sums each coin's 200 trades (buy volume, sell volume, newest id, the whale-size trades) and sends only those: about 1 MB of raw trades became a few tens of KB (#1651). */
         let aggAll: Record<string, AggSummary> = {};
+        let viaBybit = new Set<string>();
         try {
           const r = await fetch('/api/market/agg-trades?limit=200&shape=summary');
-          if (r.ok) aggAll = (await r.json()).data ?? {};
+          if (r.ok) { const j = await r.json() as { data?: Record<string, AggSummary>; viaFallback?: unknown }; aggAll = j.data ?? {}; viaBybit = new Set(Array.isArray(j.viaFallback) ? j.viaFallback.filter((x): x is string => typeof x === 'string') : []); }
         } catch { /* every coin below then sees no trades and returns early */ }
 
         await Promise.allSettled(binanceCoins.map(async (coin) => {
@@ -933,6 +987,10 @@ export default function MarketProvider(
 
           lastAggIdRef.current[coin] = newLastId;
           const cvdValue = buyVol - sellVol;
+          /* O5: A SOURCE CHANGE STARTS THE COMPARISON AGAIN. Binance spot trades and the Bybit perpetual's are different markets with different volumes, so a divergence read across the switch compared the two venues, not a change in flow: that coin's stored snapshots are dropped. */
+          const source = viaBybit.has(sym) ? 'bybit' : 'binance';
+          if (cvdSourceRef.current[coin] && cvdSourceRef.current[coin] !== source) cvdSnapsRef.current[coin] = [];
+          cvdSourceRef.current[coin] = source;
 
           // CVD divergence: compare first vs last of 5-snapshot window
           let _newDiv: 'bullish' | 'bearish' | null = null;
@@ -1082,12 +1140,14 @@ export default function MarketProvider(
         JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11,
       };
 
-      // Deribit format: BTC-27JUN25-100000-C
+      // Deribit format: BTC-27JUN25-100000-C, and a one-digit day for the first nine days of a month: BTC-4SEP26-100000-C
+      /* Read with a pattern, not fixed positions: slice(0, 2) took "4S" from "4SEP26", the month came back undefined and the option was
+         skipped. The time is built in UTC (Deribit expires at 08:00 UTC); the local-time Date it used before moved every expiry by the
+         visitor's own offset. NaN when the code cannot be read, and the option is then left out. */
       const expiryMs = (expStr: string): number => {
-        const d = parseInt(expStr.slice(0, 2));
-        const m = MON[expStr.slice(2, 5)];
-        const y = 2000 + parseInt(expStr.slice(5, 7));
-        return new Date(y, m, d, 8, 0, 0, 0).getTime(); // 08:00 UTC expiry
+        const m = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(expStr);
+        if (!m || MON[m[2]] === undefined) return NaN;
+        return Date.UTC(2000 + Number(m[3]), MON[m[2]], Number(m[1]), 8, 0, 0, 0); // 08:00 UTC expiry
       };
 
       const callsOI: Record<number, number> = {};
@@ -1118,14 +1178,16 @@ export default function MarketProvider(
         if (!spotForGex) spotForGex = S;
 
         const T     = Math.max(0, (expiryMs(parts[1]) - now) / (365.25 * 24 * 3600 * 1000));
-        if (T <= 0) return; // expired
+        if (!Number.isFinite(T) || T <= 0) return; // expired, or an expiry code that could not be read
         const sigma = iv / 100;
         const gamma = bsGamma(S, strike, T, sigma);
         if (!gamma || !isFinite(gamma)) return; // skip NaN / Inf / 0 gamma
 
         // Calls add positive GEX (dealers long gamma above); puts subtract (dealers short gamma below)
+        /* PER 1% MOVE, the usual convention: gamma x OI x S^2 x 0.01 is the dollars of delta dealers must trade when the price moves 1%.
+           Without the 0.01 every figure was 100 times the size it is usually quoted at. */
         const sign = type === 'C' ? 1 : -1;
-        const gexContrib = sign * gamma * oi * S * S;
+        const gexContrib = sign * gamma * oi * S * S * 0.01;
         if (!isFinite(gexContrib)) return; // guard against overflow
         gexByStrike[strike] = (gexByStrike[strike] ?? 0) + gexContrib;
       });
@@ -1280,6 +1342,7 @@ export default function MarketProvider(
   /* ── OI Trend bootstrap - Bybit historical OI + klines ── */
   // Fires once on mount to populate OI trend without waiting for two 8-min Bybit polls
   const bootstrapOITrend = useCallback(async () => {
+    oiBootstrapAtRef.current = Date.now();
     /* Open interest for every symbol in ONE request (#200), fetched before the
        per-symbol work rather than inside it. This was ~50 fetches - 392 requests
        per visitor. Klines stay per-symbol because they genuinely differ per
@@ -1295,8 +1358,11 @@ export default function MarketProvider(
        requests of a signed-in /arena load). The batch route returns the same `list` (newest first) for every symbol in one cached fan-out. A failed batch leaves every coin's oiTrend null, which is what a
        failed per-symbol fetch did for that coin: unknown until the live 8-min poll builds its own two readings. */
     let klAll: Record<string, Array<Array<unknown>>> = {};
+    if (!enabledRef.current) return;   // P5a: the provider was switched off while the open-interest read was out (maintenance on a fresh load)
     try {
-      const r = await fetch('/api/market/kline-batch?interval=5&limit=13', { signal: deadlineSignal(20_000) });
+      /* 15 CANDLES FOR 13 POINTS (row 209): Bybit publishes the newest open-interest point a while after its candle opens, so for part of every five minutes
+         the candles run one step ahead of the points and the oldest point had no candle - then no coin lined up at all. Two more candles cover it. */
+      const r = await fetch('/api/market/kline-batch?interval=5&limit=15', { signal: deadlineSignal(20_000) });
       if (r.ok) klAll = (await r.json()).data ?? {};
     } catch { /* leave empty; the length guard in bootstrapReadings handles no data */ }
 
@@ -1309,11 +1375,19 @@ export default function MarketProvider(
           // #1617: the rolling last hour, OI and price at the SAME two moments (the newest 5-minute OI point and the one 60 minutes before it, each with the
           // open of the 5-minute candle that starts then). Anything that does not line up exactly is unknown: nothing is set.
           const readings = bootstrapReadings(oiAll[sym] as Array<{ openInterest?: unknown; timestamp?: unknown }> | undefined, klList);
+
+          /* Pre-populate history so live polls have a baseline: every five-minute point of the last hour (row 209), so each poll in the first hour finds
+             a reading about an hour old and the label is re-answered, instead of the first label staying while its hour moves on. Seeded with the points
+             that DO line up even when the pair itself gives no answer, so the poll can still answer. */
+          const seeded = bootstrapHistory(oiAll[sym] as Array<{ openInterest?: unknown; timestamp?: unknown }> | undefined, klList);
+          /* THE PRICE IN THE SAME UNIT AS THE LIVE POLL'S: the batch candles are the contract's own quote (per 1000 tokens on 1000PEPE / 1000BONK) while the
+             live reading's price is per token (x bybitPriceFactor). A bootstrap baseline against a live reading would otherwise read as a -99.9% price move. */
+          const pf = bybitPriceFactor(coin);
+          const hist = seeded.length >= 2 ? seeded : readings ? [...readings] : null;
+          if (hist) oiHistRef.current[coin as CoinId] = hist.map((r) => ({ ...r, price: r.price * pf }));
+
           if (!readings) return;
-
-          // Pre-populate history so live polls have a baseline
-          oiHistRef.current[coin as CoinId] = [...readings];
-
+          oiAnsweredAtRef.current[coin as CoinId] = Date.now();
           updateCoin(coin as CoinId, { oiTrend: trendBetween(readings[0], readings[1]), oiTrendAnswered: true });
         } catch { /* fail silently */ }
       })
@@ -1370,6 +1444,7 @@ export default function MarketProvider(
       if (viaFallback) return;
       /* Binance's own interval per coin (4 or 1 hour for some perpetuals) comes from /api/funding, which reads it from Binance's fundingInfo. With no interval known the estimate is left as it is, never written per the wrong interval. */
       let hoursByCoin: Record<string, number | null> = {};
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       try {
         const fr = await fetch('/api/funding', { cache: 'no-store' });
         if (fr.ok) {
@@ -1466,6 +1541,7 @@ export default function MarketProvider(
         return;
       } catch {
         if (attempt === 0) await new Promise(r => setTimeout(r, 3000));
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       }
     }
   }, []);
@@ -1474,6 +1550,7 @@ export default function MarketProvider(
   const fetchETF = useCallback(async () => {
     try {
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       const res = await fetch('/api/proxy?type=etf', {
         cache: 'no-cache',
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -1501,6 +1578,7 @@ export default function MarketProvider(
   const fetchCMCGlobal = useCallback(async () => {
     try {
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       const res = await fetch('/api/cmc?type=global', {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -1539,6 +1617,7 @@ export default function MarketProvider(
   const fetchAltSeason = useCallback(async () => {
     try {
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       const res = await fetch('/api/cmc?type=altseason', {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -1620,8 +1699,14 @@ export default function MarketProvider(
     let bbAttempt = 0;   // Bybit failures since its last open; bbHostIdx keeps alternating hosts regardless
     let active: 'binance' | 'bybit' = 'binance';
     let alive = true;
+    /* When each liquidation socket last delivered anything (or opened): an OPEN socket that has gone quiet is replaced on wake, as in LiqFeed. */
+    let bnLastMsg: number | null = null;
+    let bbLastMsg: number | null = null;
 
-    /* The watch starts with the first open socket and ends when none is left (lib/liqWatch.ts). */
+    /* The watch starts with the first open socket and ends when none is left (lib/liqWatch.ts). ONLY WHILE THE DETECTOR IS ON: parked on Bybit
+       the cascade decision is suppressed (see the analyzer), so a Bybit socket does not start a watch, the switch to Bybit ends it, and a
+       recovering Binance socket starts it again only when the switch back commits. Otherwise "none seen in the N min this page has watched"
+       was said for minutes in which nothing was being judged. */
     const watchStarted = () => setStore(s => (s.liqWatchSince != null ? s : { ...s, liqWatchSince: Date.now() }));
     const watchMayHaveEnded = () => {
       if (bnWs?.readyState === 1 || bbWs?.readyState === 1) return;
@@ -1658,12 +1743,12 @@ export default function MarketProvider(
       }, BN_CONNECT_TIMEOUT_MS);
 
       ws.onopen = () => {
-        watchStarted();
+        bnLastMsg = Date.now();
         if (settled) return;
         clearTimeout(timeoutTimer);
         if (!alive) return;
         bnRetries = 0;
-        if (active !== 'bybit') { active = 'binance'; return; }
+        if (active !== 'bybit') { active = 'binance'; watchStarted(); return; }
         // Recovering from Bybit - don't commit the switch back immediately
         // (PR #1228 hysteresis ask). Bybit keeps feeding the detector until
         // Binance has proven stable for BN_STABLE_MS; a drop before then
@@ -1675,11 +1760,13 @@ export default function MarketProvider(
           if (!alive || bnWs !== ws) return; // this socket is no longer current
           if (!stableEnoughToSwitchBack(openedAt, Date.now(), BN_STABLE_MS)) return;
           active = 'binance';
+          watchStarted();
           if (bbRetryTimer) { clearInterval(bbRetryTimer); bbRetryTimer = null; }
           if (bbWs) { const old = bbWs; bbWs = null; try { old.close(); } catch { /* */ } }
         }, BN_STABLE_MS);
       };
       ws.onmessage = (e) => {
+        bnLastMsg = Date.now();
         try {
           const msg = JSON.parse(e.data);
           const order = msg.data?.o ?? msg.o;
@@ -1723,6 +1810,7 @@ export default function MarketProvider(
         if (decided === 'bybit') {
           if (active !== 'bybit') {
             active = 'bybit';
+            setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));   // the detector is off on Bybit: the watch ends here
             connectBB();
             if (!bbRetryTimer) {
               bbRetryTimer = setInterval(() => { bnRetries = 0; connectBN(); }, BN_RETRY_WHILE_ON_BB_MS);
@@ -1748,12 +1836,13 @@ export default function MarketProvider(
       const ws = new WebSocket(host);
       bbWs = ws;
       ws.onopen = () => {
-        watchStarted();
+        bbLastMsg = Date.now();   // no watchStarted here: the detector is off while parked on Bybit
         if (!alive) return;
         bbAttempt = 0;
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_LIQ_TOPICS }));
       };
       ws.onmessage = (e) => {
+        bbLastMsg = Date.now();
         try {
           const msg = JSON.parse(e.data);
           if (msg.op === 'subscribe') return; // subscription ack, not a liquidation
@@ -1794,19 +1883,55 @@ export default function MarketProvider(
 
     connectBN();
 
-    /* Back on the network, or the tab visible again: the active source's socket, if it is not OPEN, reconnects now with the backoff
-       reset, rather than serving out an offline wait. */
-    const kick = () => {
+    /* Back on the network, or the tab visible again: the active source's socket, if it is not OPEN or has said nothing for 30 s, reconnects
+       now with the backoff reset, rather than serving out an offline wait (the same rule as LiqFeed, lib/socketResume.ts). OPEN alone was
+       the only check, and a socket left OPEN but dead by a sleep kept the detector deaf. */
+    const kick = (quietMs?: number) => {
       if (!alive) return;
-      if (active === 'binance' && bnWs?.readyState !== WebSocket.OPEN) { dropSocket(bnWs); bnWs = null; bnRetries = 0; connectBN(); }
-      else if (active === 'bybit' && bbWs?.readyState !== WebSocket.OPEN) { dropSocket(bbWs); bbWs = null; bbAttempt = 0; connectBB(); }
+      const now = Date.now();
+      if (active === 'binance' && socketNeedsReconnect(bnWs?.readyState, bnLastMsg, now, quietMs)) { dropSocket(bnWs); bnWs = null; bnRetries = 0; connectBN(); }
+      else if (active === 'bybit' && socketNeedsReconnect(bbWs?.readyState, bbLastMsg, now, quietMs)) { dropSocket(bbWs); bbWs = null; bbAttempt = 0; connectBB(); }
     };
-    const offResume = onPageResume(kick);
-    const offOnline = onBackOnline(kick);
+    const offResume = onPageResume(() => kick());
+    const offOnline = onBackOnline(() => kick());
+    /* THE SAME CHECK WHILE THE PAGE IS VISIBLE, for a socket that dies without a close event while nobody leaves the tab. Only an OPEN socket
+       is judged here (a closed one is already on its own retry), and the limit is long: liquidations can be quiet for minutes, so ten
+       minutes of nothing at all is what reads as dead (the server collector's Binance limit, lib/liqCollector.ts). */
+    const LIQ_SILENT_MS = 10 * 60_000;
+    const silenceCheck = setInterval(() => {
+      if (document.hidden) return;
+      const ws = active === 'binance' ? bnWs : bbWs;
+      if (ws?.readyState === WebSocket.OPEN) kick(LIQ_SILENT_MS);
+    }, 30_000);
 
     // Cascade analyzer - check every 5s
     const analyzer = setInterval(() => {
       const now = Date.now();
+
+      // Liquidation delta - net long vs short liquidation $ over the longer rolling
+      // window, exposed per-coin for display and for StopLossZone's bias scoring.
+      /* RUN FIRST, EVERY TICK: it used to sit after the 60 s cascade check's early return, so a quiet minute skipped it and the 15-minute
+         figures stayed on screen long after their window had moved on. A coin under the minimum (or with nothing in the window) is set back
+         to null, the "not enough yet" state the panels already show, instead of keeping its last value for ever. */
+      const wDelta = liqBufferRef.current.filter(l => l.ts > now - LIQ_DELTA_WINDOW_MS);
+      const deltaByCoin: Record<string, { l: number; s: number }> = {};
+      wDelta.forEach(({ coin, side, usd }) => {
+        if (!deltaByCoin[coin]) deltaByCoin[coin] = { l: 0, s: 0 };
+        if (side === 'LONG') deltaByCoin[coin].l += usd; else deltaByCoin[coin].s += usd;
+      });
+      for (const [coin, { l, s }] of Object.entries(deltaByCoin)) {
+        if (l + s < LIQ_DELTA_MIN_TOTAL) continue;
+        updateCoin(coin.toLowerCase() as CoinId, { liqDelta: l - s, liqLongUsd: l, liqShortUsd: s });
+      }
+      for (const id of CASCADE_COIN_IDS) {
+        const d = deltaByCoin[id.toUpperCase()];
+        if (d && d.l + d.s >= LIQ_DELTA_MIN_TOTAL) continue;
+        const cur = storeRef.current.coins[id as CoinId];
+        if (cur && (cur.liqDelta != null || cur.liqLongUsd != null || cur.liqShortUsd != null)) {
+          updateCoin(id as CoinId, { liqDelta: null, liqLongUsd: null, liqShortUsd: null });
+        }
+      }
+
       const w = liqBufferRef.current.filter(l => l.ts > now - 60_000);
       if (!w.length) return;
 
@@ -1847,19 +1972,6 @@ export default function MarketProvider(
           }
         }
       }
-
-      // Liquidation delta - net long vs short liquidation $ over the longer rolling
-      // window, exposed per-coin for display and for StopLossZone's bias scoring.
-      const wDelta = liqBufferRef.current.filter(l => l.ts > now - LIQ_DELTA_WINDOW_MS);
-      const deltaByCoin: Record<string, { l: number; s: number }> = {};
-      wDelta.forEach(({ coin, side, usd }) => {
-        if (!deltaByCoin[coin]) deltaByCoin[coin] = { l: 0, s: 0 };
-        if (side === 'LONG') deltaByCoin[coin].l += usd; else deltaByCoin[coin].s += usd;
-      });
-      for (const [coin, { l, s }] of Object.entries(deltaByCoin)) {
-        if (l + s < LIQ_DELTA_MIN_TOTAL) continue;
-        updateCoin(coin.toLowerCase() as CoinId, { liqDelta: l - s, liqLongUsd: l, liqShortUsd: s });
-      }
     }, 5_000);
 
     return () => {
@@ -1867,6 +1979,7 @@ export default function MarketProvider(
       setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));
       offResume();
       offOnline();
+      clearInterval(silenceCheck);
       clearInterval(analyzer);
       if (bnRetryTimer) clearTimeout(bnRetryTimer);
       if (bbReconnectTimer) clearTimeout(bbReconnectTimer);
@@ -1888,6 +2001,8 @@ export default function MarketProvider(
       setStore(s => ({ ...s, wsStatus: 'Idle' }));
       return;
     }
+    /* Back from a data-free page: the status leaves 'Idle' while the socket connects, as on a first load. */
+    setStore(s => (s.wsStatus === 'Idle' ? { ...s, wsStatus: 'Connecting...' } : s));
     startWS();
     fetchBybit();
     fetchLSR();
@@ -1955,6 +2070,35 @@ export default function MarketProvider(
        ticks that fell in an offline stretch ran and failed (their last-run time moved on), so a figure read before the drop stayed on screen until its next interval, up to an hour for Fear & Greed.
        Resume re-runs whatever is due, as above; coming back online re-runs everything last run more than 30 s ago (never faster, so a flapping link cannot hammer the feeds). */
     const offCatchUpResume = onPageResume(onVisible);
+
+    /* AN OPEN-INTEREST LABEL LIVES AT MOST 20 MINUTES AFTER ITS LAST ANSWER (row 209, lib/oiTrendWindow.ts OI_LABEL_MAX_AGE_MS). The poll only re-answers
+       when it finds a reading about an hour old; a laptop that slept or tickers that kept failing have none, and the old label stayed on the page as
+       current. This sweep runs on its own timer, outside the tickers' success path, so a failed read clears it too; the page then shows its usual
+       empty / measuring state. On a resume whose history is too old to give a baseline soon, the bootstrap runs again, at most once per 20 minutes. */
+    /* The first-load read again, when the page is visible, the last one is at least 20 minutes ago, and some coin has no reading about an hour old. */
+    const oiRebootstrapIfNeeded = () => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - oiBootstrapAtRef.current < OI_LABEL_MAX_AGE_MS) return;
+      if (Object.keys(BYBIT_SYMS).some((c) => noHourOldReading(oiHistRef.current[c as CoinId], now))) bootstrapOITrend();
+    };
+    const oiLabelSweep = () => {
+      const now = Date.now();
+      let cleared = false;
+      for (const [coin, at] of Object.entries(oiAnsweredAtRef.current)) {
+        if (!oiLabelExpired(at, now)) continue;
+        delete oiAnsweredAtRef.current[coin as CoinId];
+        updateCoin(coin as CoinId, { oiTrend: null, oiTrendAnswered: false });
+        cleared = true;
+      }
+      /* A label just cleared on a page in front (a laptop that woke with no visibility change) reads the hour again now, instead of waiting for a resume. */
+      if (cleared) oiRebootstrapIfNeeded();
+    };
+    const oiSweepTimer = setInterval(oiLabelSweep, 60_000);
+    const offOiResume = onPageResume(() => {
+      oiLabelSweep();
+      oiRebootstrapIfNeeded();
+    });
     const offCatchUpOnline = onBackOnline(() => {
       if (document.hidden) return;
       const now = Date.now();
@@ -1963,9 +2107,11 @@ export default function MarketProvider(
 
     /* The price socket, back on the network or the tab visible again: if it is not OPEN, reconnect now with the backoff reset instead
        of serving out an offline wait (lib/reconnectDelay.ts). Detached first, so its onclose cannot queue a second attempt. */
+    /* Not OPEN, or OPEN and silent for 30 s (the ticker stream speaks every second, so 30 s of nothing is a dead socket): the same rule
+       as LiqFeed (lib/socketResume.ts). OPEN alone was the only check, and a socket a sleep had left OPEN but dead froze every price. */
     const kickPrices = () => {
       const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) return;
+      if (!socketNeedsReconnect(ws?.readyState, wsLastMsgRef.current, Date.now())) return;
       if (wsRetryRef.current) { clearTimeout(wsRetryRef.current); wsRetryRef.current = null; }
       retriesRef.current = 0;
       dropSocket(ws); wsRef.current = null;
@@ -1973,23 +2119,36 @@ export default function MarketProvider(
     };
     const offPriceResume = onPageResume(kickPrices);
     const offPriceOnline = onBackOnline(kickPrices);
+    /* The silence check while the page is visible: an OPEN price socket that has gone quiet is replaced without waiting for a resume. A socket
+       that is not OPEN is left to its own retry chain, so this never cuts its backoff short. */
+    const priceSilenceCheck = setInterval(() => {
+      if (document.hidden) return;
+      if (wsRef.current?.readyState === WebSocket.OPEN) kickPrices();
+    }, 15_000);
 
     return () => {
       offPriceResume();
       offPriceOnline();
       clearTimeout(cbFallbackTimer);
+      clearInterval(priceSilenceCheck);
       if (scannerRetryTimer.current) { clearTimeout(scannerRetryTimer.current); scannerRetryTimer.current = null; }
       intervals.forEach(clearInterval);
       document.removeEventListener('visibilitychange', onVisible);
       offCatchUpResume();
+      klineLateTryRef.current.forEach(clearTimeout);   // row 208: no later candle try outlives the polling (unmount, or the provider switched off)
+      klineLateTryRef.current.clear();
+      offOiResume();
+      clearInterval(oiSweepTimer);
       offCatchUpOnline();
       /* Detach onclose before closing. Otherwise unmounting fires the handler
          above, which starts the REST fallback and the socket-retry timer for a
          provider that no longer exists - the polling then outlives the page
          that needed it. */
       if (wsRef.current) { wsRef.current.onclose = null; wsRef.current.close(); }
-      if (restTimerRef.current) clearInterval(restTimerRef.current);
-      if (wsRetryRef.current)  clearTimeout(wsRetryRef.current);
+      /* Cleared AND emptied. The socket's close handler starts the backup poll only while restTimerRef is empty, so a cleared but kept id
+         meant that, after a data-free page, the backup never started again for the rest of the visit. */
+      if (restTimerRef.current) { clearInterval(restTimerRef.current); restTimerRef.current = null; }
+      if (wsRetryRef.current)  { clearTimeout(wsRetryRef.current); wsRetryRef.current = null; }
     };
   }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -165,6 +165,47 @@ export async function stopProblems(load: () => Promise<Hl>, parts: string[]): Pr
 }
 
 
+/* ═════════════ QA (owner's list, 2026-12-25): A SWEEP THAT ENDS WITH UNDER HALF GOOD ANSWERS HOLDS, AND THE HALF RULE ═════════════ Expected values are the statements of the owner's list, not read back from the code:
+ *   U  a sweep that finishes (not the 20-in-a-row stop) with fewer good answers than half of the accounts: does NOT replace the held snapshot, and STARTS THE HOLD: with a snapshot nothing starts for 15 minutes (14 minutes: none, 16: one),
+ *      with no snapshot the first wait is 2 minutes (70 s after: none, 2 min 10 s after: one). The 60 s retry gap alone is not a hold: a sweep over the whole census takes 12 minutes and costs the venue's limit.
+ *   R  the half rule, ceil(n/2): n = 24: 12 good replaces, 11 does not; n = 25: 13 replaces, 12 does not; n = 5: 3 replaces, 2 does not; n = 2: 1 replaces; n = 1: 1 replaces, 0 does not. (At least half replaces; "half" of an odd count rounds UP.) */
+export async function halfProblems(load: () => Promise<Hl>, parts: string[]): Promise<string[]> {
+  const bad: string[] = []; const on = (p: string) => parts.includes(p);
+  /* the first `k` of the accounts of the 3rd batch onward... simply: the LAST (n - k) accounts fail with a 500, so there are n - k misses (under 20: the stop never fires) and the rest answer */
+  const failLast = (n: number, k: number) => { setup(n); world.failing = new Set(world.census.slice(k)); world.failStatus = 500; };
+  if (on('U-snap')) {
+    setup(24); const m = await load(); const snap0 = await goodSweep(m, 24, bad, 'U-snap');
+    if (snap0) {
+      failLast(24, 8); offset += 23 * MIN; const u1 = await ask3(m);   /* 8 of 24 good: under half (12); 16 misses in a row at the end: under the stop of 20 */
+      if (u1.meta !== 1 || u1.calls !== 24) bad.push(`U-snap: the under-half sweep was expected once over all 24 accounts, got ${u1.meta} sweep(s) and ${u1.calls} account requests`);
+      if (!u1.snap || u1.snap.at !== snap0.at || u1.snap.accounts !== 24) bad.push('U-snap: a sweep with 8 good answers of 24 replaced or dropped the held snapshot');
+      offset += 2 * MIN; const u2 = await ask3(m);
+      if (u2.meta !== 0 || u2.calls !== 0) bad.push(`U-snap: 2 minutes after an under-half sweep ${u2.meta} sweep(s) started again (${u2.calls} account requests): no hold, the next try came after the 60 s retry gap alone`);
+      offset += 12 * MIN; const u3 = await ask3(m);
+      if (u3.meta !== 0) bad.push(`U-snap: 14 minutes after an under-half sweep ${u3.meta} sweep(s) started (the hold is 15 minutes)`);
+      offset += 2 * MIN; const u4 = await ask3(m);
+      if (u4.meta !== 1) bad.push(`U-snap: 16 minutes after an under-half sweep expected exactly one sweep, got ${u4.meta}`);
+    }
+  }
+  if (on('U-empty')) {
+    failLast(24, 8); const m = await load(); offset += 60 * MIN; const e0 = await ask3(m);
+    if (e0.meta !== 1 || e0.snap) bad.push(`U-empty: the first sweep (8 of 24 good, no snapshot) expected one sweep and no snapshot, got ${e0.meta} sweep(s) and ${e0.snap ? 'a snapshot' : 'none'}`);
+    offset += 70_000; const e1 = await ask3(m); if (e1.meta !== 0) bad.push(`U-empty: 70 seconds after an under-half sweep with no snapshot ${e1.meta} sweep(s) started (the first wait is 2 minutes)`);
+    offset += 70_000; const e2 = await ask3(m); if (e2.meta !== 1) bad.push(`U-empty: 2 min 20 s after it expected exactly one sweep, got ${e2.meta}`);
+  }
+  if (on('R')) {
+    const cases: Array<[number, number, boolean]> = [[24, 12, true], [24, 11, false], [25, 13, true], [25, 12, false], [5, 3, true], [5, 2, false], [2, 1, true], [1, 1, true], [1, 0, false]];
+    for (const [n, k, replaces] of cases) {
+      failLast(n, k); const m = await load(); offset += 60 * MIN; const r = await ask3(m);
+      const got = !!r.snap && r.snap.accounts === k;
+      if (replaces && !got) bad.push(`R: ${k} good answers of ${n} should make a snapshot (at least ceil(${n}/2) = ${Math.ceil(n / 2)}), got ${r.snap ? 'one of ' + r.snap.accounts : 'none'}`);
+      if (!replaces && r.snap) bad.push(`R: ${k} good answers of ${n} are under ceil(${n}/2) = ${Math.ceil(n / 2)} and must not make a snapshot, got one of ${r.snap.accounts}`);
+    }
+  }
+  await settle();
+  return bad;
+}
+
 /** import a (mutated) copy of a file of the repo as its own module instance */
 export const loadFile = async (file: string): Promise<Hl> => (await import(`../${file}?x=${inst++}`)) as Hl;
 export type { Hl };

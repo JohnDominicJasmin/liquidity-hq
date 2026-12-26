@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoinId } from './marketStore.ts';
 import { fetchOHLCV, TF_BN, TF_BY } from './useEMAStrategy.ts';
-import { TF_MS, dropForming, msUntilNextClose } from './candles.ts';
+import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
 import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts';
 import { coinKind } from './coins.ts';
@@ -11,6 +11,7 @@ import { strategyUnavailable, type Unavailable } from './strategies/availability
 import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative } from './strategies/liveInputs.ts';
 import { recentSignals, withWatchedDrawing } from './strategies/chartDrawings.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
+import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
 
 export interface StrategySignalState {
   result: StrategyResult | null;
@@ -28,12 +29,22 @@ export interface StrategySignalState {
   staleSince?: number;
   /** Runs the read again now (the Retry button of the unavailable state). */
   retry?: () => void;
+  /** Internal (row 216): the call belongs to a candle that is no longer the newest closed one and its new read is running; the hook answers loading
+   *  until it lands. A failed new read clears it and keeps the call with its age (staleSince). */
+  outdated?: boolean;
 }
 
 /* Runs the selected Arena strategy (lib/strategies) over the CLOSED candles of the displayed coin and timeframe, and again at each candle close. No strategy selected
  * means no fetch at all. A failed read is `error`, never a quiet "wait": unknown is not neutral. `liqLevels` only adds a note to the reason, it never changes the verdict. */
+const PENDING: StrategySignalState = { result: null, loading: true, error: false };
+const IDLE: StrategySignalState = { result: null, loading: false, error: false };
+
 export function useStrategySignal(coin: CoinId, tf: string, strategyId: string | null, liqLevels?: readonly number[], fundingRate?: number | null): StrategySignalState {
-  const [state, setState] = useState<StrategySignalState>({ result: null, loading: false, error: false });
+  /* S3 (owner finding, 25 Dec 2026, #1413): the state is tagged with the coin, timeframe and strategy it was read for. Until the effect for a NEW
+     key has run (one render later), and for any late answer of an old key, the hook answers "loading" with no result, so the old strategy's marks
+     and box never stay on screen after a switch. */
+  const key = `${coin}|${tf}|${strategyId ?? ''}`;
+  const [tagged, setTagged] = useState<{ k: string; s: StrategySignalState }>({ k: key, s: { result: null, loading: false, error: false } });
   const [nonce, setNonce] = useState(0);
   const retry = useCallback(() => setNonce(n => n + 1), []);
   const liqRef = useRef(liqLevels);
@@ -42,6 +53,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
   fundingRef.current = fundingRate;
 
   useEffect(() => {
+    const k = key;
+    const setState = (v: StrategySignalState | ((prev: StrategySignalState) => StrategySignalState)) =>
+      setTagged(prev => {
+        const base = prev.k === k ? prev.s : { result: null, loading: true, error: false };
+        return { k, s: typeof v === 'function' ? v(base) : v };
+      });
     const def = findStrategy(strategyId);
     /* 1w AND 1M: NO CALL, THE LINES ONLY (PM, 2026-12-10, from QA's Arena matrix: the EMA stack and the cross drew nothing there). Analysis stays on 1d and below, so there is no verdict; but the
        strategy's averages are drawn for as much history as the chart holds (the chart recomputes them from its own bars), and the panel says which ones need more. Counted from one read of the
@@ -66,21 +83,38 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
     if (na) { setState({ result: null, loading: false, error: false, unavailable: na }); return; }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /* ROW 216: when the timer below was due, whether a read is running, and the newest closed candle of the last good read (lib/candleWake.ts). */
+    let dueAt: number | null = null;
+    let running = false;
+    let lastClosedOpen: number | null = null;
     let lastOkAt = Date.now();
     /* THE UNAVAILABLE STATE ONLY AFTER THE SECOND FAILED READ IN A ROW (failing-text sweep 2, owner's rule via PM 2026-11-20): the first failure with no earlier call keeps the loading skeleton and the 45 s retry runs; a second one shows it. A failure after a good call keeps that call (below). */
     let fails = 0;
     const run = async () => {
+      /* ONE READ AT A TIME (row 216): a wake-up while a read is running starts no second one; the running read schedules the next. */
+      if (running || cancelled) return;
+      running = true;
+      if (timer) { clearTimeout(timer); timer = undefined; }
+      dueAt = null;
       let failed = false;
+      let late = false;   // R2: the answer ended before the candle that just closed (lib/candles.ts endsBeforeJustClosed)
       try {
         const wantsBtc = !!def.needsBtc && coin !== 'btc';
         const wanted = candlesWanted(def, tfMs, Date.now());
+        /* ROW 216: the moment the request STARTED. A read that was running when the device fell asleep answers with candles from before the sleep; a
+           cutoff taken after the answer would count the candle that was still forming at the request as closed, with unfinished numbers. */
+        const requestedAt = Date.now();
         const [raw, btcRaw] = await Promise.all([
           fetchOHLCV(coin, TF_BN[tf], TF_BY[tf], wanted),
           wantsBtc ? fetchOHLCV('btc', TF_BN[tf], TF_BY[tf], 300) : Promise.resolve(undefined),
         ]);
         if (cancelled) return;
-        const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, Date.now()) : undefined;
-        const closed = dropForming(raw, tfMs, Date.now());
+        /* CLOSED MEANS CLOSED IN THE CACHE TOO (PM's review, 2026-12-25): the closed-candle cache turns over CLOSE_SKEW_MS after a boundary, so a candle that ended less than that ago may still be
+           an unfinished copy. It counts as forming until then, and the reload below waits past the turnover. */
+        const cutoff = requestedAt - CLOSE_SKEW_MS;   // row 216: the request's own moment; `late` below still compares with now, so a stale answer is read again soon
+        const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, cutoff) : undefined;
+        const closed = dropForming(raw, tfMs, cutoff);
+        late = endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
         /* NO CANDLES AT ALL IS A FAILED READ, NOT "THE COIN HAS 0" (QA drawings audit #1263: BTC 1d said "BTC has 0"): the catch below keeps the last good call or shows the retry state. */
@@ -109,6 +143,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           };
           const first = { ...read, overlay: { ...(read.overlay ?? EMPTY_OVERLAY), formingFrom } };
           lastOkAt = Date.now();
+          lastClosedOpen = closed[closed.length - 1].time;
           setState({ result: first, loading: false, error: false, ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) });
           setTimeout(() => {
             if (cancelled) return;
@@ -122,14 +157,32 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         fails += 1;
         if (!cancelled) setState(prev => (!prev.result ? (fails >= 2 ? { result: null, loading: false, error: true } : { result: null, loading: true, error: false }) : { ...prev, loading: false, error: false, staleSince: prev.staleSince ?? lastOkAt }));
         failed = true;
+        if (!cancelled) setState(prev => (prev.outdated ? { ...prev, outdated: false } : prev));   // row 216: a failed new read gives the call back, with its age
+      } finally {
+        /* Row 216: whatever happens in the read (an early return, a throw anywhere), `running` never stays true, so a later wake-up can always read again.
+           The read itself always ends: fetchOHLCV gives each venue 12 s (lib/useEMAStrategy.ts deadlineSignal). */
+        running = false;
       }
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
-      if (!cancelled) timer = setTimeout(run, failed ? 45_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + 2_000));
+      if (!cancelled) {
+        const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        dueAt = Date.now() + wait;
+        timer = setTimeout(run, wait);
+      }
     };
     setState({ result: null, loading: true, error: false });
     run();
-    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+    /* ROW 216: THE TIMER ABOVE IS WOKEN WHEN A SLEEP FROZE IT. Past its due time (a candle has closed, or the 45 s retry is due), the read runs at once;
+       until it lands, a call whose candle is no longer the newest closed one answers loading (no box, no marks), like a switch (S3). */
+    const offWake = wakeWhenOverdue(() => dueAt, () => {
+      if (running || cancelled) return;
+      if (newerCandleClosed(lastClosedOpen, tfMs, Date.now())) setState(prev => (prev.result ? { ...prev, outdated: true } : prev));
+      void run();
+    });
+    return () => { cancelled = true; offWake(); if (timer) clearTimeout(timer); };
   }, [coin, tf, strategyId, nonce]);
 
+  /* An outdated call (row 216) answers like a switch: loading, no result, so no old box or marks look current while the new read runs. */
+  const state = tagged.k === key ? (tagged.s.outdated ? PENDING : tagged.s) : strategyId ? PENDING : IDLE;
   return useMemo(() => ({ ...state, retry }), [state, retry]);
 }

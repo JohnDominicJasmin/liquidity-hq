@@ -5,6 +5,7 @@ import { getSupabase, getAuthToken } from '@/lib/supabase';
 import {
   UserSettings, SettingsContext, SettingsLoadStatus,
   DEFAULT_SETTINGS, loadLocalSettings, saveLocalSettings, forgetCachedArenaStrategy, rowToSettings,
+  clearLocalSettings, localSettingsOwner, markLocalSettingsOwner,
   loadUnconfirmed, saveUnconfirmed, dropLegacyUnconfirmedKey,
 } from '@/lib/settings';
 import { T } from '@/lib/tables';
@@ -25,6 +26,18 @@ import { retryWithBackoff } from '@/lib/retryWithBackoff';
    sign-in's read) is NOT fixed by either and stays open on #1188. */
 const SETTINGS_SAVE_MAX_ATTEMPTS = 3;
 const SETTINGS_SAVE_RETRY_BACKOFF_MS = [1000, 2000];
+
+/** The account a session token belongs to (its JWT `sub`), or null when it cannot be read. Used to keep the page-hide save on its own account. */
+function tokenSubject(token: string): string | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='))) as { sub?: unknown };
+    return typeof json.sub === 'string' ? json.sub : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function SettingsProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
@@ -76,6 +89,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef  = useRef<Partial<UserSettings> | null>(null);
+  const saveEpochRef = useRef(0);   // W1: bumped by every edit and save, so a slower re-read can tell it is out of date
   // #1202 core: the last server-confirmed write timestamp per field, as of
   // the most recent DB read (sign-in fetch, refresh(), or a PATCH response).
   // Sent back as `knownAsOf` on the next save so the server can tell "I'm
@@ -85,6 +99,11 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   const fieldUpdatedAtRef = useRef<Record<string, string>>({});
   /* The last row the SERVER confirmed for this account (set when it is read at sign-in): a save the server refuses puts these values back instead of leaving the refused ones on screen and in this device's cache. */
   const serverSettingsRef = useRef<UserSettings | null>(null);
+  /* B5: the token read when an edit is made, so a change still waiting when the page is hidden or closed can be sent at once, with no wait for a token read the closing page may not live to finish. */
+  /* The page-hide send's token, with the account it belongs to: a token of another account is never used (security review of #3589). */
+  const leaveTokenRef = useRef<{ u: string; tk: string } | undefined>(undefined);
+  const currentUserRef = useRef<string | undefined>(user?.id);
+  useEffect(() => { currentUserRef.current = user?.id; }, [user?.id]);
 
   // ── Debounced Supabase upsert ─────────────────────────────────────────────
   // Declared before the effects, not after them. The sign-in effect below calls
@@ -97,7 +116,13 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // costs nothing - it depends on `user`, which is already available here.
   /* `signal` (onboarding, QA #3133): a caller that gives up on a save aborts it. The request is cancelled, no more attempts are made, no error toast is raised for a save the caller abandoned, and the
      next save in the chain starts at once instead of waiting for the abandoned one to time out. */
+  /* SAVES WAIT FOR THE ACCOUNT'S FIRST READ (Q3). An edit made before the sign-in read has landed would go out with no per-field stamps (knownAsOf), the
+     route would refuse it as written blind, and the old value would come back. The sign-in effect below closes this gate when it starts the read and
+     opens it again when the read lands or fails (at most 15 s), so the save then carries the stamps it has just learned. */
+  const readGateRef = useRef<Promise<void>>(Promise.resolve());
   const flushNow = useCallback(async (partial: Partial<UserSettings>, signal?: AbortSignal) => {
+    if (signal?.aborted) return false;
+    await readGateRef.current;
     if (signal?.aborted) return false;
     /* Signed out (QA, #1503 follow-up): there is no account to save to. When
        this is a retry from the save toast, the toast already shows "Saving…",
@@ -109,6 +134,12 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     lastFailedRef.current = null;
     if (idleTimerRef.current) { clearTimeout(idleTimerRef.current); idleTimerRef.current = null; }
     setSaveStatus('saving');
+    saveEpochRef.current += 1;   // W1: a save in flight makes an older re-read stand down
+    /* S4 (PM's review of #3589): ONE ACCOUNT'S SETTINGS ARE NEVER WRITTEN TO ANOTHER. The save remembers whose edit it is; before every attempt it stops when
+       the signed-in user, or the token's own subject, is someone else (an account switched while a retry was waiting). */
+    const forUser = user.id;
+    let accountChanged = false;
+    const otherAccount = () => currentUserRef.current !== forUser;
 
     // getAuthToken(), not a raw getSession() - #1168. Every settings save in
     // the app runs through this (update() debounces into it), so an unbounded
@@ -120,8 +151,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     let permanentRefusal = false;
     async function attemptSave(_attemptNumber: number): Promise<AttemptResult> {
       try {
+        if (otherAccount()) { accountChanged = true; return { failed: true }; }
         const token = await getAuthToken();
         if (!token) return { failed: true };
+        if (otherAccount() || tokenSubject(token) !== forUser) { accountChanged = true; return { failed: true }; }
         // #1202 core: only send a knownAsOf entry for a field this client has
         // actually seen a server-confirmed timestamp for - omitting one for a
         // never-synced field is deliberate, not a gap; see the route's own
@@ -159,8 +192,9 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     const { result } = await retryWithBackoff(attemptSave, {
       maxAttempts: SETTINGS_SAVE_MAX_ATTEMPTS,
       backoffMs: SETTINGS_SAVE_RETRY_BACKOFF_MS,
-      isCancelled: () => permanentRefusal || !!signal?.aborted,
+      isCancelled: () => permanentRefusal || accountChanged || otherAccount() || !!signal?.aborted,
     });
+    if (accountChanged || otherAccount()) { setSaveStatus('idle'); return false; }   // S4: nothing is kept or shown for the other account
 
     /* A save the caller abandoned is neither a success nor a failure to report: no toast, no "Try again" for it (the caller says what happened and keeps the answers). */
     if (signal?.aborted && result.failed) { setSaveStatus('idle'); return false; }
@@ -241,6 +275,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       // stale value until reload; the fix is adopting the server's value
       // immediately (above) and surfacing that a value changed, not
       // silently, but also not as a failure the user would think to retry.
+      saveEpochRef.current += 1;   // W1: and so does a save that has landed
       setSaveStatus(result.rejected.length > 0 ? 'conflict' : 'saved');
       settleToIdle(result.rejected.length > 0 ? 3000 : 2000);
       return true; // saved, or saved with a field the server kept from a newer write (#1285): either way the request landed
@@ -268,6 +303,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     flushChainRef.current = run.catch(() => false);
     return run;
   }, [flushNow]);
+  const flushRef = useRef(flushToDb);   // S1: the current save for the page-hide effect, which runs once per user
+  useEffect(() => { flushRef.current = flushToDb; }, [flushToDb]);
 
   /* The save toast's "Try again" (#1498): the toast keeps an error on screen
      until the visitor acts, so this re-sends exactly the patch that failed.
@@ -312,6 +349,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // shared-cache dependency entirely.
   const applyDbSettings = useCallback((userId: string, dbSettings: UserSettings) => {
     serverSettingsRef.current = dbSettings;
+    markLocalSettingsOwner(userId);
     const unconfirmed = loadUnconfirmed(userId);
     const keys = Object.keys(unconfirmed);
     if (keys.length === 0) {
@@ -371,9 +409,13 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       // gating on settingsLoadStatus should not stay blocked forever here.
       // #1263 box 33: the cached Arena strategy belonged to the account that left; it must not tell the pre-paint hint "none" for the next one.
       forgetCachedArenaStrategy();
+      // Settings are reset per account at sign-out.
+      if (localSettingsOwner() !== null) { clearLocalSettings(); setSettings(DEFAULT_SETTINGS); }
       setSettingsLoadStatus('ready');
       return;
     }
+    // Settings are reset per account at sign-out (and on a change of account).
+    { const owner = localSettingsOwner(); if (owner !== null && owner !== user.id) { clearLocalSettings(); setSettings(DEFAULT_SETTINGS); } }
     const sb = getSupabase();
     // #1347 item 8: used to just `return` here, leaving settingsLoadStatus
     // at whatever it already was (permanently 'loading' on a fresh session)
@@ -400,11 +442,16 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     // in one session would leave settingsLoadStatus 'ready' from the old
     // account for the instant before the new read resolves.
     setSettingsLoadStatus('loading');
+    let openGate: () => void = () => {};
+    readGateRef.current = new Promise<void>((resolve) => { openGate = resolve; });
+    const gateTimer = setTimeout(() => openGate(), 15_000);
+    const readSettled = () => { clearTimeout(gateTimer); openGate(); };
     sb.from(T.user_settings)
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle()
       .then(({ data, error }) => {
+        readSettled();
         if (data) {
           const row = data as Record<string, unknown>;
           const s   = rowToSettings(row);
@@ -447,6 +494,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
               localStorage.setItem('lhq_anti_chop_migrated', '1');
             }
           } catch { /* ignore */ }
+        } else if (!error) {
+          // No row yet: the defaults, with this account's own unconfirmed choices (those made signed out in this browser included) on top.
+          clearLocalSettings();
+          applyDbSettings(user.id, DEFAULT_SETTINGS);
         }
         if (anonPatch && !error) void flushToDb(anonPatch as Partial<UserSettings>);
         setLoading(false);
@@ -459,7 +510,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
         // (genuinely new user, nothing saved yet) are both honest 'ready'
         // outcomes; only a real `error` is not.
         setSettingsLoadStatus(error ? 'error' : 'ready');
-      }, () => { setLoading(false); setSettingsLoadStatus('error'); });
+      }, () => { readSettled(); setLoading(false); setSettingsLoadStatus('error'); });
   }, [user?.id, authLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Re-read from Supabase on demand ───────────────────────────────────────
@@ -484,15 +535,19 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // data. 'error' means "we have never successfully read this," which is
   // only true the first time this fails, before anything has landed - the
   // functional setState form checks that rather than overwriting blindly.
-  const refresh = useCallback(async () => {
-    if (!user) return;
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (!user) return false;
     const sb = getSupabase();
-    if (!sb) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return; }
+    if (!sb) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return false; }
+    /* W1 (navigation plan): a re-read that started before an edit or a save answers with the old row. Applied, it put the old value back on screen although
+       the new one was saved. When anything was edited or saved while it ran, its answer is not applied (the screen already holds the newer value). */
+    const epoch = saveEpochRef.current;
     const { data, error } = await sb.from(T.user_settings)
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle();
-    if (error) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return; }
+    if (error) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return false; }
+    if (saveEpochRef.current !== epoch) { setSettingsLoadStatus('ready'); return false; }
     if (data) {
       const row = data as Record<string, unknown>;
       const s = rowToSettings(row);
@@ -505,6 +560,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     // A successful refresh always confirms 'ready', whether or not a row
     // came back - never a demotion, so unconditional is correct here.
     setSettingsLoadStatus('ready');
+    return !!data;
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* A STALE TAB BECOMES CURRENT BEFORE THE USER EDITS (path 11 hunt, PM 2026-12-12). There was no cross-tab or cross-device sync: a second tab or phone kept its old values until it wrote, and then the server rejected its edit
@@ -525,6 +581,66 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     window.addEventListener('focus', onBack);
     return () => { document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack); };
   }, [user?.id, refresh]);
+
+  /* A CHANGE MADE JUST BEFORE CLOSING STILL REACHES THE ACCOUNT (B5). update() saves 800 ms after the last edit; a tab closed, or hidden and then discarded, inside that time lost the change on the
+     server (it stayed only in this browser). When the page is hidden or goes away with a change still waiting, it is sent now, with a request the browser finishes after the page is gone (keepalive).
+     If the page lives on (only hidden), the answer is used like any save: the field times move and the confirmed keys leave the unconfirmed set. Nothing is re-sent when the page loads again. */
+  useEffect(() => {
+    if (!user?.id) return;
+    const forUser = user.id;
+    /* S1 (PM's review of #3589): when that one request fails while the page lives on (only hidden), the keys not edited again since go back to the pending
+       change and the normal save sends them when the page is shown again, so the account does not keep the old value. A refusal (400, 403, 409, 422) is final. */
+    /* Only while this user's effect is live: a failed send that answers after a sign-out or an account switch puts nothing back (the patch is that user's). */
+    let active = true;
+    const putBack = (partial: Partial<UserSettings>) => {
+      if (!active) return;
+      const back: Partial<UserSettings> = { ...partial, ...(pendingRef.current ?? {}) };
+      pendingRef.current = back;
+      // S3: the failed answer arrived after the page was shown again: the normal save runs at once rather than waiting for the next hide and show.
+      if (document.visibilityState === 'visible' && !debounceRef.current) { pendingRef.current = null; void flushRef.current(back); }
+    };
+    const sendNow = () => {
+      const partial = pendingRef.current;
+      const kept = leaveTokenRef.current;
+      const token = kept && kept.u === forUser && tokenSubject(kept.tk) === forUser ? kept.tk : undefined;
+      if (!partial || !token) return;
+      if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
+      pendingRef.current = null;
+      const knownAsOf: Record<string, string> = {};
+      for (const key of Object.keys(partial)) { const ts = fieldUpdatedAtRef.current[key]; if (ts) knownAsOf[key] = ts; }
+      void fetch('/api/settings', {
+        method: 'PATCH', keepalive: true,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...partial, knownAsOf }),
+      }).then(async res => {
+        if (!res.ok) { if (![400, 403, 409, 422].includes(res.status)) putBack(partial); return; }
+        const body = await res.json() as { accepted?: string[]; settings?: Record<string, unknown> | null };
+        const row = body.settings;
+        if (row?.field_updated_at && typeof row.field_updated_at === 'object') fieldUpdatedAtRef.current = row.field_updated_at as Record<string, string>;
+        if (!Array.isArray(body.accepted)) return;
+        const unconfirmed = loadUnconfirmed(forUser);
+        for (const key of body.accepted) if (JSON.stringify(unconfirmed[key]) === JSON.stringify((partial as Record<string, unknown>)[key])) delete unconfirmed[key];
+        saveUnconfirmed(forUser, unconfirmed);
+      }).catch(() => { putBack(partial); /* not confirmed: the keys stay unconfirmed, so the next read keeps this device's value; sent again when shown */ });
+    };
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') { sendNow(); return; }
+      // Shown again: a change put back after a failed send goes through the normal save, with its retries.
+      const waiting = pendingRef.current;
+      if (active && waiting && !debounceRef.current) { pendingRef.current = null; void flushRef.current(waiting); }
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', sendNow);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('pagehide', sendNow);
+      // The account changed or signed out: a change still waiting, its token and its failed save belong to the old one and are never sent for the next.
+      if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
+      pendingRef.current = null;
+      leaveTokenRef.current = undefined;
+      lastFailedRef.current = null;
+    };
+  }, [user?.id]);
 
   const update = useCallback((partial: Partial<UserSettings>) => {
     // 0. Whatever is edited here is now chosen
@@ -553,6 +669,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
     // 2. Merge into pending batch and schedule debounced save
     pendingRef.current = { ...(pendingRef.current ?? {}), ...partial };
+    saveEpochRef.current += 1;   // W1: an edit too
+    if (user?.id) { const forU = user.id; void getAuthToken().then(tk => { if (tk && currentUserRef.current === forU && tokenSubject(tk) === forU) leaveTokenRef.current = { u: forU, tk }; }).catch(() => {}); }
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       if (pendingRef.current) {

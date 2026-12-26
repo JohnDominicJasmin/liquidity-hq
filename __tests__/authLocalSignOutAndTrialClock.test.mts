@@ -49,7 +49,9 @@ const stripped = AUTH.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/
 test('A1. sign out is this device, sign out of all devices is global, the expiry is local, the ban is global', () => {
   assert.equal(stripped.split("forceSignOut(sb, { scope: 'local' })").length - 1, 1, 'the expiry must be the one literal local sign-out');
   assert.ok(stripped.includes('void forceSignOut(sb);'), 'the ban path lost its global sign-out (it must end every device)');
-  assert.ok(stripped.includes('if (await forceSignOut(sb, { scope })) {'), 'the manual sign-out no longer passes its scope to forceSignOut');
+  /* RE-ANCHORED 2026-12-25 (#3589 J2): a GLOBAL sign-out asks the server first and stops when it fails (nothing else changes); the local one passes its scope in the later call. Both still hand the scope to forceSignOut. */
+  assert.ok(stripped.includes('const globalError = await forceSignOut(sb, { scope });') && stripped.includes('if (globalError) return globalError;'), 'the global sign-out no longer asks the server first with its scope');
+  assert.ok(stripped.includes('globalDone ? null : await forceSignOut(sb, { scope })'), 'the manual sign-out no longer passes its scope to forceSignOut');
   assert.ok(stripped.includes("const signOut = () => signOutWithScope('local');"), 'Sign out is no longer this device only');
   assert.ok(stripped.includes("const signOutAllDevices = () => signOutWithScope('global');"), 'Sign out of all devices is no longer global');
   assert.equal(stripped.split("signOutWithScope('").length - 1, 2, 'expected exactly the two callers (this device, all devices)');

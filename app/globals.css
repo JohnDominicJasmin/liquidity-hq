@@ -2516,6 +2516,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .gchat-panel {
   position: fixed; bottom: 86px; right: 20px; z-index: 9994;
   width: 360px; height: 560px;
+  max-height: calc(100dvh - 86px - 12px);   /* G1: the header with its close button stays on screen in a short window */
   background: var(--bg1); border: 0.5px solid var(--bdr);
   border-radius: var(--radius-card); display: flex; flex-direction: column; overflow: hidden;
   box-shadow: 0 8px 48px rgba(0,0,0,0.9), 0 0 0 0.5px rgba(26,122,255,0.12);
@@ -2531,6 +2532,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
   transform: translate(-50%, -50%);
   width: min(860px, calc(100% - 32px));
   height: min(90vh, 760px);
+  max-height: none;
   border-radius: var(--radius-card);
   box-shadow: 0 24px 80px rgba(0,0,0,0.95), 0 0 0 0.5px rgba(26,122,255,0.14);
   border-color: rgba(255,255,255,0.13);
@@ -4146,6 +4148,8 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .strat-call-host { display: flow-root; }
 /* The box = top margin 8 + the call block + gap 4 + the explainer row (one caption line) + gap 4 + the caption (caption x 1.35). The same at every width because the call block is. PROVISIONAL until QA's gate measures it. */
 html[data-strat="1"] .strat-call-host { min-height: calc(8px + var(--strat-call-dyn) + 4px + var(--fs-caption) * 1.2); }
+/* THE "NO STRATEGY PICKED" NOTE'S ROOM (components/StrategyPanel.tsx, `.strat-auto-note`): kept, hidden, from the first paint, so it appears in place when the settings load. Not kept when the cached settings hold a strategy: the note will not come, and the call box above takes that room. */
+html[data-strat="1"] .strat-auto-note[aria-hidden="true"] { display: none; }
 /* The Arena's Set Alert placeholder while the session resolves: drawn (disabled) only for a visitor with a stored session, so the button row has its final shape from the first paint. */
 .arena-set-alert-pending { display: none; }
 html[data-sess="1"] .arena-set-alert-pending { display: revert; }
@@ -6434,6 +6438,20 @@ html[lang="ar"] .lp-h1-accent {
 
 /* Navigation */
 .obw-nav { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-6); }
+/* ROW 211: ON A SHORT SCREEN THE BUTTONS STAY INSIDE THE WINDOW (the rule the tour and upgrade windows follow since row 55). At 390 x 560 step 1's
+   Continue sat at 601 to 647 of 560, below the edge until the visitor scrolled. The wizard scrolls inside .obw-root, so the button row sticks to its
+   bottom edge and the content above it scrolls underneath; the band behind it is the page's own background, so nothing looks different where the
+   whole step fits. */
+@media (max-height: 760px) {
+  .obw-nav {
+    position: sticky; bottom: 0; z-index: 1;
+    background: var(--bg);
+    padding: var(--space-3) 0 max(var(--space-3), env(safe-area-inset-bottom));
+  }
+  /* A field reached with Tab is scrolled into view above the button row, never under it: the row is about 70 px tall (14 px button padding twice,
+     the label, and the 12 px above and below it), so the scroller keeps 96 px free at its bottom edge. */
+  .obw-root { scroll-padding-bottom: 96px; }
+}
 .obw-btn {
   font-family: var(--font-mono), monospace; font-size: var(--fs-micro); font-weight: 700;
   border-radius: var(--radius-sharp);
@@ -6662,7 +6680,8 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
   .mobile-tab-icon-wrap { display: flex; align-items: center; justify-content: center; line-height: 1; }
   .mobile-tab-label { font-size: 0.625rem; font-weight: 700; white-space: nowrap; }
   .gchat-fab { bottom: 76px !important; }
-  .gchat-panel { bottom: 140px !important; }
+  .gchat-panel { bottom: 140px !important; max-height: calc(100dvh - 140px - 12px); }   /* G1, above the phone tab bar */
+  .gchat-panel.gchat-expanded { max-height: none; }
   /* PWA install toast is bottom-center on every screen (see component). On
      mobile it would otherwise sit inside the same footer band as the "Ask AI"
      FAB and the 56px tab bar - hide the FAB for as long as the toast is up
@@ -10258,7 +10277,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-below-chart { display: contents; }
   .arena-ws-rail > * { order: 60; }
   /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
-  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
+  /* THE FIRST-VISIT SOUND QUESTION COMES AFTER THE ASK BUTTON (PM, 2026-12-24): it arrives about a second after the first paint, and above the Ask button it pushed that button 98 px down (0.013 at 981 px). Below it, nothing that is on screen moves when it arrives. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 1000; }
   .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
   /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
   .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
@@ -10284,6 +10304,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* THE HEADER STRIP: title, coin picker with price and change and health, the verdict row, "How this page works". Sticky under the app bar. Below 981 px: `display: contents`, the verdict row is not drawn. */
 .arena-head { display: contents; }
 .arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
+/* a verdict's leading mark, its space and its first word never break apart (components/ArenaVerdictRow.tsx) */
+.arena-verdict-keep { white-space: nowrap; }
 @media (min-width: 981px) {
   .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
@@ -10729,11 +10751,19 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-vghost-p { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; contain: layout style; }
   .arena-vghost-pc { display: flex; flex-direction: column; width: min-content; }
   .arena-vghost-pc::before { content: attr(data-l); font-size: 11px; line-height: 1.35; white-space: nowrap; }
-  .arena-vghost-pc::after { content: attr(data-m); font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
-  /* the five cells do not fit side by side in this language and width: two rows, the height of both reserved from the start */
-  .arena-head > .arena-verdicts[data-vfit="wrap"] { flex-wrap: wrap; row-gap: 4px; min-height: 120px; align-content: flex-start; }   /* two rows of cells whose words may take three lines on a wide system font (measured 117.6 px at 360 px with letters 1.4 px wider) */
-  /* packed by the width of the longest WORD, not of the whole phrase (the phrase width put only two cells on a row and made a third row on wide system fonts) */
-  .arena-head > .arena-verdicts[data-vfit="wrap"] > .arena-verdict { flex: 1 1 min-content; }
+  /* every phrase of the cell in the same place: the cell is as wide as its longest word and as tall as its tallest phrase */
+  .arena-vghost-ps { display: grid; }
+  /* the size is on the phrase itself, not only on its text: the line box takes its height from the element (the page's 24 px line otherwise) */
+  .arena-vghost-pw { grid-area: 1 / 1; font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
+  .arena-vghost-pw::after { content: attr(data-m); }
+  /* for one measurement (lib/arenaHeadFit.ts): the ghost laid out exactly like the row below */
+  .arena-vghost-p[data-lay="wrap"] { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 4px 6px; }
+  .arena-vghost-p[data-lay="wrap"] > .arena-vghost-pc { width: auto; min-height: 44px; }
+  /* THE FIVE CELLS DO NOT FIT SIDE BY SIDE in this language and width (Russian up to 360 px): two rows of three columns, the cells in the same places whatever they say, so the row never goes back to one line and leaves its second
+   * row empty (PM, 2026-12-25: a 70 px strip at 360 px when the row reserved 120 px and the words took one line). The height kept is the ghost's, measured with the longest phrase of every cell in these columns (--vrow-h, --vcols);
+   * 120 px only if the fit has not run. Columns as wide as the longest WORD, not the whole phrase (the phrase width made a third row on wide system fonts). */
+  .arena-head > .arena-verdicts[data-vfit="wrap"] { display: grid; grid-template-columns: var(--vcols, repeat(3, minmax(min-content, 1fr))); gap: 4px 6px; min-height: var(--vrow-h, 120px); align-content: start; }
+  .arena-head > .arena-verdicts[data-vfit="wrap"] > .arena-verdict { min-width: 0; }
   .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
   .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
   .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
@@ -10805,6 +10835,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: #c99212 !important; background-clip: content-box !important; }
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { color: #8f4508; }
+  /* A BUTTON THAT CANNOT RUN NOW LOOKS IT (PM's review, 2026-12-25: the rule above sets opacity 1, so a disabled or used-up button looked live). Same square, a muted ground and a
+     muted glyph, no transparency; a locked button keeps its lock look. The glyph stays at least 4.5 to 1 on its square, because a used-up button can still be tapped (it says why). */
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #15181d !important; background-clip: content-box !important; color: #8a93a0 !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #2a2415 !important; background-clip: content-box !important; color: #b39a5c !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #eceef1 !important; background-clip: content-box !important; color: #5f6673 !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #f4ecd6 !important; background-clip: content-box !important; color: #7d6528 !important; }
   .arena-head > [data-testid="scanner-trigger"] { padding-right: 6px; box-sizing: border-box; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child { min-width: 0; max-width: 100%; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > span[aria-hidden="true"]:last-child { display: none; }
@@ -10899,6 +10935,13 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (max-width: 380px) {
   .arena-mkt-strip .cms-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 2px; column-gap: 12px; min-height: 36px; align-content: start; }
   .arena-mkt-strip .cms-strip-item:nth-child(even) { justify-self: end; }
+}
+/* 381 TO 411 PX: THE ONE ROW KEEPS THE TIMEFRAME (PM, 2026-12-26, the owner's approved 390 picture is one row with "OI (4h)"). "(15m)" and "(30m)" are a few px wider than "(4h)"
+   and broke the row at 384 and 390. Only the MINIMUM space shrinks (between items 10 to 6 px, inside an item 5 to 4 px): the row is spread with space-between, so where there is
+   room it looks as in the picture. */
+@media (min-width: 381px) and (max-width: 411px) {
+  .arena-mkt-strip .cms-strip { column-gap: 6px; }
+  .arena-mkt-strip .cms-strip-item { gap: 4px; }
 }
 /* PHONES (up to 640 px): the toolbar is ONE row: timeframes (the four less-used ones behind "More"), Layers, Full screen. No row-count flips, so nothing below it moves. */
 @media (max-width: 640px) {

@@ -8,6 +8,7 @@ import { trText } from '@/lib/marketReadText';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 // The dashboard's answer-first hero. Replaces the RaidMeter + Smart Money Score
 // + Sentiment Extremes stack with one plain-language verdict (see lib/marketRead
@@ -15,7 +16,9 @@ import { ageLabel } from '@/lib/ageLabel';
 export default function MarketRead() {
   const { t } = useLabels();
   const { store } = useMarket();
-  const [manualFund, setManualFund] = useState<FundingSide | null>(null);
+  // V12 (navigation plan): the funding side picked by hand stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [fundKept, setFundKept] = useKeptChoice<FundingSide | 'none'>('dash-funding', 'none', ['pos', 'neg', 'neu', 'none']);
+  const manualFund: FundingSide | null = fundKept === 'none' ? null : fundKept;
   const [showOverride, setShowOverride] = useState(false);
   const [tick, setTick] = useState(0);
   /* The wait for an input restarts on every coin switch (#1185 D1): a switch after the first 15 s used to show the failure at once. */
@@ -157,7 +160,7 @@ export default function MarketRead() {
             {(['pos', 'neg', 'neu'] as const).map(opt => (
               <button key={opt}
                 className={`mr-fopt${read.fundingSide === opt ? ' on' : ''}`}
-                onClick={() => setManualFund(f => (f === opt ? null : opt))}>
+                onClick={() => setFundKept(manualFund === opt ? 'none' : opt)}>
                 {opt === 'pos' ? t('MARKET_READ_FUND_LONG') : opt === 'neg' ? t('MARKET_READ_FUND_SHORT') : t('MARKET_READ_FUND_NEUTRAL')}
               </button>
             ))}

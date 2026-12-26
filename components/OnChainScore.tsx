@@ -9,6 +9,7 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { apiErrorSentinel, apiErrorFromSentinel } from '@/lib/apiErrorText';
 import { dateLocale } from '@/lib/dateLocale';
+import type { LabelKey } from '@/lib/labelKeys';
 
 interface OnChainData {
   mvrv: number | null;
@@ -17,15 +18,15 @@ interface OnChainData {
   sopr_source: string;
   nvt: number | null;
   nvt_source: string;
-  exchange_flow: 'INFLOW' | 'OUTFLOW' | 'NEUTRAL';
+  exchange_flow: 'INFLOW' | 'OUTFLOW' | 'NEUTRAL' | null;
   exchange_flow_note: string;
   active_addresses: number | null;
-  valuation_score: number;
-  activity_score: number;
-  capital_flow_score: number;
-  whale_score: number;
-  composite_score: number;
-  verdict: 'BULLISH' | 'NEUTRAL' | 'BEARISH';
+  valuation_score: number | null;   // I5: the server sends null for a metric it could not read
+  activity_score: number | null;   // I5: the server sends null for a metric it could not read
+  capital_flow_score: number | null;   // I5: the server sends null for a metric it could not read
+  whale_score: number | null;   // I5: the server sends null for a metric it could not read
+  composite_score: number | null;   // I5: the server sends null for a metric it could not read
+  verdict: 'BULLISH' | 'NEUTRAL' | 'BEARISH' | null;   // the server sends null when it has no verdict
   verdict_reasoning: string;
   timestamp: string;
 }
@@ -49,7 +50,9 @@ function saveCache(data: OnChainData, loc: string) {
   try { localStorage.setItem(cacheKeyFor(loc), JSON.stringify({ data, ts: Date.now() })); } catch {}
 }
 
-function ScoreBar({ value, label, weight }: { value: number; label: string; weight: string }) {
+function ScoreBar({ value, label, weight }: { value: number | null; label: string; weight: string }) {
+  /* I5 (release review): a metric the server could not read is left out, never drawn as a red bar at 0. */
+  if (value == null || !Number.isFinite(value)) return null;
   const col = value >= 65 ? 'var(--green-2)' : value <= 40 ? 'var(--red)' : 'var(--amber)';
   return (
     <div style={{ marginBottom: 10 }}>
@@ -81,6 +84,10 @@ function MetricPill({ label, value, source }: { label: string; value: number | n
     </div>
   );
 }
+
+/* M6 (PM's review, 2026-12-25): the API's codes in the page's language; an unknown code is shown as it is. */
+const ONCHAIN_VERDICT_LABEL: Record<string, LabelKey> = { BULLISH: 'ONCHAIN_VERDICT_BULLISH', BEARISH: 'ONCHAIN_VERDICT_BEARISH', NEUTRAL: 'ONCHAIN_VERDICT_NEUTRAL' };
+const ONCHAIN_FLOW_LABEL: Record<string, LabelKey> = { INFLOW: 'ONCHAIN_FLOW_INFLOW', OUTFLOW: 'ONCHAIN_FLOW_OUTFLOW', NEUTRAL: 'ONCHAIN_FLOW_NEUTRAL' };
 
 export default function OnChainScore() {
   const { t, locale } = useLabels();
@@ -257,9 +264,10 @@ export default function OnChainScore() {
                 color: compositeCol,
                 lineHeight: 1,
               }}>
-                {data.composite_score}
+                {data.composite_score != null ? data.composite_score : '-'}
               </div>
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>/ 100</div>
+              {/* I5: no total, no "/ 100" under an empty number: it says the total is unavailable */}
+              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>{data.composite_score != null ? '/ 100' : t('ARENA_SCANNER_UNAVAILABLE_NARROW')}</div>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{
@@ -268,7 +276,7 @@ export default function OnChainScore() {
                 color: verdictCol,
                 marginBottom: 4,
               }}>
-                {data.verdict}
+                {data.verdict == null ? null : ONCHAIN_VERDICT_LABEL[data.verdict] ? t(ONCHAIN_VERDICT_LABEL[data.verdict]) : data.verdict}
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5 }}>
                 {data.verdict_reasoning}
@@ -296,11 +304,14 @@ export default function OnChainScore() {
             <MetricPill label={t('ON_CHAIN_SCORE_MVRV')} value={data.mvrv} source={data.mvrv_source} />
             <MetricPill label={t('ON_CHAIN_SCORE_SOPR')} value={data.sopr} source={data.sopr_source} />
             <MetricPill label={t('ON_CHAIN_SCORE_NVT')}  value={data.nvt}  source={data.nvt_source}  />
+            {/* I5: no flow read, no flow line and no leftover note */}
+            {data.exchange_flow != null && (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{t('ON_CHAIN_SCORE_EXCHANGE_FLOW_LABEL')}:</span>
-              <span style={{ color: flowCol, fontWeight: 700 }}>{flowIcon} {data.exchange_flow}</span>
-              <span style={{ opacity: 0.6 }}>- {data.exchange_flow_note}</span>
+              <span style={{ color: flowCol, fontWeight: 700 }}>{flowIcon} {ONCHAIN_FLOW_LABEL[data.exchange_flow] ? t(ONCHAIN_FLOW_LABEL[data.exchange_flow]) : data.exchange_flow}</span>
+              {data.exchange_flow_note && <span style={{ opacity: 0.6 }}>- {data.exchange_flow_note}</span>}
             </div>
+            )}
             {data.active_addresses && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{t('ON_CHAIN_SCORE_ACTIVE_ADDRESSES_LABEL')}:</span>{' '}

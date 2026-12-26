@@ -24,7 +24,7 @@ function cut(re: RegExp, what: string): string {
   return SRC.slice(start, i + 1);
 }
 const CONST = /const SR_TAG_APART_PX = (\d+);/.exec(SRC); assert.ok(CONST, 'SR_TAG_APART_PX not found');
-const code = stripTypeScriptTypes(`const SR_TAG_APART_PX = ${CONST![1]};\n${cut(/function srTagCenters\(/, 'srTagCenters')}\n${cut(/function clearOfSrTags\(/, 'clearOfSrTags')}`);
+const code = stripTypeScriptTypes(`const SR_TAG_APART_PX = ${CONST![1]};\nconst SR_TAG_H = ${/const SR_TAG_H = (\d+);/.exec(SRC)![1]};\n${cut(/function srTagLayout\(/, 'srTagLayout')}\n${cut(/function srTagCenters\(/, 'srTagCenters')}\n${cut(/function clearOfSrTags\(/, 'clearOfSrTags')}`);
 const mod = new Function(`${code}\nreturn { srTagCenters, clearOfSrTags, SR_TAG_APART_PX };`)() as {
   srTagCenters: (chart: unknown, prices: number[]) => number[]; clearOfSrTags: (y: number, dy: number, tags: number[], lo: number, hi: number) => number; SR_TAG_APART_PX: number;
 };
@@ -72,12 +72,24 @@ test('B5. stacked tags near the top edge: the label lands on the nearest free sp
   const dense = Array.from({ length: 30 }, (_v, i) => 10 + i * 10); const kept = clearOfSrTags(100, 0, dense, 10, 296); assert.equal(kept, 100, 'tags every 10 px leave no free spot: the label stays'); assert.ok(clearOfSrTags(5, 0, dense, 10, 296) === 10, 'a label outside lo..hi with no free spot is clamped');
 });
 
+/* #3631: srTagLayout. The tags are laid out from the bottom of the screen up: a tag's bottom edge is 3 px above its line unless that overlaps the tag below it, then it sits 1 px above that tag (SR_TAG_H 13). */
+const layoutMod = new Function(`${code}\nreturn { srTagLayout };`)() as { srTagLayout: (chart: unknown, prices: number[]) => Map<number, number> };
+const atY = (ys: Record<number, number>) => ({ convertToPixel: ({ value }: { value: number }) => ({ y: ys[value] }) });
+test('B7. srTagLayout: two close lines stack, a far line keeps its place, three close lines stack, the order of the input does not matter', () => {
+  const two = layoutMod.srTagLayout(atY({ 1: 100, 2: 105 }), [1, 2]); assert.equal(two.get(2), 102, 'the lower line (y 105) keeps y - 3'); assert.equal(two.get(1), 88, 'the upper line (y 100) is lifted to clear the lower tag: its bottom is 1 px above the top (89) of the tag below');
+  const far = layoutMod.srTagLayout(atY({ 1: 100, 2: 140 }), [1, 2]); assert.equal(far.get(1), 97, 'lines 40 px apart keep their own place (y - 3)'); assert.equal(far.get(2), 137);
+  const three = layoutMod.srTagLayout(atY({ 1: 100, 2: 102, 3: 104 }), [1, 2, 3]); assert.deepEqual([three.get(3), three.get(2), three.get(1)], [101, 87, 73], 'three close lines stack one on another, 14 px apart (13 tall + 1)');
+  const a = layoutMod.srTagLayout(atY({ 1: 100, 2: 102, 3: 104 }), [1, 2, 3]), b = layoutMod.srTagLayout(atY({ 1: 100, 2: 102, 3: 104 }), [3, 1, 2]); assert.deepEqual([...a.entries()].sort(), [...b.entries()].sort(), 'the same layout for any order of the prices');
+  for (const [p, bottom] of two.entries()) assert.ok(Number.isFinite(bottom), 'a finite place for ' + p);
+  assert.equal(layoutMod.srTagLayout(null, [1]).size, 0, 'no chart: nothing'); assert.equal(layoutMod.srTagLayout(atY({ 1: NaN }), [1]).size, 0, 'a non-finite y is skipped');
+});
+
 test('B6. srTagCenters', () => {
   const calls: unknown[][] = []; const chart = { convertToPixel: (p: unknown, o: unknown) => { calls.push([p, o]); return { y: (p as { value: number }).value * 2 }; } };
-  assert.deepEqual(srTagCenters(chart, [50, 80]), [91, 151], 'centre = the line y minus 9'); assert.deepEqual(calls[0], [{ value: 50 }, { paneId: 'candle_pane' }], 'the call names the candle pane');
+  assert.deepEqual(srTagCenters(chart, [50, 80]), [150.5, 90.5], 'RE-ANCHORED for #3631: the centre of each tag at its laid-out place (the bottom edge minus 6.5), the one lowest on the screen first'); assert.deepEqual(calls[0], [{ value: 50 }, { paneId: 'candle_pane' }], 'the call names the candle pane');
   assert.deepEqual(srTagCenters(null, [50]), [], 'no chart'); assert.deepEqual(srTagCenters(chart, []), [], 'no prices');
   assert.deepEqual(srTagCenters({}, [50]), [], 'no convertToPixel'); assert.deepEqual(srTagCenters({ convertToPixel: () => ({ y: NaN }) }, [50]), [], 'a non-finite y is skipped');
-  assert.deepEqual(srTagCenters({ convertToPixel: () => [{ y: 100 }] }, [50]), [91], 'the array form of the result');
+  assert.deepEqual(srTagCenters({ convertToPixel: () => [{ y: 100 }] }, [50]), [90.5], 'the array form of the result (a lone tag: bottom 97, centre 90.5)');
 });
 
 test('W1. wiring: six lines (the level line, its edge branch, the zone edge branch, the box Target and Stop, and the ONE line that walks Entry and R:R clear of the tags and hands them to placeEntryAndRr), offsets matching their baselines, text untouched, tag prices only when the layer is shown', () => {
@@ -107,8 +119,8 @@ test('W1. wiring: six lines (the level line, its edge branch, the zone edge bran
   }
   for (const frag of ["10, paneH - 4), text, align: 'left'", 'text: tp.text', 'text: sp.text']) assert.ok(SRC.split('\n').some((l) => l.includes(frag)), `label text expression changed or missing: ${frag}`);
   for (const frag of ["y: placed.entry, text: narrow ? 'E' : d.entryText", 'y: placed.rr, text: d.rrText']) assert.ok(SRC.includes(frag), `the placed Entry / R:R text is not drawn where placeEntryAndRr put it: ${frag}`);
-  const edgeA = SRC.split('\n').filter((l) => l.includes("${text} ${above ? '↑' : '↓'}")); assert.equal(edgeA.length, 1, 'the level line\'s edge label'); assert.match(edgeA[0], /y: clearOfSrTags\(above \? 12 \+ slot \* 17 : paneH - 12 - slot \* 17, above \? BOX_HALF_H : -BOX_HALF_H, srTagCenters\(chartRef\.current, srTagPricesRef\.current\), 4, paneH - 4\)/, 'the level line edge label must go through clearOfSrTags with lo 4 / hi paneH - 4');
-  const edgeB = SRC.split('\n').filter((l) => l.includes("${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}")); assert.equal(edgeB.length, 1, 'the zone\'s edge label'); assert.match(edgeB[0], /y: clearOfSrTags\(above \? Math\.min\(paneH - 10, off\) : Math\.max\(10, paneH - off\), above \? BOX_HALF_H : -BOX_HALF_H, srTagCenters\(chartRef\.current, srTagPricesRef\.current\), 4, paneH - 4\)/, 'the zone edge label must go through clearOfSrTags with lo 4 / hi paneH - 4');
+  const edgeA = SRC.split('\n').filter((l) => l.includes("${text} ${above ? '↑' : '↓'}")); assert.equal(edgeA.length, 1, 'the level line\'s edge label'); assert.match(edgeA[0], /y: clearOfSrTags\(above \? 12 \+ slot \* 17 : paneH - 12 - slot \* 17, above \? BOX_HALF_H : -BOX_HALF_H, srTagCenters\(chart, srTagsOf\(chart\)\), 4, paneH - 4\)/, 'the level line edge label must go through clearOfSrTags with lo 4 / hi paneH - 4');
+  const edgeB = SRC.split('\n').filter((l) => l.includes("${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}")); assert.equal(edgeB.length, 1, 'the zone\'s edge label'); assert.match(edgeB[0], /y: clearOfSrTags\(above \? Math\.min\(paneH - 10, off\) : Math\.max\(10, paneH - off\), above \? BOX_HALF_H : -BOX_HALF_H, srTagCenters\(chart, srTagsOf\(chart\)\), 4, paneH - 4\)/, 'the zone edge label must go through clearOfSrTags with lo 4 / hi paneH - 4');
   assert.match(SRC, /srTagPricesRef\.current = showSR \? srLevels\.map\(l => l\.price\) : \[\];/, 'tag prices must come from the S/R layer only when it is shown');
 });
 
@@ -116,4 +128,10 @@ test('W2. #2769 wiring: the box omits its own Entry text only when the strategy 
   assert.match(SRC, /if \(d\.entryLabelled\) tagC\.push\(e\.y - 9\);/, 'the level label\'s place is not an obstacle'); assert.match(SRC, /if \(!d\.entryLabelled\) out\.push\(\{ type: 'text', attrs: \{ x: x0 \+ 4, y: placed\.entry, text: narrow \? 'E' : d\.entryText/, 'the Entry / E text is not conditional on entryLabelled');
   assert.match(SRC, /entryLabelled: !!strategyOverlay\?\.levels\.some\(l => l\.labelKey === 'STRAT_OV_ENTRY'\)/, 'entryLabelled is not derived from the strategy\'s Entry level'); assert.match(SRC, /\[dsClicked, chartReady, srLevels, barsTick, themeInk, tf, strategyOverlay\]/, 'the overlay effect does not re-run when the strategy overlay changes');
   assert.match(SRC, /if \(d\.rrText\) out\.push\(\{ type: 'text', attrs: \{ x: x0 \+ 4, y: placed\.rr/, 'R:R is not drawn where placeEntryAndRr put it (its tag clearance is the first argument of the placed line, pinned in W1)');
+});
+
+test('B8. #3631: the S/R tag\'s label y comes from the layout, with the old offset only as the fallback when the chart cannot answer', () => {
+  const lines = SRC.split('\n').filter((l) => l.includes('srTagLayout(chart, srTagsOf(chart)).get(price)'));
+  assert.equal(lines.length, 1, 'exactly one place draws the S/R tag from the layout'); assert.match(lines[0], /const labelY = srTagLayout\(chart, srTagsOf\(chart\)\)\.get\(price\) \?\? \(y - 3 - \(labelYOffset \?\? 0\)\);/, 'the layout first, then y - 3 - the old lift');
+  assert.match(SRC, /return \[\.\.\.srTagLayout\(chart, prices\)\.values\(\)\]\.map\(base => base - SR_TAG_H \/ 2\);/, 'srTagCenters reads the same layout, so the other labels keep clear of the tags where they are drawn');
 });

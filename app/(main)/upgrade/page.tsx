@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
-import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
+import { WHOP_MANAGE_URL, getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
 import { signInWallHref } from '@/lib/signInWall';
 import LoadingState from '@/components/LoadingState';
 import { PaymentReceived } from '@/components/StateArt';
@@ -15,6 +15,8 @@ import { getAuthToken } from '@/lib/supabase';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
+import { currentBackMark, useBackCloses } from '@/lib/useBackCloses';
+import { PICKED_PLAN_KEY } from '@/lib/userDraft';
 
 /* #1606: the embedded Whop checkout. Loaded only when a plan is picked (client only), so the Whop SDK is not part of this page's first load. */
 const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
@@ -43,6 +45,10 @@ const CHECKOUT_FORTNIGHTLY_CONFIGURED = isWhopCheckoutConfiguredFortnightly();
    when that cancel exists. The label key stays. */
 const TRUST_LABELS = ['UPGRADE_TRUST_SECURE_CHECKOUT'] as const;
 
+/* The renewal sentence next to the pay button, with the price and period of the plan that is chosen (each plan renews until cancelled; the price is the plan card's own label). */
+const RENEWAL_NOTE = { monthly: 'UPGRADE_RENEWAL_NOTE_MONTHLY', annual: 'UPGRADE_RENEWAL_NOTE_ANNUAL', fortnightly: 'UPGRADE_RENEWAL_NOTE_FORTNIGHTLY' } as const;
+const RENEWAL_PRICE = { monthly: 'UPGRADE_PRICE_MONTHLY', annual: 'UPGRADE_PRICE_ANNUAL', fortnightly: 'UPGRADE_PRICE_FORTNIGHTLY' } as const;
+
 // Both plan lists now live in lib/planFeatures.ts (FREE_PLAN_FEATURES /
 // PRO_PLAN_FEATURES), shared with the landing page so the two surfaces can't
 // drift again (#1152). The gate-sync notes and the reasons certain rows are
@@ -69,8 +75,26 @@ const PLAN_BUTTON_OUTLINED: React.CSSProperties = { color: 'var(--txt)', backgro
 const PLAN_BUTTON_SELECTED: React.CSSProperties = { color: 'var(--txt)', background: 'var(--accent-bg)', border: '1px solid var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent)', outlineOffset: 4 };
 const BILLING_CHOICES_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440 };
 
+
 export default function UpgradePage() {
-  const { user, loading, isPro, isTrial, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
+  const { user, loading, isPro, isTrial, paidLapsed, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
+  /* Past the paid period with a renewal Whop could not charge (GET /api/subscription: paymentFailed): the open subscription comes first, with the
+     card update, before a second plan is sold. Asked only for an account whose stored plan is Pro. */
+  const [renewalUnpaid, setRenewalUnpaid] = useState(false);
+  useEffect(() => {
+    if (!user?.id || !paidLapsed) { setRenewalUnpaid(false); return; }
+    let live = true;
+    (async () => {
+      try {
+        const token = await getAuthToken();
+        if (!token) return;
+        const r = await fetch('/api/subscription', { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
+        const j = r.ok ? ((await r.json().catch(() => null)) as { paymentFailed?: boolean } | null) : null;
+        if (live) setRenewalUnpaid(j?.paymentFailed === true);
+      } catch { /* nothing to say */ }
+    })();
+    return () => { live = false; };
+  }, [user?.id, paidLapsed]);
   const router = useRouter();
   /* READ IN A MOUNT EFFECT, GUARDED - superseding the two headings below, which say the opposite and
      are kept because the race they describe is real and the guard exists to answer it. The sequence was:
@@ -147,11 +171,16 @@ export default function UpgradePage() {
      clicked mid-navigation. */
   const [redirecting, setRedirecting] = useState<null | CheckoutPlan>(null);
   const isRedirecting = redirecting !== null;
+  const redirectingRef = useRef(false);
+  redirectingRef.current = isRedirecting;
   /* #861: paying is two steps. A plan button no longer navigates - it picks the
      plan, and a panel then asks HOW to pay. One payment method exists today, and
      the panel still shows, so the page does not change shape for the buyer on
      the day a second method is added. */
   const [selectedPlan, setSelectedPlan] = useState<null | CheckoutPlan>(null);
+  /* V2 (navigation plan, 2026-12-25): the checkout panel being OPEN is its own state, apart from the plan picked. Back (or the X, or Escape) closes the panel and the
+     picked plan stays; the pick is also kept for this tab, so coming back from the refund policy finds it picked. */
+  const [panelOpen, setPanelOpen] = useState(false);
   /* #1606: the embedded checkout could not load (Whop's script blocked, network down): the panel shows the hosted link instead. */
   const [embedFailed, setEmbedFailed] = useState(false);
   /* #1606 follow-up: at phone width the embedded checkout gets the full width (owner, "this look squeezed"). Our page gutter, our box padding and Whop's own band and
@@ -250,6 +279,8 @@ export default function UpgradePage() {
     setEmbedFailed(false);
     setBannersDismissed(true);
     setSelectedPlan(plan);
+    setPanelOpen(true);
+    try { sessionStorage.setItem(PICKED_PLAN_KEY, plan); } catch { /* storage blocked: the pick lasts this visit */ }
   }
 
   /* Closing the panel (#861, owner 2026-09-30): an X, and Escape from anywhere
@@ -257,17 +288,21 @@ export default function UpgradePage() {
      keyboard user is not dropped at the top of the page. Not while redirecting:
      the payment page is already loading. */
   const closePanel = useCallback(() => {
-    setSelectedPlan(null);
+    if (redirectingRef.current) return;   // N1: the payment page is already loading
+    setPanelOpen(false);   // V2: the plan stays picked
     const opener = panelOpener.current;
     panelOpener.current = null;
     if (opener?.isConnected) opener.focus();
   }, []);
   useEffect(() => {
-    if (!selectedPlan || isRedirecting) return;
+    if (!panelOpen || isRedirecting) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedPlan, isRedirecting, closePanel]);
+  }, [panelOpen, isRedirecting, closePanel]);
+  /* N1 (PM's review of #3590): `panelOpen` alone. With `&& !isRedirecting` the hook's cleanup ran when Pay started its navigation and took its own Back step a moment
+     later, which a browser may treat as cancelling the way to the checkout. While redirecting, closePanel does nothing. */
+  useBackCloses(panelOpen, closePanel, 'upgrade-checkout');   // V2: Back closes only the checkout
 
   const handleCheckout = () => choosePlan('monthly');
   const handleCheckoutAnnual = () => choosePlan('annual');
@@ -298,7 +333,8 @@ export default function UpgradePage() {
   useEffect(() => { if (checkGaveUp) reportShownError('payments', 'UPGRADE_PURCHASE_PENDING_LATE2', { source: 'server' }); }, [checkGaveUp]);
   useEffect(() => {
     if (!user || isPro) return;
-    if (returnStatus !== 'succeeded' && !arrivedFromPurchase) return;
+    // A failed or canceled return is not checked for, even with the marker.
+    if (returnStatus !== 'succeeded' && !(arrivedFromPurchase && !returnStatus)) return;
     setCheckGaveUp(false);
     let n = 0;
     let id: number | undefined;
@@ -337,7 +373,9 @@ export default function UpgradePage() {
     })();
     return () => { live = false; };
   }, [user?.id, selectedPlan, binding]);
-  const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade`;
+  /* `purchase=whop` marks the return: a payment finished in the element may come back with no `status`, and the marker starts the same checking as the hosted
+     checkout's return, so Pro switches on without a reload. Display only, as the marker always is. */
+  const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade?purchase=whop`;
   function payWithWhop() {
     if (!selectedPlan || !whopUrl) return;
     setRedirecting(selectedPlan);
@@ -371,6 +409,21 @@ export default function UpgradePage() {
     choosePlan(planFromLink);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planFromLink, user?.id, purchaseReady, isPro]);
+  /* V2: a plan picked earlier in this tab is picked again on return (the panel stays closed); a ?plan= link above wins. */
+  const pickRestored = useRef(false);
+  useEffect(() => {
+    if (pickRestored.current || !queryRead || planFromLink || !user || !purchaseReady || isPro) return;
+    pickRestored.current = true;
+    let kept: string | null = null;
+    try { kept = sessionStorage.getItem(PICKED_PLAN_KEY); } catch { /* storage blocked */ }
+    const plan = parseCheckoutPlan(kept);
+    if (plan && getWhopCheckoutUrl(plan, null)) {
+      setPlansOpen(true);
+      setSelectedPlan(plan);
+      /* N4: back on the checkout's own history step (from the refund policy): the checkout opens again, so Back closes it and a further Back leaves. */
+      if (currentBackMark() === 'lhq-back-upgrade-checkout') setPanelOpen(true);
+    }
+  }, [queryRead, planFromLink, user, purchaseReady, isPro]);
   /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
      the line that says what to do, so nobody is stuck. Signed out, the banner offers sign in and create account instead (142qa2). */
   /* FIRST-HOUR BUG HUNT #5 (PM 2026-12-11): a payment that came back as succeeded (it carries Whop's payment id) and has not unlocked Pro after the whole wait is NOT offered again: the buttons used to return
@@ -400,7 +453,7 @@ export default function UpgradePage() {
 
   const embedded = !!(embed && accountEmail && !embedFailed);
   const embedPhone = embedded && narrow;
-  const methodPanel = selectedPlan && (
+  const methodPanel = selectedPlan && panelOpen && (
     <div
       data-testid="checkout-method-panel"
       data-plan={selectedPlan}
@@ -444,6 +497,10 @@ export default function UpgradePage() {
           {t('UPGRADE_WHOP_EMAIL_NOTE')}
         </p>
       )}
+      {/* BEFORE THE PAY FORM, in the normal text colour: what the buyer signs up to is read before paying (PM, 2026-12-23). The price and period are the chosen plan's own labels. */}
+      <p data-testid="checkout-method-renewal-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
+        {t(RENEWAL_NOTE[selectedPlan], { price: t(RENEWAL_PRICE[selectedPlan]) })}
+      </p>
       {embed && accountEmail && !embedFailed ? (
         <>
           {/* While the checkout is open the floating Ask AI button is hidden: on a phone it sat over the right end of Whop's Address field (owner,
@@ -592,6 +649,15 @@ export default function UpgradePage() {
 
         {/* #1606: where Whop sent the buyer back from the embedded checkout. Says only what is known: the payment arrived (Pro follows from the webhook),
             or it did not go through. It never says "you are Pro" from the URL: once the ACCOUNT reads Pro, the banner below takes over (142ba). */}
+        {renewalUnpaid && !isPro && !returnStatus && (
+          <div role="alert" data-testid="upgrade-renewal-unpaid" style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
+            {t('UPGRADE_RENEWAL_UNPAID')}
+            <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
+              <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="lp-btn-primary" aria-label={t('PAYMENT_FAILED_LINK_LABEL')}>{t('PAYMENT_FAILED_LINK')}</a>
+            </div>
+          </div>
+        )}
+
         {returnStatus && !isPro && (
           <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
             {returnStatus === 'succeeded' && <div style={{ marginBottom: 12 }}><PaymentReceived /></div>}

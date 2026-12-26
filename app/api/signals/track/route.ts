@@ -8,6 +8,9 @@ import { exchangeFetch } from '@/lib/exchangeGuard';
 import { firstVenueThatAnswers } from '@/lib/venueFallback';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { catchUpFloor } from '@/lib/signalCatchUp';
+import { CLOSE_SKEW_MS, dropForming } from '@/lib/candles';
+import { isMissingColumnError } from '@/lib/journalStats';
+import { selectAllRows } from '@/lib/selectAllRows';
 import * as Sentry from '@sentry/nextjs';
 
 export const dynamic = 'force-dynamic';
@@ -81,7 +84,7 @@ async function fetchOHLCV(coin: CoinId, tf: string, limit: number): Promise<OHLC
 
 interface OpenRow {
   id: number; coin: string; tf: string; dir: 'long' | 'short';
-  entry_price: number; sl: number; tp: number; signal_time: string;
+  entry_price: number; sl: number; tp: number; signal_time: string; entry_time?: string | null;
 }
 
 async function runTracking(): Promise<{ logged: string[]; resolved: string[]; errors: string[] }> {
@@ -94,7 +97,8 @@ async function runTracking(): Promise<{ logged: string[]; resolved: string[]; er
   for (const coin of TRACKED_COINS) {
     for (const tf of TRACKED_TFS) {
       try {
-        const candles = await fetchOHLCV(coin, tf, 500);
+        /* M5 (PM's review, 2026-12-25): only CLOSED candles may log a signal; the forming one can still change and undo the cross. */
+        const candles = dropForming(await fetchOHLCV(coin, tf, 500), TF_MS[tf], Date.now() - CLOSE_SKEW_MS);
         /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL' (#1651): a venue that answers with an empty or short list used to fall through here exactly like a market with nothing to report, so the health row read healthy. It is counted as a failure of the pass for that coin/timeframe. */
         if (candles.length < 60) { errors.push(`${coin}/${tf}: only ${candles.length} candles, no read`); continue; }
         const { signalLongs, signalShorts } = detectEMASignals(candles, tf, DEFAULT_FILTER_PARAMS);
@@ -115,14 +119,23 @@ async function runTracking(): Promise<{ logged: string[]; resolved: string[]; er
            counts those, not the attempts. A real failure (not a duplicate) used to be swallowed with the duplicates; it is reported now. */
         const fresh = confirmed.filter(x => x.timestamp >= floor);
         if (fresh.length > 0) {
-          const { data: written, error: insErr } = await admin.from(T.live_signals)
-            .upsert(fresh.map(sig => ({
-              coin, tf, dir: sig.dir,
-              entry_price: sig.entryPrice, sl: sig.sl, tp: sig.tp,
-              signal_time: new Date(sig.timestamp).toISOString(),
-              anti_chop_enabled: true,
-            })), { onConflict: 'coin,tf,dir,signal_time', ignoreDuplicates: true })
+          /* M5: the ENTRY is the confirmation close (the fill candle), later than the cross; its time is stored so the outcome is judged only after it. */
+          const rowsOf = (withEntry: boolean) => fresh.map(sig => ({
+            coin, tf, dir: sig.dir,
+            entry_price: sig.entryPrice, sl: sig.sl, tp: sig.tp,
+            signal_time: new Date(sig.timestamp).toISOString(),
+            ...(withEntry && candles[sig.fillIndex] ? { entry_time: new Date(candles[sig.fillIndex].time).toISOString() } : {}),
+            anti_chop_enabled: true,
+          }));
+          let { data: written, error: insErr } = await admin.from(T.live_signals)
+            .upsert(rowsOf(true), { onConflict: 'coin,tf,dir,signal_time', ignoreDuplicates: true })
             .select('dir');
+          // Before migration 20261225j is applied the column does not exist yet: the row is written without it, as before.
+          if (insErr && isMissingColumnError(insErr)) {
+            ({ data: written, error: insErr } = await admin.from(T.live_signals)
+              .upsert(rowsOf(false), { onConflict: 'coin,tf,dir,signal_time', ignoreDuplicates: true })
+              .select('dir'));
+          }
           if (insErr) errors.push(`${coin}/${tf}: log signals: ${healthError(insErr.message)}`);
           else for (const r of written ?? []) logged.push(`${coin}/${tf}/${r.dir}`);
         }
@@ -133,19 +146,28 @@ async function runTracking(): Promise<{ logged: string[]; resolved: string[]; er
   }
 
   // 2. Resolve open signals against current price action
-  const { data: openSignals, error: openErr } = await admin
+  /* M5: every open signal, in pages (one answer stops at 1,000 rows), with its entry time when the column exists. */
+  let openSignals: unknown[] | null; let openErr: unknown;
+  ({ data: openSignals, error: openErr } = await selectAllRows('track:open-signals', 'id', () => admin
     .from(T.live_signals)
-    .select('id, coin, tf, dir, entry_price, sl, tp, signal_time')
-    .eq('outcome', 'open');
+    .select('id, coin, tf, dir, entry_price, sl, tp, signal_time, entry_time')
+    .eq('outcome', 'open')));
+  if (openErr && isMissingColumnError(openErr as { code?: string; message?: string })) {
+    ({ data: openSignals, error: openErr } = await selectAllRows('track:open-signals', 'id', () => admin
+      .from(T.live_signals)
+      .select('id, coin, tf, dir, entry_price, sl, tp, signal_time')
+      .eq('outcome', 'open')));
+  }
   // A failed read of the open signals is not 'no open signals' either: nothing was resolved because nothing could be read.
-  if (openErr) errors.push(`open signals: ${healthError(openErr.message)}`);
+  if (openErr) errors.push(`open signals: ${healthError(String((openErr as { message?: unknown }).message ?? openErr))}`);
 
   // Each signal resolves independently (different coin/tf/id) - run them
   // concurrently instead of one sequential DB round-trip after another.
   await Promise.all(((openSignals ?? []) as OpenRow[]).map(async sig => {
     try {
       const candles = await fetchOHLCV(sig.coin as CoinId, sig.tf, 500);
-      const sinceTime = new Date(sig.signal_time).getTime();
+      // M5: judged only on candles AFTER the entry (the fill candle); a row logged before the column existed keeps signal_time.
+      const sinceTime = new Date(sig.entry_time ?? sig.signal_time).getTime();
       const forward = candles.filter(c => c.time > sinceTime);
 
       for (const c of forward) {

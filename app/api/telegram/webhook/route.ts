@@ -10,8 +10,10 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
 import { planKindOfRow } from '@/lib/paidPeriod';
+import { noteChatRevoked, noteChatLinked } from '@/lib/telegramRestore';
 import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, BOT_PLAN_FREE, botStatusText } from '@/lib/telegramBotText';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
+import { seedAlertDefaults } from '@/lib/alertDefaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -123,9 +125,13 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
   /* /stop UNLINKS THIS CHAT FROM WHATEVER ACCOUNT HOLDS IT (PM audit C3). A chat that was linked to someone else's account by a forwarded link
      had no way out except to ask that account's owner. Only the chat itself can say /stop, and it only ever clears its own id. */
   if (/^\/stop(@\w+)?$/i.test(text)) {
-    await getSupabaseAdmin().from(T.user_settings)
+    noteChatRevoked(chat.id);   // BEFORE the clear: an Undo of a disconnect made before this /stop cannot bring the chat back (#3622); either this clear sees a restored row or the restore sees this note
+    const { error: stopErr } = await getSupabaseAdmin().from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
+    // A failed write is said so: "Disconnected" while alerts keep arriving was a false reply (PM's review, 2026-12-25, S2).
+    if (stopErr) { console.error('[telegram/webhook] /stop could not save', stopErr.message); await say(BOT_SAVE_FAILED); return; }
+    noteChatRevoked(chat.id);   // AND after: a disconnect that started while the clear was in flight is dated after the first note, not after this one (#3622)
     await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', pageButton('/alerts'));
     return;
   }
@@ -171,12 +177,14 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
      said "your account". Now the code is only LOOKED UP here (not spent); the chat is told which account it would join and must press
      Confirm. Same message for wrong, expired and used, so this cannot probe which codes exist. */
   const admin = getSupabaseAdmin();
-  const { data: row } = await admin.from(T.telegram_link_codes)
+  const { data: row, error: rowErr } = await admin.from(T.telegram_link_codes)
     .select('user_id')
     .eq('code', code)
     .is('used_at', null)
     .gt('expires_at', new Date().toISOString())
     .maybeSingle();
+  // A failed read is not an expired link (PM's review, 2026-12-25, S3): the person is told to try again, not to start over.
+  if (rowErr) { console.error('[telegram/webhook] link lookup failed', rowErr.message); await say(BOT_READ_FAILED); return; }
 
   if (!row?.user_id) {
     await say('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', pageButton('/alerts'));
@@ -210,9 +218,11 @@ async function handleMyChatMember(token: string, m: NonNullable<TgUpdate['my_cha
   const was = m.old_chat_member?.status;
   const admin = getSupabaseAdmin();
   if (status === 'kicked' || status === 'left') {
+    noteChatRevoked(chat.id);   // a blocked bot is not re-linked by an Undo either (#3622)
     await admin.from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
+    noteChatRevoked(chat.id);   // and after the write, as for /stop
     return;
   }
   if (status === 'member' && (was === 'kicked' || was === 'left')) {
@@ -302,18 +312,25 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
 
   // Claim atomically: used_at goes non-null only once, so a code that leaks after redemption is inert, and two racing taps cannot both bind.
   // Expiry is checked in the same statement.
-  const { data: claimed } = await admin.from(T.telegram_link_codes)
+  const { data: claimed, error: claimErr } = await admin.from(T.telegram_link_codes)
     .update({ used_at: new Date().toISOString() })
     .eq('code', code)
     .is('used_at', null)
     .gt('expires_at', new Date().toISOString())
     .select('user_id')
     .maybeSingle();
+  /* A failed claim is not an expired link (S3): Confirm can be pressed again. */
+  if (claimErr) {
+    console.error('[telegram/webhook] link claim failed', claimErr.message);
+    await answer(L.tr('Could not finish connecting. Try again.'));
+    return;
+  }
 
   if (!claimed?.user_id) {
     /* A redelivered or double-tapped Confirm lands here too. It is "Connected" only when THIS chat is linked to the account the code belongs to: a chat linked to some other account, tapping a dead
        code, is not connected to the account that asked, so it gets the "expired" reply. (The code row stays after use, so its account can still be read.) */
-    const { data: codeRow } = await admin.from(T.telegram_link_codes).select('user_id').eq('code', code).maybeSingle();
+    const { data: codeRow, error: codeErr } = await admin.from(T.telegram_link_codes).select('user_id').eq('code', code).maybeSingle();
+    if (codeErr) { console.error('[telegram/webhook] link re-read failed', codeErr.message); await answer(L.tr('Could not finish connecting. Try again.')); return; }
     let already = false;
     if (codeRow?.user_id) {
       const { data: linked } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).eq('user_id', codeRow.user_id).limit(1);
@@ -329,10 +346,12 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
   /* The chat this account was linked to BEFORE, so it can be told it was replaced (C8). A failed read just means nobody is told; it never blocks the link. */
   const { data: before } = await admin.from(T.user_settings).select('telegram_chat_id').eq('user_id', claimed.user_id).maybeSingle();
   const previousChat = typeof before?.telegram_chat_id === 'string' ? before.telegram_chat_id.trim() : '';
+  noteChatRevoked(chat.id);   // this chat now belongs to the claiming account: an Undo made earlier by any account cannot take it back (#3622, one chat one account)
   const { error } = await admin.from(T.user_settings).upsert(
     { user_id: claimed.user_id, telegram_chat_id: String(chat.id), updated_at: new Date().toISOString() },
     { onConflict: 'user_id' },
   );
+  noteChatRevoked(chat.id);   // and after the write, as for /stop (#3622)
   if (error) {
     // Do not leave the user with a burned code and no link: put the code back so Confirm can be pressed again.
     await admin.from(T.telegram_link_codes).update({ used_at: null }).eq('code', code);
@@ -350,6 +369,9 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     if (othersErr) throw new Error(othersErr.message);
     displaced = others?.length ?? 0;
   } catch (e) { console.error('[telegram/webhook] could not clear another account from this chat', e instanceof Error ? e.message : 'unknown'); }
+  finally { noteChatRevoked(chat.id); noteChatLinked(chat.id, claimed.user_id); }   // after the displacement too, whatever its result (#3622); the link is the bot's, for the Undo's take-back
+  /* The default mutes (lib/alertDefaults.ts) before the first alert run can reach this chat; a failure leaves them to the next subscribe or the /alerts page. */
+  if (!(await seedAlertDefaults(claimed.user_id)).ok) console.error('[telegram/webhook] default alert mutes not written; the /alerts page writes them');
   await answer(tgText('TG_WH_CONNECTED_SHORT', L.labels));
   const done = await connectedReply(admin, claimed.user_id, true);
   await finish(done.text + (displaced > 0 ? '\n\nThis chat was linked to another LiquidityHQ account, which no longer receives alerts here.' : ''), done.extra);
