@@ -7,6 +7,7 @@ import { priceText } from '@/lib/numberFormat';
 import { currencyPrefix } from '@/lib/coins';
 import { watchedItems } from '@/lib/strategies/chartDrawings';
 import { strategyReasonText } from '@/lib/strategies/reason';
+import { stopTooClose } from '@/lib/strategies/shared';
 
 /* THE STRATEGY CALL BOX (owner decision 2026-11-14, option A: ONE strategy menu). The picked strategy's call sits DIRECTLY UNDER the "Strategy set" dropdown, inside the Strategy
  * panel: its name, a one-line description, BUY / SELL / WAIT with the reason in plain words, the invalidation line where the strategy has one, and "Signals, not predictions". A failed read
@@ -93,8 +94,10 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
               ellipsis if it is long; open, both show in full. The call block's reserve is exactly verdict + 2 reason lines + this line (globals.css --strat-call-dyn). */}
           {(watched.length > 0 || (r.verdict !== 'wait' && typeof r.params.inv === 'number')) && (
             <p className={open ? undefined : 'strat-call-levels'} style={{ margin: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.35 }}>
-              {r.verdict !== 'wait' && typeof r.params.inv === 'number' && (
-                <span data-testid="strategy-call-invalidation">{t('STRAT_INVALIDATION', { price: money(priceText(r.params.inv)) })}</span>
+              {r.verdict !== 'wait' && typeof r.params.inv === 'number' && (stopTooClose(r.params.entry, r.params.stop ?? r.params.inv)
+                /* row 219: no trade box for this call, so no levels either; the sentence takes the place of "Wrong if beyond" */
+                ? <span data-testid="strategy-call-no-box">{t('STRAT_NO_BOX_STOP_TOO_CLOSE')}</span>
+                : <span data-testid="strategy-call-invalidation">{t('STRAT_INVALIDATION', { price: money(priceText(r.params.inv)) })}</span>
               )}
               {r.verdict !== 'wait' && typeof r.params.inv === 'number' && watched.length > 0 && ' · '}
               {watched.length > 0 && (

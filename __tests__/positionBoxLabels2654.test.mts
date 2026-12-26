@@ -25,7 +25,7 @@ type Overlay = (a: { overlay: { extendData: Record<string, unknown> }; coordinat
 
 /* #2761: the overlay reads srTagCenters / clearOfSrTags / srTagPricesRef from the component's scope. The REAL helpers are cut out of the same file and the S/R layer is OFF here (no tag prices), so every label sits exactly where it did before the PR: this file keeps judging the box's own spacing, not the tag clearance (that is __tests__/srTagClearance2761.test.mts). */
 const cutBlock = (re: RegExp): string => { const m = re.exec(SRC); assert.ok(m, `CONTROL: ${re} not found`); let i = SRC.indexOf('{', m.index + m[0].length - 1), d = 0; for (; i < SRC.length; i++) { if (SRC[i] === '{') d++; else if (SRC[i] === '}') { d--; if (d === 0) break; } } return SRC.slice(m.index, i + 1); };
-const srHelperJs = ts.transpileModule(`const SR_TAG_APART_PX = ${/const SR_TAG_APART_PX = (\d+);/.exec(SRC)![1]};\n${cutBlock(/function srTagCenters\(/)}\n${cutBlock(/function clearOfSrTags\(/)}`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+const srHelperJs = ts.transpileModule(`const SR_TAG_APART_PX = ${/const SR_TAG_APART_PX = (\d+);/.exec(SRC)![1]};\nconst SR_TAG_H = ${/const SR_TAG_H = (\d+);/.exec(SRC)![1]};\n${cutBlock(/function srTagLayout\(/)}\n${cutBlock(/function srTagCenters\(/)}\n${cutBlock(/function clearOfSrTags\(/)}`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
 const srHelpers = new Function(`${srHelperJs}\nreturn { srTagCenters, clearOfSrTags };`)() as { srTagCenters: unknown; clearOfSrTags: unknown };
 
 function compile(mutate?: (s: string) => string): Overlay {
@@ -36,7 +36,7 @@ function compile(mutate?: (s: string) => string): Overlay {
   if (mutate) { const m = mutate(fn); assert.notEqual(m, fn, 'CONTROL: the mutation changed nothing'); fn = m; }
   const js = ts.transpileModule(`const f = ${fn};`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   /* #3539: the box asks lib/boxLabelPlacement.ts where its Entry and R:R text go; the REAL function is handed to the cut-out overlay */
-  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'BOX_LABEL_APART_PX', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'srTagPricesRef', 'chartRef', 'groundTextStyle', 'BOX_HALF_H', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, { current: [] }, { current: null }, () => ({ backgroundColor: 'var(--bg)', borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X }), 5) as Overlay;   /* #3560: groundTextStyle() and BOX_HALF_H as the component reads them */
+  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'BOX_LABEL_APART_PX', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'srTagPricesRef', 'chartRef', 'srTagsOf', 'groundTextStyle', 'BOX_HALF_H', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, { current: [] }, { current: null }, () => [], () => ({ backgroundColor: 'var(--bg)', borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X }), 5) as Overlay;   /* #3560: groundTextStyle() and BOX_HALF_H as the component reads them */
 }
 const real = compile();
 

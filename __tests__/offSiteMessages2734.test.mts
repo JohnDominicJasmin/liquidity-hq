@@ -219,7 +219,7 @@ test('A5. a language with no labels (not read, null, or another language only) g
 async function newsRun(items: Array<Record<string, unknown>>): Promise<{ sent: string[]; fired: string[]; now: number }> {
   const sent: string[] = []; const now = Math.floor(Date.now() / 1000);
   const fn = build<(token: string, recipients: unknown[], muted: Map<string, Set<string>>, stamp: string) => Promise<string[]>>(ALERT, 'checkNews', ['escapeHtml', 'isMutedFor', 'recipientChatIds', 'alertAtToken', 'CD'], {
-    tgKeep, classifyNews, isBreaking, onCooldown: () => false, markSent: () => {}, FINNHUB_KEY: 'k',
+    tgKeep, classifyNews, isBreaking, onCooldown: () => false, markSent: () => {}, owedChats: () => null, addOwed: () => {}, clearOwed: () => {}, clearOwedKey: () => {}, FINNHUB_KEY: 'k',   /* RE-ANCHORED for #3648 (row 187): the four owed-chat helpers; none is owed in this run */
     fetch: async (url: string) => url.includes('category=crypto') ? { ok: true, json: async () => items.map((i) => ({ datetime: now, ...i })) } : { ok: false, json: async () => [] },
     tg: async (_t: string, _to: unknown, text: string) => { sent.push(localizeTelegram(text, 'en', null)); return { sent: 1 }; },   // what the real tg() does to an English message: the tgKeep markers are removed before the send
   });

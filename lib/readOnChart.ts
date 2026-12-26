@@ -1,4 +1,5 @@
 import type { CombinedResult } from './grok.ts';
+import { stopTooClose } from './strategies/shared.ts';
 
 /* WHAT A READ DRAWS ON THE CHART (owner, 2026-12-21: "Quick/Deep read results drawn on the chart"; PM: draw only what the read carries, no new advice).
  * A read has no entry, stop or target and never gets one here. It carries support and resistance levels, the server's fixed nearest levels above and below, and a text where liquidations cluster.
@@ -84,8 +85,16 @@ export function strategyCallFrom(ov: { levels: ReadonlyArray<{ price: number; la
   const at = (key: string): number | null => { const l = ov.levels.find(x => x.labelKey === key); return l && fin(l.price) ? l.price : null; };
   const entry = at('STRAT_OV_ENTRY'), stop = at('STRAT_OV_STOP'), target = at('STRAT_OV_TARGET');
   if (entry == null || stop == null || entry === stop) return null;
+  if (stopTooClose(entry, stop)) return null;   // row 219: no trade box when the stop is too close to cover trading costs
   const rr = target != null ? Math.abs(target - entry) / Math.abs(entry - stop) : null;
   return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target, rr };
+}
+
+/** Row 219: true when the overlay's own entry and stop are too close for a trade box, so its plain Entry, Stop and Target lines are left out too. */
+export function callTooClose(ov: { levels: ReadonlyArray<{ price: number; labelKey: string }> } | null | undefined): boolean {
+  if (!ov) return false;
+  const at = (key: string): number | null => { const l = ov.levels.find(x => x.labelKey === key); return l && fin(l.price) ? l.price : null; };
+  return stopTooClose(at('STRAT_OV_ENTRY'), at('STRAT_OV_STOP'));
 }
 
 /** WHERE THE CALL STANDS NOW, from the candles after its signal candle (owner 2026-12-21): `target` when a later candle's range reached the target, `stopped` when it reached the stop, else `open`. The stop wins when one candle reaches both (the same order the read card uses, so a gap through both is a stop, not a win), and the first candle that reaches either one decides. The box stays where it was drawn; this only says which colour it is. */

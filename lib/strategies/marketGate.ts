@@ -1,5 +1,5 @@
 import { coinKind } from '../coins.ts';
-import { usCashOpen } from '../marketHours.ts';
+import { usCashOpen, usCashOpenDuring } from '../marketHours.ts';
 import type { LabelKey } from '../labelKeys.ts';
 import type { OHLCV } from '../strategyCore.ts';
 import { WAIT, type StrategyDef, type StrategyOverlay } from './types.ts';
@@ -33,7 +33,7 @@ export function withMarketGate(def: StrategyDef): StrategyDef {
     ...def,
     reasonKeyFor: (r): LabelKey | null => (r.params.marketClosed === true ? 'STRAT_MKT_CLOSED' : def.reasonKeyFor?.(r) ?? null),
     detect(candles, ctx) {
-      if (candles.length > 0 && coinKind(ctx.coin) === 'stock' && !usCashOpen(candles[candles.length - 1].time)) {
+      if (candles.length > 0 && coinKind(ctx.coin) === 'stock' && !usCashOpenDuring(candles[candles.length - 1].time, ctx.tfMs)) {   // row 141: any part of the candle in the session counts
         const line = def.id === 'vwap_reclaim' ? lastSessionVwapLine(candles) : null;
         return { ...WAIT, params: { marketClosed: true }, ...(line ? { overlay: { levels: [], zones: [], lines: [line], marker: null } } : {}) };
       }

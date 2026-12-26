@@ -5,7 +5,7 @@ import { MARKET_FEEDS, checkSampling } from '@/lib/marketFeeds';
 import { writeSnapshot, readSnapshotChecked, mergeCoverage } from '@/lib/marketSnapshot';
 import { ensureDryPowderAnalysis } from '@/lib/dryPowderAnalysis';
 import { ensureDryPowderNumbers } from '@/lib/dryPowderSeries';
-import { hlSnapshot } from '@/lib/hlSweep';
+import { hlSnapshot, hlSweepStatus } from '@/lib/hlSweep';
 import { warmMarketReads } from '@/lib/marketWarm';
 import { refreshStoredBotInfo } from '@/lib/telegramBotInfo';
 
@@ -147,6 +147,25 @@ export async function POST(req: Request) {
       outcomes.push({ key: feed.key, written: false, ok: 0, total: 0, error: message.slice(0, 200) });
       health.push({ source: feed.health, category: 'market', ok: false, detail: message.slice(0, 200), items: 0 });
     }
+  }
+
+  /* ROW 205: THE LIQUIDATION BANDS' SWEEP SAYS HOW OLD ITS LAST GOOD ANSWER IS. A sweep that reaches fewer than half of the tracked accounts keeps the
+     earlier snapshot and used to say nothing; the layer simply aged out. Its own health row now carries the age of the last good sweep and how the
+     last one ended, and is not ok once the last good one is older than the bands accept (45 minutes, app/api/hl-levels/route.ts), so the health page
+     and the freshness watch show it. Production only, where the sweep runs. */
+  if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') {
+    try {
+      const st = hlSweepStatus();
+      const ageMin = st.lastGoodAt != null ? Math.round((Date.now() - st.lastGoodAt) / 60_000) : null;
+      const last = st.lastRun ? `last run reached ${st.lastRun.reached} of ${st.lastRun.tracked}${st.lastRun.stopped ? ' (stopped: the venue kept refusing)' : ''}` : 'no run ended yet';
+      health.push({
+        source: 'hyperliquid:sweep', category: 'market',
+        /* no good sweep yet is fine for a process up less than 30 minutes (a sweep of 3,000 accounts takes about 12.5), and a failure after that */
+        ok: ageMin != null ? ageMin <= 45 : process.uptime() < 30 * 60,
+        detail: `${ageMin != null ? `last good sweep ${ageMin} min ago (${st.goodAccounts} accounts)` : 'no good sweep yet'}; ${last}${st.running ? '; a sweep is running' : ''}`,
+        items: st.goodAccounts ?? 0,
+      });
+    } catch { /* the ingest never fails because of the bands */ }
   }
 
   await recordApiHealth(health);
