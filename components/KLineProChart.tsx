@@ -4989,8 +4989,11 @@ dsError
             right: 0,
             top: Math.min(priceLabelY + 11, (containerRef.current?.clientHeight ?? 400) - 90),
             pointerEvents: 'none',
-            /* THEME TOKENS, NOT A FIXED DARK CHIP (PM: the countdown read 1.21:1 in the LIGHT theme). --bg1 / --txt2 / --bdr follow the theme; --txt2 on --bg1 is about 5.6:1 in both. */
-            background: 'color-mix(in srgb, var(--bg1) 92%, transparent)',
+            /* THEME TOKENS, NOT A FIXED DARK CHIP (PM: the countdown read 1.21:1 in the LIGHT theme). --txt2 / --bdr follow the theme.
+               ROW 229: an OPAQUE ground in the axis's own colour (--bg, the .klc-wrap background the price axis is painted on). It was --bg1 at 92%,
+               so an axis price 11 to 24 px under the current price showed through and neither could be read. Now the tick behind it is hidden
+               while they overlap; place, size and text colour are unchanged. */
+            background: 'var(--bg)',
             border: '1px solid var(--bdr)',
             borderTop: 'none',
             borderRadius: '0 0 3px 3px',

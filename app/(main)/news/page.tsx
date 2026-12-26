@@ -627,17 +627,23 @@ export default function NewsPage() {
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
           {t('NEWS_SOURCE_LIST2')}
+          {/* THE STATUS TEXTS HAVE A LINE OF THEIR OWN ON A PHONE, its height held from the first frame (#1185 box 11, QA run 51961305925): "1 of 13 news
+              sources..." arriving late wrapped the caption to a second line and pushed the feed down 18 px (shift 0.21 on 8 of 8 loads). On a phone the
+              line is always there, so text coming early, late or never moves nothing; the sources text is cut with an ellipsis rather than wrapping (its
+              full words stay in the title and for a screen reader). Wide screens keep them inline after the source list, as before. */}
+          <span className="news-status-line">
           {sources && sources.failing > 0 && (
-            <span role="status" style={{ marginLeft: 8, fontWeight: 700, color: 'var(--amber)' }}>
+            <span role="status" className="news-status-sources" title={t('NEWS_SOURCES_DOWN', { n: sources.failing, m: sources.total })} style={{ fontWeight: 700, color: 'var(--amber)' }}>
               {t('NEWS_SOURCES_DOWN', { n: sources.failing, m: sources.total })}
             </span>
           )}
           {/* NO "0 alerts" BEFORE THE FEED HAS ANSWERED (bounty PM-B16, unknown is not zero): the count shows once the alerts have loaded or some are in; a feed that failed says nothing here (the page says it below). */}
           {(alertsLoaded || alerts.length > 0) && (
-            <span style={{ marginLeft: 8, fontWeight: 700, color: storyCount > 0 ? 'var(--green)' : 'var(--txt3)' }}>
+            <span className="news-status-count" style={{ fontWeight: 700, color: storyCount > 0 ? 'var(--green)' : 'var(--txt3)' }}>
               {t('NEWS_ALERT_COUNT2', { count: storyCount })}
             </span>
           )}
+          </span>
         </div>
       </div>
 
