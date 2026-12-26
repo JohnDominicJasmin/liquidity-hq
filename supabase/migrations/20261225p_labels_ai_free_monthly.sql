@@ -1,5 +1,5 @@
--- NOT PART OF RELEASE v2026.12.25: it belongs to the monthly AI limit for free and trial users (feature/free-ai-monthly-limit, #1630) and is not
--- on dev; do not run it with this release. RUN ORDER: BEFORE the deploy (a new key only, nothing the live site reads).
+-- FOR THE NEXT RELEASE AFTER v2026.12.26 (not in v2026.12.25 or v2026.12.26): the monthly AI limit for free and trial users (feature/free-ai-monthly-limit, #1630). It is not
+-- on dev yet; run it with the release that ships that branch. RUN ORDER: BEFORE the deploy (a new key only, nothing the live site reads).
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The sentence a free or trial visitor sees when the month's pool is used up; English approved by PM on 25 Dec 2026, ko, zh and ru AI-drafted.
 -- Upserts only. md5(value) per row:
