@@ -246,8 +246,10 @@ export async function POST(req: NextRequest) {
     }
 
     // xAI refused: the use goes back, and the answer says so generically. Its error body is not passed through.
-    await giveBack();
-    return apiError('grok-chat', new Error(`xAI answered ${status}`), 502, 'AI service error');
+    /* Row 214: `refunded` says whether the use really came back (refundUsageColumn gives null when it could not), the same field the catch below
+       sends, so the page says "nothing was charged" only when it is true. */
+    const back = await giveBack();
+    return apiError('grok-chat', new Error(`xAI answered ${status}`), 502, 'AI service error', { code: 'UPSTREAM_FAILED', refunded: back !== null });
   } catch (e) {
     const back = billed ? null : await giveBack();   // a throw before the 2xx (network error, the deadline, a non-JSON body)
     const fixed = back ?? usageResult.count;
