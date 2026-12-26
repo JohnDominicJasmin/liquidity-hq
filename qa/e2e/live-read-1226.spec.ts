@@ -57,3 +57,11 @@ for (const tz of ['Asia/Manila', 'America/New_York']) test(`T2 econ calendar in 
 for (const lang of LANGS) test(`T3 /upgrade and /refund text, ${lang}`, async ({ browser }) => {
   for (const p of ['/upgrade', '/refund']) { const t = await textOf(browser, lang, p); const keep = t.split(/(?<=[.!?。])\s+/).filter((s) => /renew|refund|trial|cancel|14|갱신|환불|체험|取消|退款|续订|试用|продл|возврат|пробн|отмен/i.test(s)).slice(0, 12); console.log(`[LIVEREAD] T3 ${lang} ${p} (${t.length} chars), ${keep.length} sentences about renewal / refund / trial:\n  ${keep.join('\n  ').slice(0, 2500)}`); }
 });
+
+/* T4 the SEO explainer rows of 20261225b_labels_public_pages.sql (SEO_ECON_*): T1 found them on /econ-calendar in English but not in ko, zh, ru. Print, per language, the rows' first 60 characters next to whether the page text has them, and the last 700 characters of the page. */
+for (const lang of ['ko', 'zh', 'ru'] as const) test(`T4 /econ-calendar explainer rows, ${lang}`, async ({ browser }) => {
+  const t = await textOf(browser, lang, '/econ-calendar');
+  const mine = rows.filter((r) => r.lang === lang && r.file === '20261225b_labels_public_pages.sql' && /^SEO_ECON_/.test(r.key));
+  for (const r of mine) { const probe = norm(r.text).slice(0, 40); console.log(`[LIVEREAD] T4 ${lang} ${r.key}: whole row on page ${t.includes(norm(r.text))}; first 40 characters on page ${t.includes(probe)}; row starts "${probe}"`); }
+  console.log(`[LIVEREAD] T4 ${lang}: page text ends "${t.slice(-700)}"`);
+});
