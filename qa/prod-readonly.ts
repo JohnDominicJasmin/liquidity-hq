@@ -99,6 +99,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'site-sweep-intl', needs: 'none', note: 'the whole-site sweep, the language pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'site-sweep-hidden', needs: 'none', note: 'the hidden pages: only their redirect and that nothing links to them; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'seo-server-h1', needs: 'none', note: 'raw server HTML of every sitemap page: exactly one h1; GETs only, no browser script run' },
+  { spec: 'live-read-1226', needs: 'none', note: 'signed-out reads of the release text rows on public pages in four languages and of /api/econ-calendar in two time zones; GETs only, nothing clicked or typed' },
   { spec: 'labels-live-check', needs: 'none', note: 'four GETs of /api/labels and one of /api/version, plus the deployed commit\'s lib/labelDefaults.en.json from the public repository; prints counts and key names only; no browser page is opened' },
   { spec: 'lcp-breakdown', needs: 'none', note: 'signed-out LCP element and timing breakdown at 390 px, normal and slow 3G, repeat visit and client-side navigation; GETs only' },
   { spec: 'speed-first-load', needs: 'none', note: 'signed-out first-load size, chunk and initiator checks, chat button, consent banner and an intercepted early error; GETs only' },
