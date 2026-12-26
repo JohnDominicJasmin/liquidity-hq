@@ -29,6 +29,9 @@ const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_
 const IV: Record<string, string> = { '60': '1h', '240': '4h', '15': '15m', '1h': '1h', '4h': '4h', '15m': '15m' };
 const LABELS = JSON.parse(readFileSync('lib/labelDefaults.en.json', 'utf8')) as Record<string, string>;
 const TXT = { target: LABELS.READ_DRAW_TARGET_HIT, stopped: LABELS.READ_DRAW_STOPPED };
+/* the rows a series is served from: the recording, or - for the sleep cells - the recording with the closing candles CONSTRUCTED (row k+1 made to touch the target or the stop); see plan() */
+const MUT: Record<string, Row[]> = {};
+const rowsOf = (sym: string, tf: string): Row[] => MUT[`${sym}|${tf}`] ?? REC[sym][tf];
 const cands = (rows: Row[]) => rows.map((r) => ({ time: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
 const shiftRows = (rows: Row[], sh: number): Row[] => rows.map((r) => [r[0] + sh, r[1], r[2], r[3], r[4], r[5], r[6]] as Row);
 const periodStart = (tfMs: number) => Math.floor(Date.now() / tfMs) * tfMs;
@@ -37,7 +40,7 @@ const usable = (id: string, coin: string, tfMs: number) => { const d = findStrat
 type Call = { ts: number; dir: 'long' | 'short'; entry: number; stop: number; target: number };
 /** the detector's own call on the closed candles, when rows[0..kLast-1] are closed and row kLast is the running candle; null on a wait or without target */
 function callAt(id: string, coin: string, sym: string, tf: string, kLast: number): Call | null {
-  const def = findStrategy(id)!; const tfMs = TF_MS[tf]; const rows = REC[sym][tf].slice(0, kLast + 1); const all = cands(rows);
+  const def = findStrategy(id)!; const tfMs = TF_MS[tf]; const rows = rowsOf(sym, tf).slice(0, kLast + 1); const all = cands(rows);
   const closed = dropForming(all.slice(-candlesWanted(def, tfMs, Date.now())), tfMs, Date.now() - CLOSE_SKEW_MS);   // the running candle is dropped like the page does (the page is re-timed so its last candle runs now)
   const live = all.slice(-candlesWanted(def, tfMs, Date.now())).slice(0, -1);
   const use = closed.length === live.length ? closed : live;
@@ -57,7 +60,7 @@ function statusOf(call: Call, rows: Row[], kLast: number): 'open' | 'target' | '
 const sameCall = (a: Call, b: Call) => a.ts === b.ts && a.dir === b.dir && Math.abs(a.entry - b.entry) < 1e-9 * Math.abs(a.entry) && Math.abs(a.stop - b.stop) < 1e-9 * Math.abs(a.stop) && Math.abs(a.target - b.target) < 1e-9 * Math.abs(a.target);
 const touchesBoth = (call: Call, r: Row) => { const hi = +r[2], lo = +r[3]; return (call.dir === 'long' ? lo <= call.stop && hi >= call.target : hi >= call.stop && lo <= call.target); };
 
-type Pick = { id: string; coin: string; sym: string; tf: string; k: number; call: Call; status: 'open' | 'target' | 'stopped'; both?: boolean; k2?: number; status2?: 'open' | 'target' | 'stopped' };
+type Pick = { rows2?: Row[]; id: string; coin: string; sym: string; tf: string; k: number; call: Call; status: 'open' | 'target' | 'stopped'; both?: boolean; k2?: number; status2?: 'open' | 'target' | 'stopped' };
 const M = 3;   // periods the clock jumps in the sleep cells
 function plan() {
   const want: Record<string, Pick | null> = { S1: null, S2: null, S3: null, S4: null, Z1: null, Z2: null, Z3: null };
@@ -68,8 +71,13 @@ function plan() {
       const mk = (extra: Partial<Pick> = {}): Pick => ({ id, coin, sym, tf, k, call: c, status: st, ...extra });
       if (st === 'open' && !want.S1) want.S1 = mk(); if (st === 'target' && !want.S2) want.S2 = mk(); if (st === 'stopped' && !want.S3) want.S3 = mk();
       if (!want.S4 && st === 'stopped') { for (let i = 0; i <= k; i++) if (rows[i][0] > c.ts && touchesBoth(c, rows[i])) { want.S4 = mk({ both: true }); break; } }
-      const c2 = calls[k + M]; if (c2 && sameCall(c, c2)) { const st2 = statusOf(c2, rows, k + M);
-        if (st === 'open' && st2 === 'target' && !want.Z1) want.Z1 = mk({ k2: k + M, status2: st2 }); if (st === 'open' && st2 === 'stopped' && !want.Z2) want.Z2 = mk({ k2: k + M, status2: st2 }); if (st === 'open' && st2 === 'open' && !want.Z3) want.Z3 = mk({ k2: k + M, status2: st2 }); }
+      /* THE SLEEP CELLS ARE BUILT: the recording is cut at candle k (the call is open), then the M candles of the sleep arrive. Z1 / Z2: candle k+1 is made to touch the target / the stop (its other prices kept); Z3: the recording as it is. The cell stands only when the detector gives the SAME call after the sleep and the written rule gives the wanted status on those rows. */
+      if (st === 'open' && k + M < rows.length) for (const kind of ['Z1', 'Z2', 'Z3'] as const) { if (want[kind]) continue;
+        const rows2 = rows.map((x) => [...x] as Row); const r1 = rows2[k + 1]; const hi = +r1[2], lo = +r1[3];
+        if (kind !== 'Z3') { const lvl = kind === 'Z1' ? c.target : c.stop; const up = lvl > c.entry; if (up) r1[2] = String(Math.max(hi, lvl)); else r1[3] = String(Math.min(lo, lvl)); }
+        MUT[`${sym}|${tf}`] = rows2; let c2: Call | null = null; try { c2 = callAt(id, coin, sym, tf, k + M); } finally { delete MUT[`${sym}|${tf}`]; }
+        const exp = kind === 'Z1' ? 'target' : kind === 'Z2' ? 'stopped' : 'open';
+        if (c2 && sameCall(c, c2) && statusOf(c2, rows2, k + M) === exp) want[kind] = mk({ k2: k + M, status2: exp, rows2 }); }
       if (Object.values(want).every(Boolean)) break outer; } }
   return want;
 }
@@ -92,7 +100,7 @@ test('A6: the box status on a closing candle and after sleep', async ({ browser 
   let cur: { sym: string; tf: string; last: number; sh: number } | null = null;
   /* a socket that OPENS and says nothing: the page's reconnect after the sleep can then run its gap backfill from the served klines (a closed socket would never open); it sends no 24 h figures, so the running candle is the served one */
   await page.routeWebSocket(/.*/, () => { /* open, silent */ });
-  const served = (symbol: string, iv: string): Row[] | undefined => { const full = REC[symbol]?.[iv]; if (!full) return undefined; if (!cur || cur.tf !== iv) return full; const lastTime = REC[cur.sym][iv][cur.last][0]; return shiftRows(full.filter((r) => r[0] <= lastTime), cur.sh); };
+  const served = (symbol: string, iv: string): Row[] | undefined => { const full = symbol === cur?.sym && iv === cur?.tf ? rowsOf(symbol, iv) : REC[symbol]?.[iv]; if (!full) return undefined; if (!cur || cur.tf !== iv) return full; const lastTime = REC[cur.sym][iv][cur.last][0]; return shiftRows(full.filter((r) => r[0] <= lastTime), cur.sh); };
   await page.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const iv = IV[q.get('interval') ?? '']; const symbol = q.get('symbol') ?? ''; const full = iv ? served(symbol, iv) : undefined;
     if (!full) return r.fallback(); const end = q.get('end') ? Number(q.get('end')) : Infinity; const slice = full.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500));
@@ -107,7 +115,7 @@ test('A6: the box status on a closing candle and after sleep', async ({ browser 
     return { n: box.length, status: b?.extendData?.status ?? null, grey: b?.extendData?.grey ?? null, anchor: pts[0]?.timestamp ?? null, e: pts[0]?.value ?? null, tg: pts[1]?.value ?? null, st: pts[2]?.value ?? null, lastBar: s.candles.at(-1)?.timestamp ?? null, call, p }; };
   const wantTxt = (s: 'open' | 'target' | 'stopped') => (s === 'open' ? '' : TXT[s]);
   async function load(p: Pick, k: number) {
-    const tfMs = TF_MS[p.tf]; const sh = periodStart(tfMs) - REC[p.sym][p.tf][k][0]; cur = { sym: p.sym, tf: p.tf, last: k, sh };
+    const tfMs = TF_MS[p.tf]; const sh = periodStart(tfMs) - REC[p.sym][p.tf][k][0]; cur = { sym: p.sym, tf: p.tf, last: k, sh };   // (for Z1 / Z2 the series is the constructed one after the sleep, the recording before it)
     await page.evaluate(() => { (window as unknown as { __skew?: number }).__skew = 0; }).catch(() => {}); await gotoSignedIn(page, `/arena?coin=${p.coin}&tf=${p.tf}`); await page.waitForTimeout(8000);
     expect(await enabledStrategyIds(page), `${p.id} is not offered on ${p.coin} ${p.tf}`).toContain(p.id); await pickStrategy(page, p.id); await page.waitForTimeout(6000);
   }
@@ -128,11 +136,12 @@ test('A6: the box status on a closing candle and after sleep', async ({ browser 
       await load(p, p.k); await check(`${c} before sleep`, p, 'open', p.k);
       const tfMs = TF_MS[p.tf]; const sh2 = periodStart(tfMs) + M * tfMs - REC[p.sym][p.tf][p.k2!][0];
       await page.evaluate(() => { const w = window as unknown as { __vis: string }; w.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(1500);
-      cur = { sym: p.sym, tf: p.tf, last: p.k2!, sh: sh2 };   // the served series now holds the 3 candles of the sleep
+      MUT[`${p.sym}|${p.tf}`] = p.rows2!; cur = { sym: p.sym, tf: p.tf, last: p.k2!, sh: sh2 };   // the served series now holds the candles of the sleep (candle k+1 built to touch the level for Z1 / Z2)
       await page.evaluate((ms) => { const w = window as unknown as { __skew: number; __vis: string }; w.__skew += ms; w.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }, M * tfMs); await page.waitForTimeout(15_000);
       await check(`${c} after sleep`, { ...p, call: p.call }, p.status2!, p.k2!);
       if (c !== 'Z3') { await load(p, p.k2!); const v = await read(p, p.call); say('Z4 CONTROL fresh load', (v.status ?? '') === wantTxt(p.status2!), `${c}: a fresh page load on the same series says ${JSON.stringify(v.status)}, expected ${JSON.stringify(wantTxt(p.status2!))}`); }
+      delete MUT[`${p.sym}|${p.tf}`];   // the next cell starts from the recording
     }
-  } finally { await ctx.close().catch(() => {}); }
+  } finally { for (const k of Object.keys(MUT)) delete MUT[k]; await ctx.close().catch(() => {}); }
   expect(bad, 'the box status differs from the written rule').toEqual([]);
 });
