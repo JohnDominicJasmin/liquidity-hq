@@ -55,10 +55,12 @@ export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, p
     const base = baseRef.current;
     if (base.key !== key) {                      // a new coin or timeframe: start over, remember, never ping
       baseRef.current = { key, id: loading ? undefined : id, newest: loading ? null : signalTsOf(id) };
+      /* Row 216: the reading clock starts over with the new chart; the old chart's last reading must not make the first real signal here look late. */
+      lastReadingAtRef.current = loading ? null : Date.now();
       return;
     }
     if (base.id === undefined) {                 // still waiting for the first finished reading
-      if (!loading) { base.id = id; base.newest = signalTsOf(id); }
+      if (!loading) { base.id = id; base.newest = signalTsOf(id); lastReadingAtRef.current = Date.now(); }
       return;
     }
     if (loading) return;                          // row 216: a loading state (also the one after a wake) is not a reading
