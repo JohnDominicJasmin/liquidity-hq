@@ -192,7 +192,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'legacy-abortsignal', needs: 'pro', note: 'removes AbortSignal.timeout/any in the page to mimic an old Safari, then loads /arena as fixture A and reads the plan; reads only' },
   { spec: 'arena-phone-toolbar-3570', needs: 'none', note: 'the phone Arena header buttons, chart toolbar lists and Back at 390 / 360 and the price header at 320-430 (#3570); signed out, taps only the page\'s own list buttons and Back, exchange prices stood in in the browser, nothing written' },
   { spec: 'arena-overflow-probe', needs: 'free', note: 'measures layout only - reads scrollWidth and element rects, writes nothing; sets its own 390x844 viewport and samples at 600ms and 4.6s, so 16 page loads' },
-  { spec: 'arena-gate-a5', needs: 'none', note: 'signed out, reads the Arena and the public market data of Bybit; writes nothing' },
+  { spec: 'arena-gate-a5', needs: 'none', note: 'signed out, reads the Arena and the public market data of Coinbase and Hyperliquid; writes nothing' },
 ];
 
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
