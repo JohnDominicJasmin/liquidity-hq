@@ -53,7 +53,7 @@ test('A3: the Quick read and the chat know what is picked', async ({ browser }) 
     await clearSavedStrategyOfA(); await gotoSignedIn(page, '/arena?coin=sol&tf=15m'); await page.waitForTimeout(8000);
     { const t = await quick(page); const s = strat(t); say('Q3 let the read choose', s.check && !s.picked, `STRATEGY CHECK block present, THE TRADER'S STRATEGY absent; sol named ${/\bsol\b/i.test(t)}, 15m named ${/\b15m\b/i.test(t)}`); }
     /* the chat */
-    await pickStrategy(page, A); await page.waitForTimeout(4000); await page.locator('[data-testid="grok-launcher"]').first().click({ timeout: 15_000 });
+    await pickStrategy(page, A); await page.waitForTimeout(4000); await page.locator('[data-testid^="arena-ask-"]:visible').first().click({ timeout: 15_000 });   /* the floating launcher is not drawn on /arena at any width: the page carries its own Ask AI button */
     const ta = page.locator('[data-testid="grok-panel"] textarea').first(); await ta.waitFor({ state: 'visible', timeout: 15_000 }); await ta.fill('What does the chart say right now?'); const n = count(); await page.locator('[data-testid="grok-panel"] .gchat-send').first().click();
     const e = await nextRequest(n, 90_000); say('C1 CONTROL request', !!e, 'the chat sent a request to the stand-in');
     if (e) { const t = textOf(e); console.log(`[A3] C1 lines about the chart: ${JSON.stringify(t.split('\n').filter((l) => /strateg|timeframe|picked/i.test(l)).slice(0, 6).map((l) => l.slice(0, 160)))}`);
