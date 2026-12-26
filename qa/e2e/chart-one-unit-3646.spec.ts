@@ -27,7 +27,12 @@ async function arm(page: Page, sym: { bybit: string; binance: string }, perToken
   await page.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const s = q.get('symbol') ?? '';
     if (s.toUpperCase() === sym.bybit.toUpperCase() || s.toUpperCase() === sym.binance.toUpperCase()) {
-      if (q.get('source') === 'bybit') return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'refused' }) });
+      if (q.get('source') === 'bybit') {
+        /* the FIRST page of history is refused for our server; an OLDER page (it carries an end time) is answered, in Bybit's own unit (the 1000x / 10000x price), as the real venue does once it answers at all */
+        if (!q.get('end')) return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'refused' }) });
+        const e = Number(q.get('end')); const n = Math.min(300, Number(q.get('limit') ?? 300)); const old = rowsEndingAt(Math.min(e, hist - 400 * TF), n, liveUnit).filter((x) => (x[0] as number) <= e);
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: s, list: old.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
+      }
       if (!/^(60|1h)$/i.test(q.get('interval') ?? '')) return r.fallback();
       const end = q.get('end') ? Number(q.get('end')) : hist; const rows = rowsEndingAt(Math.min(end, hist), Math.min(300, Number(q.get('limit') ?? 500)), perToken).filter((x) => (x[0] as number) <= end);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
@@ -48,6 +53,9 @@ async function arm(page: Page, sym: { bybit: string; binance: string }, perToken
   });
   await page.routeWebSocket(/^(?!.*stream\.(bybit|bytick)\.com).*$/, (ws) => { void ws.close(); });
 }
+/** the klinecharts instance, found through React's fiber (the same way the old one-unit spec reads it) */
+const probe = (page: Page) => page.evaluate(() => { const w = window as unknown as { __uChart?: () => unknown }; w.__uChart = () => { const el = document.querySelector('.klc-canvas') as HTMLElement | null; if (!el) return null; const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$')); if (!key) return null; let f = (el as unknown as Record<string, unknown>)[key] as { memoizedState?: unknown; return?: unknown } | null; while (f) { let s = f.memoizedState as { memoizedState?: { current?: { getOverlays?: unknown } } | null; next?: unknown } | null; let n = 0; while (s && n < 300) { const q = s.memoizedState; if (q && typeof q === 'object' && q.current && typeof q.current.getOverlays === 'function') return q.current; s = s.next as typeof s; n++; } f = f.return as typeof f; } return null; }; });
+const rangeOf = (page: Page) => page.evaluate(() => { const c = (window as unknown as { __uChart?: () => { getVisibleRange?: () => { from: number; to: number; realFrom: number; realTo: number }; getDataList: () => unknown[] } | null }).__uChart?.(); if (!c) return null; const v = c.getVisibleRange?.(); return { from: v?.from ?? -1, realFrom: v?.realFrom ?? -1, to: v?.to ?? -1, n: c.getDataList().length }; });
 const closes = async (page: Page) => (await seam(page))?.candles.map((c) => c.close) ?? [];
 const worstStep = (c: number[]) => c.reduce((m, v, i) => (i === 0 || !(c[i - 1] > 0) ? m : Math.max(m, Math.abs(v / c[i - 1] - 1))), 0);
 
@@ -64,11 +72,14 @@ for (const [coin, sym, perToken, liveUnit, lo, hi] of [
       expect(c.length, 'CONTROL: the chart holds candles').toBeGreaterThan(50);
       const bad = c.filter((v) => !(v >= lo && v <= hi)); expect(bad.slice(0, 5), `${bad.length} candles are not in the one unit (want ${lo} to ${hi})`).toEqual([]);
       const last = c[c.length - 1], prev = c[c.length - 2]; expect(Math.abs(last / prev - 1), `the live candle ${last} sits ${(Math.abs(last / prev - 1) * 100).toFixed(1)} % from the one before it ${prev}`).toBeLessThan(0.05);
-      /* scroll-back: drag the chart to the right (older candles) until it asks for an older page */
-      const chart = page.locator('[data-arena-part="chart"]').first(); const box = (await chart.boundingBox())!; const before = c.length;
-      for (let i = 0; i < 14; i++) { await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.4, { steps: 12 }); await page.mouse.up(); await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4); await page.mouse.wheel(-2500, 0); await page.waitForTimeout(1_500); }
+      /* scroll-back: the chart is pulled to its OLDEST candle (a jump to data index 0 through the chart instance, then wheel and drag as a person would), the first visible index is printed, and the requests with an end time are counted */
+      await probe(page); const olderReqs: string[] = []; page.on('request', (rq) => { if (/\/api\/market\/klines\?/.test(rq.url()) && /[?&]end=/.test(rq.url())) olderReqs.push(rq.url()); });
+      const chart = page.locator('[data-arena-part="chart"]').first(); const box = (await chart.boundingBox())!; const before = c.length; const r0 = await rangeOf(page);
+      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4); await page.mouse.wheel(0, 1200); await page.waitForTimeout(800);   // zoom out
+      for (let i = 0; i < 6; i++) { await page.evaluate(() => { const c = (window as unknown as { __uChart?: () => { scrollToDataIndex?: (i: number) => void; scrollByDistance?: (d: number) => void } | null }).__uChart?.(); c?.scrollToDataIndex?.(0); }); await page.waitForTimeout(1_200); await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.4, { steps: 12 }); await page.mouse.up(); await page.waitForTimeout(1_200); }
+      const r1 = await rangeOf(page); say(`${coin}: visible range before ${JSON.stringify(r0)}, after ${JSON.stringify(r1)}; requests with an end time: ${olderReqs.length}${olderReqs[0] ? ' (first: ' + olderReqs[0].replace(/^.*\/api/, '/api') + ')' : ''}`);
       await page.waitForTimeout(3_000); c = await closes(page); say(`${coin}: after scroll-back ${c.length} candles (was ${before}); largest step between neighbours ${(worstStep(c) * 100).toFixed(1)} %; range ${Math.min(...c)} to ${Math.max(...c)}`);
-      if (c.length > before) { expect(worstStep(c), 'a jump between two neighbouring candles after scroll-back').toBeLessThan(0.15); expect(c.filter((v) => !(v >= lo && v <= hi)).length, 'older candles in another unit').toBe(0); } else say(`${coin}: NOT MEASURED: the chart asked for no older page when dragged or wheeled in this harness (the older-page path is pinned in the unit cells: the one conversion is the Binance history; older pages arrive in the Bybit unit and are not converted)`);
+      if (c.length > before) { expect(worstStep(c), 'a jump between two neighbouring candles after scroll-back').toBeLessThan(0.15); expect(c.filter((v) => !(v >= lo && v <= hi)).length, 'older candles in another unit').toBe(0); } else say(`${coin}: NO OLDER CANDLES: the first visible index is ${r1?.realFrom ?? r1?.from} of ${r1?.n} candles (0 = the oldest candle is on the screen) and the chart sent ${olderReqs.length} requests with an end time`);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
