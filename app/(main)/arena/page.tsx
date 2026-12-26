@@ -1269,11 +1269,15 @@ function ArenaContent() {
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
   }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Row 203: this visit's coin and timeframe, kept once the page has seeded from the account (before that the state holds placeholders). */
+  /* Row 203: this visit's coin and timeframe, kept once the page has seeded from the account (before that the state holds placeholders).
+     While the plan is not known yet (loading, or a read that failed), a coin outside the Free list is kept as locked, so it is not brought back:
+     if the person leaves before the plan arrives, the next opening falls back to the saved default coin. Once the plan is known the entry is
+     written again with the real answer. */
+  const visitCoinLocked = coinLocked || ((signalPlan === 'pending' || signalPlan === null) && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin));
   useEffect(() => {
     if (settingsLoadStatus !== 'ready' || !arenaInitRef.current) return;
-    writeArenaVisit({ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp(settings.default_coin, settings.default_tf), uid: user?.id ?? null, coinLocked });
-  }, [selectedCoin, readTf, settingsLoadStatus, settings.default_coin, settings.default_tf, user?.id, coinLocked]);
+    writeArenaVisit({ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp(settings.default_coin, settings.default_tf), uid: user?.id ?? null, coinLocked: visitCoinLocked });
+  }, [selectedCoin, readTf, settingsLoadStatus, settings.default_coin, settings.default_tf, user?.id, visitCoinLocked]);
 
   /* ── Pro gate: fast timeframes ──
      Intercepts every timeframe switch (chart toolbar buttons come through
