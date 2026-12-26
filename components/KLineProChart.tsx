@@ -1868,7 +1868,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                                    document.documentElement.getAttribute('data-theme') !== 'light');
             const color = ink.bg;
             const rightX = (bounding?.width ?? 9999);
-            const labelY = srTagLayout(chartRef.current, srTagPricesRef.current).get(price) ?? (y - 3 - (labelYOffset ?? 0));
+            const labelY = srTagLayout(chart, srTagsOf(chart)).get(price) ?? (y - 3 - (labelYOffset ?? 0));
             return [
               {
                 type: 'line',
