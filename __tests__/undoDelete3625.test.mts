@@ -35,16 +35,16 @@ const LIMITS = load('lib/ownRowLimits.ts', {}) as { ACTIVE_ALERT_CAP: number; li
 const BODY = load('lib/requestBody.ts', {}) as { BODY_CAPS: Record<string, number>; readJsonCapped: unknown };
 
 /* ---------- a recording fake database for the user client ---------- */
-type Call = { table: string; op: 'select' | 'update' | 'delete' | 'insert'; patch?: Record<string, unknown>; row?: Record<string, unknown>; eq: Array<[string, unknown]>; is: Array<[string, unknown]>; head?: boolean };
+type Call = { table: string; op: 'select' | 'update' | 'delete' | 'insert'; patch?: Record<string, unknown>; row?: Record<string, unknown>; eq: Array<[string, unknown]>; is: Array<[string, unknown]>; in: Array<[string, unknown]>; head?: boolean };
 function fake(respond: (c: Call) => { data?: unknown; error?: unknown; count?: number }) {
   const calls: Call[] = [];
   const from = (table: string) => {
-    const c: Call = { table, op: 'select', eq: [], is: [] };
+    const c: Call = { table, op: 'select', eq: [], is: [], in: [] };
     const run = () => { calls.push(c); return Promise.resolve(respond(c)); };
     const b: Record<string, unknown> = {
       select: (_cols?: string, opts?: { head?: boolean }) => { if (opts?.head) c.head = true; return b; },
       update: (p: Record<string, unknown>) => { c.op = 'update'; c.patch = p; return b; }, delete: () => { c.op = 'delete'; return b; }, insert: (r: Record<string, unknown>) => { c.op = 'insert'; c.row = r; return b; },
-      eq: (k: string, v: unknown) => { c.eq.push([k, v]); return b; }, is: (k: string, v: unknown) => { c.is.push([k, v]); return b; }, limit: () => b, order: () => b,
+      eq: (k: string, v: unknown) => { c.eq.push([k, v]); return b; }, is: (k: string, v: unknown) => { c.is.push([k, v]); return b; }, in: (k: string, v: unknown) => { c.in.push([k, v]); return b; }, limit: () => b, order: () => b,
       maybeSingle: () => run(), single: () => run(), then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => run().then(res, rej),
     };
     return b;
@@ -118,6 +118,8 @@ test('A4. the UPDATE carries the alert id, the caller, active = false and trigge
   assert.ok(u.eq.some(([k, v]) => k === 'id' && v === 'a1'), 'no .eq(id)'); assert.ok(u.eq.some(([k, v]) => k === 'user_id' && v === UID), 'no .eq(user_id, caller)');
   assert.ok(u.eq.some(([k, v]) => k === 'active' && v === false), `no .eq(active, false): a live alert could be "restored": ${JSON.stringify(u.eq)}`);
   assert.ok(u.is.some(([k, v]) => k === 'triggered_at' && v === null), 'no .is(triggered_at, null): a fired alert (history) could be restored');
+  /* b6d1fabc8 (PM): an alert the run switched off itself because its coin is no longer covered is not brought back */
+  assert.ok(u.in.some(([k, v]) => k === 'coin' && Array.isArray(v) && (v as string[]).includes('btc')), `no .in(coin, COINS): an alert for a coin the run no longer covers could be restored: ${JSON.stringify(u.in)}`);
 });
 
 test('A5. 409 NOT_RESTORABLE when no row changed, { ok: true } when one did', async () => {
