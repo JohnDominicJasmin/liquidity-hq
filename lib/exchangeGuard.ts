@@ -125,8 +125,8 @@ interface ExchangeState {
   recent: number[]; weight: number; weightMinute: number;
   /** Hyperliquid only (row 204): the weight of each request of the last minute, for the weight budget. */
   hlSpent?: Array<{ t: number; w: number; candle: boolean }>;
-  /** Hyperliquid only: how many requests are waiting for weight right now. */
-  hlWaiting?: number;
+  /** Hyperliquid only: how many candle reads, and how many other requests, are waiting for weight right now. */
+  hlWaitingCandle?: number; hlWaitingOther?: number;
   trips: number; refused: number; lastEvidenceAt: number;
   lastTrip: { status: number; at: string; kind: string; body: string } | null;
   /** What opened the running stop: a 429 that named its own wait ('retry-after') or a ban. Memory only; a stop restored from the store counts as a ban. */
@@ -298,24 +298,30 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
   /* Only on the running server, like Bybit's per-second cap below: unit tests stop the clock, and a wait on a stopped clock never ends. */
   if (ex === 'hyperliquid' && serving()) {
     const spent = (s.hlSpent ??= []);
-    /* A BOUNDED WAIT (row 204): at most HL_MAX_WAITING requests wait for weight at once, and each waits at most WAIT_TIMEOUT_MS in total from here. */
-    if ((s.hlWaiting ?? 0) >= HL_MAX_WAITING) { s.refused++; throw new HttpStatusError(429, 'hyperliquid: too many requests waiting for weight'); }
+    /* A BOUNDED WAIT (row 204), and only for a request that really has to wait: room is checked first, so a request that fits never meets the cap.
+       Candle reads and the others wait in separate counts of at most HL_MAX_WAITING each, so waiting candle reads can never take the places of the price
+       backup or the market snapshot. Each waits at most WAIT_TIMEOUT_MS in total from here. */
     const deadline = Date.now() + WAIT_TIMEOUT_MS;
-    s.hlWaiting = (s.hlWaiting ?? 0) + 1;
+    const waitKey: 'hlWaitingCandle' | 'hlWaitingOther' = candle ? 'hlWaitingCandle' : 'hlWaitingOther';
+    let waiting = false;
     try {
-    for (;;) {
-      const t = Date.now();
-      while (spent.length && t - spent[0].t >= 60_000) spent.shift();
-      const used = spent.reduce((a, x) => a + x.w, 0);
-      const usedCandles = spent.reduce((a, x) => a + (x.candle ? x.w : 0), 0);
-      /* A candle snapshot also fits inside the candle share, so the price backup and the market snapshot always keep the rest of the minute. */
-      if (used + weight <= HL_WEIGHT_BUDGET_PER_MIN && (!candle || usedCandles + weight <= HL_CANDLE_WEIGHT_MAX_PER_MIN)) { spent.push({ t, w: weight, candle }); return; }
-      /* The oldest weight leaves the window first; a wait longer than a caller would sit through is a refusal, said as one (429), never a hang. */
-      const wait = 60_000 - (t - spent[0].t) + 5;
-      if (t + wait > deadline) { s.refused++; throw new HttpStatusError(429, `hyperliquid: weight budget spent this minute (${used} of ${HL_WEIGHT_BUDGET_PER_MIN})`); }
-      await sleep(wait);
-    }
-    } finally { s.hlWaiting = Math.max(0, (s.hlWaiting ?? 1) - 1); }
+      for (;;) {
+        const t = Date.now();
+        while (spent.length && t - spent[0].t >= 60_000) spent.shift();
+        const used = spent.reduce((a, x) => a + x.w, 0);
+        const usedCandles = spent.reduce((a, x) => a + (x.candle ? x.w : 0), 0);
+        /* A candle snapshot also fits inside the candle share, so the price backup and the market snapshot always keep the rest of the minute. */
+        if (used + weight <= HL_WEIGHT_BUDGET_PER_MIN && (!candle || usedCandles + weight <= HL_CANDLE_WEIGHT_MAX_PER_MIN)) { spent.push({ t, w: weight, candle }); return; }
+        if (!waiting) {
+          if ((s[waitKey] ?? 0) >= HL_MAX_WAITING) { s.refused++; throw new HttpStatusError(429, 'hyperliquid: too many requests waiting for weight'); }
+          s[waitKey] = (s[waitKey] ?? 0) + 1; waiting = true;
+        }
+        /* The oldest weight leaves the window first; a wait longer than a caller would sit through is a refusal, said as one (429), never a hang. */
+        const wait = 60_000 - (t - spent[0].t) + 5;
+        if (t + wait > deadline) { s.refused++; throw new HttpStatusError(429, `hyperliquid: weight budget spent this minute (${used} of ${HL_WEIGHT_BUDGET_PER_MIN})`); }
+        await sleep(wait);
+      }
+    } finally { if (waiting) s[waitKey] = Math.max(0, (s[waitKey] ?? 1) - 1); }
   }
   if (ex === 'binance' && s.weightMinute === minuteOf(now) && s.weight >= BINANCE_WEIGHT_SOFT_LIMIT) {
     const wait = (minuteOf(now) + 1) * 60_000 - now + 250;
