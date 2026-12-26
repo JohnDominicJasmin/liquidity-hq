@@ -114,12 +114,13 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
         <span className="cms-strip-item">
           <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_OI_LABEL_TF', oiWin)}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI_TF', oiWin)}</span></Tip></span>
           {/* ON PHONES (<= 640 px) A MISSING OPEN INTEREST READS N/A (PM, 2026-12-26): "OI (15m) Unavailable" broke the one-row line at 390 and moved the chart 18.5 px when the answer
-              landed (#3591 added the window). The short form is the verdict row's own N/A; screen readers still get the full words; wider screens and the Market tab's cards keep them. */}
+              landed (#3591 added the window). The short form is the verdict row's own N/A; screen readers still get the full words; wider screens and the Market tab's cards keep them.
+              A missing funding rate (below) reads the same way. */}
           <b className="cms-strip-val" style={{ color: oiMeta ? oiMeta.col : oi1hCol }}>{!oi1h.loading && oi1h.pct != null ? oi1hPctStr : oi1h.loading ? <ReadingGap loading /> : oi1h.reason === 'short-window' ? <><span className="cms-oi-long">{t('COIN_MARKET_SNAPSHOT_OI_1H_SHORT_WINDOW')}</span><span className="cms-oi-short"><span aria-hidden="true">{t('ARENA_VERDICT_UNAVAILABLE_SHORT')}</span><span className="sr-only">{t('COIN_MARKET_SNAPSHOT_OI_1H_SHORT_WINDOW')}</span></span></> : <><span className="cms-oi-long"><ReadingGap loading={false} /></span><span className="cms-oi-short"><span aria-hidden="true">{t('ARENA_VERDICT_UNAVAILABLE_SHORT')}</span><span className="sr-only">{t('ARENA_SCANNER_UNAVAILABLE')}</span></span></>}</b>
         </span>
         <span className="cms-strip-item">
           <span className="cms-strip-label"><Tip text={t(fr != null ? FUNDING_TIP_KEY[classifyFunding(fr).band] : 'COIN_MARKET_SNAPSHOT_FUNDING_TOOLTIP')}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_FUNDING_LABEL')}</span><span className="cms-lbl-short">{t('ARENA_PHONE_FUNDING')}</span></Tip></span>
-          <b className="cms-strip-val" style={{ color: frCol }}>{frPct != null ? (frPct >= 0 ? '+' : '') + frPct.toFixed(4) + '%' : <ReadingGap loading={store.scannerFeed.universe === 'pending'} />}</b>
+          <b className="cms-strip-val" style={{ color: frCol }}>{frPct != null ? (frPct >= 0 ? '+' : '') + frPct.toFixed(4) + '%' : store.scannerFeed.universe === 'pending' ? <ReadingGap loading /> : <><span className="cms-oi-long"><ReadingGap loading={false} /></span><span className="cms-oi-short"><span aria-hidden="true">{t('ARENA_VERDICT_UNAVAILABLE_SHORT')}</span><span className="sr-only">{t('ARENA_SCANNER_UNAVAILABLE')}</span></span></>}</b>
         </span>
         {extra && <span className="cms-strip-item cms-strip-extra">{extra}</span>}
       </div>

@@ -10922,6 +10922,13 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-mkt-strip .cms-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 2px; column-gap: 12px; min-height: 36px; align-content: start; }
   .arena-mkt-strip .cms-strip-item:nth-child(even) { justify-self: end; }
 }
+/* 381 TO 411 PX: THE ONE ROW KEEPS THE TIMEFRAME (PM, 2026-12-26, the owner's approved 390 picture is one row with "OI (4h)"). "(15m)" and "(30m)" are a few px wider than "(4h)"
+   and broke the row at 384 and 390. Only the MINIMUM space shrinks (between items 10 to 6 px, inside an item 5 to 4 px): the row is spread with space-between, so where there is
+   room it looks as in the picture. */
+@media (min-width: 381px) and (max-width: 411px) {
+  .arena-mkt-strip .cms-strip { column-gap: 6px; }
+  .arena-mkt-strip .cms-strip-item { gap: 4px; }
+}
 /* PHONES (up to 640 px): the toolbar is ONE row: timeframes (the four less-used ones behind "More"), Layers, Full screen. No row-count flips, so nothing below it moves. */
 @media (max-width: 640px) {
   .arena-term-wrap .klc-toolbar { flex-wrap: nowrap; min-height: 46px !important; align-content: center; padding-left: 4px; padding-right: 4px; gap: 2px; overflow: visible; }
