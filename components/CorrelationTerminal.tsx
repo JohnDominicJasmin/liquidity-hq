@@ -215,17 +215,18 @@ export default function CorrelationTerminal() {
     const id = setTimeout(() => { retryRef.current = true; setRetryTick(n => n + 1); }, 120_000);
     return () => clearTimeout(id);
   }, [loading, rets, retryTick]);
-  useEffect(() => {
-    const id = setInterval(() => { if (!document.hidden) { retryRef.current = true; setRetryTick(n => n + 1); } }, 10 * 60_000);
-    return () => clearInterval(id);
-  }, []);
-  useRefetchOnResume(() => { retryRef.current = true; setRetryTick(n => n + 1); }, 60_000);
   /* A FROZEN 10-MINUTE TIMER IS WOKEN (the row 216 helper, lib/candleWake.ts): where timers stand still (a phone, a frozen tab, a laptop that woke with the
      tab in front, which fires no resume event) the matrix was not read again until the interval ran. The next read is due 10 minutes after the last one;
-     once that is 15 s past, the matrix is read again (visible tab only, like the interval). */
+     once that is 15 s past, the matrix is read again (visible tab only, like the interval). ONE READ PER RETURN: the interval, the resume re-read and
+     the wake check all go through readAgain, which moves the due time forward BEFORE the tick, so whichever comes first silences the others. */
   const corrDueRef = useRef<number>(Date.now() + 10 * 60_000);
-  useEffect(() => { corrDueRef.current = Date.now() + 10 * 60_000; }, [retryTick]);
-  useEffect(() => wakeWhenOverdue(() => corrDueRef.current, () => { if (!document.hidden) { retryRef.current = true; setRetryTick(n => n + 1); } }), []);
+  const readAgain = () => { corrDueRef.current = Date.now() + 10 * 60_000; retryRef.current = true; setRetryTick(n => n + 1); };
+  useEffect(() => {
+    const id = setInterval(() => { if (!document.hidden && Date.now() >= corrDueRef.current - 30_000) readAgain(); }, 10 * 60_000);
+    return () => clearInterval(id);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- readAgain only touches refs and a state setter
+  useRefetchOnResume(() => { if (Date.now() >= corrDueRef.current - 9 * 60_000) readAgain(); }, 60_000);   // not when a read began within the last minute
+  useEffect(() => wakeWhenOverdue(() => corrDueRef.current, () => { if (!document.hidden) readAgain(); }), []);   // eslint-disable-line react-hooks/exhaustive-deps -- as above
 
   const matrix: (number | null)[][] = COINS.map((a, i) =>
     COINS.map((b, j) => {

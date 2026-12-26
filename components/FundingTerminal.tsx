@@ -381,16 +381,18 @@ export default function FundingTerminal() {
   /* THE FUNDING HISTORY IS READ AGAIN (bounty hunt, PM 2026-12-10): it was read once per visit, so the averages, sparklines and the detail chart kept their old window for as long as the page stayed
      open or the device slept. A new funding point lands every 8 hours; it is re-read every 30 minutes while the tab is visible and on coming back after 5 minutes away. */
   const [histTick, setHistTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => { if (!document.hidden) setHistTick(n => n + 1); }, 30 * 60_000);
-    return () => clearInterval(id);
-  }, []);
-  useRefetchOnResume(() => setHistTick(n => n + 1), 5 * 60_000);
   /* A FROZEN 30-MINUTE TIMER IS WOKEN (the row 216 helper, lib/candleWake.ts): the next history read is due 30 minutes after the last one; once that is
-     15 s past (a laptop that woke with the tab in front fires no resume event), it is read again (visible tab only, like the interval). */
+     15 s past (a laptop that woke with the tab in front fires no resume event), it is read again (visible tab only, like the interval). ONE READ PER
+     RETURN: the interval, the resume re-read and the wake check all go through readHistAgain, which moves the due time forward BEFORE the tick, so
+     whichever comes first silences the others. */
   const histDueRef = useRef<number>(Date.now() + 30 * 60_000);
-  useEffect(() => { histDueRef.current = Date.now() + 30 * 60_000; }, [histTick]);
-  useEffect(() => wakeWhenOverdue(() => histDueRef.current, () => { if (!document.hidden) setHistTick(n => n + 1); }), []);
+  const readHistAgain = () => { histDueRef.current = Date.now() + 30 * 60_000; setHistTick(n => n + 1); };
+  useEffect(() => {
+    const id = setInterval(() => { if (!document.hidden && Date.now() >= histDueRef.current - 60_000) readHistAgain(); }, 30 * 60_000);
+    return () => clearInterval(id);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- readHistAgain only touches a ref and a state setter
+  useRefetchOnResume(() => { if (Date.now() >= histDueRef.current - 25 * 60_000) readHistAgain(); }, 5 * 60_000);   // not when a read began within the last 5 minutes
+  useEffect(() => wakeWhenOverdue(() => histDueRef.current, () => { if (!document.hidden) readHistAgain(); }), []);   // eslint-disable-line react-hooks/exhaustive-deps -- as above
 
   useEffect(() => {
     let cancelled = false;
