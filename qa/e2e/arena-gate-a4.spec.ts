@@ -63,12 +63,16 @@ for (const kind of ['quick', 'deep'] as const) {
 const FAILS: Array<[string, Record<string, unknown>, number]> = [['cut', { mode: 'cut' }, 45_000], ['empty', { mode: 'empty' }, 45_000], ['contradict', { mode: 'contradict' }, 45_000], ['down', { mode: 'down' }, 45_000], ['netfail', { mode: 'netfail' }, 45_000], ['slow', { mode: 'slow', delayMs: 300_000 }, 130_000]];
 for (const kind of ['quick', 'deep'] as const) for (const [name, mode, waitMs] of FAILS) {
   test(`F ${kind} ${name}: a plain message, no half read, the use given back, the chart unchanged`, async ({ browser }) => {
-    test.setTimeout(name === 'slow' ? 420_000 : 240_000); setMode(mode); const { ctx, page } = await open(browser);
+    test.setTimeout(name === 'slow' ? 420_000 : 240_000); setMode(mode); const { ctx, page } = await open(browser); const replies: boolean[] = [];
+    page.on('response', async (r) => { if (/\/api\/grok(\?|$)/.test(r.url()) && r.request().method() === 'POST') { try { const j = await r.json() as { refunded?: boolean }; replies.push(j.refunded === true); } catch { /* no json: no flag */ replies.push(false); } } });
     try { const o = await readOnce(page, kind, name === 'slow' ? (kind === 'deep' ? 230_000 : waitMs) : waitMs); const k = kind === 'quick' ? 'q' : 'd';
       console.log(`[A4] F ${kind} ${name}: counter before ${o.before[k]}, during ${o.during[k]}, after ${o.after[k]}; message ${JSON.stringify(o.err?.slice(0, 120) ?? null)}; chart legend unchanged ${o.legendSame}`);
       if (name === 'contradict') { const built = logLines().filter((l) => l.kind === 'request' && l.mode === 'contradict').map((l) => l.contradictionBuilt); console.log(`[A4] F ${kind} contradict: answer built from the request numbers: ${JSON.stringify(built.slice(-1))}`); expect(built.slice(-1)[0], 'CONTROL: the stand-in found Last Close and EMA 9 in the request and wrote the wrong side').toBe(true); }
       expect(o.err, 'no message at all: a blank state after a failed read').not.toBeNull(); expect(o.err!.length, 'the message is empty').toBeGreaterThan(8); expect(o.err!, `a raw code or crash text reached the user: ${o.err}`).not.toMatch(RAW);
       expect(delta(o, k), `the use was not given back exactly once: counter ${o.before[k]} -> ${o.after[k]}`).toBe(0); expect(o.legendSame, 'the chart changed after a failed read').toBe(true);
+      /* THE PROMISE MATCHES THE SERVER (row 214): "not counted" is on the page when, and only when, the route said refunded:true. A read that never reached the route (a slow one cut by the page's own deadline) has no reply to compare. */
+      if (name !== 'contradict' && replies.length) console.log(`[A4] F ${kind} ${name}: route said refunded=${replies[replies.length - 1]}; the page says "not counted": ${/not counted/i.test(o.err!)}`);
+      if (name !== 'contradict' && replies.length) expect(/not counted/i.test(o.err!), `the page's promise ("not counted": ${/not counted/i.test(o.err!)}) differs from the server's refunded=${replies[replies.length - 1]}: ${o.err}`).toBe(replies[replies.length - 1]);
     } finally { setMode({ mode: 'ok' }); await ctx.close().catch(() => {}); }
   });
 }
