@@ -2713,7 +2713,7 @@
   "NEWS_ASK_AI_PROMPT_BREAKING": "Breaking news ({source}, {age}): \"{headline}\"\n\nWhat does this mean for {coin} traders?",
   "NEWS_TYPE_BADGE_GENERAL": "News",
   "NEWS_FROM_KEYWORDS": "From headline keywords",
-  "NEWS_SOURCES_DOWN": "{n} of {m} news sources are not answering right now",
+  "NEWS_SOURCES_DOWN": "{n} of {m} sources down",
   "NEWS_TYPE_BADGE_BREAKING": "Breaking",
   "NEWS_TICKER_BADGE_ALERT": "Alert",
   "NEWS_TYPE_BADGE_MACRO": "Macro",

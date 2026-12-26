@@ -2166,7 +2166,7 @@
   "NEWS_ASK_AI_PROMPT2": "News headline ({source}, {age}): \"{headline}\"\n\nWhat does this mean for {coin} traders?",
   "NEWS_ASK_AI_PROMPT_BREAKING": "Breaking news ({source}, {age}): \"{headline}\"\n\nWhat does this mean for {coin} traders?",
   "NEWS_FROM_KEYWORDS": "From headline keywords",
-  "NEWS_SOURCES_DOWN": "{n} of {m} news sources are not answering right now",
+  "NEWS_SOURCES_DOWN": "{n} of {m} sources down",
   "NEWS_TYPE_BADGE_MACRO": "Macro",
   "NEWS_TYPE_BADGE_CRYPTO": "Crypto",
   "NEWS_SENTIMENT_BULLISH": "{prefix}Bullish ↗",
