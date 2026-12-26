@@ -174,6 +174,25 @@ test('M6b. a short Retry-After 429 that comes back AFTER a 10-minute 418 (either
     assert.equal(coolMs(), 600_000, order);
   }
 });
+test('M7. 8 requests in flight that all come back 418 open ONE stop of 10 minutes with 1 strike, not the 6-hour cap', async () => {
+  use(fake()); net.answer = { status: 418, delay: 1 };
+  await Promise.all(Array.from({ length: 8 }, () => call(BN))); await flush();
+  assert.equal(coolMs(), 600_000, 'the stop is ' + coolMs() + ' ms');
+  assert.equal((guard._exchangeGuardStats() as Record<string, { strikes: number }>).binance.strikes, 1, 'eight answers of one burst are counted as several strikes');
+});
+test('M8. a second ban AFTER the stop has ended doubles as before (10 min, then 20 min)', async () => {
+  use(fake()); net.answer = { status: 418, delay: 1 };
+  await Promise.all(Array.from({ length: 8 }, () => call(BN))); await flush();
+  assert.equal(coolMs(), 600_000);
+  tick(600_000); net.answer = { status: 418 };
+  assert.equal(await call(BN), 'ok418'); await flush();
+  assert.equal(coolMs(), 1_200_000, 'the second ban did not double');
+});
+test('M9. a 429 whose Retry-After is longer than the running stop still lengthens it', async () => {
+  use(fake()); net.script = (_h, n) => (n === 1 ? { status: 418, delay: 1 } : { status: 429, retryAfter: '900', delay: 6 });
+  await Promise.all([call(BN), call(BN)]); await flush();
+  assert.equal(coolMs(), 900_000, 'a 15-minute Retry-After did not lengthen the 10-minute stop');
+});
 
 /* ── W: write discipline and a failing store ──────────────────────────── */
 test('W1. a burst of 20 concurrent refusals (same 418) writes at most 2 times', async () => {

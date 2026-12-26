@@ -9,6 +9,7 @@ import { useLabels } from '@/lib/labels';
 import { coinMatches } from '@/lib/coinSearch';
 import { setupWord } from '@/lib/shortWords';
 import { formatRsi } from '@/lib/rsi';
+import { useKeptChoice, useKeptText } from '@/lib/useKeptChoice';
 
 type FilterDir = 'all' | 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL';
 
@@ -165,9 +166,12 @@ function CoinCard({ row, rank, rsiAnswered }: { row: ScanRow; rank: number; rsiA
 export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
   const { t } = useLabels();
   const { store } = useMarket();
-  const [filter, setFilter] = useState<FilterDir>('all');
-  const [strongOnly, setStrongOnly] = useState(false);
-  const [search, setSearch] = useState('');
+  // V13 (navigation plan, 2026-12-25): the filters and search are kept for this browser tab; signing out clears them.
+  const [filter, setFilter] = useKeptChoice<FilterDir>('scanner_filter', 'all', ['all', 'LONG_LIQ', 'SHORT_SQ', 'NEUTRAL']);
+  const [strongKept, setStrongKept] = useKeptChoice<'no' | 'yes'>('scanner_strong', 'no', ['no', 'yes']);
+  const strongOnly = strongKept === 'yes';
+  const setStrongOnly = (v: boolean | ((p: boolean) => boolean)) => setStrongKept((typeof v === 'function' ? v(strongOnly) : v) ? 'yes' : 'no');
+  const [search, setSearch] = useKeptText('scanner_search');
   const searchRef = useRef<HTMLInputElement>(null);
 
   const rows = useMemo<ScanRow[]>(() => {

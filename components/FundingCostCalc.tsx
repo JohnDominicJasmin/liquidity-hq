@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMarket } from '@/lib/marketStore';
 import type { CoinId } from '@/lib/marketStore';
 import { Warn } from '@/components/icons';
@@ -7,6 +7,8 @@ import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcFundingCost, isFundingPaying, isHighFundingRateWarning } from '@/lib/fundingCost';
+import { useKeptChoice, useKeptText, readKeptText } from '@/lib/useKeptChoice';
+import { liveFill } from '@/lib/liveFill';
 
 function fmtUSD(v: number) {
   return '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -23,16 +25,22 @@ const DURATION_PRESETS = [
 export default function FundingCostCalc({ coin = '' }: { coin?: CoinId | '' }) {
   const { t } = useLabels();
   const { store } = useMarket();
-  const [posSize,     setPosSize]     = useState('');
-  const [fundingRate, setFundingRate] = useState('0.01');
-  const [hours,       setHours]       = useState('24');
-  const [side,        setSide]        = useState<'long' | 'short'>('long');
+  // V13: kept for this browser tab; signing out clears it.
+  const [posSize,     setPosSize]     = useKeptText('calc_fc_size');
+  const [fundingRate, setFundingRate] = useKeptText('calc_fc_rate', '0.01');
+  const [hours,       setHours]       = useKeptText('calc_fc_hours', '24');
+  const [side,        setSide]        = useKeptChoice<'long' | 'short'>('calc_fc_side', 'long', ['long', 'short']);
 
   /* THE SHARED COIN PICK FILLS THE RATE (owner sweep, 2026-12-10): the calculator page says every tool fills from the coin picked above; this one ignored it. The store's rate is per 8 hours, like the label. One-shot per coin change, so later ticks never overwrite what is being edited. */
   const liveRate = coin ? store.coins[coin]?.fundingRate : null;
+  const fillPrevCoin = useRef<string | null>(null);
   useEffect(() => {
     if (!coin || liveRate == null || !Number.isFinite(liveRate)) return;
-    setFundingRate(String(Number((liveRate * 100).toFixed(4))));
+    // V13 (R1-R3): filled only when empty, untouched since the app filled it, or the coin was changed by hand (lib/liveFill.ts).
+    const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
+    fillPrevCoin.current = coin;
+    const next = liveFill('calc_fc_fill', coin, String(Number((liveRate * 100).toFixed(4))), readKeptText('calc_fc_rate') ?? '', byHand);
+    if (next !== null) setFundingRate(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin, liveRate == null]);
 
