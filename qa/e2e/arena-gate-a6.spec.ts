@@ -15,6 +15,7 @@ import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
+import { withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
@@ -46,7 +47,8 @@ function callAt(id: string, coin: string, sym: string, tf: string, kLast: number
   const live = all.slice(-candlesWanted(def, tfMs, Date.now())).slice(0, -1);
   const use = closed.length === live.length ? closed : live;
   const cx = { coin, tf, tfMs, btcCandles: def.needsBtc && coin !== 'btc' ? cands(REC.BTCUSDT[tf].filter((r) => r[0] <= all[kLast].time).slice(-300)) : undefined } as never;
-  let ov; try { ov = def.detect(use, cx).overlay; } catch { return null; }
+  /* the overlay the page draws is the detector's, passed through the watched-drawing rule (same as arena-forming-marks) */
+  let ov; try { ov = withWatchedDrawing(def, def.detect(use, cx), use, cx).overlay; } catch { return null; }
   if (!ov?.marker) return null; const at = (key: string) => { const l = ov!.levels.find((x: { labelKey: string }) => x.labelKey === key); return l && Number.isFinite(l.price) ? l.price : null; };
   const entry = at('STRAT_OV_ENTRY'), stop = at('STRAT_OV_STOP'), target = at('STRAT_OV_TARGET');
   if (entry == null || stop == null || target == null || entry === stop) return null; return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target };
@@ -96,7 +98,7 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
   await page.routeWebSocket(/.*/, (ws) => { const s = { send: (m: string) => { try { ws.send(m); } catch { /* gone */ } }, closed: false }; socks.push(s); ws.onClose(() => { s.closed = true; }); });
   const frame = (p: Pick, o: number, h: number, l: number, c: number) => { const rows = REC[p.sym][p.tf]; const start = rows[cur!.last][0] + cur!.sh; const sym = p.sym; return JSON.stringify({ topic: `kline.${IVB[p.tf]}.${sym}`, data: [{ start, end: start + TF_MS[p.tf] - 1, interval: IVB[p.tf], open: String(o), close: String(c), high: String(h), low: String(l), volume: rows[cur!.last][5], confirm: false, timestamp: Date.now() }] }); };
   const push = (m: string) => { for (const s of socks) if (!s.closed) s.send(m); };
-  const served = (symbol: string, iv: string): Row[] | undefined => { const full = REC[symbol]?.[iv]; if (!full) return undefined; if (!cur || cur.tf !== iv) return full; const lastTime = REC[cur.sym][iv][cur.last][0]; return shiftRows(full.filter((r) => r[0] <= lastTime), cur.sh); };
+  const served = (symbol: string, iv: string): Row[] | undefined => { const full = symbol === cur?.sym && iv === cur?.tf ? rowsOf(symbol, iv) : REC[symbol]?.[iv]; if (!full) return undefined; if (!cur || cur.tf !== iv) return full; const lastTime = REC[cur.sym][iv][cur.last][0]; return shiftRows(full.filter((r) => r[0] <= lastTime), cur.sh); };
   await page.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const iv = IV[q.get('interval') ?? '']; const symbol = q.get('symbol') ?? ''; const full = iv ? served(symbol, iv) : undefined;
     if (!full) return r.fallback(); const end = q.get('end') ? Number(q.get('end')) : Infinity; const slice = full.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500));
@@ -133,14 +135,18 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
       await load(p, p.k); push(hitT()); await statusIs('L1 target', p, 'target');
       push(frame(p, o, long ? Math.max(h, tgt) : h, long ? l : Math.min(l, tgt), (o + cl) / 2)); await page.waitForTimeout(8000); await statusIs('L4 price came back', p, 'target', 2000);
       /* Z1: a hit is shown; sleep 3 periods; the page must hold what the detector gives on the 3 new candles */
-      const tfMs = TF_MS[p.tf]; const sleep = async (cell: string) => { const k2 = p.k + 3; const sh2 = periodStart(tfMs) + 3 * tfMs - REC[p.sym][p.tf][k2][0]; const exp = callAt(p.id, p.coin, p.sym, p.tf, k2);
+      const tfMs = TF_MS[p.tf]; const sleep = async (cell: string, hit: boolean) => { const k2 = p.k + 3;
+        /* what the exchange serves after the sleep: candle k as it FINALLY was. A hit that came over the stream is in that candle's final high / low, so the served candle k carries it (the first run served the unhit recording and the page, rightly, saw no hit) */
+        if (hit) { const rows2 = REC[p.sym][p.tf].map((x) => [...x] as Row); const r1 = rows2[p.k]; if (long) r1[2] = String(Math.max(+r1[2], tgt)); else r1[3] = String(Math.min(+r1[3], tgt)); MUT[`${p.sym}|${p.tf}`] = rows2; } const sh2 = periodStart(tfMs) + 3 * tfMs - REC[p.sym][p.tf][k2][0]; const exp = callAt(p.id, p.coin, p.sym, p.tf, k2);
         await page.evaluate(() => { const w = window as unknown as { __vis: string }; w.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(1500); cur = { sym: p.sym, tf: p.tf, last: k2, sh: sh2 };
         await page.evaluate((ms) => { const w = window as unknown as { __skew: number; __vis: string }; w.__skew += ms; w.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }, 3 * tfMs); await page.waitForTimeout(15_000);
         const v = await read(); const lastBar = v.lastBar?.timestamp ?? null; say(`${cell} CONTROL candles arrived`, lastBar === REC[p.sym][p.tf][k2][0] + sh2, `the page's newest candle is the 3rd one of the sleep (${lastBar} vs ${REC[p.sym][p.tf][k2][0] + sh2})`);
+        const rowsNow = rowsOf(p.sym, p.tf);
         if (!exp) say(`${cell} no stale box`, v.n === 0 && !(v.status ?? ''), `the detector gives no call on the new candles; the page has ${v.n} box(es), status ${JSON.stringify(v.status)}`);
-        else { say(`${cell} box`, v.n === 1 && v.anchor != null, `the detector gives a call on the new candles; boxes on the page: ${v.n}`); say(`${cell} status`, (v.status ?? '') === wantTxt(statusOf(exp, REC[p.sym][p.tf], k2)), `page says ${JSON.stringify(v.status)}`); } };
-      await sleep('Z1 after a hit');
-      await load(p, p.k); await statusIs('Z2 CONTROL open before sleep', p, 'open', 3000); await sleep('Z2 after sleep from open');
+        else { say(`${cell} box`, v.n === 1 && v.anchor != null, `the detector gives a call on the new candles; boxes on the page: ${v.n}`); say(`${cell} status`, (v.status ?? '') === wantTxt(statusOf(exp, rowsNow, k2)), `page says ${JSON.stringify(v.status)}, the written rule on the candles served says ${JSON.stringify(wantTxt(statusOf(exp, rowsNow, k2)))}`); }
+        delete MUT[`${p.sym}|${p.tf}`]; };
+      await sleep('Z1 after a hit', true);
+      await load(p, p.k); await statusIs('Z2 CONTROL open before sleep', p, 'open', 3000); await sleep('Z2 after sleep from open', false);
       await load(p, p.k); push(hitS()); await statusIs('L2 stop', p, 'stopped');
       await load(p, p.k); push(frame(p, o, Math.max(h, long ? tgt : stp), Math.min(l, long ? stp : tgt), cl)); await statusIs('L5 both', p, 'stopped'); }
   } finally { await ctx.close().catch(() => {}); }
