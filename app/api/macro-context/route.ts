@@ -10,6 +10,7 @@ import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
 import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
+import { answerWasCutOff } from '@/lib/xaiAnswer';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 // DXY/VIX/gold/oil/10Y don't meaningfully shift within a few minutes - cache
@@ -218,6 +219,8 @@ export async function GET(req: NextRequest) {
       if (!aiData) { await giveBack(); throw new Error('unreadable AI answer'); }
       /* Not awaited: the log is for accounting, never for the answer, and recordAiCall swallows its own errors (and reports them to the health table). */
       void recordAiCall({ userId: authData.user.id, callType: 'macro_context', model: aiData.model ?? 'grok-4.3', usage: aiData.usage });
+      /* F6 (PM's review, 2026-12-25): an answer stopped at the output limit is not a finished one: the use goes back and the throw keeps it out of the cache. */
+      if (answerWasCutOff(aiData)) { await giveBack(); throw new Error('AI analysis cut short'); }
       const analysis: string = aiData.choices?.[0]?.message?.content ?? '';
       if (!analysis.trim()) { await giveBack(); throw new Error('empty AI analysis'); }
 

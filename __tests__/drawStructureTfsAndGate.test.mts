@@ -169,7 +169,10 @@ test('D6. model lines cannot reach the persisted drawing group', () => {
   assert.ok(!save.includes('PROPOSAL_GROUP'),
     'saveDrawings must not read the proposal group, or model lines would be persisted');
 
-  const request = sliceFrom(KLINE_SRC, 'const requestStructures', 2500);
+  /* RE-ANCHORED 2026-12-25: requestStructures grew past 2500 characters (the rows are built inside it), so the window ends at the callback's own dependency list instead of a fixed length */
+  const reqStart = KLINE_SRC.indexOf('const requestStructures'), reqEnd = KLINE_SRC.indexOf('clearProposals, structureRowText]);', reqStart);
+  assert.ok(reqStart > 0 && reqEnd > reqStart, 'CONTROL: requestStructures or its dependency list was not found');
+  const request = KLINE_SRC.slice(reqStart, reqEnd);
   assert.ok(request.includes('groupId: PROPOSAL_GROUP'), 'proposals are no longer created in PROPOSAL_GROUP');
   assert.ok(!request.includes('DRAWING_GROUP'),
     'the proposal path references DRAWING_GROUP - a model line can reach the persisted store');

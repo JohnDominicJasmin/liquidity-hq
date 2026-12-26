@@ -15,6 +15,7 @@ import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
 import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText } from '@/lib/apiErrorText';
+import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
@@ -57,6 +58,9 @@ const VERDICT_META: Record<string, { col: string }> = {
   DISCONFIRMED: { col: 'var(--red)' },
   UNCLEAR:      { col: 'var(--amber)' },
 };
+
+/* M6 (PM's review, 2026-12-25): the stored verdict codes are shown in the page's language; an unknown code is shown as it is. */
+const VERDICT_LABEL: Record<string, LabelKey> = { CONFIRMED: 'HYPOTHESIS_VERDICT_CONFIRMED', DISCONFIRMED: 'HYPOTHESIS_VERDICT_DISCONFIRMED', UNCLEAR: 'HYPOTHESIS_VERDICT_UNCLEAR' };
 
 const EV_META: Record<string, { icon: string; col: string; labelKey: LabelKey }> = {
   supporting: { icon: '↑', col: 'var(--green-2)', labelKey: 'HYPOTHESIS_TRACKER_EV_SUPPORTING' },
@@ -122,6 +126,15 @@ export default function HypothesisTracker() {
   const [evContent, setEvContent] = useState('');
   const [evSource, setEvSource] = useState('');
   const [evSaving, setEvSaving] = useState(false);
+  /* M1, M2 (release review): a check or a save that did not go through says so on its card, in the spot of the button that was pressed. */
+  const [cardError, setCardError] = useState<{ id: string; where: 'analysis' | 'evidence' | 'card'; text: string } | null>(null);
+  /* M1: an answer the route could not store (saved: false) is still shown, since the use is spent; it stands over the stored card until a reload. */
+  const [unsavedAnswer, setUnsavedAnswer] = useState<Partial<Hypothesis> & { id: string } | null>(null);
+  /* M2: a half-written piece of evidence is kept per hypothesis until it is saved, so opening or closing a card no longer wipes it. */
+  const evDraftsRef = useRef<Record<string, { content: string; source: string }>>({});
+  /* PM's review of #3615: the card open NOW (a save that finishes after the trader opened another card must not clear that card's boxes). */
+  const expandedRef = useRef<string | null>(null);
+  useEffect(() => { expandedRef.current = expandedId; }, [expandedId]);
 
   /* A FAILED READ IS RETRIED QUIETLY, twice (3 s, then 10 s), with the loading state kept, before the error line and its Retry button show. One failed
      read (a token not ready, a network blip) is the common case. */
@@ -188,12 +201,14 @@ export default function HypothesisTracker() {
   }, [t]);
 
   const toggleExpand = useCallback(async (id: string) => {
+    if (expandedId) evDraftsRef.current[expandedId] = { content: evContent, source: evSource };   // M2: the open card's draft is kept
     if (expandedId === id) { setExpandedId(null); return; }
     setExpandedId(id);
-    setEvContent('');
-    setEvSource('');
+    const draft = evDraftsRef.current[id];
+    setEvContent(draft?.content ?? '');
+    setEvSource(draft?.source ?? '');
     if (!evidenceState[id]) await fetchEvidence(id);
-  }, [expandedId, evidenceState, fetchEvidence]);
+  }, [expandedId, evidenceState, fetchEvidence, evContent, evSource]);
 
   /* 142cn: a half-written piece of evidence comes back too, with its hypothesis open. */
   useFormDraft('hypothesis-evidence', user?.id, { id: expandedId, type: evType, content: evContent, source: evSource }, !expandedId || (!evContent && !evSource), kept => {
@@ -233,35 +248,41 @@ export default function HypothesisTracker() {
   const [confirmHypothesisId, setConfirmHypothesisId] = useState<string | null>(null);
   const deleteHypothesis = (id: string) => setConfirmHypothesisId(id);
   const doDeleteHypothesis = async (id: string) => {
-    const res = await apiFetch(`/api/hypotheses/${id}`, { method: 'DELETE' });
-    if (res.ok) {
+    setCardError(null);
+    const res = await apiFetch(`/api/hypotheses/${id}`, { method: 'DELETE' }).catch(() => null);
+    if (res?.ok) {
       setHypotheses(prev => prev.filter(h => h.id !== id));
       if (expandedId === id) setExpandedId(null);
-    }
+    } else setCardError({ id, where: 'card', text: res ? t('TG_BOT_SAVE_FAILED') : t('HYPOTHESIS_TRACKER_NETWORK_ERROR') });   // M2: a refused delete says so
   };
 
   const updateStatus = async (id: string, status: string) => {
+    setCardError(null);
     const res = await apiFetch(`/api/hypotheses/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       setHypotheses(prev => prev.map(h => h.id === id ? { ...h, status: status as Hypothesis['status'] } : h));
-    }
+    } else setCardError({ id, where: 'card', text: res ? t('TG_BOT_SAVE_FAILED') : t('HYPOTHESIS_TRACKER_NETWORK_ERROR') });   // M2: a refused status change says so
   };
 
   const addEvidence = async (hypothesisId: string) => {
     if (!evContent.trim()) return;
     setEvSaving(true);
+    setCardError(null);
     try {
       const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence`, {
         method: 'POST',
         body: JSON.stringify({ type: evType, content: evContent, source: evSource || undefined }),
       });
       if (res.ok) {
-        setEvContent(''); setEvSource('');
+        if (expandedRef.current === hypothesisId) { setEvContent(''); setEvSource(''); }   // only the boxes of the card that was saved
+        delete evDraftsRef.current[hypothesisId];   // M2: saved, so the draft goes
         await fetchEvidence(hypothesisId);
-      }
+      } else setCardError({ id: hypothesisId, where: 'evidence', text: t('TG_BOT_SAVE_FAILED') });   // M2: a refused save says so; the text stays in the box
+    } catch {
+      setCardError({ id: hypothesisId, where: 'evidence', text: t('HYPOTHESIS_TRACKER_NETWORK_ERROR') });
     } finally { setEvSaving(false); }
   };
 
@@ -294,15 +315,30 @@ export default function HypothesisTracker() {
     // placeholder then.
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setAnalyzingId(id);
+    setCardError(null);
     try {
       const res = await apiFetch(`/api/hypotheses/${id}/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale }) });
-      const json = await res.json() as { verdict?: string; status?: string; error?: string };
+      const json = await res.json().catch(() => ({})) as {
+        verdict?: string; status?: string; error?: string; code?: string; saved?: boolean;
+        evidence_assessment?: string; confidence?: string | number; next_check?: string; full_analysis?: string;
+      };
       if (res.status === 403 && json.error === 'PRO_REQUIRED') { setProLocked(true); return; }
-      if (json.verdict) {
-        await fetchHypotheses();
-        // re-fetch evidence so the expanded card reflects any DB changes
-        await fetchEvidence(id);
+      /* M1: a daily limit, an AI error or any other refusal says so (the AI's own wording rules, lib/aiErrorText.ts). */
+      if (!res.ok || !json.verdict) { setCardError({ id, where: 'analysis', text: aiErrorText(t, res, json, 'AI_ERR_UNAVAILABLE_PLAIN', locale) }); return; }
+      if (json.saved === false) {
+        /* M1: the answer was given but not stored: shown as it came, over the stored card. */
+        setUnsavedAnswer({
+          id, grok_verdict: json.verdict, grok_reasoning: json.evidence_assessment ?? null, grok_evidence_assessment: json.full_analysis ?? null,
+          grok_confidence: json.confidence != null ? String(json.confidence) : null, grok_next_check: json.next_check ?? null, grok_last_run: new Date().toISOString(),
+        });
+        return;
       }
+      setUnsavedAnswer(prev => (prev?.id === id ? null : prev));
+      await fetchHypotheses();
+      // re-fetch evidence so the expanded card reflects any DB changes
+      await fetchEvidence(id);
+    } catch {
+      setCardError({ id, where: 'analysis', text: t('HYPOTHESIS_TRACKER_NETWORK_ERROR') });   // M1: no network
     } finally { setAnalyzingId(null); }
   };
 
@@ -456,7 +492,8 @@ export default function HypothesisTracker() {
       ) : hypError && hypotheses.length === 0 ? null : hypotheses.length === 0 ? (
         <EmptyState dashed title={t('HYPOTHESIS_TRACKER_EMPTY_STATE')} />
       ) : (
-        hypotheses.map(h => {
+        hypotheses.map(stored => {
+          const h = unsavedAnswer?.id === stored.id ? { ...stored, ...unsavedAnswer } : stored;   // M1: an unsaved answer stands over the stored one
           const sm = STATUS_META[h.status] ?? STATUS_META.active;
           const vm = h.grok_verdict ? VERDICT_META[h.grok_verdict] : null;
           const isExpanded = expandedId === h.id;
@@ -519,7 +556,7 @@ export default function HypothesisTracker() {
                     }}>{t(sm.labelKey)}</span>
                     {vm && (
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: vm.col }}>
-                        ● {h.grok_verdict}
+                        ● {h.grok_verdict && VERDICT_LABEL[h.grok_verdict] ? t(VERDICT_LABEL[h.grok_verdict]) : h.grok_verdict}
                       </span>
                     )}
                   </span>
@@ -576,7 +613,7 @@ export default function HypothesisTracker() {
                           fontSize: 'var(--fs-caption)', fontWeight: 800,
                           color: VERDICT_META[h.grok_verdict]?.col ?? 'var(--txt)',
                         }}>
-                          {t('HYPOTHESIS_TRACKER_AI_VERDICT_PREFIX', { verdict: h.grok_verdict })}
+                          {t('HYPOTHESIS_TRACKER_AI_VERDICT_PREFIX', { verdict: VERDICT_LABEL[h.grok_verdict] ? t(VERDICT_LABEL[h.grok_verdict]) : h.grok_verdict })}
                         </span>
                         {h.grok_confidence && (
                           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>· {h.grok_confidence}</span>
@@ -630,6 +667,9 @@ export default function HypothesisTracker() {
                     >
                       {isAnalyzing ? t('HYPOTHESIS_TRACKER_ANALYZING') : h.grok_verdict ? t('HYPOTHESIS_TRACKER_RERUN_ANALYSIS_BUTTON') : t('HYPOTHESIS_TRACKER_RUN_ANALYSIS_BUTTON')}
                     </button>
+                  )}
+                  {cardError?.id === h.id && cardError.where === 'analysis' && (
+                    <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: -6, marginBottom: 12 }}>{cardError.text}</div>
                   )}
 
                   {/* Evidence log.
@@ -753,6 +793,9 @@ export default function HypothesisTracker() {
                     >
                       {evSaving ? t('HYPOTHESIS_TRACKER_SAVING') : t('HYPOTHESIS_TRACKER_ADD_EVIDENCE_BUTTON')}
                     </button>
+                    {cardError?.id === h.id && cardError.where === 'evidence' && (
+                      <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 6 }}>{cardError.text}</div>
+                    )}
                   </div>
 
                   {/* Status controls + delete */}
@@ -782,6 +825,9 @@ export default function HypothesisTracker() {
                       {t('HYPOTHESIS_TRACKER_DELETE_BUTTON')}
                     </button>
                   </div>
+                  {cardError?.id === h.id && cardError.where === 'card' && (
+                    <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 6 }}>{cardError.text}</div>
+                  )}
                 </div>
               )}
             </div>

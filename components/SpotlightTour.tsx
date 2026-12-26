@@ -364,6 +364,7 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
         background: 'rgba(4,5,10,0.55)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: '16px',
+        overflowY: 'auto',   // G3: a card taller than a short screen scrolls instead of being cut off
         backdropFilter: 'blur(4px)',
         fontFamily: SANS,
       }}
@@ -372,7 +373,7 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
       <div
         onClick={e => e.stopPropagation()}
         style={{
-          width: '100%', maxWidth: 480,
+          width: '100%', maxWidth: 480, margin: 'auto',   // G3: auto margins centre it when it fits and keep its top reachable when it does not
           background: BG1, border: `1px solid ${BDR}`,
           borderRadius: 16,
           overflow: 'hidden',

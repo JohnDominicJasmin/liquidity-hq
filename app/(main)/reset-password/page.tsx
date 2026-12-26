@@ -121,7 +121,7 @@ export default function ResetPasswordPage() {
     setLoading(false);
     setDone(true);
     endPasswordSetup();
-    setTimeout(() => router.push(goTo), 1500);
+    setTimeout(() => router.replace(goTo), 1500);   // V12: replace, so Back does not show the finished form again
   };
 
   if (invalid) {

@@ -77,14 +77,21 @@ interface ExchangeState {
      where the health endpoint needs "not ever". See exchangeDegraded below for why that
      distinction is the whole point. */
   lastCallAt: number;
+  /* N1 (release review): the last answer and the last failure, so the status page can tell a working exchange from one that times out or answers
+     5xx while the breaker stays shut. A failure is a timeout, a network error or a 5xx; a 4xx is an answer to OUR request (the exchange is up). */
+  lastOkAt: number; lastFailAt: number;
+  /* PM's review of #3616: failures in a row; an answer sets it back to 0. One timeout is not shown to the public as Degraded, two in a row are. */
+  failStreak: number;
   openUntil: number; strikes: number; lastTripAt: number;
   inFlight: number; waiters: Array<() => void>;
   recent: number[]; weight: number; weightMinute: number;
   trips: number; refused: number; lastEvidenceAt: number;
   lastTrip: { status: number; at: string; kind: string; body: string } | null;
+  /** What opened the running stop: a 429 that named its own wait ('retry-after') or a ban. Memory only; a stop restored from the store counts as a ban. */
+  openKind?: 'retry-after' | 'ban';
 }
 const blank = (): ExchangeState => ({
-  lastCallAt: 0, openUntil: 0, strikes: 0, lastTripAt: 0, inFlight: 0, waiters: [], recent: [], weight: 0, weightMinute: 0, trips: 0, refused: 0,
+  lastCallAt: 0, lastOkAt: 0, lastFailAt: 0, failStreak: 0, openUntil: 0, strikes: 0, lastTripAt: 0, inFlight: 0, waiters: [], recent: [], weight: 0, weightMinute: 0, trips: 0, refused: 0,
   lastEvidenceAt: 0, lastTrip: null,
 });
 const g = globalThis as { __lhqExchangeGuard?: Record<Exchange, ExchangeState> };
@@ -304,21 +311,27 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
     return;
   }
 
-  s.strikes = now - s.lastTripAt < STRIKE_MEMORY_MS ? s.strikes + 1 : 1;
+  const named429 = r.status === 429 && retryAfterMs > 0;
+  const namedMs = Math.min(COOLDOWN_MAX_MS, Math.max(RETRY_AFTER_FLOOR_MS, retryAfterMs));
+  const alreadyOpen = now < s.openUntil;
+  /* O1: ONE STOP, ONE STRIKE. Several requests in flight come back with the same ban, and each used to add a strike and double the cooldown before the open breaker was noticed (one ban
+     answered to 8 requests made 10 minutes into 6 hours, saved over a restart). While the breaker is open an answer adds no strike and no doubling; it may only lengthen the stop by its own
+     longer Retry-After. The one exception: a real ban arriving while the stop is a short Retry-After one is a new trip and gets its full cooldown (strikes unchanged: the 429 counted one). */
+  if (alreadyOpen && !(s.openKind === 'retry-after' && !named429)) {
+    const until = retryAfterMs > 0 ? now + namedMs : 0;
+    if (until > s.openUntil) { s.openUntil = until; persistBreaker(); }
+    return;
+  }
+  if (!alreadyOpen) s.strikes = now - s.lastTripAt < STRIKE_MEMORY_MS ? s.strikes + 1 : 1;
   s.lastTripAt = now;
   /* A 429 that SAYS how long to wait is taken at its word (owner sweep 2026-11-18): Binance and Bybit send Retry-After in seconds,
      usually well under a minute, and stopping every call for the 10-minute minimum instead turned one busy second into ten minutes
      of empty cells. Floor of 5 s so a Retry-After of 0/1 cannot hammer. A ban (Binance 418) and a 429 without Retry-After keep the
      escalating cooldown. */
-  const ms = r.status === 429 && retryAfterMs > 0
-    ? Math.min(COOLDOWN_MAX_MS, Math.max(RETRY_AFTER_FLOOR_MS, retryAfterMs))
-    : Math.min(COOLDOWN_MAX_MS, Math.max(COOLDOWN_MIN_MS * 2 ** (s.strikes - 1), retryAfterMs));
-  // Several requests in flight can come back banned together: the breaker opens once, and only the first one reports.
-  const alreadyOpen = now < s.openUntil;
-  const before = s.openUntil;
-  // Math.max: a later, shorter answer (a 429 with a small Retry-After) never shortens a longer stop already running, restored ones included.
+  const ms = named429 ? namedMs : Math.min(COOLDOWN_MAX_MS, Math.max(COOLDOWN_MIN_MS * 2 ** (Math.max(1, s.strikes) - 1), retryAfterMs));
+  // Math.max: a later, shorter answer never shortens a longer stop already running, restored ones included.
   s.openUntil = Math.max(s.openUntil, now + ms);
-  if (alreadyOpen) { if (s.openUntil > before) persistBreaker(); return; }
+  s.openKind = named429 ? 'retry-after' : 'ban';
   persistBreaker();
   s.trips++;
   s.lastTrip = { status: r.status, at: new Date(now).toISOString(), kind, body };
@@ -373,7 +386,14 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
        ever worked". Setting it after would leave an exchange we cannot reach at all looking
        exactly like one nobody has called - the confusion this field exists to remove. */
     s.lastCallAt = Date.now();
-    const r = await fetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
+    let r: Response;
+    try {
+      r = await fetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
+    } catch (e) {
+      s.lastFailAt = Date.now(); s.failStreak++;   // N1: a timeout or a network error
+      throw e;
+    }
+    if (r.status >= 500) { s.lastFailAt = Date.now(); s.failStreak++; } else { s.lastOkAt = Date.now(); s.failStreak = 0; }   // N1: a 4xx is still an answer
     if (ex === 'binance') {
       const w = Number(r.headers.get('x-mbx-used-weight-1m'));
       if (Number.isFinite(w) && w > 0) { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
@@ -445,10 +465,19 @@ export function _exchangeGuardStats(now: number = Date.now()) {
  * a bug**: a fresh process genuinely has no evidence about any exchange. It is not a durable record
  * of whether the integration has ever worked, and nothing should read it as one.
  */
-export function exchangeDegraded(now: number = Date.now()): Record<Exchange, { degraded: boolean; attempted: boolean }> {
-  const out = {} as Record<Exchange, { degraded: boolean; attempted: boolean }>;
+export const EXCHANGE_OK_RECENT_MS = 10 * 60_000;
+export const FAILING_AFTER = 2;   // failures in a row before the status page says Degraded
+/* N1: `failing` (the last FAILING_AFTER calls in a row failed) and `recentOk` (an answer in the last 10 minutes) are ADDED, like `attempted` was: `degraded`
+   keeps its meaning. Booleans only, no times or statuses, because /api/health is public (#1649). */
+export function exchangeDegraded(now: number = Date.now()): Record<Exchange, { degraded: boolean; attempted: boolean; failing: boolean; recentOk: boolean }> {
+  const out = {} as Record<Exchange, { degraded: boolean; attempted: boolean; failing: boolean; recentOk: boolean }>;
   for (const ex of Object.keys(state) as Exchange[]) {
-    out[ex] = { degraded: now < state[ex].openUntil, attempted: state[ex].lastCallAt > 0 };
+    const s = state[ex];
+    out[ex] = {
+      degraded: now < s.openUntil, attempted: s.lastCallAt > 0,
+      failing: s.failStreak >= FAILING_AFTER,
+      recentOk: s.lastOkAt > 0 && now - s.lastOkAt < EXCHANGE_OK_RECENT_MS,
+    };
   }
   return out;
 }

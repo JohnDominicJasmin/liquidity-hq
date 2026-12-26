@@ -1,15 +1,23 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, DOGE) keep their digits
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import EmptyState from '@/components/EmptyState';
 import { useLabels } from '@/lib/labels';
+import { useKeptJson, useKeptText, readKeptText } from '@/lib/useKeptChoice';
+import { liveFill } from '@/lib/liveFill';
 
 interface Entry { price: string; qty: string; }
 
 const EMPTY_ENTRY: Entry = { price: '', qty: '' };
 const MAX_ENTRIES = 8;
+const isEntryRows = (v: unknown): v is Entry[] =>
+  Array.isArray(v) && v.length >= 1 && v.length <= MAX_ENTRIES && v.every(r => !!r && typeof r === 'object' && typeof (r as Entry).price === 'string' && typeof (r as Entry).qty === 'string' && (r as Entry).price.length <= 40 && (r as Entry).qty.length <= 40);
 
 function fmtUSD(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   return '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function fmtPct(v: number) {
@@ -19,10 +27,11 @@ function fmtPct(v: number) {
 export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [entries, setEntries] = useState<Entry[]>([
+  // V13: the rows and the price are kept for this browser tab; signing out clears them.
+  const [entries, setEntries] = useKeptJson<Entry[]>('calc_dca_rows', [
     { ...EMPTY_ENTRY }, { ...EMPTY_ENTRY },
-  ]);
-  const [currentPrice, setCurrentPrice] = useState('');
+  ], isEntryRows);
+  const [currentPrice, setCurrentPrice] = useKeptText('calc_dca_price');
 
   const livePrice = coin ? (store.coins[coin]?.price ?? null) : null;
 
@@ -30,12 +39,18 @@ export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
   // Current (Market) Price with its live price whenever the shared pick
   // changes, including on mount. The historical buy-entry rows are left
   // alone - those are the user's own past purchase prices, not live data.
+  // V13 (R1-R3): the live price fills the box only when it is empty, untouched since the app filled it, or the coin was changed by hand (lib/liveFill.ts).
+  const fillPrevCoin = useRef<string | null>(null);
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p != null) setCurrentPrice(String(p));
+    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
+    fillPrevCoin.current = coin;
+    const next = liveFill('calc_dca_fill', coin, String(p), readKeptText('calc_dca_price') ?? '', byHand);
+    if (next !== null) setCurrentPrice(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coin]);
+  }, [coin, livePrice == null]);
 
   const valid = entries
     .map(e => ({ price: parseFloat(e.price), qty: parseFloat(e.qty) }))
@@ -171,7 +186,7 @@ export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-results">
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_DCA_RESULT_AVG_ENTRY')}</div>
-              <div className="ps-rval">{avgEntry != null ? fmtUSD(avgEntry) : '-'}</div>
+              <div className="ps-rval">{avgEntry != null ? '$' + fmtAlertPrice(avgEntry) : '-'}</div>
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_DCA_RESULT_TOTAL_QTY')}</div>

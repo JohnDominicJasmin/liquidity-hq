@@ -134,7 +134,9 @@ export async function forceSignOut(sb: SignOutCapable | null | undefined, opts?:
   } finally {
     clearTimeout(timer);
   }
-  if (error) clearStoredSession();
+  /* J2 (PM's review, 2026-12-25): an explicit "sign out of every device" (scope 'global') that failed keeps this device's session: the person is told it did
+     not work and stays signed in here, instead of being signed out here while the other devices stay signed in. Every other caller cleans up as before. */
+  if (error && opts?.scope !== 'global') clearStoredSession();
   return error;
 }
 

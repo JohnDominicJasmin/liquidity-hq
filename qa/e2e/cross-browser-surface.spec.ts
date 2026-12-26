@@ -168,6 +168,8 @@ async function measure(page: Page, path: string): Promise<Surface> {
         if (el.matches('.offline-notice-region') && !el.textContent?.trim()) return false;
         /* The price-feed chip's region is the same pattern (#2821): empty and zero-height while prices are live. */
         if (el.matches('.feed-status-region') && !el.textContent?.trim()) return false;
+        /* The same region while the feed is delayed holds ONE child, the delayed chip, and on the Arena the chip is position: fixed (globals.css, body:has(.arena-route) .feed-status-chip), so it takes no room in the region and the region is zero-height: seen once in the full suite on 23a99caf2 (flaky 1, run 51820079090) at the moment before the Arena route reserved its 34 px. Allowed ONLY for that shape: this element, one child, that child the delayed chip and out of flow. */
+        if (el.matches('.feed-status-region') && el.children.length === 1 && (el.children[0] as HTMLElement).matches('[data-testid="feed-status"]') && getComputedStyle(el.children[0] as HTMLElement).position === 'fixed') return false;
         /* The footer note's region is the same pattern (PM-B50, #2821): an empty role=status that is zero-height until the page is on the backup feed. */
         if (el.matches('.feed-note-region') && !el.textContent?.trim()) return false;
         return r.width > 100 && r.height === 0 && getComputedStyle(el).display !== 'none';

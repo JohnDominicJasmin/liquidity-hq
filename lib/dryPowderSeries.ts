@@ -55,7 +55,8 @@ export function ensureDryPowderNumbers(nowMs = Date.now()): Promise<'fresh' | 'r
       if (stored && nowMs - stored.at < DRY_POWDER_NUMBERS_REFRESH_MS) return 'fresh' as const;
       /* After a failed attempt this instance waits before asking again, so a down provider is not read every five minutes. */
       if (nowMs - numbersLastFailAt < 30 * 60_000) return 'skipped' as const;
-      const numbers = await liveDryPowderNumbers();
+      /* H5: THE SCHEDULED REFRESH READS THE SOURCE ITSELF, not the 24 h memory cache: a day-old cached series written with the time of NOW looked fresh for another 36 hours. */
+      const numbers = numbersFrom(await fetchStablecoinSeries());
       await writeSnapshot(DRY_POWDER_NUMBERS_KEY, { numbers, at: nowMs } satisfies StoredDryPowderNumbers, 'defillama');
       return 'refreshed' as const;
     } catch {
@@ -90,7 +91,10 @@ export async function getDryPowderNumbers(): Promise<DryPowderNumbers> {
 /** The last 91 daily totals reduced to the figures the card shows, read live (cached a day in memory). Throws 'Insufficient stablecoin data' when the series is too short to read a 30-day change. */
 export async function liveDryPowderNumbers(): Promise<DryPowderNumbers> {
   /* failTtlMs: a DeFi Llama outage is held for a minute instead of every card refetching a multi-MB body it cannot get. */
-  const series = await cached('dry-powder-series', DRY_POWDER_SERIES_TTL_MS, fetchStablecoinSeries, { failTtlMs: 60_000 });
+  return numbersFrom(await cached('dry-powder-series', DRY_POWDER_SERIES_TTL_MS, fetchStablecoinSeries, { failTtlMs: 60_000 }));
+}
+
+function numbersFrom(series: number[]): DryPowderNumbers {
   if (series.length < 32) throw new Error('Insufficient stablecoin data');
   return {
     current: series[series.length - 1],

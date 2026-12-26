@@ -84,6 +84,11 @@ test.describe('#757 /news is testable without production or a database write', (
      * 'lhq_dev_' : 'lhq_'`, the same mechanism CONTRIBUTING documents for the
      * table-prefix gap). A glob string here would have to know that prefix
      * and go stale the moment it changes; checking the request itself does not. */
+    /* THE NEWS READ MOVED (#1651): the app asks OUR /api/news/recent first; the direct read below runs only when that fails. Both are stood in (25 Dec: this spec went red on qa 53a9835e3 because only the direct read was stubbed and the route answers an empty list on a runner). */
+    await page.route((u) => u.pathname === '/api/news/recent', async (route) => {
+      hydrationRequestSeen = true;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: FIXTURE_ROWS, readAt: new Date().toISOString(), stale: false }) });
+    });
     await page.route(
       (u) => u.href.includes('/rest/v1/') && /news\b/i.test(u.pathname),
       async (route) => {
@@ -118,6 +123,7 @@ test.describe('#757 /news is testable without production or a database write', (
       `what NewsProvider expects (dedup_key/headline/source/published_at/severity/` +
       `cat/link/image), or something downstream of the read is filtering the row out.`,
     ).toBeVisible({ timeout: 10_000 });
+    await test.info().attach('news-page-with-the-fixture-headline', { body: await page.screenshot(), contentType: 'image/png' });
 
     /* The loading state must be GONE, not merely absent from view - a route
      * that never resolves would leave both true, which toBeVisible above would

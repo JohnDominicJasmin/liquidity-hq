@@ -96,6 +96,9 @@ jobs:
         env:
           LOCAL_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           LOCAL_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
+      - name: Apply the label migrations newer than production
+        if: inputs.base_url == ''
+        run: node qa/localdb/apply-label-migrations.mjs
       - name: Run the specs against the local database
         run: |
           set -euo pipefail
@@ -132,7 +135,7 @@ jobs:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA'
           NEXT_PUBLIC_APP_ENV: dev
           NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY: https://whop.example.com/checkout/ci-fake-monthly-not-a-real-store
-          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/ci-fake-annual-not-a-real-store
+          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/plan_CIFAKEannual0001
       - name: Local stack logs on failure
         if: failure()
         run: |

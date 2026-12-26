@@ -182,7 +182,7 @@ export async function POST(req: NextRequest) {
   const text: string = data.choices?.[0]?.message?.content ?? '';
   /* An empty or cut-off answer is not a report (#1631), as on thesis-check, strategy-research and pine-script: the use is given back. */
   if (!text.trim() || answerWasCutOff(data)) {
-    /* "Nothing was charged" only when the refund landed (it allows 3 a day, U9). */
+    /* "Nothing was charged" only when the refund landed (it allows 20 a day, U9). */
     const refunded = (await refundToolUsage(authData.user.id, 'shadowAccount', reservedOn)) !== null;
     return NextResponse.json({ error: refunded ? 'The AI answer was incomplete. Nothing was charged. Try again.' : 'The AI answer was incomplete. Try again.', code: 'AI_INCOMPLETE', refunded }, { status: 502 });
   }

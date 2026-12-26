@@ -13,12 +13,12 @@ import {
   SignalFilterParams, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS,
   SPREAD_MIN_BY_TF, pendingSetupOf, judgeRibbon,
 } from './strategyCore.ts';
-import { detectRSIDivergence, rsiArr } from './divergence.ts';
+import { clearDivergences, detectRSIDivergence, rsiArr } from './divergence.ts';
 import { notEnoughMovement } from './deadSeries.ts';
 import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
 import { simulateTrades } from './backtestEngine.ts';
-import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle } from './candles.ts';
+import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
@@ -115,7 +115,7 @@ export interface StrategySignal {
   // RSI divergence - a LEADING possible-reversal warning (momentum fading while
   // price still pushes to a new extreme), distinct from the ribbon's lagging
   // trend-continuation signal. 'bullish' = possible reversal up, 'bearish' = down.
-  reversalWarnings: Array<{ timestamp: number; anchorPrice: number; dir: 'bullish' | 'bearish' }>;
+  reversalWarnings: Array<{ timestamp: number; anchorPrice: number; dir: 'bullish' | 'bearish'; barsAgo?: number }>;
   // Outcome of every signal detected in the loaded candle window, simulated with the
   // backtest engine's fill rules (entry after the persistence hold, SL at the EMA50
   // buffer, 2:1 TP). Free to compute - reuses the candles already fetched.
@@ -390,7 +390,13 @@ export function useEMAStrategy(
   const [sig, setSig] = useState<StrategySignal>(STRATEGY_LOADING);
   const mountedRef    = useRef(true);
   const lastGoodAtRef = useRef(Date.now());
-  useEffect(() => { if (!sig.loading && !sig.error && sig.staleSince == null) lastGoodAtRef.current = Date.now(); }, [sig]);
+  /* WHEN THE CANDLES WENT STALE (PM's review, 2026-12-25): set by a failed load, cleared ONLY by a successful one. A recompute from a new funding or OI figure keeps it, or it cleared the age line
+     while the candles were still the old ones. */
+  const staleSinceRef = useRef<number | null>(null);
+  /* WHOSE SIGNAL IT IS (QA, E2b): the coin and timeframe the effect below last started for. On the render right after a switch, `sig` is still the previous coin's; until the effect has reset or
+     recomputed it, the hook answers loading instead of the other coin's numbers. */
+  const sigKeyRef = useRef('');
+  /* the time of the last SUCCESSFUL candle read (QA, E3b): set where a load succeeds, not on every signal change, so a funding or OI recompute does not move the stale mark's age */
 
   // Live inputs read at compute time. Funding/OI tick frequently and the anti-chop
   // toggle swaps filter params - none of those need new candles, so they must not be
@@ -468,7 +474,7 @@ export function useEMAStrategy(
         const oiOK = oiPct == null ? null : oiPct > -5;
 
         // Volume on current 4H candle above MA
-        const volAboveMA = volma20 > 0 && lastVol >= volma20 * 0.7;
+        const volAboveMA = volma20 > 0 && lastVol >= volma20;   // R10: "Volume Above MA" passes at the average or more (it was 0.7 x); used only in this checklist row
 
         // Verdict - decided by the ribbon's own direction; the daily 200 SMA only flags it counter-trend (judgeRibbon, strategyCore).
         const judged = judgeRibbon({ ribbonBull, ribbonBear, have200D, above200D, price, ema9, ema20, ema50, inVZoneLong, inVZoneShort, tfLabel: tf.toUpperCase() });
@@ -676,7 +682,7 @@ export function useEMAStrategy(
         }
 
         // Conditions checklist
-        const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const fmt = (n: number) => fmtPrice(n, COIN_DEC[coin]);   // R12: the detail lines (SMA, Bollinger, PSAR and MACD included) in the chart's price format, as `money` below; 4 decimals read 0 on small prices
         /* "$" for dollars, "HK$" for a Hong Kong dollar row - see currencyPrefix in lib/coins.ts. */
         const cur = currencyPrefix(coin);
         const money = (n: number) => `${cur}${fmtPrice(n, COIN_DEC[coin])}`;   // the chart's own price format, not 4 decimals
@@ -684,7 +690,8 @@ export function useEMAStrategy(
           {
             label: '200 SMA Filter (Daily)',
             reading: (!have200D || sma200 === null ? { key: 'EMA_READ_NOT_IN' } : { key: above200D ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(sma200) } }) as RowReading,
-            pass:  !have200D ? null : (judged.setupDir ? !counterTrend : above200D),
+            /* Against only when a long or short runs against the daily average. A tangled ribbon (no setupDir) points nowhere, so below the average is not Against. */
+            pass:  have200D ? !counterTrend : null,
             detail: !have200D
               ? 'Insufficient daily history - ribbon used as trend proxy'
               : above200D
@@ -920,39 +927,8 @@ export function useEMAStrategy(
           return p > 0 && Math.abs(e9arr[k] - e20arr[k]) / p >= SPREAD_MIN_PCT;
         };
 
-        // Primary signal for the EMA ribbon card and the Grok context. It follows judgeRibbon's direction - the ribbon's own,
-        // not only the one the daily 200 SMA allows - so the AI context never names a long where the panel says short (owner,
-        // option 1). A tangled ribbon (no direction) falls back to the 200 SMA's side, as before.
-        const scanLong = judged.setupDir ? judged.setupDir === 'long' : above200D;
-        if (scanLong) {
-          for (let i = cRibbon.length - 1; i >= 1; i--) {
-            const e50i = e50arr[i] ?? 0;
-            const atrBuf = (atr14[i] ?? 0) * ATR_MULT;
-            if (e9arr[i] > e20arr[i] && e9arr[i - 1] <= e20arr[i - 1]
-                && cRibbon[i].close > e50i + atrBuf
-                && slopeOK(i, 'long')) {
-              signalTimestamp   = cRibbon[i].time;
-              signalAnchorPrice = cRibbon[i].low;
-              signalDir         = 'long';
-              signalBarsAgo     = cRibbon.length - 1 - i;   // bars, not wall time: the unit the chart and the spec are in
-              break;
-            }
-          }
-        } else {
-          for (let i = cRibbon.length - 1; i >= 1; i--) {
-            const e50i = e50arr[i] ?? Infinity;
-            const atrBuf = (atr14[i] ?? 0) * ATR_MULT;
-            if (e9arr[i] < e20arr[i] && e9arr[i - 1] >= e20arr[i - 1]
-                && cRibbon[i].close < e50i - atrBuf
-                && slopeOK(i, 'short')) {
-              signalTimestamp   = cRibbon[i].time;
-              signalAnchorPrice = cRibbon[i].high;
-              signalDir         = 'short';
-              signalBarsAgo     = cRibbon.length - 1 - i;
-              break;
-            }
-          }
-        }
+        // The last signal on the card, in the AI context and for the sound is the NEWEST MARKER THE CHART DRAWS (R1, PM's review 2026-12-25): set below, once the
+        // markers are known. A separate backward cross scan used to pick an older or opposite cross than the arrow the trader sees.
 
         // Chart markers - delegated to the shared core (lib/strategyCore.ts) so live
         // signals and the backtest engine run the exact same detection logic and can
@@ -1001,6 +977,17 @@ export function useEMAStrategy(
         const keptShorts = detected.signalShorts.filter(keepShort);
         const signalLongs  = keptLongs.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
         const signalShorts = keptShorts.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
+        {
+          const newest = [...signalLongs.map(m => ({ m, dir: 'long' as const })), ...signalShorts.map(m => ({ m, dir: 'short' as const }))]
+            .sort((x, y) => y.m.timestamp - x.m.timestamp)[0];
+          if (newest) {
+            const at = cRibbon.findIndex(c => c.time === newest.m.timestamp);
+            signalTimestamp   = newest.m.timestamp;
+            signalAnchorPrice = newest.m.anchorPrice;
+            signalDir         = newest.dir;
+            signalBarsAgo     = at >= 0 ? cRibbon.length - 1 - at : null;   // bars, not wall time: the unit the chart and the spec are in
+          }
+        }
         /* The same rule and the same selected indicators, with the live candle added. */
         const formingFrom = (bars: readonly LiveBar[]): FormingSignal[] => {
           const live = liveCandleFor(cRibbon, bars);
@@ -1049,11 +1036,13 @@ export function useEMAStrategy(
         const chopRegime = chopIndex != null ? chopRegimeFor(chopIndex) : null;
 
         // RSI divergence - leading reversal warning, same candle window, no extra fetch.
-        const reversalWarnings = detectRSIDivergence(cRibbon, 14)
-          .map(e => ({ timestamp: e.timestamp, anchorPrice: e.anchorPrice, dir: e.dir }));
+        // T16: the clear divergences only (lib/divergence.ts clearDivergences); barsAgo for the Confluence penalty, which counts only a recent one.
+        const reversalWarnings = clearDivergences(cRibbon, detectRSIDivergence(cRibbon, 14), 14)
+          .map(e => ({ timestamp: e.timestamp, anchorPrice: e.anchorPrice, dir: e.dir, barsAgo: cRibbon.length - 1 - e.index }));
 
         if (!mountedRef.current) return;
         setSig({
+          ...(staleSinceRef.current != null ? { staleSince: staleSinceRef.current } : {}),
           verdict, phase, conditions,
           ema9_4h: ema9, ema20_4h: ema20, ema50_4h: ema50, sma200_1d: sma200,
           lean: ribbonBull || ribbonBear || judged.setupDir ? (judgeLong ? 'long' : 'short') : null,
@@ -1091,12 +1080,15 @@ export function useEMAStrategy(
 
   useEffect(() => {
     let cancelled = false;   // this run only: set by its own cleanup, never set back
+    let lateLoad = false;    // R2: the last good load ended before the candle that just closed
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
     const intervalMs = TF_MS[tf] ?? TF_MS['4h'];
     const cacheHit = !!cached && sameCandle(cached.fetchedAt, intervalMs, Date.now());
 
+    staleSinceRef.current = null;   // a new coin or timeframe starts fresh
+    sigKeyRef.current = `${coin}|${tf}`;
     if (cacheHit) {
       candlesRef.current = { coin, tf, cRibbon: cached.cRibbon, c1d: cached.c1d };
       computeRef.current();
@@ -1130,8 +1122,8 @@ export function useEMAStrategy(
          * incomplete, not "this is the live bar", so the hollow marker still
          * appears on a signal awaiting confirmation. */
         const nowMs = Date.now();
-        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs);
-        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs);
+        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
+        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs - CLOSE_SKEW_MS);
         if (cRibbon.length < 55 || c1d.length < 5) {
           /* A stable sentinel, not display text (#1024) - EMASignal.tsx maps
              this to a translated label, the same shape OnChainScore already
@@ -1139,8 +1131,11 @@ export function useEMAStrategy(
           setSig({ ...STRATEGY_LOADING, loading: false, error: 'INSUFFICIENT_DATA', signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null });
           return false;
         }
+        lateLoad = endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
+        lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
+        staleSinceRef.current = null;
         computeRef.current();
         return true;
       } catch (err) {
@@ -1148,6 +1143,7 @@ export function useEMAStrategy(
         // #1058: same as the compute-path catch above - log before stringifying.
         console.error('[useEMAStrategy] kline fetch failed:', err);
         /* A FAILED REFRESH KEEPS THE PREVIOUS SIGNAL (audit A15, owner's feature-freeze order): it used to replace verdict, levels and record with the loading object plus an error, and the Confluence score silently dropped its EMA factor. With a good signal on screen it stays, marked with the time it was last confirmed (the retry runs within a minute); the failure state only shows when there never was one. */
+        if (staleSinceRef.current == null) staleSinceRef.current = lastGoodAtRef.current;
         setSig(prev => (!prev.loading && !prev.error && prev.verdict !== 'LOADING' ? { ...prev, staleSince: prev.staleSince ?? lastGoodAtRef.current } : { ...STRATEGY_LOADING, loading: false, error: String(err) }));
         return false;
       }
@@ -1173,7 +1169,9 @@ export function useEMAStrategy(
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleNext = (ok: boolean) => {
       if (cancelled || !mountedRef.current) return;
-      const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS;
+      const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
+      // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
+      if (ok && lateLoad) { lateLoad = false; timer = setTimeout(tick, LATE_REPEAT_MS); return; }
       timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
     };
     // Driven by the RESOLVED value, not by a rejection: load() catches its own
@@ -1199,7 +1197,7 @@ export function useEMAStrategy(
      // until the next funding tick, which for a dead feed never comes.
   }, [fundingRate, oiPct, spreadMinPct, atrMult, persistBoost, selection, feedGraceOver, indicatorParams]);
 
-  return sig;
+  return sigKeyRef.current === `${coin}|${tf}` ? sig : STRATEGY_LOADING;
 }
 
 /* ── Grok context summary line ───────────────────────────────────────────── */

@@ -45,12 +45,21 @@ export default function UserDetailPage() {
   async function doAction(action: UserAction, reason?: string, extra?: Record<string, unknown>) {
     setBusy(action);
     setActionMsg(null);
-    const res = await adminFetch(`/api/ops/users/${params.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, ...(reason ? { reason } : {}), ...(extra ?? {}) }),
-    });
-    setBusy(null);
+    let res: Response | null;
+    /* A request that throws (network, the 30 s deadline) says the change may not have been saved and shows the saved state again; the buttons come back either way. */
+    try {
+      res = await adminFetch(`/api/ops/users/${params.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...(reason ? { reason } : {}), ...(extra ?? {}) }),
+      });
+    } catch {
+      setActionMsg(t('OPS_CHANGE_MAY_NOT_BE_SAVED'));
+      reload();
+      return;
+    } finally {
+      setBusy(null);
+    }
     const j = res ? await res.json().catch(() => ({})) : {};
     if (!res || !res.ok) { setActionMsg(j.error ?? t('OPS_USER_DETAIL_ACTION_FAILED')); return; }
     setActionMsg(t('OPS_USER_DETAIL_DONE'));

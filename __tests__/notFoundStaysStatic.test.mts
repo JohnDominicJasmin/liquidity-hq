@@ -217,5 +217,8 @@ test('N5. SWEEP: outside /api, exactly one file reads the request - a new one is
   /* #2584 (PM's call, d2): app/arena/layout.tsx reads the `lhq_lang` cookie so /arena is server-rendered in ko/zh/ru from the first paint (English unchanged; LabelsProvider back-fills the cookie for users who chose a language before it existed). That makes /arena (and only /arena) dynamic ON PURPOSE: a decision, named here, not an accident. The not-found page and every other route stay static. */
   const ARENA_LAYOUT = appPath('app/arena/layout.tsx');
   assert.ok(files.includes(ARENA_LAYOUT), `CONTROL: ${ARENA_LAYOUT} is not in the walk`);
-  assert.deepEqual(hits, [ADMIN, ARENA_LAYOUT].sort(), `a file outside /api imports next/headers: ${hits.join(', ')}. If it renders with every page (layout, not-found, a shared provider) this is #1434 again; if it is a single page, add it here with the reason`);
+  /* #3553 (PM, 2026-12-24): app/briefing/layout.tsx reads the `lhq_lang` cookie, the same way the Arena layout does, so /briefing is server-rendered in the visitor's language from the first paint and its first screen does not re-wrap when the language arrives. That makes /briefing (and only /briefing) dynamic ON PURPOSE: a live page that gives up no shared edge cache, like /arena. Added here as a decision, with this reason. */
+  const BRIEFING_LAYOUT = appPath('app/briefing/layout.tsx');
+  assert.ok(files.includes(BRIEFING_LAYOUT), `CONTROL: ${BRIEFING_LAYOUT} is not in the walk`);
+  assert.deepEqual(hits, [ADMIN, ARENA_LAYOUT, BRIEFING_LAYOUT].sort(), `a file outside /api imports next/headers: ${hits.join(', ')}. If it renders with every page (layout, not-found, a shared provider) this is #1434 again; if it is a single page, add it here with the reason`);
 });

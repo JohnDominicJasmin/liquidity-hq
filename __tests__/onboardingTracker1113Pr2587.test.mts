@@ -81,7 +81,13 @@ function legendMarkupProblems(src: string): string[] {
   must(block.includes('klc-tool-btn klc-clear'), 'the "?" lost klc-clear (it would vanish at 390)', p);
   must(block.includes("width: 'min(320px, calc(100vw - 32px))'"), 'the panel width is not capped to the viewport', p);
   must(/right: 0/.test(block) && /left: 'auto'/.test(block), 'the panel is not right-anchored', p);
-  const rows = [...block.matchAll(/\['([^']+)', '(CHART_LEGEND_[A-Z0-9_]+)'\]/g)].map((m) => `${m[1]}=${m[2]}`);
+  /* RE-ANCHORED 2026-12-25 (#3570): the 8 chips are ONE expression, `const legendRows = (...)`, drawn in the '?' panel AND in the phone Layers list ('Chart labels'): read them from there, and require the panel and the phone list both to draw it. */
+  const defAt = src.indexOf('const legendRows = ('); const defEnd = src.indexOf('\n  );\n', defAt);
+  must(defAt >= 0 && defEnd > defAt, 'the legendRows expression was not found', p);
+  const def = defAt >= 0 && defEnd > defAt ? src.slice(defAt, defEnd) : '';
+  must(block.includes('{legendRows}'), 'the "?" panel does not draw legendRows', p);
+  must(src.split('{legendRows}').length - 1 === 2, `legendRows is drawn ${src.split('{legendRows}').length - 1} times, expected 2 (the "?" panel and the phone Layers list)`, p);
+  const rows = [...def.matchAll(/\['([^']+)', '(CHART_LEGEND_[A-Z0-9_]+)'\]/g)].map((m) => `${m[1]}=${m[2]}`);
   must(JSON.stringify(rows) === JSON.stringify(['R / S=CHART_LEGEND_SR', 'MAX PAIN=CHART_LEGEND_MAX_PAIN', 'γ FLIP=CHART_LEGEND_GEX_FLIP', 'REALIZED=CHART_LEGEND_REALIZED2', 'T · E · S=CHART_LEGEND_POSITION', '↑ n=CHART_LEGEND_SQZ_UP', '↓ n=CHART_LEGEND_SQZ_DOWN', 'A–F=CHART_LEGEND_GRADE']), `chip rows are ${JSON.stringify(rows)}`, p);
   return p;
 }
@@ -93,7 +99,7 @@ test('G2-MUT. each markup pin goes red when its line is removed', () => {
     ['aria-expanded={legendOpen}', 'data-x="1"'], ['aria-controls={legendPanelId}', 'data-x="1"'], ["aria-label={tl('CHART_LEGEND_ARIA')}", 'data-x="1"'],
     ['id={legendPanelId}', 'data-x="1"'], ['role="region"', 'data-x="1"'], ['onClick={() => setLegendOpen(v => !v)}', 'onClick={() => {}}'],
     ['klc-tool-btn klc-clear', 'klc-tool-btn'], ["width: 'min(320px, calc(100vw - 32px))'", "width: '320px'"], ["left: 'auto', right: 0", "left: 0"],
-    ["['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],", ''],
+    ["['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],", ''], ['{phoneLegend && <div className="klc-pmenu-sub">{legendRows}</div>}', '{phoneLegend && <div className="klc-pmenu-sub"></div>}'],
   ];
   for (const [from, to] of cuts) assert.ok(legendMarkupProblems(mutate(chartSrc, from, to)).length, `mutation not caught: ${from}`);
   const asDiv = mutate(chartSrc, '<button\n            className={`klc-tool-btn klc-clear${legendOpen', '<div onClick={() => {}}\n            className={`klc-tool-btn klc-clear${legendOpen');
@@ -270,7 +276,7 @@ async function resetRun(src: string): Promise<string[]> {
         setLoading: (v: boolean) => log.push('loading:' + v), setError: (v: string) => { if (v) log.push('error:' + v); }, setDone: (v: boolean) => log.push('done:' + v),
         updatePassword: async () => { log.push('update'); return { error: upd }; },
         signOutOtherSessions: async () => { log.push('others'); if (others === 'REJECT') throw new Error('boom'); return others; },
-        /* RE-PINNED 2026-11-20 for #2738: the stand-in accepts the second argument the page now passes (t) and ignores it; the text is the same. */ friendlyAuthError: (m: string, _t?: unknown) => 'friendly:' + m, router: { push: (u: string) => log.push('push:' + u) },
+        /* RE-PINNED 2026-11-20 for #2738: the stand-in accepts the second argument the page now passes (t) and ignores it; the text is the same. */ friendlyAuthError: (m: string, _t?: unknown) => 'friendly:' + m, router: { push: (u: string) => log.push('push:' + u), replace: (u: string) => log.push('replace:' + u) } /* RE-ANCHORED 2026-12-25 (#3592 V12): the finished form ends with router.replace, so Back does not show it again; a push would be the old behaviour */,
         setTimeout: (f: () => void) => { f(); }, console: { error: (...a: unknown[]) => log.push('console.error:' + String(a[0]).slice(0, 12)) },
         setup, urlNext: '', endPasswordSetup: () => log.push('end-setup'),
       },
@@ -286,13 +292,13 @@ async function resetRun(src: string): Promise<string[]> {
   m = make(null, null);
   await mod.default(m.d);
   must(m.log.indexOf('update') >= 0 && m.log.indexOf('others') > m.log.indexOf('update'), `order was ${m.log}, expected update before others`, p);
-  must(m.log.includes('done:true') && m.log.includes('push:/dashboard'), 'success did not finish and route to /dashboard', p);
+  must(m.log.includes('done:true') && m.log.includes('replace:/dashboard') && !m.log.some((x) => x.startsWith('push:')), 'success did not finish and route to /dashboard by replacing the entry', p);
   must(m.log.indexOf('loading:false') > m.log.indexOf('others'), 'the spinner stopped before the other sessions were ended', p);
   must(!m.log.some((x) => x.startsWith('error:')), 'a clean success showed an error', p);
   // came from confirming an address: the pass is used up and the visitor goes where they were headed
   m = make(null, null, { userId: 'u1', next: '/arena' });
   await mod.default(m.d);
-  must(m.log.includes('push:/arena') && !m.log.includes('push:/dashboard'), 'the step after confirming did not route to where the visitor was headed', p);
+  must(m.log.includes('replace:/arena') && !m.log.includes('replace:/dashboard'), 'the step after confirming did not route to where the visitor was headed', p);
   must(m.log.includes('end-setup'), 'the one-time pass was not ended after saving', p);
   m = make({ message: 'weak' }, null, { userId: 'u1', next: '/arena' });
   await mod.default(m.d);
@@ -300,10 +306,10 @@ async function resetRun(src: string): Promise<string[]> {
   // #3424: the destination in the address wins, and works with no stored copy at all (a link opened where this tab's storage is not kept)
   m = make(null, null, null); (m.d as { urlNext: string }).urlNext = '/upgrade?plan=annual';
   await mod.default(m.d);
-  must(m.log.includes('push:/upgrade?plan=annual') && !m.log.includes('push:/dashboard'), 'the destination in the address was not used', p);
+  must(m.log.includes('replace:/upgrade?plan=annual') && !m.log.includes('replace:/dashboard'), 'the destination in the address was not used', p);
   m = make(null, null, { userId: 'u1', next: '/arena' }); (m.d as { urlNext: string }).urlNext = '/upgrade?plan=annual';
   await mod.default(m.d);
-  must(m.log.includes('push:/upgrade?plan=annual') && !m.log.includes('push:/arena'), 'the stored copy beat the address', p);
+  must(m.log.includes('replace:/upgrade?plan=annual') && !m.log.includes('replace:/arena'), 'the stored copy beat the address', p);
   // others-call returns an error: logged, not shown, form still finishes
   m = make(null, new Error('403'));
   await mod.default(m.d);

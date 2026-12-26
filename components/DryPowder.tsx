@@ -10,6 +10,7 @@ import { useLabels } from '@/lib/labels';
 import { lastGoodAge, readLastGood, writeLastGood } from '@/lib/lastGoodAge';
 import { dateLocale } from '@/lib/dateLocale';
 import { planWasPro, rememberPlan } from '@/lib/lastKnownPlan';
+import type { LabelKey } from '@/lib/labelKeys';
 
 interface DPData {
   current:   number;
@@ -26,6 +27,8 @@ interface DPData {
 }
 
 const CACHE_KEY = 'lhq_dry_powder';
+/* M4 (release review): the saved copy is kept PER LANGUAGE. It had no language in it, so after a switch the English text stayed for four hours. */
+const cacheKeyFor = (locale: string) => `${CACHE_KEY}:${locale}`;
 const CACHE_TTL = 4 * 60 * 60 * 1000;
 /* The supply figures of the last successful read, kept at any age so a failed read shows them (with their age) instead of an error. */
 const LAST_NUMBERS_KEY = 'lhq_dry_powder_last_numbers';
@@ -73,22 +76,30 @@ function Sparkline({ series }: { series: number[] }) {
   );
 }
 
+const DRY_POWDER_SIGNAL_LABEL: Record<string, LabelKey> = { EXPANDING: 'DRY_POWDER_SIGNAL_EXPANDING', CONTRACTING: 'DRY_POWDER_SIGNAL_CONTRACTING', NEUTRAL: 'DRY_POWDER_SIGNAL_NEUTRAL' };
+
 export default function DryPowder() {
   const { t, locale } = useLabels();
   const router = useRouter();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* THE PLAN IS NOT KNOWN YET, SO NO LOCKED CARD (#1651, QA: a Pro account saw the "With Pro" upsell for 0.3-0.8 s on the first visit). `entitlementStatus` reads 'not_entitled' while the subscription row is still loading, so the locked card is only for a CONFIRMED not-entitled (the same pattern as HypothesisTracker / TradeJournal / Alerts). */
   const planResolving = authLoading || (!!user && entitlementsLoading);
-  const startedRef = useRef(false);
+  /* M4: the language the card last read for; a change of language reads again (from that language's saved copy, or the server). */
+  const startedForRef = useRef<string | null>(null);
+  /* M4: each read is numbered, so a late answer from an earlier read (another language) never replaces the current one. */
+  const readRef = useRef(0);
   const [state, setState]    = useState<LoadState>('loading');
   /* Set while the figures on screen are the saved ones from an earlier read, because this read failed: when they were read. */
   const [savedTs, setSavedTs] = useState<number | null>(null);
 
   const fetchData = useCallback(async () => {
+    const read = ++readRef.current;
+    const current = () => read === readRef.current;
     setState('loading');
     setSavedTs(null);
     /* A failed read shows the last good figures with their age; only a visitor with none sees the error line. */
     const showSavedOrError = () => {
+      if (!current()) return;
       const saved = readLastGood<DPData>(LAST_NUMBERS_KEY);
       if (saved && typeof saved.v.current === 'number' && saved.v.current > 0) {
         setState({ ...saved.v, signal: '', narrative: '', keyLevel: '', analysis: 'unavailable' });
@@ -100,6 +111,7 @@ export default function DryPowder() {
     try {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
+      if (!current()) return;
       if (!token) { setState('unauth'); return; }
 
       const headers = { Authorization: `Bearer ${token}` };
@@ -115,6 +127,7 @@ export default function DryPowder() {
       // Entitlement can lapse while the tab is still open (a trial ending
       // mid-session), so treat the server's Pro gate as the source of truth
       // and fall back to the same locked card the render path below shows.
+      if (!current()) return;
       if (res.status === 403 && json.error === 'PRO_REQUIRED') { setState('locked'); return; }
 
       /* The figures are not a reading unless the answer carries them: a missing field used to default to 0 and print "$0.0B" and a NaN change. */
@@ -133,8 +146,9 @@ export default function DryPowder() {
       writeLastGood(LAST_NUMBERS_KEY, nums);
 
       let ai = await aiReq;
+      if (!current()) return;
       /* The text is written once a day by the server (lib/dryPowderAnalysis.ts). Before the first one exists the answer is "pending"; the card keeps its loading state, asks once more after a pause, and only then says it is unavailable. */
-      if (ai?.json.pending) { await new Promise(r => setTimeout(r, 20_000)); ai = await askAi(); }
+      if (ai?.json.pending) { await new Promise(r => setTimeout(r, 20_000)); if (!current()) return; ai = await askAi(); if (!current()) return; }
       /* Still pending after the pause: nothing was ever stored yet. The summary is left out (the figures stay, no skeleton and no failure line); the next visit finds the text. */
       if (ai?.json.pending) {
         setState(prev => (typeof prev === 'object' && prev !== null ? { ...prev, analysis: 'unavailable' } : prev));
@@ -155,12 +169,12 @@ export default function DryPowder() {
       };
       setState(prev => (typeof prev === 'object' && prev !== null ? data : prev));
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+        localStorage.setItem(cacheKeyFor(locale), JSON.stringify({ ts: Date.now(), data }));
       } catch { /* ignore */ }
     } catch {
       showSavedOrError();
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     if (user && !authLoading && !entitlementsLoading && entitlementStatus !== 'unknown') rememberPlan(entitlementStatus === 'entitled');
@@ -176,17 +190,17 @@ export default function DryPowder() {
     if (authLoading) return;
     /* THE EARLY START IS FOR SOMEONE PROBABLY PRO (QA phone sweep: a Free account's visit got a 403 and a console error): while the plan is unknown the read starts only if this browser last saw a Pro plan (lib/lastKnownPlan.ts). Anyone else waits for the plan, and a confirmed non-Pro account sends nothing. */
     if (entitlementsLoading ? !planWasPro() : entitlementStatus !== 'entitled') return;
-    if (startedRef.current) return;
-    startedRef.current = true;
+    if (startedForRef.current === locale) return;
+    startedForRef.current = locale;
     try {
-      const raw = localStorage.getItem(CACHE_KEY);
+      const raw = localStorage.getItem(cacheKeyFor(locale));
       if (raw) {
         const { ts, data } = JSON.parse(raw) as { ts: number; data: DPData };
-        if (Date.now() - ts < CACHE_TTL && (data.analysis === undefined || data.analysis === 'ready')) { setState(data); return; }
+        if (Date.now() - ts < CACHE_TTL && (data.analysis === undefined || data.analysis === 'ready')) { readRef.current++; setState(data); return; }
       }
     } catch { /* ignore */ }
     fetchData();
-  }, [authLoading, entitlementStatus, entitlementsLoading, fetchData]);
+  }, [authLoading, entitlementStatus, entitlementsLoading, fetchData, locale]);
 
   const signalKey = typeof state === 'object' && state !== null
     ? (state.signal.match(/^(EXPANDING|CONTRACTING|NEUTRAL)/)?.[1] ?? 'NEUTRAL')
@@ -279,7 +293,7 @@ export default function DryPowder() {
               {/* #1200: decorative - signalKey below already carries this in words. */}
               <span aria-hidden="true" style={{ fontSize: 'var(--fs-caption)', color: sm.col }}>{sm.icon}</span>
               <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: sm.col }}>
-                {signalKey}
+                {t(DRY_POWDER_SIGNAL_LABEL[signalKey] ?? 'DRY_POWDER_SIGNAL_NEUTRAL')}   {/* M6: in the page's language */}
               </span>
             </div>}
 

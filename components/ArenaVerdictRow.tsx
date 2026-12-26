@@ -23,7 +23,7 @@ export interface VerdictInputs {
   /** The EMA ribbon for this coin and timeframe. `text` is the verdict in plain words; `locked` is the signal coin gate. */
   ema: { loading: boolean; error: boolean; locked: boolean; aboveCeiling: boolean; text: string | null; tone: VerdictTone };
   /** The selected strategy's call. `picked` false = "Let the read choose" or Custom. */
-  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; side: 'long' | 'short' | 'wait' | null };
+  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; /** The read FAILED (not by design). Kept for the callers; the phone row says N/A for both now. */ failed?: boolean; side: 'long' | 'short' | 'wait' | null };
   confluence: VerdictEntry | null;
   timeframes: VerdictEntry | null;
 }
@@ -31,38 +31,41 @@ export interface VerdictInputs {
 export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   const { t } = i;
   const loading = t('ARENA_VERDICT_LOADING'), unavailable = t('ARENA_VERDICT_UNAVAILABLE');
+  /* "UNAVAILABLE" IS THE NAME OF THE CELL, "N/A" IS WHAT THE PHONE ROW SHOWS (PM 2026-12-24, the owner: "just put N/A", then "Unavailable is too long"): five of the long word do not fit in 288 px at 320 (the row ran past the edge), five of "N/A" do, at every width from 320 to 430. EVERY cell that says Unavailable says N/A on the phone row, a failed read and a cell that is unavailable by design alike (the EMA ribbon above its timeframe ceiling, a strategy that cannot run on this coin or timeframe); the panel below explains which. The full word stays the cell's text (what a screen reader says) and the desktop's word. Its own key: the scanner and the other pages keep ARENA_SCANNER_UNAVAILABLE_NARROW ("No data"). Loading, Pro, signed out, not run yet and real verdicts never carry it. */
+  const na = t('ARENA_VERDICT_UNAVAILABLE_SHORT');
+  const unavail = (c: VerdictCell) => { c.text = unavailable; c.short = na; };
   /* AI read */
   const ai: VerdictCell = { id: 'ai', label: t('ARENA_VERDICT_AI'), text: '', tone: 'muted', target: 'arena-panel-ai-read' };
   if (i.authLoading) ai.text = loading;
   else if (!i.signedIn) ai.text = t('ARENA_VERDICT_SIGN_IN');
   else if (i.ai.loading) ai.text = loading;
-  else if (i.ai.error) ai.text = unavailable;
+  else if (i.ai.error) unavail(ai);
   else if (i.ai.text) { ai.text = i.ai.text; ai.tone = i.ai.tone; if (i.ai.short) ai.short = i.ai.short; }
   else ai.text = t('ARENA_VERDICT_NOT_RUN');
   /* Confluence: Pro. Locked, loading and unknown are said, never a score. */
   const conf: VerdictCell = { id: 'confluence', label: t('ARENA_VERDICT_CONFLUENCE'), text: '', tone: 'muted', target: 'arena-panel-confluence' };
   if (i.authLoading || (i.signedIn && i.planLoading)) conf.text = loading;
-  else if (i.planUnknown) conf.text = unavailable;
+  else if (i.planUnknown) unavail(conf);
   else if (!i.entitled) conf.text = t('ARENA_VERDICT_PRO');
   else if (i.confluence && i.confluence.state === 'ready') { conf.text = i.confluence.text; conf.tone = i.confluence.tone ?? 'neutral'; if (i.confluence.short) conf.short = i.confluence.short; }
-  else if (i.confluence && i.confluence.state === 'unavailable') conf.text = unavailable;
+  else if (i.confluence && i.confluence.state === 'unavailable') unavail(conf);
   else conf.text = loading;
   /* EMA ribbon */
   const ema: VerdictCell = { id: 'ema', label: t('ARENA_VERDICT_EMA'), text: '', tone: 'muted', target: 'arena-panel-ema', tab: 'signals' };
-  if (i.ema.aboveCeiling) ema.text = unavailable;
+  if (i.ema.aboveCeiling) unavail(ema);
   else if (i.ema.locked) ema.text = t('ARENA_VERDICT_PRO');
-  else if (i.ema.error) ema.text = unavailable;
+  else if (i.ema.error) unavail(ema);
   else if (i.ema.loading || !i.ema.text) ema.text = loading;
   else { ema.text = i.ema.text; ema.tone = i.ema.tone; }
   /* Timeframes */
   const tf: VerdictCell = { id: 'timeframes', label: t('ARENA_VERDICT_TIMEFRAMES'), text: '', tone: 'muted', target: 'arena-panel-timeframes' };
   if (i.timeframes && i.timeframes.state === 'ready') { tf.text = i.timeframes.text; tf.tone = i.timeframes.tone ?? 'neutral'; }
-  else if (i.timeframes && i.timeframes.state === 'unavailable') tf.text = unavailable;
+  else if (i.timeframes && i.timeframes.state === 'unavailable') unavail(tf);
   else tf.text = loading;
   /* Strategy */
   const st: VerdictCell = { id: 'strategy', label: t('ARENA_VERDICT_STRATEGY'), text: '', tone: 'muted', target: 'arena-panel-strategy', tab: 'signals' };
   if (!i.strategy.picked) st.text = i.strategy.custom ? t('STRATEGY_PANEL_SET_CUSTOM') : t('ARENA_VERDICT_AUTO');
-  else if (i.strategy.unavailable) st.text = unavailable;
+  else if (i.strategy.unavailable) unavail(st);
   else if (i.strategy.loading || i.strategy.side === null) st.text = loading;
   else if (i.strategy.side === 'long') { st.text = t('ARENA_LINE_LONG'); st.tone = 'bull'; }
   else if (i.strategy.side === 'short') { st.text = t('ARENA_LINE_SHORT'); st.tone = 'bear'; }
@@ -72,6 +75,14 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
 
 /** The phone's shorter row names are the phone tabs' own names (approved Arena phone layout, 2026-12-22): Signals, Ribbon, Times, Strategy. */
 const PHONE_LABEL: Record<VerdictCell['id'], LabelKey> = { ai: 'ARENA_TAB_AI', confluence: 'ARENA_TAB_SIGNALS', ema: 'ARENA_TAB_RIBBON', timeframes: 'ARENA_TAB_TIMES', strategy: 'ARENA_TAB_STRATEGY' };
+
+/* A LEADING MARK STAYS WITH ITS WORD (PM, 2026-12-25: in Russian at 360 px the red triangle of "▼ Медвежий" stood alone on the line above its word). The mark, the space and the first word are one unbreakable piece; the text a
+ * screen reader or a test reads is unchanged. */
+function keepMark(text: string) {
+  const m = /^([^\p{L}\p{N}\s]+\s+)(\S+)([\s\S]*)$/u.exec(text);
+  if (!m) return text;
+  return <><span className="arena-verdict-keep">{m[1] + m[2]}</span>{m[3]}</>;
+}
 
 export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpenCell }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void; onOpenCell?: (id: VerdictCell['id']) => void }) {
   const confluence = useVerdict('confluence', coin);
@@ -97,7 +108,7 @@ export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpen
       {cells.map(c => (
         <button key={c.id} type="button" className="arena-verdict" data-verdict={c.id} data-tone={c.tone} onClick={() => go(c)}>
           <span className="arena-verdict-label"><span className="arena-verdict-label-full">{c.label}</span><span className="arena-verdict-label-short">{inputs.t(PHONE_LABEL[c.id])}</span></span>
-          <span className="arena-verdict-text" data-short={c.short}>{c.text}</span>
+          <span className="arena-verdict-text" data-short={c.short}>{keepMark(c.text)}</span>
         </button>
       ))}
     </div>

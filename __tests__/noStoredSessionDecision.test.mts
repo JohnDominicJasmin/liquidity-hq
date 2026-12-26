@@ -87,11 +87,16 @@ for (const url of SHAPES) {
 
 /* Source pins: the shortcut is only sound while the app's client keeps supabase-js's default storage. */
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-test('PIN: getSupabase() passes no storageKey / storage / persistSession / flowType (the shortcut reads the DEFAULT key from localStorage)', () => {
+test('PIN: getSupabase() passes no storageKey / persistSession / flowType / detectSessionInUrl, and its storage hands every key to localStorage UNCHANGED (the shortcut reads the DEFAULT key from localStorage)', () => {
   const src = read('lib/supabase.ts');
   const m = /createClient\(url, key, (\{[^;]*\})\)/.exec(src);
   assert.ok(m, 'the createClient(url, key, {...}) call was not found');
-  assert.ok(!/storageKey|storage\s*:|persistSession|flowType|detectSessionInUrl|auth\s*:/.test(m[1]), `createClient options now carry an auth option: ${m[1]} - noStoredSession() must be re-derived`);
+  /* #3530: the client now passes ONE auth option, a storage that reads the session by the SERVER's clock (lib/serverClock.ts). The key is still supabase-js's default: nothing here may name another one. */
+  assert.ok(!/storageKey|persistSession|flowType|detectSessionInUrl/.test(m[1]), `createClient options now carry an auth option that moves the key or the flow: ${m[1]} - noStoredSession() must be re-derived`);
+  assert.equal(m[1].replace(/\s+/g, ' '), '{ global: { fetch: fetchWithDeadline }, ...(storage ? { auth: { storage } } : {}) }', 'the options changed beyond the one storage the shortcut was derived against');
+  /* the storage passes the key it is given straight to window.localStorage, on read, write and remove: the shortcut looks under supabase-js's own key and must find what the library stored */
+  assert.match(src, /window\.localStorage\.getItem\(k\)/); assert.match(src, /window\.localStorage\.setItem\(k, v\)/); assert.match(src, /window\.localStorage\.removeItem\(k\)/);
+  assert.ok(/isSessionStorageKey\(k\) \? shiftSessionForClock\(v, clockSkewMs\(\)\) : v/.test(src), 'a key other than the session key is shifted, or the session key is not');
 });
 test('PIN: AuthProvider only flips `loading`, never sets a user or entitlements, from the shortcut, and the normal read still follows', () => {
   const src = read('components/AuthProvider.tsx');

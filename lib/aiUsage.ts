@@ -19,7 +19,7 @@ import { NextResponse } from 'next/server';
 // given back when the user paid and got NOTHING, and is NOT given back once xAI has answered 2xx
 // and billed us - unless the answer itself is unusable, which is a deliberate product decision
 // (an empty body or an unreadable verdict refunds; see the grok route's BAD_ANSWER paths).
-// `refund_ai_usage_impl` caps it at three refunds per user per UTC day.
+// `refund_ai_usage_impl` caps it at 20 refunds per user per UTC day.
 import { AI_LIMITS, type ExtraTool, type UsageTier } from '@/lib/limits';
 import { T } from '@/lib/tables';
 import { logId } from '@/lib/logId';

@@ -8,6 +8,9 @@ import { selectAllRows } from '@/lib/selectAllRows';
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { loadHeldUserIds } from '@/lib/telegramAlertHolds';
 import { loadSent, saveSent, pendingChats, pruneSent, type SentMap } from '@/lib/macroAlertSent';
+import { reportHealth } from '@/lib/apiHealth';
+import { tgLocaleOf, tgText, type TgLocale } from '@/lib/telegramI18n';
+import { tgLabelsForAll } from '@/lib/telegramLabels';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,7 +82,14 @@ async function sendTelegram(token: string, chatId: string, text: string): Promis
   } catch { return false; }
 }
 
+/* A HEARTBEAT AT EVERY RUN (lib/scheduledJobs.json): ok = the run did its work, also when there was nothing to send (no recipients, all muted, no event due); not ok only when it answered 5xx. /api/health reports the age of the last ok run. */
 export async function GET(req: Request) {
+  const res = await run(req);
+  if (res.status !== 401) reportHealth('macro-alert', 'market', res.status < 500, `HTTP ${res.status}`);
+  return res;
+}
+
+async function run(req: Request): Promise<NextResponse> {
   if (!checkCronAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -136,6 +146,10 @@ export async function GET(req: Request) {
   if (recipients.length === 0) {
     return NextResponse.json({ skipped: true, reason: 'All recipients muted macro alerts' });
   }
+  /* EACH CHAT IN ITS OWNER'S LANGUAGE (PM's review, 2026-12-25: this message was always English), through the same label tables as the main alerts. A failed read leaves English. */
+  const localeOf = (chatId: string): TgLocale => tgLocaleOf(prefs.langByChat.get(chatId) ?? null);
+  let labelsByLocale = new Map<TgLocale, Record<string, string> | null>();
+  try { labelsByLocale = await tgLabelsForAll(new Set(recipients.map(localeOf))); } catch { /* English */ }
 
   // Fetch upcoming events
   const events = await fetchUpcomingEvents();
@@ -167,15 +181,16 @@ export async function GET(req: Request) {
     const emoji = IMPACT_EMOJI[event.type] ?? '📌';
     const minsStr = Math.round(minsAway);
 
-    const msgIn = (timeZone: string | null) => {
-      let msg = `${emoji} <b>Macro Event in ~${minsStr} min</b>\n\n`;
+    const msgIn = (timeZone: string | null, locale: TgLocale) => {
+      const labels = labelsByLocale.get(locale) ?? null;
+      let msg = `${emoji} ${tgText('TG_MACRO_EVENT_SOON', labels, { mins: minsStr })}\n\n`;
       // The calendar's text goes into an HTML message, so it is escaped: a stray < or & makes Telegram refuse the whole message.
       msg += `<b>${telegramText(event.name)}</b>\n`;
       msg += `🕐 ${eventTimeIn(event.isoDate, timeZone)}\n`;
       /* THE PARTS THAT EXIST, JOINED (off-site failing-text sweep, PM 2026-11-20): a previous value without an estimate no longer starts the line with a separator. */
-      const figures = [event.estimate ? `Estimate: <b>${telegramText(event.estimate)}</b>` : '', event.previous ? `Prev: ${telegramText(event.previous)}` : ''].filter(Boolean);
+      const figures = [event.estimate ? tgText('TG_MACRO_ESTIMATE', labels, { value: telegramText(event.estimate) }) : '', event.previous ? tgText('TG_MACRO_PREV', labels, { value: telegramText(event.previous) }) : ''].filter(Boolean);
       if (figures.length) msg += figures.join('  |  ') + '\n';
-      msg += `\n<i>High-impact release</i>`;
+      msg += `\n${tgText('TG_MACRO_HIGH_IMPACT', labels)}`;
       return msg;
     };
 
@@ -191,7 +206,7 @@ export async function GET(req: Request) {
     for (; i < todo.length; i += SEND_BATCH) {
       if (Date.now() - startedAt > SEND_DEADLINE_MS) { cutShort = true; break; }
       const part = todo.slice(i, i + SEND_BATCH);
-      const results = await Promise.all(part.map(chatId => sendTelegram(token, chatId, msgIn(prefs.tzByChat.get(chatId) ?? null))));
+      const results = await Promise.all(part.map(chatId => sendTelegram(token, chatId, msgIn(prefs.tzByChat.get(chatId) ?? null, localeOf(chatId)))));
       results.forEach((good, j) => { if (good) ok++; else failed.push(part[j]); });
     }
     const release = new Set([...failed, ...todo.slice(i)]);
