@@ -62,7 +62,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (req.method === 'PATCH') {                                                  // /stop: clears the chat id where telegram_chat_id = this chat
       const chat = (filt(url, 'telegram_chat_id') ?? '').replace(/^eq\./, ''); const notUser = (filt(url, 'user_id') ?? '').replace(/^neq\./, '');   /* #2484: the filter may carry user_id=neq.<id> (clear OTHER accounts only) and select=user_id (answer the rows it cleared) */
       const cleared: { user_id: string }[] = []; for (const s of db.settings.values()) if (s.telegram_chat_id === chat && (!notUser || s.user_id !== notUser)) { s.telegram_chat_id = null; cleared.push({ user_id: s.user_id }); }
-      return url.searchParams.get('select') ? json(200, cleared) : json(204, null);
+      /* #3581: the route now reads the answer's status for /stop, and PostgREST answers a PATCH with 204 and NO body; a Response with status 204 may not carry one, so the stand-in sends none. */
+      return url.searchParams.get('select') ? json(200, cleared) : new Response(null, { status: 204 });
     }
     if (req.method === 'POST') {                                                   // the upsert
       if (db.failUpsert) return json(500, { code: 'XX000', message: 'stand-in: write failed', details: '', hint: '' });
@@ -134,6 +135,18 @@ test('S1. /stop clears ONLY the chat it is sent from, and answers', async () => 
   assert.equal(db.settings.get(U1)!.telegram_chat_id, null, '/stop did not unlink the chat'); assert.equal(db.settings.get(U2)!.telegram_chat_id, '777', '/stop unlinked ANOTHER chat');
   assert.match(textOf(sent().at(-1)!), /Disconnected/);
   db.tg = []; await send(start(555, '/stop@LiquidityHQBot')); assert.match(textOf(sent().at(-1)!), /Disconnected/, '/stop@Bot is not understood');
+});
+test('R1. (#3581 S2) /stop whose write fails says so: it never answers "Disconnected" and the chat stays linked; once the write works it answers Disconnected', async () => {
+  db.settings.set(U1, { user_id: U1, telegram_chat_id: '555' }); failSettings = true;
+  await send(start(555, '/stop'));
+  const said = textOf(sent().at(-1)!); assert.match(said, /Could not save that\. Try again\./); assert.doesNotMatch(said, /Disconnected/, 'a failed write was reported as a disconnect');
+  failSettings = false; db.tg = []; await send(start(555, '/stop')); assert.match(textOf(sent().at(-1)!), /Disconnected/); assert.equal(db.settings.get(U1)!.telegram_chat_id, null);
+});
+test('R2. (#3581 S3) a link lookup or a Confirm claim that fails is told as a failure, never as an expired link, and the code still works afterwards', async () => {
+  code('ABCDEFGH23'); db.dbThrows = true;
+  await send(start(555, '/start ABCDEFGH23')); const lookup = textOf(sent().at(-1)!); assert.match(lookup, /Try again/); assert.doesNotMatch(lookup, /expired|already used/, 'a read failure was reported as an expired link'); assert.ok(!sent().some((m) => JSON.stringify(m).includes('link:ABCDEFGH23')), 'a Confirm button was offered although the lookup failed');
+  db.tg = []; await send(confirm(555, 'link:ABCDEFGH23')); const claim = JSON.stringify(sent('answerCallbackQuery')) + JSON.stringify(sent()); assert.match(claim, /Could not finish connecting/); assert.doesNotMatch(claim, /expired|already used/, 'a claim failure was reported as an expired link'); assert.equal(db.settings.size, 0);
+  db.dbThrows = false; db.tg = []; await send(confirm(555, 'link:ABCDEFGH23')); assert.equal(db.settings.get(U1)?.telegram_chat_id, '555', 'the code could not be used after a failed attempt');
 });
 test('S2. the route answers 200 whatever happens inside (a throwing Telegram, a malformed body); 401 without the secret header; 401 when the secret env is unset', async () => {
   code('ABCDEFGH23'); db.tgThrows = true;

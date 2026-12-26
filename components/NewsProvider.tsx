@@ -400,6 +400,8 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
     if (!sb) { setEventsLoaded(true); setAlertsFailed(true); return; }
 
     let live = true;
+    let lateReadDone = false;
+    let lateReadTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Hydration fills in what existed before this tab opened - Realtime only
     // delivers changes made after the subscription is live, so without a read
@@ -417,13 +419,24 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
     // again after a reconnect, which is exactly when a tab needs to catch up on
     // whatever it missed while the socket was down.
     const hydrateNews = async () => {
+      /* ONE CACHED ANSWER OF OURS, NOT A DIRECT DATABASE READ PER TAB (#1651, egress). /api/news/recent serves the same rows (the table is readable by everyone: the same list for a signed-out visitor, a Free and a Pro account),
+         is brought up to date the moment the ingest job stores a story, and carries `readAt` / `stale`. If it cannot be reached or answers anything but a list, the direct read below runs exactly as it did before, so
+         the feed never depends on the new route. New stories still arrive over Realtime, as before; this list is the catch-up. */
+      let fromRoute: NewsRow[] | null = null;
+      let routeStale = false;
+      try {
+        const res = await fetch('/api/news/recent', { signal: AbortSignal.timeout?.(10_000) });
+        if (res.ok) { const j = await res.json() as { rows?: unknown } | null; if (j && Array.isArray(j.rows)) { fromRoute = j.rows as NewsRow[]; routeStale = (j as { stale?: unknown }).stale === true; } }
+      } catch { /* the direct read below */ }
       const cutoff = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
-      const { data, error } = await sb
-        .from(T.news)
-        .select('dedup_key, headline, source, published_at, severity, cat, link, image')
-        .gte('published_at', cutoff)
-        .order('published_at', { ascending: false })
-        .limit(150);
+      const { data, error } = fromRoute
+        ? { data: fromRoute, error: null }
+        : await sb
+          .from(T.news)
+          .select('dedup_key, headline, source, published_at, severity, cat, link, image')
+          .gte('published_at', cutoff)
+          .order('published_at', { ascending: false })
+          .limit(150);
       if (!live) return;
       // A failed read is not an empty feed: leave alertsLoaded false so nothing reports "no news" from it. The fallback timer
       // below and the next SUBSCRIBED both read again while it is false.
@@ -433,6 +446,9 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
       // forEach hands the index in as the second argument, which would land on
       // the notify parameter and make every row after the first notify.
       (data as NewsRow[] | null)?.slice().reverse().forEach(row => ingestRow(row, false));
+      /* A LIST THE SERVER HELD BECAUSE ITS OWN READ FAILED (`stale: true`, up to 30 minutes old) IS NOT A GOOD READ: its stories are shown (they carry their own ages), but the feed's status is the one a failed refresh has always had
+         (alertsFailed, alertsLoaded left as it was), so nothing reports "all clear" or "no news" from a list that may be missing the last half hour. The next read (5 s, 5 minutes, a reconnect) clears it when it is fresh. */
+      if (routeStale) { setAlertsFailed(true); return; }
       setAlertsLoaded(true);
       setAlertsFailed(false);
     };
@@ -475,7 +491,12 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
         ingestRow(payload.new as NewsRow);
       })
       .subscribe(status => {
-        if (status === 'SUBSCRIBED' && live) hydrateNews();
+        if (status === 'SUBSCRIBED' && live) {
+          hydrateNews();
+          /* ONCE, 15 s AFTER THE FIRST CONNECT: the list is read from a cached answer that may be up to 10 s old if a shared cache is ever put in front of it, and a story stored in the seconds just before this tab subscribed is
+             in neither the push nor that list. One more read of the same cached answer closes that window. */
+          if (!lateReadDone) { lateReadDone = true; lateReadTimer = setTimeout(() => { if (live) void hydrateNews(); }, 15_000); }
+        }
       });
 
     // Re-reads rather than using payload.new: the snapshot is one jsonb column
@@ -511,6 +532,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
       clearInterval(reread);
       offResume();
       clearTimeout(hydrateFallback);
+      if (lateReadTimer) clearTimeout(lateReadTimer);
       sb.removeChannel(newsChannel);
       sb.removeChannel(econChannel);
     };

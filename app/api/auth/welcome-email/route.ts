@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { sendWelcomeEmail } from '@/lib/email';
 import { emailLocaleForUser } from '@/lib/emailCopy';
 import { T } from '@/lib/tables';
-import { classifyWelcomeClaim, missingRowReport } from '@/lib/signupIntegrity';
+import { classifyWelcomeClaim, missingRowReport, welcomeIsTooLate } from '@/lib/signupIntegrity';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     const admin = getSupabaseAdmin();
     const { data: done } = await admin
       .from(T.user_subscriptions)
-      .select('welcome_email_sent_at')
+      .select('welcome_email_sent_at, trial_ends_at, role')
       .eq('user_id', local.id)
       .maybeSingle();
     if ((done as { welcome_email_sent_at?: string | null } | null)?.welcome_email_sent_at) {
@@ -86,6 +86,13 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ ok: true, sent: false, outcome });
     }
+
+    /* LATE IS NOT SENT: the claim above stays recorded (so this is never asked again) and nothing goes out, when fewer than 13 days of the trial are left or the trial is over. See welcomeIsTooLate. */
+    if (welcomeIsTooLate((done as { trial_ends_at?: string | null } | null)?.trial_ends_at, Date.now())) return NextResponse.json({ ok: true, sent: false, outcome: 'late' });
+    /* F1 (PM's review, 2026-12-25): the welcome says "14 days of Pro", so it goes only to an account with a trial date and no paid plan. Without a trial
+       (refused as a repeat or a disposable address) or after a payment, nothing is sent and the claim stays taken, so it is never sent later either. */
+    const sub = done as { trial_ends_at?: string | null; role?: string | null } | null;
+    if (!sub?.trial_ends_at || sub.role === 'pro') return NextResponse.json({ ok: true, sent: false, outcome: !sub?.trial_ends_at ? 'no-trial' : 'paid' });
 
     const sent = await sendWelcomeEmail({ to: user.email, locale: await emailLocaleForUser(user.id) });
     /* The claim goes back when the send fails (#5), so the next sign-in tries again; it used to stay, and one failed send meant this account never got its welcome email. */

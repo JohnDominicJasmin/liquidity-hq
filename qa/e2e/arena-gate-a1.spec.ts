@@ -1,0 +1,95 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { installPaidAiFence } from './_no-paid-ai';
+import { installSyntheticSocket } from './_fixtures';
+import { findStrategy } from '../../lib/strategies/index.ts';
+import { candlesWanted } from '../../lib/strategies/types.ts';
+import { strategyUnavailable } from '../../lib/strategies/availability.ts';
+import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
+/* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
+const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
+const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `${id} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp ? null : `${id} says ${verdict} without an entry and a stop`);
+import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
+import { strategyCallFrom } from '../../lib/readOnChart.ts';
+
+/* ARENA LAUNCH GATE A1 (#1413): SIGNALS ARE RIGHT. For every strategy of the picker, BTC / ETH / SOL, 15m / 1h / 4h / 1d: the marks the chart draws (the live one and the past ones) and the call box equal the DETECTOR'S OWN result on the same candles.
+ * HOW: REAL recorded candles (Binance futures, closed candles only, qa/fixtures/btc-klines-2026-12-25, the same rows for any build) answer every candle request the Arena makes; the strategy is picked like a person picks it; the QA chart seam gives the marks the chart holds and the loaded candles.
+ * The EXPECTED marks are computed here in node, from the same candles, with the app's OWN pure functions called the way lib/useStrategySignal.ts calls them: `def.detect` through `withWatchedDrawing` for the live call, `recentSignals` for the past ones, both limited to the candles the chart holds.
+ *   - live: the chart draws one live mark iff the detector's verdict is buy or sell, at the detector's candle and direction
+ *   - past: the chart's past marks are the detector's recentSignals, newest first (the browser stops at its time budget, so the chart's list must be a prefix of the node list)
+ *   - call box: a position box exists iff the verdict is buy or sell
+ *   Not compared: the two strategies that read live funding, open interest and taker volume (funding_oi_squeeze, cvd_absorption): their inputs are live, not candles; the printed line says so.
+ * Dispatch-only; prints one line per cell and fails on any difference. */
+test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
+test.describe.configure({ retries: 0, timeout: 1_500_000 });
+test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own window'); });
+
+type Row = [number, string, string, string, string, string, number];
+const REC: Record<string, Record<string, Row[]>> = {};
+const COINS: Array<[string, string]> = [['btc', 'BTCUSDT'], ['eth', 'ETHUSDT'], ['sol', 'SOLUSDT']];
+const TFS = ['15m', '1h', '4h', '1d'];
+for (const [, sym] of COINS) { REC[sym] = {}; for (const iv of TFS) REC[sym][iv] = JSON.parse(readFileSync(`qa/fixtures/btc-klines-2026-12-25/${sym.toLowerCase()}-${iv}.json`, 'utf8')) as Row[]; }
+const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim', 'funding_oi_squeeze', 'cvd_absorption'];
+const IV: Record<string, string> = { '60': '1h', '240': '4h', '15': '15m', D: '1d', '1h': '1h', '4h': '4h', '15m': '15m', '1d': '1d' };
+const candles = (rows: Row[]) => rows.map((r) => ({ time: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
+
+type Ov = { name: string; points?: Array<{ timestamp: number }>; extendData?: { dir?: string; past?: boolean; forming?: boolean } };
+type Snap = { strategy: string | null; candles: Array<{ timestamp: number }>; overlays: Ov[] };
+const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null)) as Promise<Snap | null>;
+
+for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the detector, 15m / 1h / 4h / 1d`, async ({ browser }) => {
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page);
+  let lastClose = '0';
+  await installSyntheticSocket(page, { priceOverride: (s) => (s === sym ? lastClose : undefined) });
+  await page.route(/\/api\/market\/klines\?/, async (r) => {
+    const q = new URL(r.request().url()).searchParams; const iv = IV[q.get('interval') ?? '']; const symbol = q.get('symbol') ?? ''; const rows = iv && REC[symbol] ? REC[symbol][iv] : undefined;
+    if (!rows) return r.fallback();
+    const end = q.get('end') ? Number(q.get('end')) : Infinity; const slice = rows.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500));
+    if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol, list: slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
+    else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
+  });
+  await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
+  const diffs: string[] = []; let compared = 0, skipped = 0;
+  try {
+    for (const tf of TFS) {
+      lastClose = REC[sym][tf][REC[sym][tf].length - 1][4]; const tfMs = TF_MS[tf];
+      await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await page.waitForTimeout(9000);
+      const offered = new Set(await enabledStrategyIds(page));
+      for (const id of IDS) {
+        const def = findStrategy(id)!; const tag = `${coin} ${tf} ${id}`;
+        if (!offered.has(id) || strategyUnavailable(id, coin, tfMs)) { skipped++; console.log(`[A1] ${tag}: not offered on this coin and timeframe`); continue; }
+        if (def.needsLive || def.needsTaker) { skipped++; console.log(`[A1] ${tag}: NOT COMPARED (reads live funding, open interest or taker volume)`); continue; }
+        try { await pickStrategy(page, id); } catch (e) { diffs.push(`${tag}: could not pick (${String(e).split('\n')[0].slice(0, 80)})`); continue; }
+        await page.waitForTimeout(3200);
+        const s = (await snap(page))!; const held = new Set(s.candles.map((c) => c.timestamp));
+        const closed = dropForming(candles(REC[sym][tf].slice(-candlesWanted(def, tfMs, Date.now()))), tfMs, Date.now() - CLOSE_SKEW_MS);
+        const btcClosed = def.needsBtc && coin !== 'btc' ? dropForming(candles(REC.BTCUSDT[tf].slice(-300)), tfMs, Date.now() - CLOSE_SKEW_MS) : undefined;
+        const cx = { coin, tf, tfMs, btcCandles: btcClosed } as never;
+        const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx);
+        const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
+        const pastAll = recentSignals(def, closed, cx, { budgetMs: 60_000 }).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+        const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
+        /* the HOLLOW mark on the page's own running candle (what that candle would fire if it closed now) is not the detector's call on the closed candles: counted apart (A1b proved it disappears with the running candle blocked) */
+        const formingN = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
+        const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
+        const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
+        const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);   // the chart draws the call box only when the overlay carries an entry and a stop (lib/readOnChart.ts)
+        const problems: string[] = []; { const lp = levelsProblem(id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
+        if (s.strategy !== id) problems.push(`the chart says strategy ${s.strategy}`);
+        if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
+        const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
+        if (!prefix) problems.push(`past marks ${JSON.stringify(pastAct)} are not the detector's newest ${pastAct.length} of ${JSON.stringify(pastAll)}`);
+        if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the overlay ${boxExp ? 'carries' : 'carries no'} entry and stop`);
+        compared++;
+        console.log(`[A1] ${tag}: verdict ${read.verdict}; live ${liveAct.length}/${liveExp.length} (hollow forming marks ${formingN}), past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
+        if (problems.length) diffs.push(`${tag}: ${problems.join(' ; ')}`);
+      }
+    }
+    console.log(`[A1] ${coin}: compared ${compared}, not offered or not comparable ${skipped}, differences ${diffs.length}`);
+    expect(diffs, diffs.join('\n')).toEqual([]);
+  } finally { await ctx.close().catch(() => {}); }
+});

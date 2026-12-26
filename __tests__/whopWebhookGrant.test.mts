@@ -786,11 +786,16 @@ test('W3. the route mails the payer once per payment, never on a replay, and a m
   assert.deepEqual(answers[1], answers[0], 'a mail that returned false changed the answer to Whop'); assert.deepEqual(answers[2], answers[0], 'a mail that threw changed the answer to Whop');
 });
 
-test('W4. only the webhook route sends the waiting mail: the hourly retry and sign-up claim never do', () => {
+test('W4. the waiting mail is sent by the webhook route (first delivery) and by the hourly owed-mail job (RE-ANCHORED 2026-12-25, #3594 F2: a refusing sender leaves it owed and the job resends it, at most 24 tries); the sign-up claim and everything else never do', () => {
   const owners: string[] = [];
   const walk = (dir: string) => { for (const e of fs.readdirSync(new URL('../' + dir + '/', import.meta.url), { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const rel = dir + '/' + e.name; if (e.isDirectory()) walk(rel); else if (/\.(ts|tsx)$/.test(e.name)) { const t = read(rel); if (/sendProWaitingEmail|tellPayer/.test(stripTsComments(t))) owners.push(rel); } } };
   for (const d of ['app', 'lib', 'components']) walk(d);
-  assert.deepEqual(owners.sort(), ['app/api/whop/webhook/route.ts', 'lib/email.ts', 'lib/whopGrant.ts'], 'something else sends or reads the waiting notice: ' + owners.join(', '));
+  assert.deepEqual(owners.sort(), ['app/api/ai-refunds/retry/route.ts', 'app/api/whop/webhook/route.ts', 'lib/email.ts', 'lib/whopGrant.ts'], 'something else sends or reads the waiting notice: ' + owners.join(', '));
+  /* the hourly job sends only through the owed-mail helper (lib/whopMailRetry.ts), which owns the state check and the try limit */
+  const retryRoute = stripTsComments(read('app/api/ai-refunds/retry/route.ts'));
+  assert.match(retryRoute, /sendProWaiting: \(email, why\) => sendProWaitingEmail\(\{ to: email, why \}\)/, 'the hourly job no longer sends the waiting mail through the owed-mail helper');
+  assert.equal((retryRoute.match(/sendProWaitingEmail\(/g) ?? []).length, 1, 'the hourly job sends the waiting mail from more than one place');
+  assert.ok(fs.existsSync(new URL('../lib/whopMailRetry.ts', import.meta.url)), 'CONTROL: the owed-mail helper is gone');
   const route = stripTsComments(read('app/api/whop/webhook/route.ts'));
   assert.match(route, /if \(outcome\.tellPayer && firstSeen\) \{/, 'the route must send only for the first delivery that carries a notice');
 });

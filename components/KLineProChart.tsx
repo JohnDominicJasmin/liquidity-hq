@@ -1,9 +1,9 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
+import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
 import { installQaChartSeam } from '@/lib/qaChartSeam';
 import { COIN_DEC, CoinId, useMarket, computeSqueezeScore, venueSymbols } from '@/lib/marketStore';
@@ -14,6 +14,7 @@ import type { StrategySignal } from '@/lib/useEMAStrategy';
 import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
 import { Lock, Warn } from '@/components/icons';
 import { isGatedTf } from '@/lib/limits';
+import { useBackCloses } from '@/lib/useBackCloses';
 import { useLabels } from '@/lib/labels';
 import { reportShownError, reportShownHttp } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -25,7 +26,7 @@ import { detectChannel, SR_BAND_PCT } from '@/lib/strategies/channel';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import type { FormingSignal } from '@/lib/formingMarker';
 import Tip from '@/components/Tip';
-import { barsAfter, TF_MS } from '@/lib/candles';
+import { barsFrom, CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
@@ -203,6 +204,11 @@ function drawSaved(chart: KChart, list: PersistedOverlay[], owner: CoinId, swapp
 // below is a hex QA measured directly from Arena 1a.dc.html (frequency
 // count in #598) - zero invented colours. Terminal is dark-only (arena.md
 // "Out of scope: Light theme"), so this is the only terminal variant.
+/** THE DEFAULT OF EVERY OVERLAY TEXT IN THIS CHART (PM 2026-12-24): klinecharts fills a text it is not told otherwise with its own blue (#1677ff) and a blue 1 px border, so every overlay that forgot a background came out blue (#598: the S/R tags; the channel box in #3539).
+ *  Set once here, in both themes' style options, a text with no style of its own is transparent with no border and a new overlay can never come out blue again. The padding stays klinecharts' own (4), so nothing that already works moves.
+ *  A text that needs the chart's own ground behind it (it lies over candles and lines) spreads groundTextStyle() below. */
+const OVERLAY_TEXT_DEFAULT = { backgroundColor: 'transparent', borderColor: 'transparent', borderSize: 0, borderRadius: 0 };
+
 const TERMINAL_DARK: Record<string, unknown> = {
   grid: {
     horizontal: { color: '#1f2225', size: 1 },
@@ -258,6 +264,7 @@ const TERMINAL_DARK: Record<string, unknown> = {
   // property string at all.
   overlay: {
     line: { color: '#d9a626', size: 1 },
+    text: OVERLAY_TEXT_DEFAULT,
   },
   indicator: {
     tooltip: { showRule: 'follow_cross' },
@@ -312,6 +319,7 @@ const LIGHT: Record<string, unknown> = {
   },
   overlay: {
     line: { color: '#5b21b6', size: 1 },
+    text: OVERLAY_TEXT_DEFAULT,
   },
   indicator: {
     tooltip: { showRule: 'follow_cross' },
@@ -466,6 +474,10 @@ interface Props {
   onShowRsiChange?: (next: boolean) => void;
   /** The phone toolbar's Layers button (up to 980 px): the page opens its Strategy tab, where the layer switches are. */
   onOpenLayers?: () => void;
+  /** The plan lock of the S/R and Liq clusters switches (the Strategy panel's own rule), shown in the phone's Layers list. */
+  layersLocked?: boolean;
+  /** The strategy that draws RSI itself (its switch is then on and cannot be turned off), shown in the phone's Layers list. */
+  rsiByStrategy?: string | null;
   /** The only venue in the stored 24 h liquidation history, when it is just one: the Liq button then says so instead of looking complete. */
   liqHistOnly?: 'BN' | 'BB' | null;
   /** The stored 24 h liquidation history behind the clusters is incomplete. */
@@ -490,6 +502,9 @@ interface Props {
   /** What the PICKED Arena strategy draws on the main price chart (lib/strategies overlay: its key levels, zone or line, and the arrow on a signal candle). Null when no strategy is picked or the read has not
    *  arrived; the latest state only, cleared and redrawn whenever it changes (a new strategy, coin or timeframe). Canvas overlays only: nothing here takes layout space. */
   strategyOverlay?: StrategyOverlay | null;
+  /** S1 (#1413): false while a strategy is picked: the chart then draws only that strategy's marks, never the EMA ribbon's Buy, Sell or forming marks or its
+   *  "markers filtered" note. The padlocks of a locked coin and the RSI reversal markers stay. Default true ("Let the read choose"). */
+  ribbonMarks?: boolean;
   /** What the last Quick or Deep read carries, drawn as lines and a band (lib/readOnChart.ts). Null draws nothing. */
   readDrawing?: ReadDrawing | null;
   /** The picked strategy's name: when set, its live call is drawn as a position box ("From strategy: name"). Null or absent: no box, and its entry / stop / target stay as plain lines. */
@@ -501,13 +516,13 @@ interface Props {
 const TFS: ChartTf[] = ['1m','5m','15m','30m','1h','2h','4h','1d','1w','1M'];
 /** Behind "More" on a phone. */
 const PHONE_EXTRA_TFS: ChartTf[] = ['30m', '2h', '1w', '1M'];
+const TF_LONG_KEYS: Record<string, LabelKey> = { '30m': 'CHART_TF_30M_LONG', '2h': 'CHART_TF_2H_LONG', '1w': 'CHART_TF_1W_LONG', '1M': 'CHART_TF_1MO_LONG' };
 
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
 let srLevelLineRegistered = false;
 let gexLevelLineRegistered = false;
 let liqClusterLineRegistered = false;
-let analysisLevelLineRegistered = false;
 let strategyOverlayRegistered = false;
 let reversalOverlayRegistered = false;
 let structureOverlayRegistered = false;
@@ -548,6 +563,20 @@ let structureOverlayRegistered = false;
    inline per row at app/econ-calendar/page.tsx:298 and the root read was
    answering a different question. */
 const cssColorCache = new Map<string, string>();
+/* S2 (#1413): the word on a strategy mark is white or black, whichever reads better on its fill (WCAG luminance). The theme greens are light in dark mode
+   (#4ade80: white 1.74:1, black 12.05:1) and dark in light mode (#046B4E: white 6.53:1), so one fixed ink fails one of them. */
+function inkOnFill(color: string): string {
+  let r = 0, g = 0, b = 0;
+  const hex = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(color.trim());
+  if (hex) { const n = parseInt(hex[1], 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
+  else if (rgb) { r = +rgb[1]; g = +rgb[2]; b = +rgb[3]; }
+  else return '#ffffff';
+  const lin = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#ffffff' : '#000000';
+}
+
 function resolveCssColor(color: string): string {
   const m = /^var\(\s*(--[A-Za-z0-9_-]+)\s*\)$/.exec(color.trim());
   if (!m) return color;
@@ -559,6 +588,12 @@ function resolveCssColor(color: string): string {
   const out = value || color;
   cssColorCache.set(key, out);
   return out;
+}
+
+/** ONE STYLE FOR A CHART TEXT THAT STANDS ON THE CHART'S OWN GROUND (PM 2026-12-24): opaque in the colour behind the chart (the .klc-wrap background, light and dark), radius 0, no border, vertical padding BOX_TEXT_PAD, horizontal BOX_TEXT_PAD_X, so the drawn box is
+ *  exactly the glyph box lib/boxLabelPlacement.ts judges. Resolved per paint (theme and design follow). Spread it first: `styles: { ...groundTextStyle(), color, size: 10, weight: '700' }`. */
+function groundTextStyle() {
+  return { backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X };
 }
 
 /* Same fix, applied to the styles klinecharts paints itself rather than to our
@@ -656,7 +691,9 @@ function srTagCenters(chart: KChart | null, prices: number[]): number[] {
 }
 /** THE BOX'S TEXTS ARE PAINTED LAST (klinecharts: a higher zLevel paints on top, the default is 0). The structure overlay's own chips ("Channel top", "Channel bottom") and the rails' labels sit near the right end of the chart, where the box's labels are; on a phone they covered "E" and "S", the entry and the stop of the trade. The box texts have an opaque background of their own now, so on top they cover a chip instead of being covered. */
 const BOX_Z_LEVEL = 50;
-/** `y` is the label's baseline y; `dy` the offset from it to the label's centre (-6 for a bottom baseline, +6 for a top one, 0 for middle). */
+/** Half the height of a chart text drawn with groundTextStyle(): the glyph box (BOX_GLYPH_H 10) with no padding, so the centre lies 5 px from the baseline edge (it was written as 6 against a 5 px truth). */
+const BOX_HALF_H = BOX_GLYPH_H / 2;
+/** `y` is the label's baseline y; `dy` the offset from it to the label's centre (-BOX_HALF_H for a bottom baseline, +BOX_HALF_H for a top one, 0 for middle). */
 function clearOfSrTags(y: number, dy: number, tagCentres: number[], lo: number, hi: number): number {
   const first = tagCentres.find(tc => Math.abs(y + dy - tc) < SR_TAG_APART_PX);
   if (first === undefined) return y;
@@ -734,7 +771,12 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
+export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
+  /* S1 (#1413): with a strategy picked the ribbon's own Buy and Sell marks, its forming mark and its "markers filtered" note are left out; everything
+     else it carries (the padlocks, the RSI reversal markers, the plan state) is kept. */
+  const emaSignal = useMemo(() => (ribbonMarks || !emaSignalIn
+    ? emaSignalIn
+    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false }), [ribbonMarks, emaSignalIn]);
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -824,8 +866,64 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   /* THE "?" LEGEND (#1113, PM 2026-11-19): one line per label the chart and the scanner bar print in shorthand (R/S, MAX PAIN, γ FLIP, REALIZED, T/E/S, ↑n, ↓n, the A-F grade).
      Same close rules as the Draw menu: Escape (focus back to the button) or a press outside. */
   const [legendOpen, setLegendOpen] = useState(false);
-  /* THE PHONE TOOLBAR'S "More": the four less-used timeframes (30m, 2h, 1w, 1M), Draw structure and the help button show only while it is open (CSS, up to 640 px). */
-  const [tfMore, setTfMore] = useState(false);
+  /* THE PHONE TOOLBAR'S TWO LISTS (picture 11, owner-approved 2026-12-25). The arrow beside the six timeframes opens "More timeframes" (30m, 2h, 1w, 1M with their long names); the stacked
+     sheets open "Show on the chart": a switch per layer (the same handlers, saved settings and plan locks as the Strategy panel's switches), Draw structure (4h and 1d), and the chart labels
+     as the last line. One list at a time, on the chart under the toolbar, never wider than the screen. Both close on a tap outside, Escape and the phone's Back; the timeframe list also on a
+     pick; focus goes into the list and back to its button. */
+  const [phoneMenu, setPhoneMenu] = useState<null | 'tf' | 'layers'>(null);
+  const [phoneLegend, setPhoneLegend] = useState(false);
+  const phoneMenuRef = useRef<HTMLDivElement>(null);
+  const tfMoreBtnRef = useRef<HTMLButtonElement>(null);
+  const layersBtnRef = useRef<HTMLButtonElement>(null);
+  const phoneMenuNow = useRef(phoneMenu);
+  phoneMenuNow.current = phoneMenu;
+  const closePhoneMenu = useCallback((refocus = true) => {
+    const was = phoneMenuNow.current;
+    setPhoneMenu(null);
+    setPhoneLegend(false);
+    if (refocus && was) (was === 'tf' ? tfMoreBtnRef : layersBtnRef).current?.focus();
+  }, []);
+  useBackCloses(phoneMenu !== null, () => closePhoneMenu(true), 'chart-list');
+  /* SHIFT+TAB FROM THE FIRST ROW GOES BACK TO THE LIST'S BUTTON (QA's keyboard check, 2026-12-25). The list is drawn at the end of the toolbar, so the browser's own order went to the toolbar's last button instead. The list
+     stays open, and Tab moves on in the page's order: no focus trap. */
+  const onPhoneMenuKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !e.shiftKey) return;
+    const first = phoneMenuRef.current?.querySelector<HTMLElement>('button:not([disabled])');
+    if (!first || document.activeElement !== first) return;
+    const opener = (phoneMenuNow.current === 'tf' ? tfMoreBtnRef : layersBtnRef).current;
+    if (!opener) return;
+    e.preventDefault();
+    opener.focus();
+  }, []);
+  /* THE TIMEFRAME LIST SITS UNDER ITS ARROW (picture 11): 150 px wide, centred on the arrow and kept inside the toolbar; the Layers list is right-aligned (CSS). Measured before paint. */
+  useLayoutEffect(() => {
+    const m = phoneMenuRef.current;
+    if (phoneMenu !== 'tf' || !m) return;
+    const place = () => {
+      const btn = tfMoreBtnRef.current; const bar = m.parentElement;
+      if (!btn || !bar) return;
+      const w = m.offsetWidth;
+      const b = btn.getBoundingClientRect(); const t = bar.getBoundingClientRect();
+      const centre = b.left + b.width / 2 - t.left - bar.clientLeft;
+      m.style.left = `${Math.round(Math.max(4, Math.min(bar.clientWidth - 4 - w, centre - w / 2)))}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [phoneMenu]);
+  useEffect(() => {
+    if (!phoneMenu) return;
+    phoneMenuRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePhoneMenu(true); } };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (phoneMenuRef.current?.contains(t) || tfMoreBtnRef.current?.contains(t) || layersBtnRef.current?.contains(t)) return;
+      closePhoneMenu(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown, true); };
+  }, [phoneMenu, closePhoneMenu]);
   /* The Hyperliquid bands' "not available right now" line is drawn in the chart's top-left stack of notes (it used to sit at the bottom left, over the time labels). */
   const [hlUnavailable, setHlUnavailable] = useState(false);
   const legendWrapRef = useRef<HTMLDivElement>(null);
@@ -1074,7 +1172,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '1d': 86_400_000,
     };
     const periodMs = MS[tf];
-    if (!periodMs) return;
+    if (!periodMs) { setCountdown(''); return; }   // T12: 1w/1M have no countdown; the previous timeframe's must not stay
     const tick = () => {
       const remain = periodMs - (Date.now() % periodMs);
       const h = Math.floor(remain / 3_600_000);
@@ -1227,8 +1325,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           name: 'emaRibbonLine',
           points,
           // Locked, like every other non-drawing overlay on this chart
-          // (emaSignal, reversalWarning, srLevelLine, gexLevelLine,
-          // analysisLevelLine all set this). Without it klinecharts treats the
+          // (emaSignal, reversalWarning, srLevelLine, gexLevelLine
+          // all set this). Without it klinecharts treats the
           // ribbon as a user-editable drawing: grabbing an EMA line dragged it
           // off the price data, and since each line carries hundreds of points
           // there was no way to put it back short of switching coin or
@@ -1318,7 +1416,17 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     const bars = emaBarsRef.current;
     const last = bars[bars.length - 1];
     if (last && last.timestamp === bar.timestamp) bars[bars.length - 1] = bar;
-    else bars.push(bar);
+    else {
+      bars.push(bar);
+      /* A NEW CANDLE MEANS THE ONE BEFORE IT CLOSED (PM's review, 2026-12-25): the structure markers and their Confluence vote were set only at load, so a break that happened later never
+         showed. Recomputed here on the closed candles (all but the new one); the live bars carry the full OHLC. */
+      if (last) {
+        const closedBars = bars.slice(0, -1);
+        paSetRef.current(detectStructureSignals(closedBars as unknown as Parameters<typeof detectStructureSignals>[0]).slice(-PA_MAX));
+        // T9: the support and resistance levels follow every newly closed candle too, from the closed candles only.
+        srSetRef.current(computeSRLevels(closedBars as unknown as Parameters<typeof computeSRLevels>[0], closedBars[closedBars.length - 1].close));
+      }
+    }
     syncEmaRibbon();
   }, [syncEmaRibbon]);
 
@@ -1386,6 +1494,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         { name: 'RSI', calcParams: [14], styles: { lines: [{ color: resolveCssColor('var(--accent-2)'), size: 1.5 }] } },
         { pane: { id: 'rsi_pane', height: 110, minHeight: 30 } }
       );
+      /* The panes start at their final proportional heights, not at 90 / 110 px: drawn at 90 / 110 first they were cut to about 30 / 40 px on the next read and the candles grew into the room, a jump of the whole chart (arena layout shift). */
+      applyProportionalPaneHeights(chart, containerRef.current?.getBoundingClientRect().height ?? 0);
 
       // Keeps this pane's Y-axis tracking only the VISIBLE candles' high/low,
       // not the full loaded history. candle_pane hosts no klinecharts
@@ -1445,6 +1555,21 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
            ground in both - read at draw time exactly as the marker and alert overlays read overlayInk
            (written by the theme-sync effect), so it still follows a theme flip on the next frame with
            nothing to re-create, and it is now correct rather than accidentally blue. */
+        (kc as any).registerOverlay({ name: 'rect',
+          /* T13: the toolbar's Rect tool had no overlay behind it, so it drew nothing. Two points (totalStep 3: two clicks and done), in the chart's theme
+             colours read at draw time from overlayInk, like the structure chips below. */
+          totalStep: 3,
+          needDefaultPointFigure: true,
+          needDefaultXAxisFigure: true,
+          needDefaultYAxisFigure: true,
+          createPointFigures: ({ coordinates }: { coordinates: Array<{ x: number; y: number }> }) => {
+            const a = coordinates[0], b = coordinates[1];
+            if (!a || !b || ![a.x, a.y, b.x, b.y].every(isFinite)) return [];
+            const ink = overlayInk.structLabel;
+            return [{ type: 'rect', attrs: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.max(Math.abs(a.x - b.x), 1), height: Math.max(Math.abs(a.y - b.y), 1) }, styles: { style: 'stroke', color: ink, borderColor: ink, borderSize: 1 } }];
+          },
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           name: 'structureLabel',
           totalStep: 1,
@@ -1886,46 +2011,6 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         });
       }
 
-      if (!analysisLevelLineRegistered) {
-        analysisLevelLineRegistered = true;
-        // Entry/stop/target used to draw as the built-in `horizontalStraightLine`
-        // overlay - a plain colored dash with no text, while S/R and GEX levels
-        // right next to them get a price-tag label. Visually the three most
-        // important levels on the chart were the LEAST identifiable ones: a
-        // trader had to cross-reference the color against the text grid above
-        // to know which line was which, and an entry line sitting a few dollars
-        // from a resistance level was often indistinguishable from it. Same
-        // registerOverlay shape as srLevelLine/gexLevelLine, just its own label
-        // text and color per kind.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (kc as any).registerOverlay({
-          name: 'analysisLevelLine',
-          totalStep: 1,
-          needDefaultPointFigure: false,
-          needDefaultXAxisFigure: false,
-          needDefaultYAxisFigure: false,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { label, price, color } = overlay.extendData as { label: string; price: number; color: string };
-            const y = coordinates[0]?.y;
-            if (y == null || !isFinite(y) || y < 0) return [];
-            const rightX = (bounding?.width ?? 9999);
-            return [
-              {
-                type: 'line',
-                attrs: { coordinates: [{ x: 0, y }, { x: rightX, y }] },
-                styles: { style: 'dashed', color, size: 1.5, dashedValue: [5, 3] },
-              },
-              {
-                type: 'text',
-                attrs: { x: 6, y: y - 3, text: `${label} ${currencyPrefix(coinRef.current)}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
-                styles: { color, size: 10, weight: '700' },
-              },
-            ];
-          },
-        });
-      }
-
       /* THE PICKED STRATEGY'S DRAWINGS (owner, 2026-11-15): four canvas overlays, all locked, none takes layout space. A level runs from the candle it stood on to the right edge; a zone is a box between two
          candles; a polyline carries any number of points (like emaRibbonLine); the marker is an arrow on the signal candle. Colours are resolved per paint from the design tokens, so both themes read. The
          text is resolved through t() by the caller and travels in extendData. */
@@ -1974,7 +2059,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                   if (typeof oy === 'number' && isFinite(oy) && (above ? oy < 0 : oy > paneH) && (k < rank)) slot++;
                 }
               }
-              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? 6 : -6, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
+              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
                pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
@@ -1989,7 +2074,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 const o = k === rank ? null : (chartRef.current as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
                 const oy = k === rank ? c.y : (Array.isArray(o) ? o[0]?.y : o?.y);
                 /* Each label first steps clear of the S/R tags, then the pass below keeps the labels apart. The tag step must come first: run after the pass (as it was), it walked a label to the nearest free spot, which can be a neighbour's place (QA dev re-run: "NY open" printed under "Range low" and was not seen). */
-                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: clearOfSrTags(oy - 3, -6, tagC, LO, HI) });
+                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: clearOfSrTags(oy - 3, -BOX_HALF_H, tagC, LO, HI) });
               }
               items.sort((a, b) => a.y - b.y || a.k - b.k);
               for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
@@ -2002,7 +2087,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             const ink = roleInk(role);
             return [
               { type: 'line', attrs: { coordinates: [{ x: x0, y: c.y }, { x: x1, y: c.y }] }, styles: { style: role === 'confirm' || role === 'ref' ? 'solid' : 'dashed', color: ink, size: role === 'ref' ? 1 : 1.5, dashedValue: [5, 3] } },
-              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: keptApart ? labelBase : clearOfSrTags(labelBase, -6, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
+              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: keptApart ? labelBase : clearOfSrTags(labelBase, -BOX_HALF_H, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
             ];
           },
         });
@@ -2022,14 +2107,14 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               const leftOf = Math.max(a.x, b.x) < 0;
               const paneH0 = bounding?.height ?? 300;
               if (!text || !leftOf) return [];
-              return [{ type: 'text', attrs: { x: 4, y: Math.min(paneH0 - 10, Math.max(10, y0 + h / 2)), text: `← ${text}${priceText ? ' ' + priceText : ''}`, align: 'left', baseline: 'middle' }, styles: { color: inkZ, size: 10, weight: '700' } }];
+              return [{ type: 'text', attrs: { x: 4, y: Math.min(paneH0 - 10, Math.max(10, y0 + h / 2)), text: `← ${text}${priceText ? ' ' + priceText : ''}`, align: 'left', baseline: 'middle' }, styles: { ...groundTextStyle(), color: inkZ, size: 10, weight: '700' } }];
             }
             const ink = inkZ;
             /* A LABELLED ZONE OFF THE VISIBLE PRICE WINDOW STILL SHOWS (QA drawings audit #1263: at 390 px the supply zone sat above the visible prices, so the strategy drew nothing in view): its label goes to the pane edge it lies beyond, with its price and an arrow, the same idea as the Target / Stop labels. Unlabelled zones (the S/R bands) are left alone. */
             const paneH = bounding?.height ?? 300, yBottom = y0 + Math.max(h, 1);
             if (text && (yBottom < 0 || y0 > paneH)) {
               const above = yBottom < 0, off = 10 + (slot ?? 0) * 12;
-              return [{ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(above ? Math.min(paneH - 10, off) : Math.max(10, paneH - off), above ? 6 : -6, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: { color: ink, size: 10, weight: '700' } }];
+              return [{ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(above ? Math.min(paneH - 10, off) : Math.max(10, paneH - off), above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }];
             }
             /* THE LABEL SITS AT THE ZONE'S FAR EDGE, RIGHT END (#1263 box 9, then box 91). The Buy / Sell triangle of the signal candle sits on the PRICE side of the zone (a long's marker is below the candle's low, which is
                just above a demand zone's top), so a label above a demand zone's top covered it (box 91, "Demand" on top of the Buy marker). Demand: under the BOTTOM edge, right-aligned. Supply mirrors it: above the TOP
@@ -2038,7 +2123,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             return [
               { type: 'rect', attrs: { x: x0, y: y0, width: x1 - x0, height: Math.max(h, 1) }, styles: { style: 'stroke_fill', color: withAlpha(ink, 0.14), borderColor: ink, borderSize: 1 } },
               /* NO TEXT FIGURE FOR AN UNLABELLED ZONE (the Draw Structure box's S/R bands are created with text ''): an empty text was drawn anyway, and klinecharts gave it its default blue chip, an 8 x 18 px blue bar at the right end of every band (PM 2026-12-24, seen left of the box labels in the SELL picture). */
-              ...(text ? [{ type: 'text', attrs: { x: x1 - 4, y: demand ? y0 + Math.max(h, 1) + 3 : y0 - 3, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { color: ink, size: 10, weight: '700' } }] : []),
+              ...(text ? [{ type: 'text', attrs: { x: x1 - 4, y: demand ? y0 + Math.max(h, 1) + 3 : y0 - 3, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }] : []),
             ];
           },
         });
@@ -2057,7 +2142,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             const amber = resolveCssColor('var(--amber)');
             return [
               { type: 'rect', attrs: { x: 0, y: top, width: w, height: Math.max(bot - top, 1) }, styles: { style: 'stroke_fill', color: withAlpha(amber, 0.14), borderColor: withAlpha(amber, 0.45), borderSize: 1 } },
-              { type: 'text', attrs: { x: 6, y: Math.min(paneH - 4, bot - 3), text, align: 'left', baseline: 'bottom' }, styles: { color: amber, size: 10, weight: '700' } },
+              { type: 'text', attrs: { x: 6, y: Math.min(paneH - 4, bot - 3), text, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: amber, size: 10, weight: '700' } },
             ];
           },
         });
@@ -2152,7 +2237,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             if (x1 <= x0) return [];
             const ink = resolveCssColor('var(--txt2)');
             /* EVERY TEXT OF THE BOX SITS ON AN OPAQUE BACKGROUND IN THE CHART'S OWN GROUND (PM 2026-12-24): klinecharts fills a text it is not told otherwise with its default blue (#1677ff) and 4 px of padding, so the chips covered each other's text and the entry line (the #598 bug, here on the box). Radius 0, no border, vertical padding set by us (BOX_TEXT_PAD), so the drawn box is exactly the box lib/boxLabelPlacement.ts judges. */
-            const boxText = { backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X };
+            const boxText = groundTextStyle();
             const green = d.grey ? ink : resolveCssColor('var(--green)'), red = d.grey ? ink : resolveCssColor('var(--red)');
             const out: Array<Record<string, unknown>> = [];
             const tagC = srTagCenters(chartRef.current, srTagPricesRef.current);   // the S/R tags the box labels must stay clear of
@@ -2175,19 +2260,19 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
               out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
               const tp = pin(apart(t.y < e.y ? t.y + 3 : t.y - 3, t.y < e.y ? -1 : 1), d.targetText, 'T');
-              targetLabel = { y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), t.y < e.y), hang: t.y < e.y, above: t.y < e.y };
+              targetLabel = { y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), t.y < e.y), hang: t.y < e.y, above: t.y < e.y };
               out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: targetLabel.y, text: tp.text, align: outLab ? 'left' : 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { ...boxText, color: green, size: 10, weight: '700' } });
             }
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, 0.16), borderColor: red, borderSize: 1 } });
             const sp = pin(apart(s.y > e.y ? s.y - 3 : s.y + 3, s.y > e.y ? 1 : -1), d.stopText, 'S');
-            const stopLabel: BoxLabel = { y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), hang: s.y <= e.y, above: s.y < e.y };
+            const stopLabel: BoxLabel = { y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), s.y < e.y), hang: s.y <= e.y, above: s.y < e.y };
             out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: stopLabel.y, text: sp.text, align: outLab ? 'left' : 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { ...boxText, color: red, size: 10, weight: '700' } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
             /* THE ENTRY AND R:R TEXT FOLLOW THE LABELS (owner 2026-12-21): when the strategy's box puts its labels outside it, these two lines sit just right of the box, so `x0` inside this block is that edge; the Draw Structure box and a narrow chart keep the entry candle's own x0. */
             {
               const x0 = outLab ? x1 + 2 : Math.max(0, e.x);
               /* ENTRY AND R:R STAY ON THEIR SIDE OF THE STOP AND TARGET LABELS (QA run 51364719510, CB3 at 1280: "Entry" 37 px above the Stop label after a 7 px resize). Unchanged wherever the natural place keeps the order; see lib/boxLabelPlacement.ts. */
-              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC);
+              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -BOX_HALF_H, tagC, 10, H - 4), clearOfSrTags(e.y + 3, BOX_HALF_H, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC);
               if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.entry, text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
               if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.rr, text: d.rrText, align: 'left', baseline: 'top' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
             }
@@ -2202,11 +2287,34 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         (kc as any).registerOverlay({
           ...base, name: 'strategyMarker',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, past, forming } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean };
+          createPointFigures: ({ chart, overlay, coordinates }: { chart?: unknown; overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
+            const { dir, past, forming, word, gapBars } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean; word?: string; gapBars?: number };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y) || c.y < 0) return [];
             const solid = resolveCssColor(dir === 'long' ? 'var(--green)' : 'var(--red)');
+            /* S2 (owner finding, 25 Dec 2026, #1413): the picked strategy's marks carry the same word as the ribbon's (CHART_EMA_MARK_BUY / _SELL), in a label
+               pointing at the fired price; a past one is smaller. A word is drawn only where it fits before the next mark (gapBars x the bar width), so two
+               words never cover each other; the live call's word always shows (the marks around it give way). The position box's labels sit to the right of
+               the signal candle and these to its left, so they do not meet. */
+            const barW = (chart as { getBarSpace?: () => { bar: number } } | undefined)?.getBarSpace?.().bar ?? 8;
+            const w = past ? 30 : 40, h = past ? 5.5 : 7, tip = past ? 6 : 8;
+            const fits = !past && !forming ? true : gapBars == null || gapBars * barW >= w + 4;
+            if (word && fits) {
+              const ink2 = inkOnFill(solid);
+              return [
+                { type: 'line', attrs: { coordinates: [{ x: c.x - tip, y: c.y }, { x: c.x, y: c.y }] }, styles: { color: solid, size: 1.5 } },
+                {
+                  type: 'polygon',
+                  attrs: { coordinates: [{ x: c.x - tip, y: c.y }, { x: c.x - tip - h, y: c.y - h }, { x: c.x - w, y: c.y - h }, { x: c.x - w, y: c.y + h }, { x: c.x - tip - h, y: c.y + h }] },
+                  styles: forming ? { style: 'stroke', borderColor: solid, borderSize: 1.5 } : { style: 'fill', color: solid },
+                },
+                {
+                  type: 'text',
+                  attrs: { x: c.x - (w + tip + h) / 2, y: c.y, text: word, align: 'center', baseline: 'middle' },
+                  styles: { color: forming ? solid : ink2, size: past ? 8 : 9, weight: 'bold', backgroundColor: 'transparent' },
+                },
+              ];
+            }
             // a PAST signal's arrow is smaller and lighter than the live call's, so the one that is current still reads first (owner, 2026-11-19: a trader sees the strategy working on the candles)
             const ink = past ? withAlpha(solid, 0.6) : solid;
             const half = past ? 4 : 5.5, gap = 6, depth = past ? 13 : 16;
@@ -2322,6 +2430,11 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             if (!kept || kept.key !== loadKey || !kept.bars.length) return false;
             deliveredGenRef.current = myGen;
             callback(kept.bars, { forward: true });
+            /* T5 (PM's review, 2026-12-25): kept candles that are behind now (the newest is more than one candle old past the settle time) are still shown, but
+               the retry is scheduled and the existing notice says so (historyFailed drives both). Kept candles that are current raise nothing. */
+            const keptMs = TF_MS[tf];
+            const newestOpen = kept.bars[kept.bars.length - 1].timestamp;
+            if (keptMs && newestOpen + 2 * keptMs + CLOSE_SKEW_MS < Date.now()) markHistoryFailed(true);
             return true;
           };
           const applyBars = (bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[]) => {
@@ -2333,8 +2446,9 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               // structure breaks, and older ones are history rather than
               // actionable - showing them all just recreates the chart clutter
               // the Arena signal-overload pass removed.
-              paSetRef.current(detectStructureSignals(bars).slice(-PA_MAX));
-              emaBarsRef.current = bars;
+              /* closed candles only (PM's review, 2026-12-25); the live handler recomputes at every close (upsertEmaBar) */
+              paSetRef.current(detectStructureSignals(dropFormingBy(bars, b => b.timestamp, TF_MS[tf] ?? 0, Date.now() - CLOSE_SKEW_MS)).slice(-PA_MAX));
+              emaBarsRef.current = [...bars];   // T4: a copy; the chart keeps and changes the array it was given
               syncEmaRibbon();
             }
             if (bars.length) historyRetryRef.current = 0;
@@ -2529,6 +2643,10 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             let cancelled = false;
             let live: WebSocket | null = null;
             let reconnected = false;
+            /* T4: while a gap backfill runs, live frames are held and applied after it, newest last, so a backfilled bar never overwrites a newer live one and a live
+               frame never lands before the bars it follows. */
+            let backfilling = false;
+            let held: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }> = [];
             /* #1572: the time of the last frame of ANY kind (candle or pong), the heartbeat, and the watchdog that replaces a socket
                that has gone quiet. See lib/streamWatch.ts for what was measured. */
             let lastMsgAt = Date.now();
@@ -2544,8 +2662,11 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               sym: string, interval: string,
               cb: (bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void,
             ) => {
-              const since = lastBarTsRef.current;
+              /* The first connect too (T4): history kept from an earlier load can end before now; its newest bar is where the backfill starts. */
+              const chartNewest = chartRef.current?.getDataList()?.at(-1)?.timestamp ?? 0;
+              const since = lastBarTsRef.current || (chartNewest && chartNewest + 2 * (TF_MS[tf] ?? Infinity) < Date.now() ? chartNewest : 0);
               if (!since) return;
+              backfilling = true;
               try {
                 // #1080 (PM/DevOps whole-migration audit): this reconnect
                 // backfill runs precisely when the socket has already proved
@@ -2562,7 +2683,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 });
                 if (d === null || cancelled) return;
                 const rows = [...(d.result?.list ?? [])].reverse();
-                const missed = barsAfter(
+                const missed = barsFrom(
                   rows.map(k => ({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })),
                   since,
                 );
@@ -2585,6 +2706,18 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                            what happens on the attempts that still fail, and
                            forcing a full history reload here is more
                            machinery than a rare, now-retried failure justifies. */ }
+              finally {
+                backfilling = false;
+                const queued = held.sort((a, b) => a.timestamp - b.timestamp); held = [];
+                // C1 (PM's review of #3587): after a coin or timeframe switch this load is cancelled; its held frames belong to the old chart and are dropped.
+                for (const bar of cancelled ? [] : queued) {
+                  if (bar.timestamp < lastBarTsRef.current) continue;
+                  lastCloseRef.current = bar.close;
+                  lastBarTsRef.current = bar.timestamp;
+                  upsertEmaBar(bar);
+                  cb(bar);
+                }
+              }
             };
 
             const connect = () => {
@@ -2603,7 +2736,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 ws.send(JSON.stringify({ op: 'subscribe', args: [`kline.${iv}.${bybitSym}`] }));
                 stopPing();
                 pingTimer = setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send('{"op":"ping"}'); }, BYBIT_PING_EVERY_MS);
-                if (reconnected) void backfillGapBybit(bybitSym, iv, callback);
+                void backfillGapBybit(bybitSym, iv, callback);   // T4: the first connect too (it returns at once when nothing needs filling)
                 reconnected = true;
               };
               ws.onerror = () => setWsStatus('error');
@@ -2638,6 +2771,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                     low: Number(k.low), close: Number(k.close), volume: Number(k.volume),
                   };
                   if (!liveFrameAllowed()) return; // no history for this load yet, or it failed and the chart is empty: no lone live candle
+                  if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                   lastCloseRef.current = bar.close;
                   lastBarTsRef.current = bar.timestamp;
                   upsertEmaBar(bar);
@@ -2731,6 +2865,10 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             /* False until the first connect completes, so the initial open does
                not trigger a backfill that getBars has already done. */
             let reconnected = false;
+            /* T4: while a gap backfill runs, live frames are held and applied after it, newest last, so a backfilled bar never overwrites a newer live one and a live
+               frame never lands before the bars it follows. */
+            let backfilling = false;
+            let held: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }> = [];
             let lastMsgAt = Date.now(); // #1572: see the Bybit branch above and lib/streamWatch.ts
             let suspect = false;
 
@@ -2743,8 +2881,11 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               sym: string, interval: string,
               cb: (bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void,
             ) => {
-              const since = lastBarTsRef.current;
+              /* The first connect too (T4): history kept from an earlier load can end before now; its newest bar is where the backfill starts. */
+              const chartNewest = chartRef.current?.getDataList()?.at(-1)?.timestamp ?? 0;
+              const since = lastBarTsRef.current || (chartNewest && chartNewest + 2 * (TF_MS[tf] ?? Infinity) < Date.now() ? chartNewest : 0);
               if (!since) return;                       // nothing streamed yet - getBars owns it
+              backfilling = true;
               try {
                 // #1080 (PM/DevOps whole-migration audit): histSourceRef
                 // defaults to 'bybit' (declared above) and getBars can leave
@@ -2776,7 +2917,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                   rows = await r.json();
                   if (cancelled) return;
                 }
-                const missed = barsAfter(
+                const missed = barsFrom(
                   rows.map(k => ({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })),
                   since,
                 );
@@ -2799,11 +2940,26 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                            what happens on the attempts that still fail, and
                            forcing a full history reload here is more
                            machinery than a rare, now-retried failure justifies. */ }
+              finally {
+                backfilling = false;
+                const queued = held.sort((a, b) => a.timestamp - b.timestamp); held = [];
+                // C1 (PM's review of #3587): after a coin or timeframe switch this load is cancelled; its held frames belong to the old chart and are dropped.
+                for (const bar of cancelled ? [] : queued) {
+                  if (bar.timestamp < lastBarTsRef.current) continue;
+                  lastCloseRef.current = bar.close;
+                  lastBarTsRef.current = bar.timestamp;
+                  upsertEmaBar(bar);
+                  cb(bar);
+                }
+              }
             };
 
             const connect = () => {
               if (cancelled) return;
-              const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${bnSym.toLowerCase()}@kline_${iv}`);
+              /* T7: the live socket follows the history's market: futures history (binance-futures) gets the futures stream, spot history the spot one. */
+              const ws = new WebSocket(histSourceRef.current === 'binance-futures'
+                ? `wss://fstream.binance.com/market/ws/${bnSym.toLowerCase()}@kline_${iv}`
+                : `wss://stream.binance.com:9443/ws/${bnSym.toLowerCase()}@kline_${iv}`);
               live = ws;
               lastMsgAt = Date.now();
               ws.onopen    = () => {
@@ -2817,9 +2973,9 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                  * kept a hole where the outage was - and a hole in a candle series
                  * is not visibly a hole, it is a chart that looks fine and is wrong.
                  *
-                 * Only after a real gap: `reconnected` is false on the first
-                 * connect, so a normal page load does not fire a second fetch. */
-                if (reconnected) void backfillGap(bnSym, iv, callback);
+                 * The first connect too (T4, PM's review 2026-12-25): it reads only when the chart's newest bar is
+                 * already behind now (history kept from an earlier load), so a normal page load fires no second fetch. */
+                void backfillGap(bnSym, iv, callback);   // T4: the first connect too
                 reconnected = true;
               };
               ws.onerror   = () => setWsStatus('error');
@@ -2838,6 +2994,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
                 const bar = { timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) };
                 if (!liveFrameAllowed()) return; // same gate as the Bybit handler above
+                if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                 lastCloseRef.current = bar.close;
                 lastBarTsRef.current = bar.timestamp;
                 upsertEmaBar(bar);
@@ -3185,6 +3342,13 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     return () => { window.removeEventListener('keydown', onKey); document.documentElement.style.overflow = prev; };
   }, [fsFallback]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* THE PHONE'S BACK LEAVES THE CHART'S FULL SCREEN, NOT THE ARENA (QA's button test, PM 2026-12-25): the same one-step mechanism as the chart's two lists, for our own full-size view and for
+     the browser's. Leaving with the button or Escape takes the step away again. */
+  useBackCloses(fullscreen, () => {
+    if (fsFallback) { leaveFallback(); return; }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (document as any).exitFullscreen?.() ?? (document as any).webkitExitFullscreen?.();
+  }, 'chart-full');
   const handleFullscreen = () => {
     if (fsFallback) { leaveFallback(); return; }
     if (!fullscreen) {
@@ -3227,6 +3391,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   /* ── The forming marker: what the live candle would fire if it closed now (lib/formingMarker.ts). Read every 5 s and when the signal or the strategy changes;
      the price is in the key so the marker follows the live price. ── */
   const [forming, setForming] = useState<{ key: string; ema: FormingSignal[]; strategy: FormingSignal[] }>({ key: '', ema: [], strategy: [] });
+  const strategyFormingShown = forming.strategy.length > 0;
   const formingSources = useRef({ emaSignal, strategyOverlay });
   formingSources.current = { emaSignal, strategyOverlay };
   const readForming = useCallback(() => {
@@ -3363,7 +3528,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   // ── The picked strategy's drawings: its levels, zone or line, and the arrow on a signal candle ──────────
   // Latest state only: everything from the previous state is removed first, so a new strategy, coin or timeframe never leaves a stale line. ovLabelProbe changes when the labels or the language do, so the text is redrawn.
   /* `ovLabelProbe` also changes when the strategy's position box shows or hides, so the effect below (whose dependency list is pinned) redraws the entry, stop and target lines it gives way to the box. */
-  const ovLabelProbe = tl('STRAT_OV_BREAK') + (strategyBoxName != null && strategyCallFrom(strategyOverlay) ? '#box' : '');
+  // '#f': a forming strategy mark is on the live candle, so the words of the marks near it are measured against it (S2)
+  const ovLabelProbe = tl('STRAT_OV_BREAK') + (strategyBoxName != null && strategyCallFrom(strategyOverlay) ? '#box' : '') + (strategyFormingShown ? '#f' : '');
   /* THE CHART'S PRICE UNIT, NOT THE STRATEGY'S: see the note in the effect below. A function, read inside the effects. */
   const chartUnit = (): number => {
     const vsy = venueSymbols(coinRef.current);
@@ -3410,19 +3576,21 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     const byPrice = [...ov.levels].sort((a, b) => a.price - b.price);
     const prices = byPrice.map(l => l.price * unit);
     ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price * unit }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price * unit)}` }));
-    if (ov.marker) {
-      const bar = chart.getDataList().find(b => b.timestamp === ov.marker!.ts);
-      if (bar) add('strategyMarker', [{ timestamp: bar.timestamp, value: bar.close }], { dir: ov.marker.dir });
-    }
-    // the strategy's last few PAST signals on the candles in view (lib/strategies/chartDrawings.ts recentSignals): the same detector run on the earlier candles
-    if (ov.history?.length) {
-      const bars = chart.getDataList();
-      const byTs = new Map(bars.map(b => [b.timestamp, b]));
-      for (const h of ov.history) {
-        const bar = byTs.get(h.ts);
-        if (bar) add('strategyMarker', [{ timestamp: bar.timestamp, value: bar.close }], { dir: h.dir, past: true });
-      }
-    }
+    /* The live call and the strategy's last few PAST signals on the candles in view (lib/strategies/chartDrawings.ts recentSignals), each with its word (S2)
+       and its distance in candles to the nearest other strategy mark, the forming one on the live candle included, so a word that would run into the
+       next mark is left out (strategyMarker). */
+    const bars = chart.getDataList();
+    const idxOf = new Map(bars.map((b, i) => [b.timestamp, i]));
+    const marks = [
+      ...(ov.marker ? [{ ts: ov.marker.ts, dir: ov.marker.dir, past: false }] : []),
+      ...(ov.history ?? []).map(h => ({ ts: h.ts, dir: h.dir, past: true })),
+    ].filter(m => idxOf.has(m.ts));
+    const taken = [...marks.map(m => idxOf.get(m.ts)!), ...(strategyFormingShown ? [bars.length - 1] : [])];
+    marks.forEach((m, k) => {
+      const i = idxOf.get(m.ts)!;
+      const gapBars = Math.min(Infinity, ...taken.filter((_, j) => j !== k).map(t => Math.abs(t - i)));
+      add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), gapBars });
+    });
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── The picked strategy's live call as a position box, anchored on its own signal candle (owner 2026-12-21). A read never moves it. Once a later candle has reached the target or the stop the box stays where it is, greyed, with "Target hit" or "Stopped". ──
@@ -3493,14 +3661,20 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
     const ids: string[] = [];
+    const bars = chart.getDataList();
+    const idxOf = new Map(bars.map((b, i) => [b.timestamp, i]));
+    const others = [strategyOverlay?.marker?.ts, ...(strategyOverlay?.history ?? []).map(h => h.ts)].filter((t): t is number => t != null && idxOf.has(t)).map(t => idxOf.get(t)!);
     for (const f of forming.strategy) {
-      const bar = chart.getDataList().find(b => b.timestamp === f.timestamp);
-      if (!bar) continue;
-      const id = chart.createOverlay({ name: 'strategyMarker', lock: true, points: [{ timestamp: bar.timestamp, value: bar.close }], extendData: { dir: f.dir, forming: true } } as OverlayCreate);
+      const i = idxOf.get(f.timestamp);
+      if (i === undefined) continue;
+      const bar = bars[i];
+      // S2: hollow, with its word only when it does not run into the live call's or a past mark's
+      const gapBars = Math.min(Infinity, ...others.map(t => Math.abs(t - i)));
+      const id = chart.createOverlay({ name: 'strategyMarker', lock: true, points: [{ timestamp: bar.timestamp, value: bar.close }], extendData: { dir: f.dir, forming: true, word: tl(f.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), gapBars } } as OverlayCreate);
       if (typeof id === 'string') ids.push(id);
     }
     return () => ids.forEach(id => chart.removeOverlay({ id }));
-  }, [forming, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [forming, chartReady, strategyOverlay, siteLocale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Publish the newest structure break upward. Separate from the drawing effect
   // below so it is not gated on showPA - a consumer scoring the market wants the
@@ -3820,7 +3994,13 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       setDsMenuOpen(false);
       dsWrapRef.current?.querySelector<HTMLElement>('.klc-draw-btn')?.focus();
     };
-    const onDown = (e: PointerEvent) => { if (!dsWrapRef.current?.contains(e.target as Node)) setDsMenuOpen(false); };
+    /* ON A PHONE THE MENU LIVES IN THE LAYERS LIST (PM's review, 2026-12-25), and the toolbar's own Draw Structure box (dsWrapRef) is not drawn there: a press inside that list or on its
+       button is inside, or "Clear" lost its click and a tap on the row closed and reopened the menu. */
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (dsWrapRef.current?.contains(t) || phoneMenuRef.current?.contains(t) || layersBtnRef.current?.contains(t)) return;
+      setDsMenuOpen(false);
+    };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
@@ -3937,6 +4117,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     setDsNone(false);
     setDsLoading(true);
     setDsClicked(true);
+    // T10: the coin and timeframe at the click; an answer that arrives after either changed is dropped, never drawn on the other chart.
+    const coinAtClick = coinRef.current, tfAtClick = tfRef.current;
     try {
       const token = await getAuthToken();
       if (!token) { setDsError(tl('DRAW_STRUCTURE_SIGNED_OUT')); return; }
@@ -3956,6 +4138,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       });
       const data = await res.json().catch(() => ({})) as
         { structures?: unknown; error?: unknown; message?: unknown };
+      if (coinRef.current !== coinAtClick || tfRef.current !== tfAtClick) return;
       if (!res.ok) {
         /* The server's own words. It is the only side that knows WHY - Pro, timeframe, a
            malformed window, or the tool not being enabled yet - and inventing a friendlier
@@ -4020,6 +4203,9 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       /* Every way a read ends leaves something to show - lines, an error or "none" - so it opens on all of
          them. If nothing is there the render condition keeps it shut anyway. */
       setDsMenuOpen(true);
+      /* ON A PHONE the answer is shown inside the Layers list: if the list was closed while the read ran, it opens again, so an error or "nothing found" is not lost after the read
+         was already spent (PM's review, 2026-12-25). Up to 640 px, where the list is the only place the menu is drawn. */
+      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches && phoneMenuNow.current !== 'layers') { setPhoneLegend(false); setPhoneMenu('layers'); }
     }
   }, [tf, tl, dsLoading, clearProposals, structureRowText]);
   /* NO acceptProposal / dropProposal ANY MORE (owner, 2026-11-10). Keep/Discard is gone, so the
@@ -4033,15 +4219,22 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   const handleTool = (toolId: string) => {
     const chart = chartRef.current;
     if (!chart) return;
-    if (activeTool === toolId) {
-      chart.removeOverlay({ name: toolId });
+    /* T1 (PM's review, 2026-12-25): picking the same tool again cancels only the line still being drawn, the last one this toolbar started, by its own id.
+       Removing by name took every line of that tool, and onRemoved saved the emptied list. A line is unfinished while klinecharts' currentStep is not -1
+       (finished); when the tool's last line is already finished (a two-point line whose onDrawEnd did not reset the tool), the pick starts a new line. */
+    const pending = userDrawOverlayIds.current[userDrawOverlayIds.current.length - 1];
+    const pendingOverlay = pending ? chart.getOverlays({ id: pending }).find(o => o.id === pending) : undefined;
+    const unfinished = !!pendingOverlay && (pendingOverlay as { currentStep?: number }).currentStep !== -1;
+    if (activeTool === toolId && unfinished) {
+      userDrawOverlayIds.current.pop();
+      chart.removeOverlay({ id: pending });
       setActiveTool(null);
     } else {
       const owner = coinRef.current;   // the drawing belongs to the coin it was started on, whatever the chart shows when it ends
       const id = chart.createOverlay({
         name: toolId,
         groupId: DRAWING_GROUP,
-        onDrawEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
+        onDrawEnd: () => { setActiveTool(null); if (!drawingsSwapRef.current) saveDrawings(chart, owner); },   // T1: a finished line ends the tool
         onRemoved: ({ overlay }: { overlay?: { id?: string } }) => { if (!drawingsSwapRef.current) saveDrawings(chart, owner, overlay?.id); },
         onPressedMoveEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
       } as OverlayCreate);
@@ -4061,8 +4254,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   const handleClear = () => {
     const forCoin = coin;
     const before = loadDrawings(forCoin); // read before removing: each removal saves what is left
-    chartRef.current?.removeOverlay();
-    analysisIds.current = [];
+    // T8: the person's drawings only. With no filter this also removed the EMA ribbon, the S/R levels, the alert lines and every other layer.
+    chartRef.current?.removeOverlay({ groupId: DRAWING_GROUP });
     userDrawOverlayIds.current = [];
     setActiveTool(null);
     try { localStorage.removeItem(drawingsKey(coin)); } catch { /* ignore */ }
@@ -4160,10 +4353,81 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
 
   /* The Liq button exists only when there is something to turn on; the Hyperliquid bands and their "not available" line follow the same rule, so the line can never show with no button to switch it off. */
   const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
+  /* The Draw structure menu's content and the chart labels' lines, shared by the toolbar's own menus and the phone's Layers list, so the two can never say different things. */
+  const dsMenuBody = (
+dsError
+                  ? <div className="klc-draw-item">{dsError}</div>
+                  : dsNone
+                  /* NO "Discard all" ON THIS BRANCH. There is nothing to discard, and the
+                     message clears itself the way the error does - on the next request, or on
+                     the coin/timeframe effect. Same single-line shape as the error branch
+                     rather than a new one, so this adds no CSS: globals.css is landing-gated. */
+                  ? <div className="klc-draw-item">{tl('DRAW_STRUCTURE_NONE')}</div>
+                  /* NO PER-LINE KEEP/DISCARD. Owner, 2026-11-10: "I don't think this is a good
+                     idea where we ask user about this." The lines are already drawn by the time
+                     this panel opens - dashed, locked, and in PROPOSAL_GROUP, which `saveDrawings`
+                     does not persist - so the trader reads the chart instead of answering a
+                     question per line. One Clear removes them all.
+
+                     WHAT WAS DELIBERATELY KEPT, because it is what stops an AI line quietly
+                     becoming the trader's own: proposals stay in their own unpersisted group with
+                     `lock: true` and a dashed style. Accepting one used to MOVE it into
+                     DRAWING_GROUP, where it became an ordinary saved drawing - that promotion is
+                     gone with the question that justified it, so nothing the model drew can end up
+                     in the user's drawing store at all now.
+
+                     The type list stays: with the Keep/Discard buttons gone it is the only thing
+                     naming what was drawn. */
+                  : (<>
+                      <div className="klc-draw-item">{tl('DRAW_STRUCTURE_PANEL_TITLE')}</div>
+                      {DRAW_STRUCTURE_NOISY_TFS.includes(tf) && (
+                        <div className="klc-draw-item">{tl('DRAW_STRUCTURE_LOWER_TF_NOTE')}</div>
+                      )}
+                      {proposals.map(s => {
+                        /* Same text as the on-chart label beside the line - see structureRowText,
+                           which carries the reasoning for the count, the plural and the zero case. */
+                        const row = structureRowText(s);
+                        return (
+                          <div key={`${s.type}-${s.from.timestamp}-${s.to.timestamp}`} className="klc-draw-item">
+                            {row}
+                          </div>
+                        );
+                      })}
+                      <button className="klc-draw-item klc-draw-clear" onClick={() => { clearProposals(); setDsMenuOpen(false); }}>
+                        {tl('DRAW_STRUCTURE_CLEAR')}
+                      </button>
+                    </>)
+  );
+  const legendRows = (
+([
+                ['R / S', 'CHART_LEGEND_SR'],
+                ['MAX PAIN', 'CHART_LEGEND_MAX_PAIN'],
+                ['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],
+                ['REALIZED', 'CHART_LEGEND_REALIZED2'],
+                ['T · E · S', 'CHART_LEGEND_POSITION'],
+                ['↑ n', 'CHART_LEGEND_SQZ_UP'],
+                ['↓ n', 'CHART_LEGEND_SQZ_DOWN'],
+                ['A–F', 'CHART_LEGEND_GRADE'],
+              ] as const).map(([chip, key]) => (
+                <div key={key} className="klc-draw-item" style={{ whiteSpace: 'normal', cursor: 'default', fontWeight: 400 }}>
+                  <strong style={{ fontFamily: 'var(--font-mono), monospace', color: 'var(--txt)' }}>{chip}</strong> {tl(key)}
+                </div>
+              ))
+  );
+  /* THE PHONE LAYERS LIST: one row per layer, a real switch, the same handler as the toolbar button and the Strategy panel's chip. A locked layer shows the lock and its tap opens the plan gate
+     (the page's handler does that); a layer the coin has no data for is off and cannot be switched on. */
+  /* A LOCKED SWITCH SAYS IT IS PRO (QA's screen reader check, 2026-12-25): the lock is drawn only, so its name carries the word, the same as a locked timeframe row in the other list. */
+  const layerRow = (key: string, name: string, on: boolean, onToggle: () => void, opts: { locked?: boolean; disabled?: boolean } = {}) => (
+    <button key={key} type="button" role="switch" aria-checked={on && !opts.locked} aria-label={opts.locked ? `${name} ${tl('DRAW_STRUCTURE_PRO_TAG')}` : undefined} disabled={opts.disabled} className={`klc-pmenu-row klc-pmenu-switch${on && !opts.locked ? ' on' : ''}`} onClick={onToggle}>
+      <span className="klc-pmenu-name">{opts.locked && <Lock size={12} aria-hidden="true" />}{name}</span>
+      <span className="klc-pmenu-knob" aria-hidden="true" />
+    </button>
+  );
+  const hasLiqData = !!(liqLevels && liqLevels.length > 0);
   return (
     <div className={`klc-wrap${fsFallback ? ' klc-fs-fallback' : ''}`} ref={wrapRef}>
       {/* Toolbar */}
-      <div className="klc-toolbar" data-arena-part="chart-controls" data-more={tfMore ? '1' : '0'}>
+      <div className="klc-toolbar" data-arena-part="chart-controls">
         {/* Scale badge for the 1000-denominated meme perps (PEPE, BONK).
             Those two plot Bybit's raw 1000-token contract price, because
             klinecharts cannot render a ~2e-8 axis without collapsing it - see
@@ -4206,7 +4470,19 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           );
         })}
         </div>
-        <button type="button" className={`klc-tool-btn klc-more-btn${tfMore ? ' on' : ''}`} aria-expanded={tfMore} onClick={() => setTfMore(v => !v)}>{tl('ARENA_CHART_MORE')}</button>
+        <button
+          type="button"
+          ref={tfMoreBtnRef}
+          className={`klc-tool-btn klc-more-btn${phoneMenu === 'tf' ? ' on' : ''}`}
+          aria-expanded={phoneMenu === 'tf'}
+          aria-haspopup="dialog"
+          aria-label={tl('CHART_MORE_TIMEFRAMES')}
+          title={tl('CHART_MORE_TIMEFRAMES')}
+          onClick={() => { if (phoneMenu === 'tf') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('tf'); } }}
+        >
+          <svg className="klc-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+          <span className="klc-btn-txt">{tl('ARENA_CHART_MORE')}</span>
+        </button>
         <div className="klc-sep" />
 
         {/* DRAW STRUCTURE. Offered on 4h and 1d only - from the owner's own answers on 28
@@ -4273,48 +4549,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             </button>
             {dsMenuShown && (
               <div className="klc-draw-menu">
-                {dsError
-                  ? <div className="klc-draw-item">{dsError}</div>
-                  : dsNone
-                  /* NO "Discard all" ON THIS BRANCH. There is nothing to discard, and the
-                     message clears itself the way the error does - on the next request, or on
-                     the coin/timeframe effect. Same single-line shape as the error branch
-                     rather than a new one, so this adds no CSS: globals.css is landing-gated. */
-                  ? <div className="klc-draw-item">{tl('DRAW_STRUCTURE_NONE')}</div>
-                  /* NO PER-LINE KEEP/DISCARD. Owner, 2026-11-10: "I don't think this is a good
-                     idea where we ask user about this." The lines are already drawn by the time
-                     this panel opens - dashed, locked, and in PROPOSAL_GROUP, which `saveDrawings`
-                     does not persist - so the trader reads the chart instead of answering a
-                     question per line. One Clear removes them all.
-
-                     WHAT WAS DELIBERATELY KEPT, because it is what stops an AI line quietly
-                     becoming the trader's own: proposals stay in their own unpersisted group with
-                     `lock: true` and a dashed style. Accepting one used to MOVE it into
-                     DRAWING_GROUP, where it became an ordinary saved drawing - that promotion is
-                     gone with the question that justified it, so nothing the model drew can end up
-                     in the user's drawing store at all now.
-
-                     The type list stays: with the Keep/Discard buttons gone it is the only thing
-                     naming what was drawn. */
-                  : (<>
-                      <div className="klc-draw-item">{tl('DRAW_STRUCTURE_PANEL_TITLE')}</div>
-                      {DRAW_STRUCTURE_NOISY_TFS.includes(tf) && (
-                        <div className="klc-draw-item">{tl('DRAW_STRUCTURE_LOWER_TF_NOTE')}</div>
-                      )}
-                      {proposals.map(s => {
-                        /* Same text as the on-chart label beside the line - see structureRowText,
-                           which carries the reasoning for the count, the plural and the zero case. */
-                        const row = structureRowText(s);
-                        return (
-                          <div key={`${s.type}-${s.from.timestamp}-${s.to.timestamp}`} className="klc-draw-item">
-                            {row}
-                          </div>
-                        );
-                      })}
-                      <button className="klc-draw-item klc-draw-clear" onClick={() => { clearProposals(); setDsMenuOpen(false); }}>
-                        {tl('DRAW_STRUCTURE_CLEAR')}
-                      </button>
-                    </>)}
+                {dsMenuBody}
               </div>
             )}
           </div>
@@ -4419,24 +4654,25 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               style={{ left: 'auto', right: 0, width: 'min(320px, calc(100vw - 32px))', cursor: 'default' }}
             >
               <div className="klc-draw-item" style={{ whiteSpace: 'normal', cursor: 'default', color: 'var(--txt)' }}>{tl('CHART_LEGEND_TITLE')}</div>
-              {([
-                ['R / S', 'CHART_LEGEND_SR'],
-                ['MAX PAIN', 'CHART_LEGEND_MAX_PAIN'],
-                ['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],
-                ['REALIZED', 'CHART_LEGEND_REALIZED2'],
-                ['T · E · S', 'CHART_LEGEND_POSITION'],
-                ['↑ n', 'CHART_LEGEND_SQZ_UP'],
-                ['↓ n', 'CHART_LEGEND_SQZ_DOWN'],
-                ['A–F', 'CHART_LEGEND_GRADE'],
-              ] as const).map(([chip, key]) => (
-                <div key={key} className="klc-draw-item" style={{ whiteSpace: 'normal', cursor: 'default', fontWeight: 400 }}>
-                  <strong style={{ fontFamily: 'var(--font-mono), monospace', color: 'var(--txt)' }}>{chip}</strong> {tl(key)}
-                </div>
-              ))}
+              {legendRows}
             </div>
           )}
         </div>
-        {onOpenLayers && <button type="button" className="klc-tool-btn klc-layers-btn" onClick={onOpenLayers}>{tl('ARENA_STRATEGY_LAYERS')}</button>}
+        {onOpenLayers && (
+          <button
+            type="button"
+            ref={layersBtnRef}
+            className={`klc-tool-btn klc-layers-btn${phoneMenu === 'layers' ? ' on' : ''}`}
+            aria-expanded={phoneMenu === 'layers'}
+            aria-haspopup="dialog"
+            aria-label={tl('ARENA_STRATEGY_LAYERS')}
+            title={tl('ARENA_STRATEGY_LAYERS')}
+            onClick={() => { if (phoneMenu === 'layers') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('layers'); } }}
+          >
+            <svg className="klc-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8 12 3.5Z" /><path d="m3.5 12.2 8.5 4.5 8.5-4.5" /><path d="m3.5 16.2 8.5 4.5 8.5-4.5" /></svg>
+            <span className="klc-btn-txt">{tl('ARENA_STRATEGY_LAYERS')}</span>
+          </button>
+        )}
         <span className="klc-fs-wrap">
           <button
             className="klc-tool-btn klc-fullscreen-btn"
@@ -4444,6 +4680,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             title={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
             aria-label={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
           >
+            <svg className="klc-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{fullscreen ? <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" /> : <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />}</svg>
             <span className="klc-fs-glyph" aria-hidden="true">{fullscreen ? '⊠' : '⛶'}</span><span className="klc-fs-text">{fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}</span>
           </button>
           <span
@@ -4453,6 +4690,51 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             title={wsStatus === 'live' ? tl('CHART_FEED_LIVE') : wsStatus === 'error' ? tl('CHART_FEED_OFFLINE') : tl('CHART_FEED_CONNECTING')}
           />
         </span>
+        {phoneMenu && (
+          <div ref={phoneMenuRef} className={`klc-pmenu klc-pmenu-${phoneMenu}`} role="dialog" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')} onKeyDown={onPhoneMenuKey}>
+            {phoneMenu === 'tf' ? PHONE_EXTRA_TFS.map(t => {
+              const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className={`klc-pmenu-row klc-pmenu-tf${tf === t ? ' on' : ''}`}
+                  aria-pressed={tf === t}
+                  aria-label={locked ? `${tl(TF_LONG_KEYS[t])} ${tl('DRAW_STRUCTURE_PRO_TAG')}` : tl(TF_LONG_KEYS[t])}
+                  onClick={() => { onTfChange?.(t); closePhoneMenu(true); }}
+                >
+                  <span className="klc-pmenu-name"><b>{t}</b>{tl(TF_LONG_KEYS[t])}</span>
+                  {locked && <Lock size={12} aria-hidden="true" />}
+                </button>
+              );
+            }) : (<>
+              <div className="klc-pmenu-title">{tl('CHART_SHOW_ON_CHART')}</div>
+              {onShowEmaChange && layerRow('ema', tl('STRATEGY_PANEL_LAYER_EMA_SHORT'), showEma !== false, () => onShowEmaChange(showEma === false))}
+              {onShowRsiChange && layerRow('rsi', rsiByStrategy ? tl('STRATEGY_PANEL_LAYER_RSI_BY_STRATEGY', { strategy: rsiByStrategy }) : tl('STRATEGY_PANEL_LAYER_RSI_SHORT'), showRsi !== false, () => onShowRsiChange(showRsi === false), { disabled: !!rsiByStrategy })}
+              {layerRow('sr', tl('CHART_LAYER_SR_LONG'), showSR, () => onShowSRChange(!showSR), { locked: layersLocked })}
+              {layerRow('structure', tl('CHART_LAYER_STRUCTURE_LONG'), showPA, () => setShowPA(v => !v))}
+              {layerRow('liq', tl('CHART_LAYER_LIQ_LONG'), showLiq && hasLiqData, () => onShowLiqChange(!showLiq), { locked: layersLocked, disabled: !hasLiqData && !layersLocked })}
+              {/* DRAW STRUCTURE: an action, not a layer, so a plain row without a switch (PM 2026-12-25); 4h and 1d only, the same lock and words as the toolbar's button; its proposals open here. */}
+              {drawStructureAvailable(tf) && entitlementStatus === 'not_entitled' && onUnlock && !entitlementsLoading && (
+                <button type="button" className="klc-pmenu-row klc-pmenu-action" aria-label={tl('DRAW_STRUCTURE_LOCKED_ARIA')} onClick={() => { closePhoneMenu(false); onUnlock(); }}>
+                  <span className="klc-pmenu-name"><Lock size={12} aria-hidden="true" />{tl('DRAW_STRUCTURE_BUTTON')}</span>
+                  <span className="klc-pmenu-tag">{tl('DRAW_STRUCTURE_PRO_TAG')}</span>
+                </button>
+              )}
+              {((drawStructureAvailable(tf) && entitlementStatus !== 'not_entitled') || (drawStructureAvailable(tf) && entitlementsLoading)) && (<>
+                <button type="button" className={`klc-pmenu-row klc-pmenu-action${proposals.length ? ' on' : ''}`} aria-expanded={dsMenuShown} disabled={dsLoading || entitlementsLoading} onClick={proposals.length > 0 ? () => setDsMenuOpen(v => !v) : requestStructures}>
+                  <span className="klc-pmenu-name">{dsLoading ? tl('DRAW_STRUCTURE_LOADING') : tl('DRAW_STRUCTURE_BUTTON')}</span>
+                </button>
+                {dsMenuShown && <div className="klc-pmenu-sub">{dsMenuBody}</div>}
+              </>)}
+              <button type="button" className="klc-pmenu-row klc-pmenu-action" aria-expanded={phoneLegend} onClick={() => setPhoneLegend(v => !v)}>
+                <span className="klc-pmenu-name">{tl('CHART_LEGEND_TITLE')}</span>
+                <svg className="klc-pmenu-check" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{phoneLegend ? <path d="m6 15 6-6 6 6" /> : <path d="m6 9 6 6 6-6" />}</svg>
+              </button>
+              {phoneLegend && <div className="klc-pmenu-sub">{legendRows}</div>}
+            </>)}
+          </div>
+        )}
       </div>
 
       {/* Chart canvas */}

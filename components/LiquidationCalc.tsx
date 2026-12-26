@@ -1,6 +1,6 @@
 'use client';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import { Warn } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
@@ -8,25 +8,34 @@ import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcLiquidation, type LiqDir } from '@/lib/liquidationCalc';
 import { capInput } from '@/lib/calcInput';
+import { useKeptChoice, useKeptText, readKeptText } from '@/lib/useKeptChoice';
+import { liveFill } from '@/lib/liveFill';
 
 type Dir = LiqDir;
 
 function fmtP(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   if (v >= 10000) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
   if (v >= 1)     return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return '$' + v.toFixed(6);
 }
 function fmtUSD(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [dir,      setDir]      = useState<Dir>('long');
-  const [entry,    setEntry]    = useState('');
-  const [margin,   setMargin]   = useState('');
-  const [leverage, setLeverage] = useState('10');
+  /* V13 (navigation plan, 2026-12-25): what was typed stays for this browser tab; signing out clears it. The maintenance margin is filled per coin and is not kept. */
+  const [dir,      setDir]      = useKeptChoice<Dir>('calc_liq_dir', 'long', ['long', 'short']);
+  const [entry,    setEntry]    = useKeptText('calc_liq_entry');
+  const [margin,   setMargin]   = useKeptText('calc_liq_margin');
+  const [leverage, setLeverage] = useKeptText('calc_liq_leverage', '10');
   const [mmr,      setMmr]      = useState('0.5');
   // 142w: the maintenance margin starts as Bybit's first-tier rate for the chosen coin (labelled as such), and stays 0.5 when it cannot be read or once the visitor edits it.
   const [mmrTyped,  setMmrTyped]  = useState(false);
@@ -49,13 +58,18 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   // Entry with its live price whenever the shared pick changes, including
   // on mount (e.g. switching back to this tab). One-shot per coin change,
   // so later price ticks don't overwrite what the user is editing.
+  // V13 (R1-R3): the live price fills the box only when it is empty, untouched since the app filled it, or the coin was changed by hand (lib/liveFill.ts).
+  const fillPrevCoin = useRef<string | null>(null);
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    /* THE SAME PRICE THE BADGE SHOWS, rounded to the coin's decimals (QA page 2: the box printed 3503.995727 while the badge read 3,504.10). */
-    if (p != null) setEntry(p.toFixed(COIN_DEC[coin]));
+    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
+    fillPrevCoin.current = coin;
+    const next = liveFill('calc_liq_fill', coin, p.toFixed(COIN_DEC[coin]), readKeptText('calc_liq_entry') ?? '', byHand);
+    if (next !== null) setEntry(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coin]);
+  }, [coin, livePrice == null]);
 
   const result = calcLiquidation(
     parseFloat(entry)    || 0,

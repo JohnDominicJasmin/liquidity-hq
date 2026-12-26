@@ -6,7 +6,6 @@ import SignInAgainLink from '@/components/SignInAgainLink';
 import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
-import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
 import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
@@ -38,6 +37,7 @@ import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import CharsLeft from '@/components/CharsLeft';
 import GrowNote from '@/components/GrowNote';
 import { dateLocale } from '@/lib/dateLocale';
+import { ALERT_EDIT_DRAFT_KEY } from '@/lib/userDraft';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -55,27 +55,11 @@ const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as con
 // so a local copy could drift into offering a toggle for an alert that can
 // never fire. Not covered by ALERT_TF_CAP - that cap exists because eight EMA
 // timeframes at once is unusable, and two is not eight.
-const DEFAULT_ON_TFS: readonly string[] = ['1h', '4h', '1d'];
-
-// "This user has already been given defaults" markers. Stored as ordinary rows
-// in the same table, under a `seeded:` prefix that entryMuteKeys() in the alert
-// cron can never produce (it emits only <ruleKey>, coin:<c> and dir:<d>), so a
-// marker can never be mistaken for a mute and silence a real alert.
+// The defaults themselves (all but the free coins muted, timeframes outside 1h/4h/1d muted) and their `seeded:` markers live in lib/alertDefaults.ts and are written by
+// the server, so push subscribe, the Telegram link and this page give the same set. The two marker names are repeated here (the same strings) so this page does not import
+// a server module.
 const SEEDED_COINS    = 'seeded:coins';
 const SEEDED_EMA_TFS  = 'seeded:ema_signal_tfs';
-
-// Written after the defaults it marks. If some of those writes failed the user
-// keeps a partial default set and is not re-seeded, which is the better of the
-// two failures - the alternative is re-running the seed on every visit and
-// re-muting choices the user has since made, which is the bug this fixes.
-function markSeeded(token: string, marker: string): Promise<unknown> {
-  return fetch('/api/alert-prefs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ key: marker, muted: true }),
-    signal: deadlineSignal(15_000),
-  }).catch(() => {});
-}
 
 // Connecting Telegram finishes OUTSIDE this page: the user sends the code to
 // the bot, and the webhook writes telegram_chat_id server-side. Nothing pushes
@@ -111,7 +95,10 @@ export default function AlertsPage() {
   /* DISCONNECTING IS TAKEN BACK WITHIN SIX SECONDS (owner mockup, page 15): the card shows "Not connected" at once and the real disconnect waits for the Undo to run
      out, so Undo costs nothing and needs no server change. */
   const [disconnectPending, setDisconnectPending] = useState(false);
-  const isConnected = !settingsLoading && !!settings.telegram_chat_id && !disconnectPending;
+  /* Q11 (PM's review, 2026-12-25): the chat the server confirmed it unlinked; a refresh that failed afterwards cannot show it as connected again. Cleared once the settings say so themselves. */
+  const [unlinkedChatId, setUnlinkedChatId] = useState<string | null>(null);
+  useEffect(() => { if (unlinkedChatId && settings.telegram_chat_id !== unlinkedChatId) setUnlinkedChatId(null); }, [settings.telegram_chat_id, unlinkedChatId]);
+  const isConnected = !settingsLoading && !!settings.telegram_chat_id && settings.telegram_chat_id !== unlinkedChatId && !disconnectPending;
 
   // Connect-Telegram state. The chat ID is never typed here any more - the
   // user proves the chat is theirs by sending a one-time code to the bot.
@@ -145,6 +132,8 @@ export default function AlertsPage() {
   // the seeding step mutes everything outside the defaults. Waiting for both
   // means the user sees one honest state instead of two wrong ones.
   const [muted, setMuted]   = useState<Set<string>>(new Set());
+  const mutedRef = useRef(muted);   // J1: the current mutes for handlers made in an earlier render (the Undo of Clear all)
+  mutedRef.current = muted;
   /* Types muted for 1 h / 4 h from a Telegram alert's buttons, { ruleKey: ISO until } (lib/alertTypeMute.ts), from the same GET as the mutes. */
   const [typeMutes, setTypeMutes] = useState<Record<string, string>>({});
   const [mutedLoaded, setMutedLoaded] = useState(false);
@@ -249,7 +238,6 @@ export default function AlertsPage() {
           const mutedList: string[] = d.muted ?? [];
           setMuted(new Set<string>(mutedList));
           setTypeMutes(readTypeMutes(d.typeMutes));
-          const seeded = new Set(mutedList);
           // Seeding is gated on an explicit marker rather than on "this user has
           // no coin:/ema_signal_ rows", because those two conditions are not the
           // same thing. Turning a key ON deletes its row (see /api/alert-prefs
@@ -258,45 +246,19 @@ export default function AlertsPage() {
           // all but three of them on their next visit. Same for timeframes. The
           // marker is written once and never removed, so "already configured"
           // stays true no matter what the user later turns on or off.
-          if (!seeded.has(SEEDED_COINS)) {
-            const toMute = COINS.filter(c => !(FREE_SIGNAL_COINS as readonly string[]).includes(c));
-            await Promise.all(toMute.map(c =>
-              fetch('/api/alert-prefs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ key: `coin:${c}`, muted: true }),
-                signal: deadlineSignal(15_000),
-              }).catch(() => {})
-            ));
-            await markSeeded(token, SEEDED_COINS);
-            setMuted(prev => {
-              const n = new Set(prev);
-              toMute.forEach(c => n.add(`coin:${c}`));
-              n.add(SEEDED_COINS);
-              return n;
+          // Written by the server now (PM's review, 2026-12-25, Q2/Q8): the same call push subscribe and the Telegram link make (lib/alertDefaults.ts), one batch write with
+          // its markers, so a failure writes nothing and marks nothing. A failed answer is a failed load, retried like one.
+          if (!mutedList.includes(SEEDED_COINS) || !mutedList.includes(SEEDED_EMA_TFS)) {
+            const sr = await fetch('/api/alert-prefs', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ seedDefaults: true }),
+              signal: deadlineSignal(15_000),
             });
-          }
-          // Same pattern, same marker fix, for the EMA Buy/Sell Signal
-          // timeframe picker - a brand-new user starts with DEFAULT_ON_TFS
-          // active and the rest pre-muted, rather than all 8 (which would blow
-          // past ALERT_TF_CAP the moment they're seen).
-          if (!seeded.has(SEEDED_EMA_TFS)) {
-            const toMuteTf = EMA_SIGNAL_TFS.filter(tf => !DEFAULT_ON_TFS.includes(tf));
-            await Promise.all(toMuteTf.map(tf =>
-              fetch('/api/alert-prefs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ key: `ema_signal_${tf}`, muted: true }),
-                signal: deadlineSignal(15_000),
-              }).catch(() => {})
-            ));
-            await markSeeded(token, SEEDED_EMA_TFS);
-            setMuted(prev => {
-              const n = new Set(prev);
-              toMuteTf.forEach(tf => n.add(`ema_signal_${tf}`));
-              n.add(SEEDED_EMA_TFS);
-              return n;
-            });
+            if (!sr.ok) throw new Error(`alert-prefs seed ${sr.status}`);
+            const sd = await sr.json() as { ok?: boolean; muted?: unknown };
+            if (!sd.ok || !Array.isArray(sd.muted)) throw new Error('alert-prefs seed');
+            setMuted(new Set<string>(sd.muted.map(String)));
           }
           // No seeding step for market structure. Those keys are opt-IN
           // (structure_on_<tf>, see lib/structurePrefs.ts): absence already
@@ -537,13 +499,16 @@ export default function AlertsPage() {
   }, [paFailTick, loadPriceAlerts]);
 
   const addPriceAlert = async () => {
-    if (!paPrice || isNaN(parseFloat(paPrice))) return;   // nothing (usable) typed: nothing is added and nothing is said (the button is off anyway)
+    if (!paPrice || isNaN(parseFloat(paPrice))) return false;   // nothing (usable) typed: nothing is added and nothing is said (the button is off anyway)
     // 142qb2: a typed 0 or a negative price says what is wrong and sends nothing; everything typed stays.
-    if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
+    if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return false; }
     setPaAdding(true);
     setPaError('');
     setPaAtLimit(false);
     try {
+      /* J3: a delete still inside its Undo time is carried out first, so the server's 50-alert limit no longer counts it and the reload after the add does not
+         bring it back. */
+      await undo.commitNow();
       const token = await getAuthToken();
       const res = await fetch('/api/price-alerts', {
         method: 'POST',
@@ -555,17 +520,20 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', res.status); setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
+      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', res.status); setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); setPaAdding(false); return false; }
       setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
       await loadPriceAlerts();
+      setPaAdding(false);
+      return true;
     } catch {
       // A request that never got an answer: the browser's own English message is not shown.
       reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', null);
       setPaError(t('ALERTS_ADD_ALERT_FAILED'));
     }
     setPaAdding(false);
+    return false;
   };
 
   /* 142ca: a price alert goes out over Telegram only, and only with its switch on. Both were accepted without a word and then never sent. Said only once the
@@ -583,6 +551,7 @@ export default function AlertsPage() {
   const oldestAlert = priceAlerts.length ? priceAlerts.reduce((a, b) => (new Date(b.created_at).getTime() < new Date(a.created_at).getTime() ? b : a)) : null;
   const removeOldestAndAdd = async () => {
     if (!oldestAlert) return;
+    const removed = oldestAlert;   // J4: the alert this removes, kept to create it again if the add fails
     setPaAdding(true); setPaError(''); setPaAtLimit(false);
     try {
       const token = await getAuthToken();
@@ -594,11 +563,47 @@ export default function AlertsPage() {
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return;
     }
     setPaAdding(false);
-    await addPriceAlert();
+    /* J4: the oldest is removed to make room; when the add then fails it is created again (same coin, price, direction and note), so a failed add never costs
+       an alert. Its new id comes with the reload. */
+    if (await addPriceAlert()) return;
+    let back = false;
+    try {
+      const token = await getAuthToken();
+      const r = await fetch('/api/price-alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ coin: removed.coin, target_price: removed.target_price, direction: removed.direction, label: removed.label ?? '' }),
+        signal: deadlineSignal(15_000),
+      });
+      back = r.ok;
+    } catch { /* the reload below shows what the server holds */ }
+    /* J4 (PM's review of #3589): when it could not be created again either, the add error shows and the removed alert's price is left in the form to add it again. */
+    if (!back) { setPaError(t('ALERTS_ADD_ALERT_FAILED')); setPaPrice(String(removed.target_price)); }
+    await loadPriceAlerts();
   };
 
   /* 142cc: a saved alert is changed where it is, not deleted and typed again. Only what was changed is sent, so a new note alone does not re-arm it. */
   const [paEdit, setPaEdit] = useState<{ id: number; price: string; dir: 'above' | 'below'; label: string; saving: boolean } | null>(null);
+  /* V3 (navigation plan, 2026-12-25): an edit not saved yet survives leaving the page and coming back. Kept in this tab for the account that typed it,
+     brought back once that alert is in the list again, and forgotten on Save, Cancel and sign-out (lib/userDraft.ts). */
+  const editRestored = useRef(false);
+  useEffect(() => {
+    if (editRestored.current || authLoading || !user?.id || priceAlerts.length === 0) return;
+    editRestored.current = true;
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(ALERT_EDIT_DRAFT_KEY) ?? 'null') as { u?: unknown; e?: { id?: unknown; price?: unknown; dir?: unknown; label?: unknown } } | null;
+      const e = kept?.e;
+      if (!kept || kept.u !== user.id || !e || typeof e.id !== 'number' || !priceAlerts.some(a => a.id === e.id)) { sessionStorage.removeItem(ALERT_EDIT_DRAFT_KEY); return; }
+      setPaEdit({ id: e.id, price: String(e.price ?? ''), dir: e.dir === 'below' ? 'below' : 'above', label: String(e.label ?? ''), saving: false });
+    } catch { /* storage blocked: nothing kept */ }
+  }, [authLoading, user?.id, priceAlerts]);
+  useEffect(() => {
+    if (!editRestored.current || !user?.id) return;
+    try {
+      if (paEdit) sessionStorage.setItem(ALERT_EDIT_DRAFT_KEY, JSON.stringify({ u: user.id, e: { id: paEdit.id, price: paEdit.price, dir: paEdit.dir, label: paEdit.label } }));
+      else sessionStorage.removeItem(ALERT_EDIT_DRAFT_KEY);
+    } catch { /* storage blocked */ }
+  }, [paEdit, user?.id]);
   const savePriceAlertEdit = async () => {
     if (!paEdit || paEdit.saving) return;
     const before = priceAlerts.find(a => a.id === paEdit.id);
@@ -717,18 +722,24 @@ export default function AlertsPage() {
   /* 142au: one tap used to unlink, and reconnecting is the whole flow again. */
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
+  /* Q4 (PM's review, 2026-12-25): the disconnect can run when the page closes (the undo toast flushes on pagehide), so its token is fetched when the person confirms, and the request is sent with
+     keepalive: an await before it, or a request without keepalive, died with the page. */
+  const disconnectTokenRef = useRef<string | null>(null);
   const disconnectTelegram = async () => {
     setDisconnecting(true);
     setDisconnectError('');
     try {
-      const token = await getAuthToken();
+      const chatBefore = settings.telegram_chat_id ?? null;
+      const token = disconnectTokenRef.current ?? await getAuthToken();
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        keepalive: true,
         signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
+      if (chatBefore) setUnlinkedChatId(chatBefore);
       await refreshSettings();
     } catch {
       reportShownHttp('alerts', 'ALERTS_DISCONNECT_FAILED', null);
@@ -743,6 +754,7 @@ export default function AlertsPage() {
     setConfirmDisconnect(false);
     setDisconnectError('');
     setDisconnectPending(true);
+    void getAuthToken().then(tok => { disconnectTokenRef.current = tok ?? null; }).catch(() => {});
     undo.start(disconnectTelegram, () => setDisconnectPending(false), 'telegram');
   };
 
@@ -1284,7 +1296,8 @@ export default function AlertsPage() {
             value={COINS.filter(c => !muted.has(`coin:${c}`))}
             onChange={next => {
               const nextSet: Set<string> = new Set(next);
-              const curSet: Set<string>  = new Set(COINS.filter(c => !muted.has(`coin:${c}`)));
+              // J1: the mutes as they are NOW (mutedRef), not this render's: the Undo of Clear all runs a handler made before the coins were cleared.
+              const curSet: Set<string>  = new Set(COINS.filter(c => !mutedRef.current.has(`coin:${c}`)));
               for (const c of next) if (!curSet.has(c)) toggleCoin(c);
               for (const c of COINS) if (curSet.has(c) && !nextSet.has(c)) toggleCoin(c);
             }}

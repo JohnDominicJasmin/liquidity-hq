@@ -59,6 +59,10 @@ export const POST = withOwner(async (req, { user }) => {
   const existing = await findUserByEmail(admin, email);
   const { data: prevAdmin } = existing ? await admin.from(T.admin_users).select('role, active').eq('user_id', existing.id).maybeSingle() : { data: null };
   if (existing) {
+    /* A staff role goes only to an account whose email is confirmed: the address has to be shown to belong to the person first. Nothing is written or sent. */
+    if (!existing.email_confirmed_at) {
+      return NextResponse.json({ error: 'This address has an account, but its email is not confirmed yet. Ask them to open the confirmation email, then add them again.' }, { status: 409 });
+    }
     userId = existing.id;
     passwordSet = false;
   } else {

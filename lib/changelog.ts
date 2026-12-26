@@ -754,12 +754,59 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE RELEASE'S ENTRY, batches 2 and 3 as one release (owner via PM, 2026-12-25: everything goes to staging, then one launch). Text by Dev at PM's request; date and tag 2026-12-26 / v2026.12.26 set by PM; PM gives a new date on the release day if it slips (the date is the tag's UTC date, rule 22). Customer-visible lines only: nothing about jobs, tests or labels. The hidden pages' fixes (lib/hiddenRoutes.ts) are left out until those pages return (PM, 2026-12-26).
+       ONE LINE PER PR, so a PR that does not make the release takes its line out: device clock #3530; loads with less movement #3548 #3551; taller chart #3566; phone header #3570; phone toolbar #3570; screen readers and keyboard #3575; five verdicts at 320 px #3524; Russian two rows #3572; VWAP call ended #3564; reason numbers #3526; perps sentence #3522; sound question #3565; chart text #3560; news bar buttons #3527; Morning Briefing #3553; Telegram link #3559; Upgrade page #3567; Terms #3531.
+       Added after the 25 Dec review: kept picks and Back #3590 #3592 #3603 (the coin picker no longer reopens after Back; covered by the Back line, no line of its own); Open Interest window #3591; RSI reversal markers #3588; last signal #3584; gold and stock panels #3585; chart alerts and levels #3587; liquidation and gamma numbers #3586; alert confirmations #3581; membership follow-through #3583; calendar and research words #3593; strategy marks #3596; EMA stack history #3602 (added only if it merges); AI texts, briefing language and phone fixes #3594; the hidden pages keep picks and typed values #3595 (left out, hidden pages); more translated text #3577.
+       Left out on purpose, no change a visitor sees or already covered by a line above: #3508 #3509 #3510 #3511 #3521 #3533 #3544 #3547 #3562 #3568 #3569 #3578 #3579 #3580 #3582 #3589 #3597.
+       Left out on purpose: alert emails (#3536; they get a line when the mail sender is proven working), the late welcome email (#3537, internal), and work a visitor cannot see (#3512, #3573, #3574, #3556, #3558, #3557). */
+    date: '2026-12-26',
+    tag: 'v2026.12.26',
+    items: [
+      "A device clock that runs ahead no longer signs you out.",
+      "When you come back to the Arena, it moves less while it loads.",
+      "The Arena chart starts taller when the page opens.",
+      "On phones, the Arena header keeps the coin, price and change whole at every width, with clearer button icons.",
+      "On phones, the chart toolbar shows six timeframes, a short list for the others, and one Layers list for what the chart shows.",
+      "On phones, screen readers say which chart layers are Pro, and both chart lists work with a keyboard.",
+      "On small phones, all five verdicts fit, also when some say N/A.",
+      "In Russian on small phones, the verdicts sit in two even rows with no empty gap below them.",
+      "When a VWAP reclaim call ends, the strategy card shows Wait and says why.",
+      "A strategy's reason shows its candle count, funding and open interest change as plain numbers.",
+      "The Arena's perps-versus-spot sentence is in your language.",
+      "On desktop, the first-visit sound question no longer pushes the Ask AI button down.",
+      "Text drawn on the chart uses one readable style.",
+      "The news bar's pause and hide buttons are whole at every width.",
+      "The Morning Briefing opens in your language and keeps its layout while it loads.",
+      "The Alerts page keeps its one-tap link to our Telegram bot, also right after an update.",
+      "The Upgrade page shows how often your plan renews before the payment form, with one clear wording for refunds.",
+      "The Terms of Service say more clearly how termination and refunds work.",
+      "What you pick or type on a page is still there when you go Back to it, and Back closes only the window on top.",
+      "More of the app is shown in Korean, Chinese and Russian.",
+      "On the Arena, Open Interest follows the chart's timeframe and says which window it shows.",
+      "The chart's RSI reversal markers show only clear divergences.",
+      "The Arena's last signal matches the newest mark on the chart.",
+      "Arena panels for gold and stocks no longer show readings meant for crypto.",
+      "On the main chart, alert prices on 1000x coins are right, and levels follow new candles.",
+      "Liquidation totals are no longer counted twice, and gamma levels include options at their right size.",
+      "Telegram, push and macro alerts confirm when they are sent and keep to their cooldowns.",
+      "Cancel and card updates follow your current membership, and Renews shows your next renewal date.",
+      "The economic calendar shows a result only once the event has happened, and says NOW only from its start time.",
+      "The research cards show their verdicts and signals in your language.",
+      "With a strategy picked, the chart's Buy and Sell marks are that strategy's own.",
+      "The EMA 20/50/100/200 strategy now reads enough price history for its 200 average to settle.",
+      "The AI chat and briefing say nothing was charged only when your use was given back, and name a monthly limit as this month's.",
+      "The Morning Briefing is written in your language.",
+      "On phones, the chat's close button stays on screen, a tooltip stays open after one tap, and long dialogs scroll.",
+    ],
+  },
+  {
     /* THE FIX RELEASE OF 2026-12-24 (text by Dev at PM's request; the date is the tag's UTC date, rule 22, the second release that UTC day). */
     date: '2026-12-24',
     tag: 'v2026.12.24.2',
     items: [
       "On the Arena, the news bar no longer covers the top of the page.",
       "The chart's buttons stay inside the chart at every window size.",
+      "VWAP reclaim on the 1-minute chart counts from the start of the UTC day.",
     ],
   },
   {

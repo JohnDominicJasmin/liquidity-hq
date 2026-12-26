@@ -5,6 +5,7 @@ import { T } from '@/lib/tables';
 import { rateLimit } from '@/lib/rateLimit';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
+import { selectAllRows } from '@/lib/selectAllRows';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,10 +16,11 @@ export const dynamic = 'force-dynamic';
  * cost log, the admin audit trail. Journal rules and theses are here once saved to the account (142ao, table journal_notes); until then they are in the browser only and the file says so.
  * A table that cannot be read is named in `unavailable` rather than silently missing. */
 
+/* [name in the file, table, the unique order the pages are read in] */
 const TABLES = [
-  ['settings', 'user_settings'], ['subscription', 'user_subscriptions'], ['onboarding', 'user_onboarding'], ['status', 'user_status'],
-  ['price_alerts', 'price_alerts'], ['muted_alerts', 'muted_alerts'], ['journal_trades', 'trades'], ['journal_theses_and_rules', 'journal_notes'],
-  ['hypotheses', 'hypotheses'], ['problem_reports', 'problem_reports'], ['hypothesis_evidence', 'hypothesis_evidence'], ['ai_usage_days', 'grok_usage'], ['push_subscriptions', 'push_subscriptions'],
+  ['settings', 'user_settings', ['user_id']], ['subscription', 'user_subscriptions', ['user_id']], ['onboarding', 'user_onboarding', ['user_id']], ['status', 'user_status', ['user_id']],
+  ['price_alerts', 'price_alerts', ['id']], ['muted_alerts', 'muted_alerts', ['user_id', 'key']], ['journal_trades', 'trades', ['id']], ['journal_theses_and_rules', 'journal_notes', ['user_id', 'kind']],
+  ['hypotheses', 'hypotheses', ['id']], ['problem_reports', 'problem_reports', ['id']], ['hypothesis_evidence', 'hypothesis_evidence', ['id']], ['ai_usage_days', 'grok_usage', ['user_id', 'date']], ['push_subscriptions', 'push_subscriptions', ['id']],
 ] as const;
 const SECRET_COLUMNS = new Set(['p256dh', 'auth', 'keys', 'auth_key', 'p256dh_key', 'endpoint']);
 /* Payment-provider and subscription ids (a customer cannot use them, and they are references into another company's records). The plan, status and dates stay. */
@@ -37,9 +39,12 @@ export async function GET(req: NextRequest) {
     const db = getSupabaseAdmin();
     const data: Record<string, unknown> = {};
     const unavailable: string[] = [];
-    for (const [name, table] of TABLES) {
-      const { data: rows, error } = await db.from(T[table]).select('*').eq('user_id', user.id).limit(LIMIT);
+    /* H2: EVERY LIST IS READ TO ITS END IN PAGES (one database answer stops at 1,000 rows, so a list used to end at 1,000 while the file said 5,000). A list longer than LIMIT is named in `cut`. */
+    const cut: string[] = [];
+    for (const [name, table, orderBy] of TABLES) {
+      const { data: rows, error, truncated } = await selectAllRows(`account-export:${table}`, orderBy, () => db.from(T[table]).select('*').eq('user_id', user.id), { maxRows: LIMIT });
       if (error) { unavailable.push(name); continue; }
+      if (truncated) cut.push(name);
       data[name] = (rows ?? []).map((row) => Object.fromEntries(Object.entries(row as Record<string, unknown>).filter(([k]) => !hidden(k))));
     }
 
@@ -48,10 +53,11 @@ export async function GET(req: NextRequest) {
       account: { id: user.id, email: user.email ?? null, created_at: user.created_at ?? null, email_confirmed_at: user.email_confirmed_at ?? null },
       data,
       unavailable,
+      cut,
       notes: [
         'Journal rules and theses that have not been saved to your account are stored in your browser only, so they are not in this file.',
         'Payment records are held by Whop and in our payment log; the subscription entry shows the plan and period.',
-        'Rows are capped at 5000 per list.',
+        `Rows are capped at ${LIMIT} per list; a list that reached the cap is named in cut.`,
       ],
     };
     const day = new Date().toISOString().slice(0, 10);

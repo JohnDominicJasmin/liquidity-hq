@@ -49,7 +49,9 @@ const stripped = AUTH.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/
 test('A1. sign out is this device, sign out of all devices is global, the expiry is local, the ban is global', () => {
   assert.equal(stripped.split("forceSignOut(sb, { scope: 'local' })").length - 1, 1, 'the expiry must be the one literal local sign-out');
   assert.ok(stripped.includes('void forceSignOut(sb);'), 'the ban path lost its global sign-out (it must end every device)');
-  assert.ok(stripped.includes('if (await forceSignOut(sb, { scope })) {'), 'the manual sign-out no longer passes its scope to forceSignOut');
+  /* RE-ANCHORED 2026-12-25 (#3589 J2): a GLOBAL sign-out asks the server first and stops when it fails (nothing else changes); the local one passes its scope in the later call. Both still hand the scope to forceSignOut. */
+  assert.ok(stripped.includes('const globalError = await forceSignOut(sb, { scope });') && stripped.includes('if (globalError) return globalError;'), 'the global sign-out no longer asks the server first with its scope');
+  assert.ok(stripped.includes('globalDone ? null : await forceSignOut(sb, { scope })'), 'the manual sign-out no longer passes its scope to forceSignOut');
   assert.ok(stripped.includes("const signOut = () => signOutWithScope('local');"), 'Sign out is no longer this device only');
   assert.ok(stripped.includes("const signOutAllDevices = () => signOutWithScope('global');"), 'Sign out of all devices is no longer global');
   assert.equal(stripped.split("signOutWithScope('").length - 1, 2, 'expected exactly the two callers (this device, all devices)');
@@ -60,6 +62,8 @@ test('A2. the trial clock is set fresh in the trial-end effect, before the alrea
   const at = stripped.indexOf('useEffect(() => {\n    if (trialEndsAt === null) return;');
   assert.ok(at > 0, 'CONTROL: the trial-end effect was not found');
   const eff = stripped.slice(at, stripped.indexOf('[trialEndsAt]);', at) + 15);
-  assert.ok(eff.indexOf('setClock(Date.now());') > 0 && eff.indexOf('setClock(Date.now());') < eff.indexOf('if (ms <= 0) return;'), 'the clock is not refreshed before the already-past return: an ended trial keeps reading as active');
+  /* #3530: the trial end is a SERVER time; the clock it is compared with is the server's (lib/serverClock.ts serverNow), so a device clock that is ahead or behind cannot end or extend a trial. */
+  assert.ok(eff.indexOf('setClock(serverNow());') > 0 && eff.indexOf('setClock(serverNow());') < eff.indexOf('if (ms <= 0) return;'), 'the clock is not refreshed before the already-past return: an ended trial keeps reading as active');
+  assert.ok(!/Date\.now\(\)/.test(eff), 'the trial-end effect reads the DEVICE clock again');
   assert.ok(eff.endsWith('[trialEndsAt]);'), 'the effect no longer re-runs when the trial end changes');
 });

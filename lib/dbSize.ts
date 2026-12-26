@@ -6,7 +6,7 @@
 /* Server only: the build refuses this file in anything the browser loads. */
 import 'server-only';
 
-/** The free plan's database limit. */
+/** The free plan's database limit: 500 MB of database size per project. Source: https://supabase.com/pricing (Free plan row), read 2026-12-23. */
 export const DB_CAP_MB = 500;
 
 export type DbSize = { size_mb: number; cap_mb: number; percent: number };
@@ -48,6 +48,12 @@ async function read(): Promise<void> {
   } catch (e) {
     console.warn('[dbSize] read failed:', e instanceof Error ? e.name : 'error');
   }
+}
+
+/** A read made NOW and awaited to its end (up to the 8 s timeout), for the daily usage alarm: the cached reader above gives a cold process only 2.5 s and answers null after that. Null = could not be read, never 0. */
+export async function databaseSizeNow(): Promise<DbSize | null> {
+  await read();
+  return value && Date.now() - value.at < KEEP_MS ? value.size : null;
 }
 
 export async function databaseSize(now: number = Date.now()): Promise<DbSize | null> {

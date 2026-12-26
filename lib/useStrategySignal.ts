@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoinId } from './marketStore.ts';
 import { fetchOHLCV, TF_BN, TF_BY } from './useEMAStrategy.ts';
-import { TF_MS, dropForming, msUntilNextClose } from './candles.ts';
+import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
 import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts';
 import { coinKind } from './coins.ts';
@@ -32,8 +32,15 @@ export interface StrategySignalState {
 
 /* Runs the selected Arena strategy (lib/strategies) over the CLOSED candles of the displayed coin and timeframe, and again at each candle close. No strategy selected
  * means no fetch at all. A failed read is `error`, never a quiet "wait": unknown is not neutral. `liqLevels` only adds a note to the reason, it never changes the verdict. */
+const PENDING: StrategySignalState = { result: null, loading: true, error: false };
+const IDLE: StrategySignalState = { result: null, loading: false, error: false };
+
 export function useStrategySignal(coin: CoinId, tf: string, strategyId: string | null, liqLevels?: readonly number[], fundingRate?: number | null): StrategySignalState {
-  const [state, setState] = useState<StrategySignalState>({ result: null, loading: false, error: false });
+  /* S3 (owner finding, 25 Dec 2026, #1413): the state is tagged with the coin, timeframe and strategy it was read for. Until the effect for a NEW
+     key has run (one render later), and for any late answer of an old key, the hook answers "loading" with no result, so the old strategy's marks
+     and box never stay on screen after a switch. */
+  const key = `${coin}|${tf}|${strategyId ?? ''}`;
+  const [tagged, setTagged] = useState<{ k: string; s: StrategySignalState }>({ k: key, s: { result: null, loading: false, error: false } });
   const [nonce, setNonce] = useState(0);
   const retry = useCallback(() => setNonce(n => n + 1), []);
   const liqRef = useRef(liqLevels);
@@ -42,6 +49,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
   fundingRef.current = fundingRate;
 
   useEffect(() => {
+    const k = key;
+    const setState = (v: StrategySignalState | ((prev: StrategySignalState) => StrategySignalState)) =>
+      setTagged(prev => {
+        const base = prev.k === k ? prev.s : { result: null, loading: true, error: false };
+        return { k, s: typeof v === 'function' ? v(base) : v };
+      });
     const def = findStrategy(strategyId);
     /* 1w AND 1M: NO CALL, THE LINES ONLY (PM, 2026-12-10, from QA's Arena matrix: the EMA stack and the cross drew nothing there). Analysis stays on 1d and below, so there is no verdict; but the
        strategy's averages are drawn for as much history as the chart holds (the chart recomputes them from its own bars), and the panel says which ones need more. Counted from one read of the
@@ -71,6 +84,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
     let fails = 0;
     const run = async () => {
       let failed = false;
+      let late = false;   // R2: the answer ended before the candle that just closed (lib/candles.ts endsBeforeJustClosed)
       try {
         const wantsBtc = !!def.needsBtc && coin !== 'btc';
         const wanted = candlesWanted(def, tfMs, Date.now());
@@ -79,8 +93,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           wantsBtc ? fetchOHLCV('btc', TF_BN[tf], TF_BY[tf], 300) : Promise.resolve(undefined),
         ]);
         if (cancelled) return;
-        const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, Date.now()) : undefined;
-        const closed = dropForming(raw, tfMs, Date.now());
+        /* CLOSED MEANS CLOSED IN THE CACHE TOO (PM's review, 2026-12-25): the closed-candle cache turns over CLOSE_SKEW_MS after a boundary, so a candle that ended less than that ago may still be
+           an unfinished copy. It counts as forming until then, and the reload below waits past the turnover. */
+        const cutoff = Date.now() - CLOSE_SKEW_MS;
+        const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, cutoff) : undefined;
+        const closed = dropForming(raw, tfMs, cutoff);
+        late = endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
         /* NO CANDLES AT ALL IS A FAILED READ, NOT "THE COIN HAS 0" (QA drawings audit #1263: BTC 1d said "BTC has 0"): the catch below keeps the last good call or shows the retry state. */
@@ -124,12 +142,13 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         failed = true;
       }
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
-      if (!cancelled) timer = setTimeout(run, failed ? 45_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + 2_000));
+      if (!cancelled) timer = setTimeout(run, failed ? 45_000 : late ? LATE_REPEAT_MS : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000));
     };
     setState({ result: null, loading: true, error: false });
     run();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [coin, tf, strategyId, nonce]);
 
+  const state = tagged.k === key ? tagged.s : strategyId ? PENDING : IDLE;
   return useMemo(() => ({ ...state, retry }), [state, retry]);
 }

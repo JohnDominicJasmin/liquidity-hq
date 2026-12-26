@@ -1,5 +1,6 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
+import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, DOGE) keep their digits
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { useUserDraft } from '@/lib/userDraft';
@@ -9,7 +10,7 @@ import { useAccountNotes } from '@/lib/useAccountNotes';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { COINS, CoinId } from '@/lib/marketStore';
+import { COINS, UNIVERSE_COINS, CoinId } from '@/lib/marketStore';
 import { getLocalNow, getSessionName } from '@/lib/session';
 import { localDateString } from '@/lib/localDate';
 import { trText } from '@/lib/marketReadText';
@@ -37,6 +38,7 @@ import { shadowPickMade } from '@/lib/shadowStrategy';
 import { dateLocale } from '@/lib/dateLocale';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { computeJournalStats, tradeR, decidedWinRate, isMissingColumnError, statTone, MIN_DECIDED_TRADES as MIN_DECIDED } from '@/lib/journalStats';
+import { readKept, writeKept } from '@/lib/useKeptChoice';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -129,8 +131,20 @@ function ruleLabel(r: TradingRule, t: (key: LabelKey, vars?: Record<string, stri
   const op    = t(RULE_OP_LABEL_KEYS[r.operator]);
   const val   = (r.operator === 'lte' || r.operator === 'gte')
     ? (r.field === 'leverage' ? r.value + 'x' : r.value)
-    : r.value.split(',').map(v => v.trim()).join(', ');
+    : r.value.split(',').map(v => ruleValueText(r.field, v.trim(), t)).join(', ');
   return `${field} ${op} ${val}`;
+}
+
+/* B6: A RULE'S STORED WORDS ARE SHOWN IN THE PAGE'S LANGUAGE. A quick-add rule is stored with its English name and English values (LONG, Squeeze, New York): they are what the rule compares, so the stored data stays as it is; only what is shown goes through the keys the rest of the Journal already uses. A word no key knows (a custom rule's own name, an older value) is shown as it is. */
+function ruleValueText(field: RuleField, v: string, t: (key: LabelKey) => string): string {
+  if (field === 'direction') return v === 'LONG' ? t('TRADE_JOURNAL_LOG_DIR_LONG_BUTTON') : v === 'SHORT' ? t('TRADE_JOURNAL_LOG_DIR_SHORT_BUTTON') : v;
+  if (field === 'setup_type') return SETUP_LABEL_KEYS[v] ? t(SETUP_LABEL_KEYS[v]) : v;
+  if (field === 'session') return SESSION_LABEL_KEYS[v] ? t(SESSION_LABEL_KEYS[v]) : v;
+  return v;
+}
+function ruleNameText(r: TradingRule, t: (key: LabelKey) => string): string {
+  const preset = RULE_PRESETS.find(p => p.name === r.name);
+  return preset ? t(preset.labelKey) : r.name;
 }
 
 /* Quick-add presets. `name` stays the stable, untranslated id used for the
@@ -361,6 +375,13 @@ function Inner() {
 
   /* Opens on History (the owner-approved picture). A link can ask for another tab by name (?tab=log, ?tab=stats ...): see the effect below. */
   const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('history');
+  /* V13 (navigation plan, 2026-12-25): the open tab is kept for this browser tab and read back after mount; a link that names a tab (?tab=, ?entry=)
+     still wins, since those effects run after this one. The log form is never brought back on its own: the Journal opens on History (#2973). */
+  useEffect(() => {
+    const kept = readKept('journal_tab', ['stats', 'rules', 'shadow', 'bias', 'thesis'] as const);
+    if (kept) setTab(kept);
+  }, []);
+  useEffect(() => { writeKept('journal_tab', tab); }, [tab]);
   const [trades,    setTrades]    = useState<Trade[]>([]);
   const [loading,   setLoading]   = useState(false);
   const [saving,    setSaving]    = useState(false);
@@ -386,7 +407,7 @@ function Inner() {
 
   /* Thesis Tracker state */
   /* Saved to the account, with the browser copy as the offline cache (lib/useAccountNotes.ts). */
-  const { notes: theses, save: saveTheses, saveFailed: thesesUnsaved, retry: retryTheses, show: showTheses, current: currentTheses } = useAccountNotes<TradeThesis>('theses', THESES_NAME, user?.id);
+  const { notes: theses, save: saveTheses, saveFailed: thesesUnsaved, retry: retryTheses, show: showTheses, current: currentTheses, reread: rereadTheses } = useAccountNotes<TradeThesis>('theses', THESES_NAME, user?.id);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -405,7 +426,7 @@ function Inner() {
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
-  const { notes: rules, save: persistRules, saveFailed: rulesUnsaved, retry: retryRules, show: showRules, current: currentRules } = useAccountNotes<TradingRule>('rules', RULES_NAME, user?.id);
+  const { notes: rules, save: persistRules, saveFailed: rulesUnsaved, retry: retryRules, show: showRules, current: currentRules, reread: rereadRules } = useAccountNotes<TradingRule>('rules', RULES_NAME, user?.id);
   const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
@@ -418,14 +439,19 @@ function Inner() {
   });
 
   /* Form state - pre-fill from URL params (from Position Sizer) */
-  const [coin,      setCoin]      = useState<CoinId>((sp.get('coin') as CoinId) || 'btc');
+  /* B1: a link from the position sizer (it always carries `entry`) brings its coin, or none when none was picked there: it is never filed under BTC by default. A coin id this app does not know is the same as none. */
+  const [coin,      setCoin]      = useState<CoinId>(() => {
+    const c = (sp.get('coin') || '').toLowerCase();
+    if (c && (UNIVERSE_COINS.includes(c) || COINS.includes(c))) return c;
+    return sp.get('entry') ? '' : 'btc';
+  });
   const [direction, setDirection] = useState<Direction>((sp.get('dir') as Direction) || 'LONG');
   const [setup,     setSetup]     = useState<SetupType>('Squeeze');
   const [entry,     setEntry]     = useState(sp.get('entry') || '');
   // 142ac (PM, 2026-12-10): the entry price box stays EMPTY. The coin's current price is its placeholder, never its value, so a hurried save cannot record a wrong entry price into the stats.
   const [stopLoss,  setStopLoss]  = useState(sp.get('stop') || '');
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
-  const [posUSD,    setPosUSD]    = useState('');
+  const [posUSD,    setPosUSD]    = useState(() => { const s = parseFloat(sp.get('size') || ''); return s > 0 ? String(s) : ''; });
   const [leverage,  setLeverage]  = useState(8);
   const entryLive = useLivePrice(coin);
   const notesDraft = useUserDraft('journal-note', user?.id);
@@ -503,7 +529,7 @@ function Inner() {
     loadTrades();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (accountReadTick > 0) loadTrades(); }, [accountReadTick]); // eslint-disable-line react-hooks/exhaustive-deps
-  useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
+  useRefetchOnResume(() => { void loadTrades(true); rereadTheses(); rereadRules(); }, 60_000);   // B3: the theses and the rules are read again with the trades
 
 
   const addRule = (partial: Omit<TradingRule, 'id'>) => {
@@ -736,7 +762,8 @@ function Inner() {
       }
       const feedback = json.analysis ?? '';
       const score    = extractScore(feedback);
-      const updated  = theses.map(th => th.id === thesis.id
+      /* B3: the list as it is NOW, not as it was when the check was tapped: a thesis added, edited or deleted while the check ran is kept. */
+      const updated  = currentTheses().map(th => th.id === thesis.id
         /* NO SCORE IN THE ANSWER CLEARS THE OLD ONE (path 10 hunt): when no assumption could be judged the check says "n/a", and the score from an earlier check must not stay on the card under today's date. */
         ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: score !== undefined ? localDateString() : undefined }
         : th,
@@ -765,6 +792,7 @@ function Inner() {
     const stopNum  = parseFloat(stopLoss);
     /* SAY WHAT IS WRONG, KEEP THE FORM (paying customer bug hunt, PM 2026-12-11): a zero or empty price used to do nothing at all, and a stop on the wrong side of the entry was saved, so its risk and R read as a
        normal trade. The line sits under the fields and the typed numbers stay. */
+    if (!coin) { setLogError('coin'); return; }   // B1: a sizer link without a coin picks none; the trade is never filed under a coin nobody chose
     if (!(entryNum > 0) || !(stopNum > 0)) { setLogError('prices'); return; }
     if (direction === 'LONG' ? stopNum >= entryNum : stopNum <= entryNum) { setLogError(direction === 'LONG' ? 'stopLong' : 'stopShort'); return; }
     setLogError(null);
@@ -856,8 +884,8 @@ function Inner() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   /* J2: a failed save, close or edit used to look like it worked (the form cleared, the list reloaded, the trade silently stayed as it was). Only a write the database confirmed closes the form; a failure says so and keeps what was typed. */
   const [saveFailed, setSaveFailed] = useState(false);
-  const [logError, setLogError] = useState<null | 'prices' | 'stopLong' | 'stopShort'>(null);
-  useEffect(() => { setLogError(null); }, [entry, stopLoss, direction]);
+  const [logError, setLogError] = useState<null | 'coin' | 'prices' | 'stopLong' | 'stopShort'>(null);
+  useEffect(() => { setLogError(null); }, [coin, entry, stopLoss, direction]);
   // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
   const [confirmTradeId, setConfirmTradeId] = useState<string | null>(null);
   const deleteTrade = (id: string) => setConfirmTradeId(id);
@@ -915,8 +943,9 @@ function Inner() {
       }
     }
     /* Changing an open trade to a closed result records when; changing it back to open clears it. A trade edited while already closed keeps the time it has (or none, for an older one). */
-    if (trade.result === 'OPEN' && editDraft.result !== 'OPEN') patch.closed_at = new Date().toISOString();
-    else if (trade.result !== 'OPEN' && editDraft.result === 'OPEN') patch.closed_at = null;
+    // R4: the result being SAVED (patch.result: an edited exit can set it), not the one the form showed.
+    if (trade.result === 'OPEN' && patch.result !== 'OPEN') patch.closed_at = new Date().toISOString();
+    else if (trade.result !== 'OPEN' && patch.result === 'OPEN') patch.closed_at = null;
     setSaveFailed(false);
     let { error: editErr } = await db.from(T.trades).update(patch).eq('id', trade.id);
     if (editErr && 'closed_at' in patch && isMissingColumnError(editErr)) {
@@ -1015,7 +1044,7 @@ function Inner() {
             {/* The search-and-pick dropdown Alerts and Settings use, in single mode (owner, 2026-10-22, #1673 item 4: "too many selections
                 put it into drop down with combination of search field and checkbox of items"). It was a wall of ~45 coin chips. */}
             <div style={{ marginBottom: 10 }}>
-              <CoinMultiSelect single value={[coin]} onChange={([c]) => { if (c) setCoin(c as CoinId); }} />
+              <CoinMultiSelect single value={coin ? [coin] : []} onChange={([c]) => { if (c) setCoin(c as CoinId); }} />
             </div>
             <div className="tj-dir-row">
               <button className={`tj-dir-btn${direction === 'LONG' ? ' tj-long' : ''}`} onClick={() => setDirection('LONG')}>▲ {t('TRADE_JOURNAL_LOG_DIR_LONG_BUTTON')}</button>
@@ -1064,7 +1093,7 @@ function Inner() {
             </div>
             {logError && (
               <div className="tj-autofill" role="alert" data-testid="journal-log-error" style={{ color: 'var(--red-fg)' }}>
-                {t(logError === 'prices' ? 'TRADE_JOURNAL_LOG_ERR_PRICES' : logError === 'stopLong' ? 'TRADE_JOURNAL_LOG_ERR_STOP_LONG' : 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT')}
+                {t(logError === 'coin' ? 'TRADE_JOURNAL_RULES_SELECT_COIN_PLACEHOLDER' : logError === 'prices' ? 'TRADE_JOURNAL_LOG_ERR_PRICES' : logError === 'stopLong' ? 'TRADE_JOURNAL_LOG_ERR_STOP_LONG' : 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT')}
               </div>
             )}
             {riskUsd != null && (
@@ -1180,7 +1209,7 @@ function Inner() {
               </div>
               {activeViolations.map(r => (
                 <div key={r.id} style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', opacity: 0.85, lineHeight: 1.5 }}>
-                  · {r.name} ({ruleLabel(r, t)})
+                  · {ruleNameText(r, t)} ({ruleLabel(r, t)})
                 </div>
               ))}
             </div>
@@ -1262,10 +1291,10 @@ function Inner() {
               </div>
 
               <div className="tjx-figs">
-                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_ENTRY_LABEL')}</span><b>${trade.entry_price.toLocaleString()}</b></div>
-                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_STOP_LABEL')}</span><b className="dn">${trade.stop_loss.toLocaleString()}</b></div>
-                {trade.take_profit != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_TP_LABEL')}</span><b className="up">${trade.take_profit.toLocaleString()}</b></div>}
-                {trade.exit_price != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_EXIT_LABEL')}</span><b>${trade.exit_price.toLocaleString()}</b></div>}
+                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_ENTRY_LABEL')}</span><b>${fmtAlertPrice(trade.entry_price)}</b></div>
+                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_STOP_LABEL')}</span><b className="dn">${fmtAlertPrice(trade.stop_loss)}</b></div>
+                {trade.take_profit != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_TP_LABEL')}</span><b className="up">${fmtAlertPrice(trade.take_profit)}</b></div>}
+                {trade.exit_price != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_EXIT_LABEL')}</span><b>${fmtAlertPrice(trade.exit_price)}</b></div>}
                 {trade.pnl_usd != null && (
                   <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_PNL_LABEL')}</span><b className={trade.pnl_usd >= 0 ? 'up' : 'dn'}>{fmtUSD(trade.pnl_usd)}</b></div>
                 )}
@@ -1300,7 +1329,7 @@ function Inner() {
                     {exitInvalid && <div role="alert" data-testid="journal-exit-invalid" style={{ flexBasis: '100%', fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('TRADE_JOURNAL_CLOSE_EXIT_INVALID')}</div>}
                   </div>
                 ) : (
-                  <button type="button" className="tjx-outline" onClick={() => setClosingId(trade.id ?? null)}>
+                  <button type="button" className="tjx-outline" onClick={() => { setClosingId(trade.id ?? null); setExitInput(''); setExitInvalid(false); }}>
                     {t('TRADE_JOURNAL_HISTORY_CLOSE_TRADE_BUTTON')}
                   </button>
                 )
@@ -1526,7 +1555,7 @@ function Inner() {
                       }} />
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)', marginBottom: 1 }}>{r.name}</div>
+                      <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)', marginBottom: 1 }}>{ruleNameText(r, t)}</div>
                       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontFamily: 'var(--font-mono), monospace' }}>{ruleLabel(r, t)}</div>
                     </div>
                     <button
@@ -1580,7 +1609,7 @@ function Inner() {
                 <select
                   aria-label={ariaName(t, 'TRADE_JOURNAL_RULES_FIELD_ARIA', 'Rule field')}
                   value={ruleField}
-                  onChange={e => { setRuleField(e.target.value as RuleField); setRuleValue(''); }}
+                  onChange={e => { const f = e.target.value as RuleField; setRuleField(f); setRuleValue(''); setRuleOp(f === 'leverage' ? 'lte' : 'is'); /* B2: the operator follows the field (Leverage has max/min, the others is/is not), so "max 20x" is never saved as "is 20x" */ }}
                   style={{ padding: '6px 8px', borderRadius: 6, border: '0.5px solid var(--bdr)', background: 'var(--bg2)', color: 'var(--txt)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}
                 >
                   {(Object.entries(RULE_FIELD_LABEL_KEYS) as [RuleField, LabelKey][]).map(([k, v]) => (
@@ -2057,7 +2086,10 @@ function Inner() {
               </button>
             </div>
           ) : stats.closed === 0 ? (
-            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}{tradeSteps}</div>
+            /* R7: while the trades load there are none yet, which is not "no closed trades": the loading state, as on History. */
+            loading && trades.length === 0
+              ? <LoadingState message={t('TRADE_JOURNAL_HISTORY_LOADING_MESSAGE')} />
+              : <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}{tradeSteps}</div>
           ) : (
             <>
               {complianceScore && (

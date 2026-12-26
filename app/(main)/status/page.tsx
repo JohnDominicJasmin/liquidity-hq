@@ -66,12 +66,15 @@ const UNREACHABLE: Reading = {
   checkedAt: null, reachable: false,
 };
 
-/** `{ degraded: true }` -> degraded, `{ degraded: false }` -> operational, anything else -> unknown. */
+/** N1 (release review): Degraded when the breaker is open or the newest calls failed; Unknown when the exchange was never called since the
+ *  restart, or has not answered in the last 10 minutes; Operational only after a recent answer. A server that sends none of the newer fields
+ *  is read as before ({ degraded: false } -> operational). */
 function exchangeState(raw: unknown): State {
   if (!raw || typeof raw !== 'object') return 'unknown';
-  const degraded = (raw as { degraded?: unknown }).degraded;
-  if (degraded === true) return 'degraded';
-  if (degraded === false) return 'operational';
+  const r = raw as { degraded?: unknown; attempted?: unknown; failing?: unknown; recentOk?: unknown };
+  if (r.degraded === true || r.failing === true) return 'degraded';
+  if (r.attempted === false || r.recentOk === false) return 'unknown';
+  if (r.degraded === false) return 'operational';
   return 'unknown';
 }
 

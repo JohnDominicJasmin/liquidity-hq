@@ -573,9 +573,9 @@ test('J5. THE 6 HOUR BOUND: 6 h minus 1 s old is served stale, 6 h is the same 5
   const old = await jpy(); assert.equal(old.status, 502, 'a rate older than 6 h was served'); assert.deepEqual(old.body, { error: 'Upstream fetch failed' });
 });
 
-test('J6. unchanged: the rate limit answers 429 after 20 calls a minute', async () => {
+test('J6. the rate limit answers 429 after 120 calls a minute (O4: price, macro, yen and funding allow 120 a minute per address, like cmc)', async () => {
   net.jpy.yahoo = 'ok'; net.jpy.er = 'ok';
-  let last = 0; for (let i = 0; i < 21; i++) last = (await jpyGET(new NextRequest('https://qa.invalid/api/forex/jpy', { headers: { 'cf-connecting-ip': '203.0.113.201' } }))).status;
+  let last = 0; for (let i = 0; i < 121; i++) last = (await jpyGET(new NextRequest('https://qa.invalid/api/forex/jpy', { headers: { 'cf-connecting-ip': '203.0.113.201' } }))).status;
   assert.equal(last, 429);
 });
 
@@ -938,9 +938,9 @@ test('R4. the REAL ROUTE, healthy: a good read answers rsi, ts and the polled-pr
   assert.equal('stale' in pro.body, false);
 });
 
-test('R5. the REAL ROUTE after a TOTAL outage (both groups past ttl + 60 s, every exchange down): the last good tables, 200, flagged stale, ts the real age (inside 1 h)', async () => {
+test('R5. the REAL ROUTE after a TOTAL outage (the fast group past ttl + 60 s, the slow group past ttl + 10 minutes, every exchange down): the last good tables, 200, flagged stale, ts the real age (inside 1 h)', async () => {
   const goodAt = Date.now(); const good = (await rsi()).body.rsi;
-  net.market = 'down'; tick(15 * MIN + SWR + 5_000);                // both groups beyond their servable window
+  net.market = 'down'; tick(15 * MIN + 10 * MIN + 5_000);            // both groups beyond their servable window (the slow group is served stale for 10 minutes since the market first-answers fix)
   const f = await withMovingClock(() => rsi());
   assert.equal(f.status, 200, `a total outage answered ${f.status} with ${Object.keys(f.body.rsi ?? {}).length} coins instead of the last good tables`);
   assert.equal(f.body.stale, true, `the answer is not flagged stale (it carries ${Object.keys(f.body.rsi ?? {}).length} coins, the good read had ${Object.keys(good).length})`); assert.deepEqual(f.body.rsi, good, 'not the last good tables'); assert.equal(f.body.ts, goodAt, 'ts must be the age of the data');

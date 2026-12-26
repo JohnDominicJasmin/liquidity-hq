@@ -1,10 +1,10 @@
 /* QA: THE NEW PHONE ARENA LAYOUT (owner-approved 2026-12-22; spec on #1263, comment 7951117001; build #3498). Roles, names, order and presence, so spacing can still move. Dispatch-only (a matrix_* input on local-db-e2e.yml): the default suite does not run it, and on a build that still has the OLD phone layout it FAILS on purpose ("the new phone layout is not on this build"): a skip would read as green.
  * Widths 360 / 390 / 430 x dark / light x Pro (A) and Free (B); 320 and the tablets 600 / 768 / 900 / 980 only for sideways scroll and cut text (the tablet layout is judged by a person).
- *   P1 header: coin picker (price and change), then the FOUR icon buttons (Quick Research, Deep Research, Ask LiquidityAI, Set Alert): a name each, 44 x 44 at least, no text, soft corners (not a circle), a visible focus ring from the keyboard, still four after a tab change; no bottom action bar; each appears ONCE
+ *   P1 header: coin picker (price and change), then the FOUR icon buttons (Quick Research, Deep Research, Ask LiquidityAI, Set Alert): a name each, 44 x 44 at least, no text, soft corners (radius above 4 px, not a circle: #3570, picture 12), the colour painted as a 32 x 32 square inside the 44 x 44 box, a visible focus ring from the keyboard, still four after a tab change; no bottom action bar; each appears ONCE
  *   P2 the verdict row: AI read, Signals, Ribbon, Times, Strategy (the short labels on a phone), words only; tapping a verdict opens ITS tab and its content comes into view; Free: the Signals cell says Pro and opens the With-Pro card
  *   P3 seven tabs in order Read, Strategy, Ribbon, Signals, Times, Market, History; tapping a tab brings its content into view; the open tab is remembered after a reload
  *   P4 ONE small line (VWAP, OI, Funding, Health); the toolbar is one row (1m 5m 15m 1h 4h 1d, More, Layers, Fullscreen) and only ONE timeframe looks selected; Layers opens the Strategy tab; the drag bar is under the chart; the strategy row is the only picker and reaches Let the read choose, Custom and all 16 strategies by mouse and by keyboard
- *   P5 (390 x 844) the tab strip starts at y 600 or higher up; at least four lines of the open tab are above the bottom bar; the chart and the verdict row are on the first screen; the verdict row keeps its height while data arrives; run counts and "How this page works" at the bottom
+ *   P5 (390 x 844) the tab strip starts at y 688 or higher up (600 before #3566); at least TWO lines (48 px) of the open tab are above the bottom bar (PM decision 2026-12-25, picture 8 replaces the four-line rule); the chart and the verdict row are on the first screen; the verdict row keeps its height while data arrives; run counts and "How this page works" at the bottom
  *   P6 no sideways page scroll (also 320), no cut text and no layout shift (at most 0.1) over a load and a switch through all seven tabs
  *   P7 each verdict equals what its tab says
  *   P8 ru / ko / zh signed out at 360: no cut text, no sideways scroll */
@@ -62,7 +62,9 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
         const m = await btn.evaluate((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { w: Math.round(r.width), h: Math.round(r.height), text: Array.from(e.querySelectorAll('*')).filter((c) => { const b = c.getBoundingClientRect(); return b.width > 2 && b.height > 2 && Array.from(c.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim()); }).map((c) => (c.textContent ?? '').trim()).join(' '), radius: parseFloat(cs.borderTopLeftRadius), top: Math.round(r.top) }; });
         expect(m.w, `${label}: narrower than 44 px`).toBeGreaterThanOrEqual(44); expect(m.h, `${label}: shorter than 44 px`).toBeGreaterThanOrEqual(44);
         expect(m.text, `${label}: the button carries text (icon only)`).toBe('');
-        expect(m.radius, `${label}: a circle (radius ${m.radius} on ${m.w} px); soft rounded corners expected`).toBeLessThan(m.w / 2 - 1);
+        expect(m.radius, `${label}: radius ${m.radius} px; above 4 px expected (#3570: the [data-design] rule that squared every corner is out-ranked)`).toBeGreaterThan(4); expect(m.radius, `${label}: a circle (radius ${m.radius} on ${m.w} px); soft rounded corners expected`).toBeLessThan(m.w / 2 - 1);
+        const paint = await btn.evaluate((e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); const px = (v: string) => parseFloat(v) || 0; return { clip: cs.backgroundClip, inner: [Math.round(r.width - px(cs.paddingLeft) - px(cs.paddingRight) - px(cs.borderLeftWidth) - px(cs.borderRightWidth)), Math.round(r.height - px(cs.paddingTop) - px(cs.paddingBottom) - px(cs.borderTopWidth) - px(cs.borderBottomWidth))] }; });
+        expect(paint.clip, `${label}: the colour is not clipped to the content box, so no square is painted inside the tap box`).toBe('content-box'); expect(paint.inner, `${label}: the painted square is ${paint.inner.join(' x ')}, not 32 x 32 inside the 44 x 44 box`).toEqual([32, 32]);
         expect(m.top, `${label}: not in the header at the top of the page`).toBeLessThan(160);
         await btn.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
         expect(await btn.evaluate((e) => { const cs = getComputedStyle(e); return (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow !== 'none' && cs.boxShadow !== ''); }), `${label}: no visible focus ring from the keyboard`).toBe(true);
@@ -99,7 +101,7 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
       expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the chart toolbar wraps to more than one row').toBeLessThanOrEqual(56);
       const looksOn = await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|30m|1h|2h|4h|1d|1w|1M|More)/.test(t)));
       expect(looksOn.length, `${looksOn.length} timeframe buttons look selected: ${JSON.stringify(looksOn)}`).toBe(1);
-      await expect(bar.locator('.klc-more-btn'), 'More is missing').toBeVisible(); await expect(bar.locator('.klc-layers-btn'), 'Layers is missing').toBeVisible(); await expect(bar.locator('.klc-fs-text').first(), 'Fullscreen is missing').toBeVisible();
+      await expect(bar.locator('.klc-more-btn'), 'More is missing').toBeVisible(); await expect(bar.locator('.klc-layers-btn'), 'Layers is missing').toBeVisible(); await expect(bar.locator('.klc-fullscreen-btn').first(), 'Fullscreen is missing').toBeVisible();   /* #3570: up to 640 px the button is an icon and its words (.klc-fs-text) are hidden */
       await tab(page, 'market').click(); await bar.locator('.klc-layers-btn').click(); await page.waitForTimeout(900); expect(await selected(page, 'strategy'), 'Layers did not open the Strategy tab').toBe(true);
       expect(await page.locator('.klc-resize-handle').first().isVisible(), 'the drag bar is not drawn under the chart').toBe(true);
       const tops = await page.evaluate(() => { const top = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }; return { chart: top('[data-arena-part="chart"]'), strat: top('[data-arena-part="strategy-picker"]') }; });
@@ -263,7 +265,7 @@ test('P10 ONE read: the page shows one read, and the verdict row, the Read tab a
   } finally { await ctx.close().catch(() => {}); }
 });
 
-test('P5 390 x 844: the first screen: tab strip high, four lines of the open tab above the bottom bar, the chart and the verdict row in view, a steady verdict row, counts at the bottom', async ({ browser }) => {
+test('P5 390 x 844: the first screen: tab strip high, two lines of the open tab above the bottom bar, the chart and the verdict row in view, a steady verdict row, counts at the bottom', async ({ browser }) => {
   test.setTimeout(300_000);
   const { ctx, page } = await open(browser, 'a', 390, 844);
   try {
@@ -273,11 +275,12 @@ test('P5 390 x 844: the first screen: tab strip high, four lines of the open tab
     await page.evaluate(() => scrollTo(0, 0));
     const m = await page.evaluate(() => { const r = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? e.getBoundingClientRect() : null; }; const t = r('[data-testid="arena-tabs"]'); const c = r('[data-arena-part="chart"]'); const v = r('[data-arena-part="verdict-row"]'); const lh = parseFloat(getComputedStyle(document.body).lineHeight) || 18; return { tabsTop: t ? Math.round(t.top) : null, tabsBottom: t ? Math.round(t.bottom) : null, chartBottom: c ? Math.round(c.bottom) : null, rowBottom: v ? Math.round(v.bottom) : null, lh: Math.round(lh), vh: innerHeight }; });
     const bar = await barTop(page);
-    expect(m.tabsTop!, `the tab strip starts at y ${m.tabsTop}: below 600`).toBeLessThanOrEqual(600);
-    expect(bar - m.tabsBottom!, `only ${bar - m.tabsBottom!} px between the tab strip and the bottom bar: under four lines (${4 * m.lh} px)`).toBeGreaterThanOrEqual(4 * m.lh);
+    /* RE-ANCHORED 2026-12-25 for #3566 (the chart starts taller; owner picture 8): up to 640 px wide the canvas is max(old rule, 45svh), at 844 it goes from 292 to 379.8, so the tab strip moves down 87.8 px: 600 + 87.8 = 687.8, measured 687 / 687.3 signed in as the Pro fixture A on dev df8b391ae (runs 51718983836 and 51719876788). PM DECISION 2026-12-25, PICTURE 8 REPLACES THE FOUR-LINE RULE: the owner approved picture 8 (the taller chart, with the 390 x 844 photo in it), so the 2026-12-22 rule of four lines of the open tab above the bottom bar is lowered to AT LEAST TWO LINES (48 px) at 390 x 844, with the tab strip and the strategy row fully on the first screen. Measured on dev df8b391ae: strip 687 to 731, bottom bar 784: 53 px = 2.2 lines of 24 px. The visitor can drag the chart smaller and that is remembered. */
+    expect(m.tabsTop!, `the tab strip starts at y ${m.tabsTop}: below 688`).toBeLessThanOrEqual(688);
+    expect(bar - m.tabsBottom!, `only ${bar - m.tabsBottom!} px between the tab strip and the bottom bar: under two lines (${2 * m.lh} px; PM decision 2026-12-25, picture 8 replaces the four-line rule)`).toBeGreaterThanOrEqual(2 * m.lh);
     expect(m.chartBottom!, 'the chart is not on the first screen').toBeLessThanOrEqual(m.vh); expect(m.rowBottom!, 'the verdict row is not on the first screen').toBeLessThanOrEqual(m.vh);
     const lines = await page.evaluate(() => { const panes = (Array.from(document.querySelectorAll('[data-ptp]')) as HTMLElement[]).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; }); const text = panes.map((e) => e.innerText).join('\n'); return text.split('\n').filter((l) => l.trim().length > 2).length; });
-    expect(lines, 'the open tab shows fewer than four lines of text').toBeGreaterThanOrEqual(4);
+    expect(lines, 'the open tab shows fewer than two lines of text (PM decision 2026-12-25: two lines, was four)').toBeGreaterThanOrEqual(2);
     const bottom = await page.evaluate(() => document.body.innerText);
     expect(bottom, 'the run counts (Quick n/N, Deep n/N) are missing').toMatch(/Quick\s*\d+\s*\/\s*\d+/i); expect(bottom, '"How this page works" is missing').toMatch(/how this page works/i);
   } finally { await ctx.close().catch(() => {}); }

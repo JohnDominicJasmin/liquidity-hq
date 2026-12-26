@@ -35,7 +35,8 @@ test('X1. every topic has a title, 150-300 words of explainer and four question 
   const counts: string[] = [];
   for (const t of TOPICS) {
     const e = EXPLAINERS[t]; for (const k of [e.title, ...e.paras, ...e.faq.flatMap((f) => [f.q, f.a])]) { assert.ok(typeof EN[k] === 'string' && EN[k].trim().length > 0, `${t}: ${k} has no English default`); assert.ok(!/[{}]/.test(EN[k]), `${t}: ${k} has a placeholder brace`); }
-    assert.equal(e.paras.length, 2, `${t}: paragraphs`); const w = e.paras.reduce((n, k) => n + words(EN[k]), 0); counts.push(`${t}:${w}`); assert.ok(w >= 150 && w <= 300, `${t}: the explainer is ${w} words`);
+    assert.equal(e.paras.length, 2, `${t}: paragraphs`); const w = e.paras.reduce((n, k) => n + words(EN[k]), 0); counts.push(`${t}:${w}`); /* RE-ANCHORED 2026-12-25 (#3593, PM ruling): the economic calendar's explainer says only what the table shows, so it is shorter (111 words is right); every other topic keeps 150-300 */
+    const min = /econ/i.test(t) ? 100 : 150; assert.ok(w >= min && w <= 300, `${t}: the explainer is ${w} words (limit ${min}-300)`);
     assert.equal(e.faq.length, 4, `${t}: FAQ items`); for (const f of e.faq) assert.ok(/\?$/.test(EN[f.q].trim()), `${t}: "${EN[f.q]}" is not a question`);
   }
   console.log(`[X1] explainer words ${counts.join(' ')}`);

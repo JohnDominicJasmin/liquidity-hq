@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import { Warn, IconCheck, IconCross } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
@@ -7,8 +7,13 @@ import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcRiskReward } from '@/lib/riskReward';
 import { capInput } from '@/lib/calcInput';
+import { useKeptText, readKeptText } from '@/lib/useKeptChoice';
+import { liveFill } from '@/lib/liveFill';
 
 function fmtUSD(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   if (v >= 100) return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return '$' + v.toFixed(4);
 }
@@ -16,10 +21,11 @@ function fmtUSD(v: number) {
 export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [entry,  setEntry]  = useState('');
-  const [sl,     setSl]     = useState('');
-  const [tp,     setTp]     = useState('');
-  const [winRate, setWinRate] = useState('50');
+  // V13: kept for this browser tab; signing out clears it.
+  const [entry,  setEntry]  = useKeptText('calc_rr_entry');
+  const [sl,     setSl]     = useKeptText('calc_rr_sl');
+  const [tp,     setTp]     = useKeptText('calc_rr_tp');
+  const [winRate, setWinRate] = useKeptText('calc_rr_winrate', '50');
   /* THE 50 IS A STARTING VALUE, NOT THE READER'S (path 17): until they type or pick a win rate, the verdict says the rate is assumed. */
   const [winRateChosen, setWinRateChosen] = useState(false);
 
@@ -28,21 +34,19 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
   // Coin is picked one level up (shared across all calculator tabs) - fill
   // Entry with its live price whenever the shared pick changes, including
   // on mount (e.g. switching back to this tab).
-  //
-  // Adjusted during render rather than from an effect. This is React's
-  // documented shape for "reset some state when a prop changes", and it is
-  // what react-hooks/set-state-in-effect is pointing at. The effect version
-  // painted once showing the previous coin's entry price, then immediately
-  // painted again with the new one. Setting during render re-renders before
-  // anything reaches the screen, so that flash of the wrong price never
-  // happens. Guarded by seededCoin, so it fires once per coin change and does
-  // not fight the user while they type.
-  const [seededCoin, setSeededCoin] = useState<CoinId | ''>('');
-  if (coin && coin !== seededCoin) {
-    setSeededCoin(coin);
+  // (V13: done in an effect now, so nothing is written to storage while rendering.)
+  // V13 (R1-R3): the live price fills the box only when it is empty, untouched since the app filled it, or the coin was changed by hand (lib/liveFill.ts).
+  const fillPrevCoin = useRef<string | null>(null);
+  useEffect(() => {
+    if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p != null) setEntry(String(p));
-  }
+    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
+    fillPrevCoin.current = coin;
+    const next = liveFill('calc_rr_fill', coin, String(p), readKeptText('calc_rr_entry') ?? '', byHand);
+    if (next !== null) setEntry(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coin, livePrice == null]);
 
   const result = calcRiskReward(
     parseFloat(entry)   || 0,

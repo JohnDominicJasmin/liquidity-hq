@@ -137,14 +137,16 @@ export async function POST(req: NextRequest) {
         // only, as the cron judges them since 2026-10-22: a preview that
         // counted the forming candle would promise an alert the cron will not
         // send until (unless) that candle closes beyond EMA50.
+        const closedRows = closedCandles(candles, tf);
         const { signalLongs, signalShorts } = detectEMASignals(
-          closedCandles(candles, tf), tf, antiChop ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS,
+          closedRows, tf, antiChop ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS,
         );
         const all = [...signalLongs, ...signalShorts].sort((a, b) => b.timestamp - a.timestamp);
         const latest = all[0];
         // `pending` is the live edge - the cron does not treat it as a
         // confirmed call, so neither does this.
-        if (latest && !latest.pending && !tooOld(latest.timestamp) && !dirMuted(latest.dir)) {
+        // its age from the candle that confirmed it, as the cron counts it (not the cross)
+        if (latest && !latest.pending && !tooOld(closedRows[latest.fillIndex]?.time ?? latest.timestamp) && !dirMuted(latest.dir)) {
           fired.push(`${label} ${latest.dir === 'long' ? 'BUY' : 'SELL'} signal (${tfLabel})`);
         }
       }

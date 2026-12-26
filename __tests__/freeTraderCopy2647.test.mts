@@ -101,7 +101,8 @@ test('F2. Dashboard and coin snapshot show the translated label; the Arena promp
   const dash = nocomment(rd('components/DashboardTerminal.tsx')); const snap = nocomment(rd('components/CoinMarketSnapshot.tsx')); const arena = rd('app/(main)/arena/page.tsx');
   assert.match(dash, /\{ key: oi1hKey, col: oi1hCol \} = oi1hSignal\(/); assert.match(dash, /oi1hKey == null \? null : t\(oi1hKey\)/, 'the dashboard card must show t(key)');
   assert.doesNotMatch(dash, /oi1hTxt/, 'the dashboard still reads the English txt'); assert.doesNotMatch(snap, /oi1hTxt/, 'the snapshot still reads the English txt');
-  assert.match(snap, /txt: oi1hKey \? t\(oi1hKey\) : ''/, 'the snapshot must show t(key)');
+  /* RE-ANCHORED 2026-12-25 (#3591 X1): the card's "· 1h" trend suffix key is gone (the label names the window); the figure's trend text is still the translated key, `oi1hKey ? t(oi1hKey) : ''`, and never the English txt */
+  assert.match(snap, /\(oi1hKey \? t\(oi1hKey\) : ''\)/, 'the snapshot must show t(key)'); assert.doesNotMatch(snap, /COIN_MARKET_SNAPSHOT_OI_1H_TREND_SUFFIX/, 'the old 1h suffix key is back on the card');
   assert.match(arena, /const \{ txt \} = oi1hSignal\(oi1h\.pct, oiTrend1h/, 'the Arena prompt must keep reading the English txt');
 });
 

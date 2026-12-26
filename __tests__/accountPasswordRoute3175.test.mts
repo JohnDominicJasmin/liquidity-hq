@@ -80,7 +80,8 @@ test('P4. the right current password: Auth changes it with the person\'s own tok
   const tok = person(60);   // not a recent sign-in: the current password is what proves the person
   const r = await post(tok, { newPassword: NEW, currentPassword });
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { saved: true });
-  assert.equal(changes().length, 1); assert.equal(changes()[0].auth, tok, 'the change was not made as the person'); assert.deepEqual(changes()[0].body, { password: NEW });
+  /* RE-ANCHORED for #3583: the change is sent first with the session the current-password check opened (the stand-in's token is 'x'), which counts as a fresh sign-in for Auth's own rules; the visitor's own token is the second try (K2, pay3583K2Password.test.mts). The logout that follows is unchanged: scope=others, as the visitor. */
+  assert.equal(changes().length, 1); assert.equal(changes()[0].auth, 'x', 'the change was not made with the session the password check opened'); assert.notEqual(changes()[0].auth, tok); assert.deepEqual(changes()[0].body, { password: NEW });
   assert.equal(logouts().length, 1); assert.ok(logouts()[0].q.includes('scope=others'), `the logout scope is ${logouts()[0].q}`); assert.equal(logouts()[0].auth, tok);
 });
 
@@ -100,7 +101,8 @@ test('P6. a change Auth refuses is not reported as saved and ends no session', a
   changeStatus = 500;
   const r = await post(person(1), { newPassword: NEW, currentPassword });
   assert.ok(r.status >= 500, `status ${r.status}`); assert.equal(((await r.json()) as { saved?: boolean }).saved, undefined);
-  assert.equal(logouts().length, 0, 'sessions were ended although the password did not change');
+  /* RE-ANCHORED for #3583: only the session the password check opened is ended (scope=local, with ITS token), never the visitor's and never the others: the password did not change, and the visitor stays signed in. */
+  assert.equal(logouts().length, 1, 'the checking session was not ended after a refused change'); assert.ok(logouts()[0].q.includes('scope=local'), `the logout scope is ${logouts()[0].q}`); assert.equal(logouts()[0].auth, 'x', 'the logout was not made with the checking session'); assert.ok(!calls.some((c) => c.p === '/auth/v1/logout' && c.q.includes('scope=others')), 'the other sessions were ended although the password did not change');
 });
 
 test('P7. the sixth try in ten minutes is refused before anything is changed', async () => {

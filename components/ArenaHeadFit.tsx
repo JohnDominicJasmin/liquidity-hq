@@ -1,8 +1,9 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
 import type { LabelKey } from '@/lib/labelKeys';
-import { useLabels } from '@/lib/labels';
+import { loadLocalLocale, useLabels } from '@/lib/labels';
 import { sentenceCase } from '@/lib/sentenceCase';
+import { fitHeadPure, HEAD_FIT } from '@/lib/arenaHeadFit';
 
 /* THE ARENA HEADER'S FIT (desktop, from 981 px; #1263: "Timeframes: Mixed Signals" pushed "How this page works" past a 1280 window).
  *
@@ -28,7 +29,9 @@ const KEYS: Record<CellId, LabelKey[]> = {
 };
 const ORDER: CellId[] = ['ai', 'confluence', 'ema', 'timeframes', 'strategy'];
 /* THE PHONE ROW (up to 980 px) says the SHORT words where the panels publish one (Lean long, Strong bull, Mixed ...) and the phone tab names as labels. Its cells wrap their words, so what must fit in the row is the longest single WORD of each cell:
- * the phone ghost cell is as wide as that word (min-content), and when the five do not fit side by side in this language and width the cells go on two rows (data-vfit="wrap", the height of two rows reserved from the start). */
+ * the phone ghost cell is as wide as that word (min-content), and when the five do not fit side by side in this language and width the cells go on two rows of three columns (data-vfit="wrap").
+ * THE GHOST CELL HOLDS EVERY PHRASE OF ITS CELL STACKED IN ONE PLACE (PM, 2026-12-25: Russian at 360 px reserved 120 px for a row that used 53, a 70 px empty strip above the market line). Stacked, the cell is as wide as its longest word and as tall
+ * as its tallest phrase, so the ghost laid out like the row's two rows is the height the row needs with the longest words of this language, and that height is what the row keeps (lib/arenaHeadFit.ts). */
 const PHONE_KEYS: Record<CellId, LabelKey[]> = {
   ai: ['ARENA_VSHORT_LEAN_LONG', 'ARENA_VSHORT_LEAN_SHORT', 'ARENA_VERDICT_LONG', 'ARENA_VERDICT_SHORT', 'ARENA_VERDICT_WAIT', 'ARENA_VERDICT_SIGN_IN', 'ARENA_VERDICT_NOT_RUN'],
   confluence: ['ARENA_VSHORT_STRONG_BULL', 'ARENA_VSHORT_STRONG_BEAR', 'ARENA_VSHORT_MIXED', 'CONFLUENCE_SCORE_VERDICT_LEANING_BULL', 'CONFLUENCE_SCORE_VERDICT_LEANING_BEAR', 'ARENA_VERDICT_PRO'],
@@ -36,15 +39,15 @@ const PHONE_KEYS: Record<CellId, LabelKey[]> = {
 };
 /* "Loading" and "Unavailable" are left out of the phone worst case: a cell says them while its source loads or fails, all five at once only in an outage or at the first second, and "Unavailable" cannot wrap. */
 const PHONE_LABEL: Record<CellId, LabelKey> = { ai: 'ARENA_TAB_AI', confluence: 'ARENA_TAB_SIGNALS', ema: 'ARENA_TAB_RIBBON', timeframes: 'ARENA_TAB_TIMES', strategy: 'ARENA_TAB_STRATEGY' };
-const PHONE_GAP = 6;
-function phoneWords(t: (k: LabelKey) => string, id: CellId): string {
+export function phoneWords(t: (k: LabelKey) => string, id: CellId): string[] {
   return PHONE_KEYS[id].map(k => {
     let w = t(k);
     if (id === 'ai' && (WITH_CONFIDENCE.has(k) || k === 'ARENA_VSHORT_LEAN_LONG' || k === 'ARENA_VSHORT_LEAN_SHORT')) w += ' 100%';
     if (id === 'ema') w = w.replace(/^[^\p{L}\p{N}]+/u, '').trim();
     if (id === 'ema' || id === 'confluence') w = sentenceCase(w);
-    return w;
-  }).join(' ');
+    /* a leading mark ("▼ Bearish") stays on the line of its word, as it does in the row (components/ArenaVerdictRow.tsx) */
+    return w.replace(/^([^\p{L}\p{N}\s]+)\s+/u, '$1 ');
+  });
 }
 const LABEL: Record<CellId, LabelKey> = { ai: 'ARENA_VERDICT_AI', confluence: 'ARENA_VERDICT_CONFLUENCE', ema: 'ARENA_VERDICT_EMA', timeframes: 'ARENA_VERDICT_TIMEFRAMES', strategy: 'ARENA_VERDICT_STRATEGY' };
 const WITH_CONFIDENCE = new Set<LabelKey>(['ARENA_VERDICT_LONG', 'ARENA_VERDICT_LEAN_LONG', 'ARENA_VERDICT_SHORT', 'ARENA_VERDICT_LEAN_SHORT', 'ARENA_VERDICT_WAIT']);
@@ -59,62 +62,31 @@ export function ghostWords(t: (k: LabelKey) => string, id: CellId): string[] {
   });
 }
 
-/* COIN_BLOCK_MAX: the coin block for the longest coin name (RENDER) with the price block at its 140 px minimum (measured: the widest real price and change, 0.00000190 and -12.34%, is 140 px). ICON_LINK: the "?" button, 24 px minimum target. */
-const MIN_GAP = 12, ONE_LINE_GAP = 28, OWN_LINE_GAP = 26, COIN_BLOCK_MAX = 379, ICON_LINK = 28;
-function fitPhone(row: HTMLElement | null, ghostP: HTMLElement | null) {
-  if (!row || !ghostP) return;
-  const rowW = row.clientWidth;
-  const cells = Array.from(ghostP.children);
-  const sum = cells.reduce((a, c) => a + c.getBoundingClientRect().width, 0);
-  if (!(rowW > 0) || !(sum > 0)) return;
-  const need = sum + PHONE_GAP * Math.max(0, cells.length - 1) + 2;
-  const want = need > rowW ? 'wrap' : null;
-  if (want) { if (row.getAttribute('data-vfit') !== want) row.setAttribute('data-vfit', want); } else row.removeAttribute('data-vfit');
-}
-function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null) {
-  const head = ghost.closest<HTMLElement>('.arena-head');
-  if (!head) return;
-  const cs = getComputedStyle(head);
-  const row = head.querySelector<HTMLElement>('.arena-verdicts');
-  if (cs.display === 'contents') { head.removeAttribute('data-hfit'); head.style.removeProperty('--vgap'); fitPhone(row, ghostP); return; }
-  row?.removeAttribute('data-vfit');
-  const inner = head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const colGap = parseFloat(cs.columnGap) || 16;
-  const w = (el: Element | null) => (el ? el.getBoundingClientRect().width : 0);
-  const cells = Array.from(ghost.children);
-  const sum = cells.reduce((a, c) => a + w(c), 0);
-  const gaps = Math.max(1, cells.length - 1);
-  const link = head.querySelector<HTMLElement>('[data-arena-part="title-howto"] > div > span');
-  /* the link's full width is its own, measured with its words showing (the icon mode hides them, so it is read from the attribute-free state) */
-  const full = head.getAttribute('data-hfit') === 'one-icon' ? Number(link?.getAttribute('data-full-w')) || 130 : w(link);
-  if (link && head.getAttribute('data-hfit') !== 'one-icon' && full > ICON_LINK) link.setAttribute('data-full-w', String(Math.round(full)));
-  const rest = w(head.querySelector('[data-arena-part="title-howto"] > div > div:first-child')) + Math.max(w(head.querySelector('[data-testid="scanner-trigger"]')), COIN_BLOCK_MAX) + 3 * colGap + 18;
-  if (!(inner > 0) || !(sum > 0)) return;
-  const oneFull = Math.floor((inner - rest - full - sum - 2) / gaps), oneIcon = Math.floor((inner - rest - ICON_LINK - sum - 2) / gaps), own = Math.floor((inner - sum - 2) / gaps);
-  const mode = oneFull >= MIN_GAP ? 'one' : oneIcon >= MIN_GAP ? 'one-icon' : own >= MIN_GAP ? 'two' : 'wrap';
-  const gap = mode === 'one' ? Math.min(ONE_LINE_GAP, oneFull) : mode === 'one-icon' ? Math.min(ONE_LINE_GAP, oneIcon) : mode === 'two' ? Math.min(OWN_LINE_GAP, own) : MIN_GAP;
-  /* the link's tooltip when only its "?" shows */
-  const btn = head.querySelector<HTMLElement>('[data-page-hint]');
-  if (btn) { if (mode === 'one-icon') btn.setAttribute('title', (btn.lastElementChild?.textContent ?? '').trim()); else btn.removeAttribute('title'); }
-  if (head.getAttribute('data-hfit') !== mode) head.setAttribute('data-hfit', mode);
-  const g = `${gap}px`;
-  if (head.style.getPropertyValue('--vgap') !== g) head.style.setProperty('--vgap', g);
-}
+function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null) { fitHeadPure(ghost, ghostP, HEAD_FIT); }
 
 export default function ArenaHeadFit() {
-  const { t } = useLabels();
+  const { t, loading, locale } = useLabels();
   const ghostRef = useRef<HTMLDivElement>(null);
   const ghostPRef = useRef<HTMLDivElement>(null);
+  /* THE FIT WAITS FOR THE VISITOR'S WORDS (PM, 2026-12-24). The page is first drawn in English when the language is stored only in the browser; a fit made from the English words then needs the Russian ones a second later and changes the header twice (80, 52, 80 px in QA's run). While the label table is still on its way the header keeps the shape it was drawn with (the first-paint shape in globals.css), and the fit runs once the words are there.
+   * NOT LOADING IS NOT ENOUGH (2026-12-25): the English table is loaded before the stored language is read, so the fit also waits while the language stored in this browser is not yet the one on screen (it put the Russian phone row on one
+   * line for 70 ms between the first paint's two rows and the Russian words' two rows). */
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading || (typeof window !== 'undefined' && (() => { const s = loadLocalLocale(); return s !== 'en' && s !== locale; })());
   useLayoutEffect(() => {
     const ghost = ghostRef.current; if (!ghost) return;
     const head = ghost.closest<HTMLElement>('.arena-head'); if (!head) return;
-    const run = () => fitHead(ghost, ghostPRef.current);
+    const run = () => { if (loadingRef.current) return; head.setAttribute('data-hfit-live', '1'); fitHead(ghost, ghostPRef.current); };
     run();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(run) : null;
     ro?.observe(head); ro?.observe(ghost); if (ghostPRef.current) ro?.observe(ghostPRef.current);
     const row = head.querySelector<HTMLElement>('.arena-verdicts'); if (row) ro?.observe(row);
     window.addEventListener('resize', run);
-    return () => { ro?.disconnect(); window.removeEventListener('resize', run); head.removeAttribute('data-hfit'); head.style.removeProperty('--vgap'); row?.removeAttribute('data-vfit'); };
+    return () => { ro?.disconnect(); window.removeEventListener('resize', run); };
+  }, [loading, locale]);
+  useLayoutEffect(() => {
+    const head = ghostRef.current?.closest<HTMLElement>('.arena-head'); const row = head?.querySelector<HTMLElement>('.arena-verdicts');
+    return () => { head?.removeAttribute('data-hfit'); head?.style.removeProperty('--vgap'); row?.removeAttribute('data-vfit'); };
   }, []);
   /* the words are in data attributes (drawn by CSS), not in the DOM text: nothing that looks for a word on the page can find the ghost */
   return (
@@ -123,7 +95,7 @@ export default function ArenaHeadFit() {
         {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id).join('\n')} />)}
       </div>
       <div className="arena-vghost-p" aria-hidden="true" ref={ghostPRef}>
-        {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])} data-m={phoneWords(t, id)} />)}
+        {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])}><span className="arena-vghost-ps">{phoneWords(t, id).map((w, i) => <span key={i} className="arena-vghost-pw" data-m={w} />)}</span></span>)}
       </div>
     </>
   );

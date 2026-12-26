@@ -10,12 +10,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/apiError';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
-import { cached, cachedPeek } from '@/lib/apiCache';
+import { cached, cachedPeek, cachedRefresh, cachedAt } from '@/lib/apiCache';
 import { etfFlowDays, etfFlowMillions, type EtfFlowDay } from '@/lib/etfFlows';
 import { reportHealth } from '@/lib/apiHealth';
 import { polledCacheControl } from '@/lib/cacheHeaders';
 import { exchangeFetch } from '@/lib/exchangeGuard';
-import { trimBybitTickers, trimDeribitBook, trimLlamaStables, trimToRequestedSymbols } from '@/lib/payloadTrim';
+import { trimBybitTickersToOurs, trimDeribitBook, trimLlamaStables, trimPremiumIndex, trimToRequestedSymbols } from '@/lib/payloadTrim';
 import { COIN_UNIVERSE } from '@/lib/coinUniverse.generated';
 import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS } from '@/lib/coins';
 
@@ -62,7 +62,11 @@ interface PassEntry {
   /** On a failed refresh, answer with the last good body up to this old (marked `x-data-stale: 1`) instead of a 502. For slow-moving
    *  figures only (owner sweep 2026-11-18: Fear & Greed answered 502 after one 5 s timeout and the card stayed empty). */
   serveStaleMs?: number;
+  /** Stale-while-revalidate: past `ttlMs` and up to this much longer the held body is answered AT ONCE (marked `x-data-stale: 1` with its true age in `x-data-age-ms`) while ONE refresh runs in the background (lib/apiCache.ts cachedRefresh). For a read that is slow when cold and only moves slowly. */
+  swrMs?: number;
   fixed?: Record<string, string>;
+  /** X1: the only values a parameter may take (Binance's open-interest periods, Bybit's intervals); anything else is refused with 400 before any upstream call. */
+  allow?: Readonly<Record<string, readonly string[]>>;
   /** #1651: keeps only the fields this entry's one caller reads, applied to the primary body BEFORE it is cached and serialised. */
   trim?: (body: unknown, params: URLSearchParams) => unknown;
   /* #1237 (#1077 split): a per-entry Bybit retry when the primary upstream
@@ -142,11 +146,12 @@ const PASSTHROUGH: Record<string, PassEntry> = {
   'recent-trade':    { url: 'https://api.bybit.com/v5/market/recent-trade',
                        params: ['symbol', 'limit'], fixed: { category: 'linear' }, ttlMs: 30_000 },
   'bybit-tickers':   { url: 'https://api.bybit.com/v5/market/tickers',
-                       params: [], fixed: { category: 'linear' }, ttlMs: 30_000, trim: trimBybitTickers },
+                       params: [], fixed: { category: 'linear' }, ttlMs: 30_000, trim: trimBybitTickersToOurs },
   'account-ratio-1': { url: 'https://api.bybit.com/v5/market/account-ratio',
                        params: ['symbol', 'period', 'limit'], fixed: { category: 'linear' }, ttlMs: 120_000 },
   'open-interest-1': { url: 'https://api.bybit.com/v5/market/open-interest',
-                       params: ['symbol', 'intervalTime', 'limit'], fixed: { category: 'linear' }, ttlMs: 120_000 },
+                       params: ['symbol', 'intervalTime', 'limit'], fixed: { category: 'linear' }, ttlMs: 120_000,
+                       allow: { intervalTime: ['5min', '15min', '30min', '1h', '4h', '1d'] } },
   'funding-history': { url: 'https://api.bybit.com/v5/market/funding/history',
                        params: ['symbol', 'limit', 'startTime', 'endTime'], fixed: { category: 'linear' }, ttlMs: 900_000, serveStaleMs: 6 * 60 * 60_000 },
 
@@ -245,7 +250,7 @@ const PASSTHROUGH: Record<string, PassEntry> = {
    * (`X-Data-Source` header), rather than have this route lie about having
    * an interest-rate input it does not. */
   'premium-index':   { url: 'https://fapi.binance.com/fapi/v1/premiumIndex',
-                       params: ['symbol'], ttlMs: 60_000,
+                       params: ['symbol'], ttlMs: 60_000, trim: trimPremiumIndex, swrMs: 4 * 60_000,
                        bybitFallback: {
                          buildUrl: (req) => {
                            const symbol = req.nextUrl.searchParams.get('symbol');
@@ -269,6 +274,7 @@ const PASSTHROUGH: Record<string, PassEntry> = {
                        } },
   'oi-hist':         { url: 'https://fapi.binance.com/futures/data/openInterestHist',
                        params: ['symbol', 'period', 'limit'], ttlMs: 120_000,
+                       allow: { period: ['5m', '15m', '30m', '1h', '2h', '4h', '1d'] },
                        bybitFallback: {
                          /* lib/useOI1h.ts (the only consumer this route's OI
                           * types feed) already routes each coin to exactly
@@ -280,8 +286,12 @@ const PASSTHROUGH: Record<string, PassEntry> = {
                          buildUrl: (req) => {
                            const symbol = req.nextUrl.searchParams.get('symbol');
                            if (!symbol) return null;
-                           const limit = req.nextUrl.searchParams.get('limit') ?? '13';
-                           return `https://api.bybit.com/v5/market/open-interest?category=linear&symbol=${symbol}&intervalTime=5min&limit=${limit}`;
+                           /* O3: THE PERIOD ASKED FOR, NOT ALWAYS 5 MINUTES: Binance's period mapped to Bybit's intervalTime, and the limit capped at Bybit's 200. A period Bybit does not have gives no fallback. */
+                           const intervalTime = ({ '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', '1d': '1d' } as Record<string, string>)[req.nextUrl.searchParams.get('period') ?? '5m'];
+                           if (!intervalTime) return null;
+                           const asked = Number(req.nextUrl.searchParams.get('limit') ?? '13');
+                           const limit = Number.isFinite(asked) && asked > 0 ? Math.min(200, Math.floor(asked)) : 13;
+                           return `https://api.bybit.com/v5/market/open-interest?category=linear&symbol=${symbol}&intervalTime=${intervalTime}&limit=${limit}`;
                          },
                          /* Reshaped into Binance's openInterestHist array
                           * shape - only `sumOpenInterest` (this route's own
@@ -503,6 +513,7 @@ export async function GET(req: NextRequest) {
         const v = req.nextUrl.searchParams.get(k);
         if (v != null && v !== '' && !PASSTHROUGH_VALUE.test(v)) return NextResponse.json({ error: `invalid ${k}` }, { status: 400 });
         if ((k === 'symbol' || k === 'symbols') && v != null && v !== '' && !symbolsTracked(v)) return NextResponse.json({ error: `invalid ${k}` }, { status: 400 });
+        if (v != null && v !== '' && entry.allow?.[k] && !entry.allow[k].includes(v)) return NextResponse.json({ error: `invalid ${k}` }, { status: 400 });
       }
       const u = new URL(entry.url);
       for (const [k, v] of Object.entries(entry.fixed ?? {})) u.searchParams.set(k, v);
@@ -600,12 +611,17 @@ export async function GET(req: NextRequest) {
             { error: 'Rate limit exceeded for paginated requests' }, { status: 429 },
           );
         }
+        const cacheKey = `proxy:${type}:${u.search}`;
         const result = cacheable
-          ? await cached(`proxy:${type}:${u.search}`, entry.ttlMs, go)
+          ? (entry.swrMs ? await cachedRefresh(cacheKey, entry.ttlMs, entry.swrMs, go) : await cached(cacheKey, entry.ttlMs, go))
           : await go();
+        /* An answer served past its TTL while a refresh runs keeps its TRUE age: the body is the one fetched then, and the headers say so. */
+        const heldAt = cacheable && entry.swrMs ? cachedAt(cacheKey) : null;
+        const servedStale = heldAt !== null && Date.now() - heldAt >= entry.ttlMs;
         return new NextResponse(result.json, {
           headers: {
             'Content-Type': 'application/json',
+            ...(servedStale ? { 'x-data-stale': '1', 'x-data-age-ms': String(Date.now() - (heldAt as number)) } : {}),
             /* No longer than the server keeps this type: some are held 15 to 30 s (#1651). */
             ...(cacheable ? { 'Cache-Control': polledCacheControl(Math.min(300, entry.ttlMs / 1000)) } : {}),
             // #1237: the only way a caller (or QA) can tell this answer came

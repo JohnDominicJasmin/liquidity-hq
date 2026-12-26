@@ -159,7 +159,8 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
         signal, analysis, implications, watchLevel,
       };
       setState(data);
-      setStaleTs(null);
+      /* I6 (release review): dated, not cleared, so a page left open shows the age once it passes SHOW_AGE_AFTER_MS like a saved copy does. */
+      setStaleTs(Date.now());
       failuresRef.current = 0;
       if (retryRef.current) { clearTimeout(retryRef.current); retryRef.current = null; }
       /* A copy with a feed missing never replaces a complete one: the older complete copy stays the last good value. */
@@ -202,7 +203,8 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
     if (startedForRef.current === startKey) return;
     startedForRef.current = startKey;
     const c = readCache(locale);
-    if (c && Date.now() - c.ts < (isComplete(c.data) ? CACHE_TTL : PARTIAL_CACHE_TTL)) { setState(c.data); setStaleTs(null); return; }
+    /* I6: a saved copy keeps its own time (c.ts), however recent: the age shows once it is older than SHOW_AGE_AFTER_MS, the file's rule. */
+    if (c && Date.now() - c.ts < (isComplete(c.data) ? CACHE_TTL : PARTIAL_CACHE_TTL)) { setState(c.data); setStaleTs(c.ts); return; }
     /* An older copy is on screen at once, with its age, while the new read is out. */
     if (c) { setState(c.data); setStaleTs(c.ts); }
     fetchData();

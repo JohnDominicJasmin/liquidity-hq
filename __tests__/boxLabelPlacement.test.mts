@@ -154,7 +154,11 @@ test('P7. the constants are consistent: B = glyph + 2 x padding, the minimum dis
 });
 test('P8. the six texts of the position box (Target, Stop, Entry, R:R, caption, status) spread the SAME own style: opaque chart-colour background, border 0, radius 0, vertical padding BOX_TEXT_PAD, and size 10', () => {
   const src = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').split('\n');
-  const def = src.find((l) => /const boxText = \{/.test(l)); assert.ok(def, 'CONTROL: the shared box text style (const boxText) was not found');
+  /* #3560: the style is ONE function for every chart text on the chart ground (groundTextStyle), and the box's own `boxText` is that function's answer */
+  const gi = src.findIndex((l) => /^function groundTextStyle\(\) \{/.test(l)); assert.ok(gi >= 0, 'CONTROL: groundTextStyle() was not found'); const def = src[gi + 1]; assert.ok(def, 'CONTROL: the body of groundTextStyle() was not found');
+  assert.ok(src.some((l) => /const boxText = groundTextStyle\(\);/.test(l)), 'the box texts no longer take the shared ground style (const boxText = groundTextStyle())');
+  assert.equal(src.filter((l) => /text: OVERLAY_TEXT_DEFAULT,/.test(l)).length, 2, 'the chart default for an overlay text with no style of its own (transparent, no border: never the library blue) is not set in BOTH themes');
+  assert.match(src.find((l) => /^const OVERLAY_TEXT_DEFAULT = /.test(l)) ?? '', /backgroundColor: 'transparent', borderColor: 'transparent', borderSize: 0, borderRadius: 0/, 'the default overlay text style is not transparent with no border');
   assert.match(def!, /backgroundColor: resolveCssColor\('var\(--bg\)'\)/, 'the box texts have no chart-colour background of their own: the library default (a blue chip) would come back');
   assert.match(def!, /borderSize: 0/, 'a box text has a border'); assert.match(def!, /borderRadius: 0/, 'a box text has rounded corners');
   assert.match(def!, /paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD/, 'the box texts do not set their own vertical padding from BOX_TEXT_PAD');

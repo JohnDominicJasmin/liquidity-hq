@@ -1,4 +1,5 @@
 'use client';
+import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
 import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -41,6 +42,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
 import { dateLocale } from '@/lib/dateLocale';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -211,6 +213,7 @@ export default function GrokChat() {
   const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
   const [expanded,       setExpanded]       = useState(false);
   /* The chat reads the market store, which is not running on data-free pages (components/AppShell.tsx): opening it asks the shell to start it. */
   useEffect(() => { if (open) window.dispatchEvent(new Event(MARKET_DATA_NEEDED_EVENT)); }, [open]);
@@ -353,7 +356,8 @@ export default function GrokChat() {
           timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
           low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
         }));
-        setStructureLine(describeStructureSignal(latestStructureSignal(candles)));
+        /* closed 1h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
+        setStructureLine(describeStructureSignal(latestStructureSignal(dropFormingBy(candles, c => c.timestamp, 3_600_000, Date.now() - CLOSE_SKEW_MS))));
       } catch {
         if (!cancelled) setStructureLine('-');
       }
@@ -565,12 +569,13 @@ export default function GrokChat() {
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
           putBack(false);
-          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
+          // F4: which limit was hit (the x-ai-reason header): a monthly cap is never worded as today's.
+          setError(res.headers.get('x-ai-reason') === 'pro_monthly' ? t('AI_CAP_PRO_MONTHLY') : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }
         if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
-        if (res.status === 503) throw new LocalizedError(t('AI_ERR_UNAVAILABLE'));   // the service is off: say so in the customer's words, never "AI is not configured"
+        if (res.status === 503) throw new LocalizedError(j?.refunded === true ? t('AI_ERR_UNAVAILABLE') : t('AI_ERR_UNAVAILABLE_PLAIN'));   // F3: "nothing was charged" only when the server says the use came back   // the service is off: say so in the customer's words, never "AI is not configured"
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
         throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED'));
       }
@@ -711,12 +716,15 @@ export default function GrokChat() {
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
   const panelRef    = useRef<HTMLDivElement>(null);
+  useBackCloses(open, () => setOpen(false), 'ask-ai', { container: panelRef });   // V7, P3: links inside the chat only; the top bar is not the chat
   const launcherRef = useRef<HTMLButtonElement>(null);
   /* WHERE FOCUS GOES BACK TO (QA accessibility audit 2026-12-22, #1185): on Arena the round launcher is hidden (display:none) and the panel is opened from the page's own Ask AI button (the rail at 1280, the tab at 390), so focusing the launcher did nothing and focus fell to <body>. The last thing focused OUTSIDE the panel is remembered, and Escape returns to it while it is still on screen; the launcher is the fallback. */
   const lastOutsideRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const onIn = (e: FocusEvent) => {
       const el = e.target;
+      // G4: the coin list is portalled to <body>; its search box is part of the chat, never the control that opened it.
+      if (el instanceof HTMLElement && el.closest('.cms-panel')) return;
       if (el instanceof HTMLElement && !panelRef.current?.contains(el)) lastOutsideRef.current = el;
     };
     document.addEventListener('focusin', onIn);

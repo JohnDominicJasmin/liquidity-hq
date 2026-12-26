@@ -13,6 +13,7 @@ import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,8 +67,9 @@ export async function POST(req: NextRequest) {
   const userId = userData.user.id;
 
   let context: string;
+  let rawLocale: unknown;
   try {
-    ({ context } = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as { context: string });
+    ({ context, locale: rawLocale } = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as { context: string; locale?: unknown });
     if (!context?.trim()) throw new Error('empty');
   } catch {
     return NextResponse.json({ error: 'context required' }, { status: 400 });
@@ -121,10 +123,12 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         model: 'grok-4.3',
         messages: [
-          { role: 'system', content: SYSTEM },
+          // F5 (PM's review, 2026-12-25): the briefing is written in the page's language; the locale only picks one of a fixed list of names.
+          { role: 'system', content: withToolLanguage(SYSTEM, resolveToolLocale(rawLocale)) },
           { role: 'user',   content: context },
         ],
-        max_tokens: 350,
+        /* 700, was 350 (F5): Korean, Chinese and Russian take about twice the tokens for the same text, and a cut briefing is refused. The prompt still sets the length. */
+        max_tokens: 700,
       }),
       /* 45 SECONDS, NOT THE 180 s FLOOR (PM audit 2026-11-17: "Generating…" for up to three minutes). The browser gives up at 50. */
       signal: AbortSignal.timeout(45_000),
@@ -142,8 +146,8 @@ export async function POST(req: NextRequest) {
     /* A BRIEFING STOPPED AT THE OUTPUT LIMIT IS NOT SHOWN AS A FINISHED ONE (#1651 AI read hunt): the use goes back and the page says so. */
     if (answerWasCutOff(data)) {
       console.error('[briefing] CUT_SHORT');
-      await refundUsageColumn(userId, 'briefing_count', reservedOn);
-      return NextResponse.json({ error: 'The briefing was cut short.', code: 'CUT_SHORT' }, { status: 502 });
+      const back = await refundUsageColumn(userId, 'briefing_count', reservedOn);
+      return NextResponse.json({ error: 'The briefing was cut short.', code: 'CUT_SHORT', refunded: back !== null }, { status: 502 });
     }
     let briefing = (data.choices?.[0]?.message?.content ?? '').trim();
     /* A PRICE IN THE BRIEFING MUST SIT NEAR A NUMBER THE DATA CARRIED (#1651 AI read hunt, PM 2026-12-10; lib/readSanity.ts): a line naming one nothing supports is dropped, paragraph breaks stay; nothing left is refused and the use goes back. */
@@ -153,15 +157,15 @@ export async function POST(req: NextRequest) {
         console.error(`[briefing] prices dropped lines=${cleaned.dropped.length}`);
         briefing = cleaned.text.trim();
         if (!briefing) {
-          await refundUsageColumn(userId, 'briefing_count', reservedOn);
-          return NextResponse.json({ error: "The briefing didn't match the market data.", code: 'READ_MISMATCH' }, { status: 502 });
+          const back = await refundUsageColumn(userId, 'briefing_count', reservedOn);
+          return NextResponse.json({ error: "The briefing didn't match the market data.", code: 'READ_MISMATCH', refunded: back !== null }, { status: 502 });
         }
       }
     }
     /* AN EMPTY REPLY IS A FAILED ANSWER, not a blank card: the quota is handed back as the Arena does. */
     if (!briefing) {
-      await refundUsageColumn(userId, 'briefing_count', reservedOn);
-      return NextResponse.json({ error: 'The briefing came back empty. Try again in a moment.' }, { status: 502 });
+      const back = await refundUsageColumn(userId, 'briefing_count', reservedOn);
+      return NextResponse.json({ error: 'The briefing came back empty. Try again in a moment.', refunded: back !== null }, { status: 502 });
     }
 
     return NextResponse.json({

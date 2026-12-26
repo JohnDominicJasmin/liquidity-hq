@@ -52,11 +52,27 @@ export function detectVwapReclaim(candles: readonly OHLCV[], ctx: StrategyContex
     let run = 0;
     for (let i = k - 1; i >= 0 && side(i) === -s; i--) run++;
     if (run < BELOW_BARS) continue;
+    /* A CALL ENDS WHEN A CLOSED CANDLE BREAKS ITS OWN LEVEL (PM 2026-12-24: 25 to 31% of this rule's calls were still shown one candle after a close back through their "wrong if" level, FRESH_BARS keeps a signal current for two candles whatever happened in between). The level is the VWAP on the signal candle (params.inv): a BUY ends on a later close below it, a SELL on a later close above it, and the strategy answers WAIT with the line still drawn. */
+    let ended = false;
+    for (let i = k + 1; i < m && !ended; i++) ended = s === 1 ? session[i].close < vwap[k] : session[i].close > vwap[k];
+    if (ended) continue;
     return {
       verdict: s === 1 ? 'buy' : 'sell', signalTimestamp: session[k].time, signalDir: s === 1 ? 'long' : 'short',
       params: { vwap: vwap[k], countBars: run, inv: vwap[k] },
       overlay: { levels: [{ price: vwap[k], role: 'invalid', fromTs: session[k].time, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines: [vwapLine], marker: { ts: session[k].time, dir: s === 1 ? 'long' : 'short' } },
     };
+  }
+  /* A CALL THAT ENDED SAYS SO, UNTIL THE NEXT CALL OR THE DAY'S END (PM 2026-12-24, the owner's picture): when the most recent signal of this UTC day was cut short by a closed candle that broke its own level while the call was still current (the candle after the signal, inside FRESH_BARS), the wait carries "Buy ended" / "Sell ended". A newer signal replaces it, the next UTC day starts a new session, and a day with no signal, or a signal that merely ran out its FRESH_BARS, says nothing of the kind. */
+  for (let k = m - 1; k >= 1; k--) {
+    const s = side(k);
+    if (s === 0) continue;
+    let run = 0;
+    for (let i = k - 1; i >= 0 && side(i) === -s; i--) run++;
+    if (run < BELOW_BARS) continue;
+    let brokeWhileCurrent = false;
+    for (let i = k + 1; i < m && i <= k + FRESH_BARS - 1 && !brokeWhileCurrent; i++) brokeWhileCurrent = s === 1 ? session[i].close < vwap[k] : session[i].close > vwap[k];
+    if (brokeWhileCurrent) return { ...WAIT, params: s === 1 ? { endedBuy: true } : { endedSell: true }, overlay: { levels: [], zones: [], lines: [vwapLine], marker: null } };
+    break;   /* the latest signal did not end by a break: nothing to say */
   }
   return { ...WAIT, overlay: { levels: [], zones: [], lines: [vwapLine], marker: null } };
 }
@@ -68,6 +84,7 @@ export const VWAP_RECLAIM: StrategyDef = {
   reasonBuyKey: 'STRAT_VWAP_BUY',
   reasonSellKey: 'STRAT_VWAP_SELL',
   reasonWaitKey: 'STRAT_VWAP_WAIT',
+  reasonKeyFor: r => (r.params.endedBuy ? 'STRAT_VWAP_ENDED_BUY' : r.params.endedSell ? 'STRAT_VWAP_ENDED_SELL' : null),
   minCandles: 10,
   /* 1000 CANDLES, NOT 300 (QA drawings audit R4 #1263: AAPL / TSLA at 1m had the last cash session outside the window, so the closed-market VWAP line had no candles to draw from): 1000 one-minute candles reach back about 16 hours; the session logic only reads the current UTC day and the last cash session. */
   candleLimit: 1000,

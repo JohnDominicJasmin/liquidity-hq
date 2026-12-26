@@ -4,6 +4,7 @@ import { T } from '@/lib/tables';
 import { BINANCE_SYMS, BYBIT_SYMS, bybitPriceFactor } from '@/lib/coins';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { exchangeFetch } from '@/lib/exchangeGuard';
+import { reportHealth } from '@/lib/apiHealth';
 import { outcomeTargetMs, intervalFor, closeAtOrBefore, STEP_MS, type Kline, type KlineInterval } from '@/lib/outcomePriceAt';
 
 export const dynamic = 'force-dynamic';
@@ -52,25 +53,28 @@ async function fetchCurrentPrices(): Promise<Record<string, number>> {
    series for older ones: one request per coin and series covering every due row of that coin (lib/outcomePriceAt.ts). A row whose series could not be read, or has no closed candle at its target, is left for
    the next run: it is never given another time's price. */
 async function fetchKlines(coin: string, interval: KlineInterval, fromMs: number, toMs: number): Promise<Kline[] | null> {
-  try {
-    const bn = BINANCE_SYMS[coin];
-    if (bn) {
+  /* H3: ONE TRY PER VENUE. A Binance read that throws (refused, timed out) used to end in the shared catch and Bybit was never asked; now each venue has its own try. */
+  const bn = BINANCE_SYMS[coin];
+  if (bn) {
+    try {
       const r = await exchangeFetch(`https://api.binance.com/api/v3/klines?symbol=${bn}&interval=${interval}&startTime=${fromMs}&endTime=${toMs}&limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
       if (r.ok) {
         const raw = await r.json() as (string | number)[][];
         return raw.map(k => ({ startMs: Number(k[0]), close: parseFloat(String(k[4])) }));
       }
-    }
-    const by = BYBIT_SYMS[coin];
-    if (by) {
+    } catch { /* Bybit is asked next */ }
+  }
+  const by = BYBIT_SYMS[coin];
+  if (by) {
+    try {
       const r = await exchangeFetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${by}&interval=${interval === '5m' ? '5' : '60'}&start=${fromMs}&end=${toMs}&limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
       if (r.ok) {
         const d = await r.json() as { result?: { list?: string[][] } };
         const factor = bybitPriceFactor(coin);
         return (d.result?.list ?? []).map(k => ({ startMs: Number(k[0]), close: parseFloat(k[4]) * factor }));
       }
-    }
-  } catch { /* a series that could not be read leaves its rows for the next run */ }
+    } catch { /* a series that could not be read leaves its rows for the next run */ }
+  }
   return null;
 }
 
@@ -117,6 +121,10 @@ const RESOLVE_FN = process.env.NEXT_PUBLIC_APP_ENV === 'dev'
 
 interface WindowResult { resolved: number; error?: string }
 
+/* H4: THE OLDEST DUE ROWS FIRST, AND ONLY ROWS THE CANDLES CAN STILL PRICE. One read per coin is 1,000 hourly candles (about 41 days), so a batch mixing a very old row with new ones could price neither end;
+   oldest first keeps the backlog moving in order, and a row fired more than 40 days ago is left out (never given another time's price; not repaired here). */
+const MAX_PRICED_AGE_MS = 40 * 24 * 3_600_000;
+
 /* THE DATABASE SURFACE THIS ROUTE ACTUALLY USES, named so it can be doubled.
  *
  * Deliberately NOT `SupabaseClient`: a test double for the full client is not
@@ -135,8 +143,12 @@ export interface ResolverDb {
   from(table: string): {
     select(columns: string): {
       eq(column: string, value: boolean): {
-        lte(column: string, value: string): {
-          limit(n: number): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+        gte(column: string, value: string): {
+          lte(column: string, value: string): {
+            order(column: string, options: { ascending: boolean }): {
+              limit(n: number): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+            };
+          };
         };
       };
     };
@@ -153,6 +165,7 @@ export async function resolveWindow(
   const admin    = db;
   const resCol   = hours === 24 ? 'resolved_24h'    : 'resolved_48h';
   const cutoff   = new Date(Date.now() - hours * 3_600_000).toISOString();
+  const floor    = new Date(Date.now() - MAX_PRICED_AGE_MS).toISOString();
 
   /* THE READ'S ERROR IS HANDLED, not dropped - the same rule as the RPC below,
    * and for the same reason this PR exists (QA's review of #1384).
@@ -173,7 +186,9 @@ export async function resolveWindow(
     .from(T.alert_fires)
     .select('id, coin, dir, price_at_fire, fired_at')
     .eq(resCol, false)
+    .gte('fired_at', floor)
     .lte('fired_at', cutoff)
+    .order('fired_at', { ascending: true })
     .limit(200);
   if (readError) {
     console.error(`[alert-outcomes/resolve] ${hours}h read of ${T.alert_fires} failed:`, readError.message);
@@ -189,7 +204,8 @@ export async function resolveWindow(
     if (current == null) continue; // no price for this row's target time (or none live) - retried on the next cron tick
     updates.push({ id: row.id, price: current, pct: outcomePct(row.dir, row.price_at_fire, current) });
   }
-  if (updates.length === 0) return { resolved: 0 };
+  /* H3: ROWS DUE AND NONE PRICED IS NOT A QUIET HOUR (both venues refusing the candles looked exactly like nothing due): it is reported, so the job reads not ok; the rows stay for the next run. */
+  if (updates.length === 0) return due.length > 0 ? { resolved: 0, error: `${hours}h: ${due.length} rows due, none could be priced` } : { resolved: 0 };
 
   // #1282: ONE round trip per window. This used to be a PATCH per row, awaited
   // in a loop - up to 200 sequential writes per window, the two windows side by
@@ -279,6 +295,9 @@ export async function GET(req: Request) {
   });
   const result = await Promise.race([runResolve(), timeout]);
   clearTimeout(timerId!);
+  /* A HEARTBEAT AT EVERY RUN, also when nothing was due (lib/scheduledJobs.json): /api/health reports its age, so a scheduler that stopped calling this route is seen although the site is healthy. */
+  if ('resolved24h' in result) reportHealth('alert-outcomes', 'market', result.errors.length === 0, `${result.resolved24h + result.resolved48h} resolved, ${result.errors.length} errors`, result.resolved24h + result.resolved48h);   /* ok = the pass finished and the database answered; a price that could not be read leaves its rows for the next run and is not an error */
+  else reportHealth('alert-outcomes', 'market', false, 'timeout');
   // A failed window returns 500, not 200. The loop this replaced ignored every
   // update error and answered ok:true regardless, so a resolver that had stopped
   // resolving looked exactly like a healthy one - "unknown reads as fine". With a

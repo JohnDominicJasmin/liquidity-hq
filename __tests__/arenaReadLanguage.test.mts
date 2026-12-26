@@ -107,8 +107,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   {
     const answered = marketStandIn(req, url, { seen: (hp) => net.market.push(hp) });
-    /* #2815: a read's levels must lie inside the candles behind it. This file's answers quote XRP levels near $1 while the shared stand-in's candles sit near $100, so the 400-candle read gets one old low wick at $0.50 (the newest bars, and so the other figures, are the stand-in's). */
-    if (answered && url.pathname.endsWith('/klines') && url.searchParams.get('limit') === '400') { const rows = await answered.json() as string[][]; rows[0][3] = '0.5'; return json(200, rows); }
+    /* #2815: a read's levels must lie inside the candles behind it. This file's answers quote XRP levels near $1 while the shared stand-in's candles sit near $100, so the long read (400 candles on dev; since #3573 the ONE shared set, 499 or, when another caller asked first, 1000: any Binance klines read of 400 or more) gets one old low wick at $0.50, in the MIDDLE of the set (the readers take the newest closed bars, 399 of the 499, so the first row is no longer read) (the newest bars, and so the other figures, are the stand-in's). */
+    if (answered && url.pathname.endsWith('/klines') && Number(url.searchParams.get('limit')) >= 400) { const rows = await answered.json() as string[][]; rows[Math.floor(rows.length / 2)][3] = '0.5'; return json(200, rows); }
     if (answered) return answered;
   }
   if (url.origin !== SUPABASE) { net.stray.push(url.host); throw new Error(`stray request ${req.url}`); }
