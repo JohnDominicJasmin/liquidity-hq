@@ -20,7 +20,7 @@ import { computeDistributionScore, type DistributionInputs } from '../lib/distri
 /** Every input present and every section at its maximum. */
 const FULL: DistributionInputs = {
   change24hPct:   5,          // clears MIN_RUNUP_PCT
-  cvdDivergence:  'bearish',  // 25
+  sellers12h:     true,       // 25
   takerBuyRatio:  0.35,       // 15, and enables the vol pair
   oiTrend:        'weak_down', // 8  (RE-ANCHORED for #3253: weak_up scores nothing now and the OI section is worth 8, so the sections sum to 93 and the headroom under the cap of 100 is gone)
   whaleLongRatio: 0.40,       // 15
@@ -90,7 +90,7 @@ test('the vol-pair section needs BOTH of its inputs', () => {
 
 test('scoreableMax never exceeds 100 and never goes negative', () => {
   const empty: DistributionInputs = {
-    change24hPct: 5, cvdDivergence: null, takerBuyRatio: null, oiTrend: null,
+    change24hPct: 5, sellers12h: null, takerBuyRatio: null, oiTrend: null,
     whaleLongRatio: null, fundingRatePct: null, volRatio: null, priceBelowVwap: null,
   };
   const res = computeDistributionScore(empty);
