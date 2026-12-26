@@ -1,5 +1,5 @@
 /* #3631: the support and resistance price tags at the right edge of the chart no longer cover each other when two levels are close on screen. SAME CANDLES on dev and on the PR head (the recorded candles qa/fixtures/btc-klines-2026-12-25, served through the page's candle route, no live feed).
- * The chart is zoomed with the mouse wheel until two S/R lines are 0 to 10 px apart on screen (the same wheel steps give the same lines on both builds), then a full redraw is forced and every text the canvas drew is read back with its glyph box (the matrix check O, qa/e2e/_labelOverlap.ts: a price tag is judged with its padded background).
+ * The chart is price scale is compressed by dragging the price axis until two S/R lines are 0 to 10 px apart on screen (the same drag steps give the same lines on both builds), then a full redraw is forced and every text the canvas drew is read back with its glyph box (the matrix check O, qa/e2e/_labelOverlap.ts: a price tag is judged with its padded background).
  *   T1 the moment was reached: two S/R lines 0 to 10 px apart     T2 no price tag covers another (overlapProblems is empty)     T3 the tags are all inside the chart's right edge
  * 1280 x 900 and 390 x 844, dark. Prints "[SR3631] ..." lines (steps, the gap between the lines, every overlap); the picture of the chart goes into the run's report. Local stack only; dispatch-only. */
 import { test, expect, type Page } from '@playwright/test';
@@ -45,9 +45,11 @@ for (const [W, H] of [[1280, 900], [390, 844]] as const) {
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000); await setLayer(page, 'sr', true).catch(() => undefined); await page.waitForTimeout(2500);
       const chart = page.locator('[data-arena-part="chart"]').first(); const box = (await chart.boundingBox())!; const cx = box.x + box.width * 0.45, cy = box.y + box.height * 0.45;
-      let found: { step: number; minGap: number } | null = null; await page.mouse.move(cx, cy); const trail: string[] = [];
-      for (let step = 0; step <= 26; step += 1) { const g = await gaps(page); trail.push(`${step}:${g.ys.length}l/${Number.isFinite(g.minGap) ? g.minGap.toFixed(1) : '-'}`); if (g.ys.length >= 2 && g.minGap > 0 && g.minGap <= 10) { found = { step, minGap: g.minGap }; break; } await page.mouse.wheel(0, step < 14 ? 220 : -440); await page.waitForTimeout(450); }
-      say(`${W}x${H}: wheel search (step:lines/min gap px) ${trail.join(' ')}`);
+      /* the S/R lines come closer on screen when the PRICE scale is compressed: drag the price axis (right edge) up or down in small steps, the direction that shrinks the gap */
+      let found: { step: number; minGap: number } | null = null; const axisX = box.x + box.width - 24; const trail: string[] = []; let dir = 1; let last = Infinity;
+      for (let step = 0; step <= 30; step += 1) { const g = await gaps(page); trail.push(`${step}:${g.ys.length}l/${Number.isFinite(g.minGap) ? g.minGap.toFixed(1) : '-'}`); if (g.ys.length >= 2 && g.minGap > 0 && g.minGap <= 10) { found = { step, minGap: g.minGap }; break; }
+        if (step > 0 && g.minGap > last + 0.5) dir = -dir; last = g.minGap; await page.mouse.move(axisX, cy); await page.mouse.down(); await page.mouse.move(axisX, cy + dir * 34, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(450); }
+      say(`${W}x${H}: price-axis drag search (step:lines/min gap px) ${trail.join(' ')}`);
       expect(found, 'T1: two S/R lines 0 to 10 px apart were never reached by zooming (see the trail)').not.toBeNull(); say(`${W}x${H}: reached at wheel step ${found!.step}, the closest two lines are ${found!.minGap.toFixed(1)} px apart`);
       await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, unknown> }).__lhqTexts; m?.clear(); }); await page.setViewportSize({ width: W, height: H + 1 }); await page.waitForTimeout(500); await page.setViewportSize({ width: W, height: H }); await page.waitForTimeout(1200);
       const rec = await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, Drawn> }).__lhqTexts; return m ? [...m.values()] : []; }) as Drawn[]; const tags = rec.filter((d) => isTag(d.text));
