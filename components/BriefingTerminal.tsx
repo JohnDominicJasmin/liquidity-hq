@@ -345,7 +345,7 @@ export default function BriefingTerminal() {
               ? t('BRIEFING_TOO_SLOW')
               : res.status === 502 && !data.code
                 ? t('BRIEFING_EMPTY')
-                : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
+                : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR', data.refunded === true)
         );
       } else {
         setBrief(data.briefing ?? '');
