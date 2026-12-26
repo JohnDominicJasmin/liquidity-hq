@@ -29,7 +29,7 @@ test('T2. strategyCallFrom is null for a too-close call and unchanged otherwise;
   const wide = strategyCallFrom(ov(100, 99)); assert.deepEqual(wide, { ts: 1_000, dir: 'long', entry: 100, stop: 99, target: 110, rr: 10 }, 'a stop 1 % away: the same call as before');
   assert.equal(strategyCallFrom(null), null); assert.equal(strategyCallFrom({ levels: ov(100, 99).levels, marker: null }), null, 'no marker: no call (as before)');
   assert.equal(callTooClose(ov(100, 99.8)), true); assert.equal(callTooClose(ov(100, 99)), false); assert.equal(callTooClose(null), false); assert.equal(callTooClose(undefined), false);
-  assert.equal(callTooClose({ levels: [{ price: 100, labelKey: 'STRAT_OV_ENTRY' }], marker: null }), false, 'no Stop level: not too close'); assert.equal(callTooClose({ levels: [{ price: 99.8, labelKey: 'STRAT_OV_STOP' }, { price: 100, labelKey: 'STRAT_OV_WATCH' }], marker: null }), false, 'no Entry level: not too close');
+  assert.equal(callTooClose({ levels: [{ price: 100, labelKey: 'STRAT_OV_ENTRY' }] }), false, 'no Stop level: not too close'); assert.equal(callTooClose({ levels: [{ price: 99.8, labelKey: 'STRAT_OV_STOP' }, { price: 100, labelKey: 'STRAT_OV_WATCH' }] }), false, 'no Entry level: not too close');
 });
 
 test('T3. the call box swaps "Wrong if beyond" for the sentence when too close, and only then', () => {
