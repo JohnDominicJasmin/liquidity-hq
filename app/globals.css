@@ -6448,6 +6448,9 @@ html[lang="ar"] .lp-h1-accent {
     background: var(--bg);
     padding: var(--space-3) 0 max(var(--space-3), env(safe-area-inset-bottom));
   }
+  /* A field reached with Tab is scrolled into view above the button row, never under it: the row is about 70 px tall (14 px button padding twice,
+     the label, and the 12 px above and below it), so the scroller keeps 96 px free at its bottom edge. */
+  .obw-root { scroll-padding-bottom: 96px; }
 }
 .obw-btn {
   font-family: var(--font-mono), monospace; font-size: var(--fs-micro); font-weight: 700;
