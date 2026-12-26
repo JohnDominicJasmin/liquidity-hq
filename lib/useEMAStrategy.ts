@@ -19,6 +19,7 @@ import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
 import { simulateTrades } from './backtestEngine.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
+import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
@@ -390,6 +391,8 @@ export function useEMAStrategy(
   const [sig, setSig] = useState<StrategySignal>(STRATEGY_LOADING);
   const mountedRef    = useRef(true);
   const lastGoodAtRef = useRef(Date.now());
+  /* Row 216: the signal put aside while an overdue load runs after a sleep (it belonged to a candle that is no longer the newest closed one). */
+  const parkedSigRef = useRef<StrategySignal | null>(null);
   /* WHEN THE CANDLES WENT STALE (PM's review, 2026-12-25): set by a failed load, cleared ONLY by a successful one. A recompute from a new funding or OI figure keeps it, or it cleared the age line
      while the candles were still the old ones. */
   const staleSinceRef = useRef<number | null>(null);
@@ -1167,22 +1170,55 @@ export function useEMAStrategy(
      * trigger and QA is right that it is the real answer - it is a larger
      * change than this one and is tracked separately on #316. */
     let timer: ReturnType<typeof setTimeout> | null = null;
+    /* ROW 216: when the timer was due and whether a load is running (lib/candleWake.ts); one load at a time. */
+    let dueAt: number | null = null;
+    let running = false;
     const scheduleNext = (ok: boolean) => {
+      running = false;
       if (cancelled || !mountedRef.current) return;
+      /* A load that failed while the signal was put aside for being outdated gives it back, with its age: last good value, not a failure line. */
+      const parked = parkedSigRef.current;
+      parkedSigRef.current = null;
+      if (!ok && parked) setSig({ ...parked, staleSince: parked.staleSince ?? lastGoodAtRef.current });
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
-      if (ok && lateLoad) { lateLoad = false; timer = setTimeout(tick, LATE_REPEAT_MS); return; }
-      timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
+      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok ? untilClose : Math.min(untilClose, 60_000);
+      if (ok && lateLoad) lateLoad = false;
+      dueAt = Date.now() + wait;
+      timer = setTimeout(tick, wait);
     };
     // Driven by the RESOLVED value, not by a rejection: load() catches its own
     // errors to surface them in the UI, so the rejection branch would be dead
     // code and every failure would wait out a full candle period.
-    const tick = () => { void load().then(scheduleNext); };
+    const tick = () => {
+      if (running || cancelled) return;
+      running = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      dueAt = null;
+      void load().then(scheduleNext);
+    };
 
-    void load().then(scheduleNext);
+    tick();
+
+    /* ROW 216: THE TIMER IS WOKEN WHEN A SLEEP FROZE IT. Past its due time the load runs at once. When the signal on screen belongs to a candle that is no
+       longer the newest closed one, it is put aside first (the loading state, no markers of the old signal), and given back with its age if the load fails. */
+    const offWake = wakeWhenOverdue(() => dueAt, () => {
+      if (running || cancelled) return;
+      const last = candlesRef.current?.cRibbon?.at(-1)?.time ?? null;
+      if (newerCandleClosed(last, intervalMs, Date.now())) {
+        setSig(prev => {
+          if (prev.loading || prev.error || prev.verdict === 'LOADING') return prev;
+          parkedSigRef.current = prev;
+          return STRATEGY_LOADING;
+        });
+      }
+      tick();
+    });
 
     return () => {
       cancelled = true;
+      offWake();
+      parkedSigRef.current = null;
       if (timer) clearTimeout(timer);
     };
   }, [coin, tf]);
