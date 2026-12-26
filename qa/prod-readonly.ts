@@ -238,6 +238,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'channel-box-rails': 'signs in as the A fixture (a dev-project account that does not exist on production); changes timeframe, coin and strategy under the channel box; local-database runs only.',
   'channel-box-interact': 'signs in as the A fixture (a dev-project account that does not exist on production); drags chart lines under the box; local-database runs only.',
   'arena-gate-a6': 'signs in as the A fixture and serves recorded candles through page routes on the throwaway local database (a dev-project account that does not exist on production); local-database runs only.',
+  'arena-gate-a3': 'signs in as the A fixture and presses Quick and the chat against the real routes with the AI stand-in on the throwaway local database (a dev-project account that does not exist on production); local-database runs with ai_standin only.',
   'arena-gate-a4': 'signs in as the A fixture and presses Quick and Deep against the real route with the AI stand-in on the throwaway local database (a dev-project account that does not exist on production); local-database runs with ai_standin only.',
   'channel-box-heights': 'signs in as the A fixture (a dev-project account that does not exist on production) and drags the chart height; local-database runs only.',
   'arena-device-clock-3530': 'signs in as the A fixture through the real login form on a throwaway local database with a 600 s token life (a dev-project account that does not exist on production); dispatch-only (QA_SWEEP).',

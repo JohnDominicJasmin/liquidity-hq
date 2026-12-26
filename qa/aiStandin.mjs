@@ -15,12 +15,12 @@ export function readMode(file) {
 }
 
 /** @returns null when the URL is not api.x.ai (not this module's business), else { status, body, headers } or { delay, then } or { throws } */
-export function standinPlan(url, method, modeFile, log) {
+export function standinPlan(url, method, modeFile, log, body) {
   let u; try { u = new URL(url); } catch { return null; }
   if (u.hostname !== 'api.x.ai') return null;
   const m = readMode(modeFile); const mode = String(m.mode ?? 'ok');
   const path = u.pathname;
-  const entry = { t: Date.now(), kind: 'request', method, path, mode };
+  const entry = { t: Date.now(), kind: 'request', method, path, mode, ...(typeof body === 'string' ? { body: body.slice(0, 200_000) } : {}) };   /* the request body stays in this file on the runner; specs print flags, never the text */
   const finish = (plan, extra = {}) => { try { log?.({ ...entry, ...extra }); } catch { /* the log must never break a read */ } return plan; };
   if (method !== 'POST' || (path !== '/v1/chat/completions' && path !== '/v1/responses')) return finish(refused(`unknown x.ai path ${method} ${path}`), { kind: 'refused' });
   if (!MODES.includes(mode)) return finish(refused(`unknown mode ${mode}`), { kind: 'refused' });

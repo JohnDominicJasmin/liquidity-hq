@@ -218,7 +218,7 @@ if (ENABLED) {
        refund, parsing) and nothing leaves for x.ai. It fails closed: an unknown path or mode answers 502, and this branch never reaches realFetch for an x.ai host. Without the variable nothing changes: the block below stays. */
     if (process.env.QA_AI_STANDIN === '1' && /(^|\.)x\.ai$/.test(host ?? '')) {
       const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      const plan = standinPlan(url, method, process.env.QA_AI_STANDIN_FILE || 'qa/.standin-mode.json', standinLogger(process.env.QA_AI_STANDIN_LOG || 'qa/.standin-requests.jsonl'))
+      const plan = standinPlan(url, method, process.env.QA_AI_STANDIN_FILE || 'qa/.standin-mode.json', standinLogger(process.env.QA_AI_STANDIN_LOG || 'qa/.standin-requests.jsonl'), init && typeof init.body === 'string' ? init.body : undefined)
         ?? { status: 502, body: JSON.stringify({ error: 'qa stand-in refused: not api.x.ai' }), headers: { 'content-type': 'application/json' } };
       served++;
       if (plan.throws) throw new TypeError(plan.throws);
