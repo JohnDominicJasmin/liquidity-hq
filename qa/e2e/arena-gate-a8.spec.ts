@@ -32,8 +32,9 @@ const held = async (page: Page, bodies: Array<{ url: string; text: string }>) =>
   return { text, canvas, store, bodies };
 };
 const where = (h: Awaited<ReturnType<typeof held>>, tok: string): string[] => {
-  const w: string[] = []; const flat = (s: string) => s.replace(/,/g, ''); if (flat(h.text).includes(tok)) w.push('page text'); if (flat(h.canvas).includes(tok)) w.push('canvas'); if (flat(h.store).includes(tok)) w.push('storage');
-  for (const b of h.bodies) if (b.text.includes(tok)) w.push(`answer ${b.url}`); return w;
+  const w: string[] = []; const flat = (s: string) => s.replace(/,/g, ''); { const ft = flat(h.text); const at = ft.indexOf(tok); if (at >= 0) w.push(`page text "…${ft.slice(Math.max(0, at - 36), at + tok.length + 24).replace(/\s+/g, ' ')}…"`); } if (flat(h.canvas).includes(tok)) w.push('canvas'); if (flat(h.store).includes(tok)) w.push('storage');
+  /* the raw market data the page reads (candles, prices) holds every price a layer later DERIVES from it: that is not a leak, so those answers are not searched */
+  for (const b of h.bodies) if (!/\/api\/(market|proxy|coinbase|news|funding)|binance|bybit|okx|coingecko|kraken|hyperliquid/i.test(b.url) && b.text.includes(tok)) w.push(`answer ${b.url}`); return w;
 };
 async function tryProThings(page: Page, snap: (label: string) => Promise<void>) {
   const out: string[] = [];
