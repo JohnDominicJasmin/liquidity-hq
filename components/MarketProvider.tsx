@@ -14,7 +14,7 @@ import type { RealYield } from '@/lib/realYield';
 import { detectPatterns } from '@/lib/patterns';
 import { getAuthToken, getSupabase } from '@/lib/supabase';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
-import { liveOiTrend, bootstrapReadings, trendBetween, type OiReading } from '@/lib/oiTrendWindow';
+import { liveOiTrend, bootstrapReadings, bootstrapHistory, trendBetween, type OiReading } from '@/lib/oiTrendWindow';
 import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exchangeFailover';
 import { dropSocket, onPageResume, socketNeedsReconnect } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
@@ -480,7 +480,11 @@ export default function MarketProvider(
            reading about an hour old yet there is no new answer, and the store keeps what the bootstrap set (also a 60-minute window) instead of flipping to a
            shorter one. */
         const nowT = Date.now();
-        const oiRead = liveOiTrend(oiHistRef.current[coin as CoinId] ?? [], { t: nowT, oi: curOI, price: curPrice }, nowT);
+        /* CONTRACTS, NOT DOLLARS (row 209): the trend reads `openInterest` (contracts; a 1000-prefixed contract counts 1000-token lots in every reading, so
+           the factor cancels in the percentage), never `curOI` above, which is dollars = contracts x price and moves with the price alone. A ticker with
+           no contracts figure gives no answer (NaN is unreadable), not a dollar one. `curOI` stays the size shown on the page. */
+        const curContracts = parseFloat(item.openInterest ?? '');
+        const oiRead = liveOiTrend(oiHistRef.current[coin as CoinId] ?? [], { t: nowT, oi: curContracts, price: curPrice }, nowT);
         oiHistRef.current[coin as CoinId] = oiRead.history;
 
         /* ── Next FR estimate from mark–index spread ── */
@@ -506,7 +510,7 @@ export default function MarketProvider(
             : {}),
           oi: curOI,
           perpPrice: curPrice,
-          ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : {}),
+          ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : oiRead.unreadable ? { oiTrend: null, oiTrendAnswered: false } : {}),
           ...(nextFrBybit !== null ? { nextFrEstimate: nextFrBybit } : {}),
           ...(nextFtMs > 0        ? { nextFundingTime: nextFtMs }    : {}),
         };
@@ -1347,8 +1351,13 @@ export default function MarketProvider(
           const readings = bootstrapReadings(oiAll[sym] as Array<{ openInterest?: unknown; timestamp?: unknown }> | undefined, klList);
           if (!readings) return;
 
-          // Pre-populate history so live polls have a baseline
-          oiHistRef.current[coin as CoinId] = [...readings];
+          /* Pre-populate history so live polls have a baseline: every five-minute point of the last hour (row 209), so each poll in the first hour finds
+             a reading about an hour old and the label is re-answered, instead of the first label staying while its hour moves on. */
+          const seeded = bootstrapHistory(oiAll[sym] as Array<{ openInterest?: unknown; timestamp?: unknown }> | undefined, klList);
+          /* THE PRICE IN THE SAME UNIT AS THE LIVE POLL'S: the batch candles are the contract's own quote (per 1000 tokens on 1000PEPE / 1000BONK) while the
+             live reading's price is per token (x bybitPriceFactor). A bootstrap baseline against a live reading would otherwise read as a -99.9% price move. */
+          const pf = bybitPriceFactor(coin);
+          oiHistRef.current[coin as CoinId] = (seeded.length >= 2 ? seeded : [...readings]).map((r) => ({ ...r, price: r.price * pf }));
 
           updateCoin(coin as CoinId, { oiTrend: trendBetween(readings[0], readings[1]), oiTrendAnswered: true });
         } catch { /* fail silently */ }
