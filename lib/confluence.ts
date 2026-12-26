@@ -176,15 +176,21 @@ export function computeMacroRisk(
    * decoration, which costs more than the missing line gains. 'neutral' is
    * silent for the same reason a quiet market needs no banner. */
   let yieldUnknown = false;
+  /* IN THE PAGE'S LANGUAGE (row 168): these two lines had no label key (reasonParts null), so the card showed the English note in every language.
+     They now carry keys built from the same numbers as the note; `reasons` keeps the English note for the AI read and the logs. */
   if (real10y) {
     if (real10y.signal === 'tightening') {
       if (level !== 'danger') level = 'caution';
       reasons.push(real10y.note);
-      reasonParts.push(null);
+      reasonParts.push(real10y.value != null && real10y.changeBp != null
+        ? { key: 'CONFLUENCE_REASON_REAL_YIELD_TIGHT', vars: { value: real10y.value.toFixed(2), change: `${real10y.changeBp >= 0 ? '+' : ''}${real10y.changeBp}` } }
+        : null);
     } else if (real10y.signal === 'unknown') {
       yieldUnknown = true;
       reasons.push(real10y.note);
-      reasonParts.push(null);
+      reasonParts.push(real10y.asOf != null && real10y.stale
+        ? { key: 'CONFLUENCE_REASON_REAL_YIELD_STALE', vars: { days: Math.floor((nowMs - real10y.asOf) / 86_400_000) } }
+        : { key: 'CONFLUENCE_REASON_REAL_YIELD_UNAVAILABLE' });
     }
   }
 
