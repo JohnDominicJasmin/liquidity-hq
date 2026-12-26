@@ -519,6 +519,15 @@ const TFS: ChartTf[] = ['1m','5m','15m','30m','1h','2h','4h','1d','1w','1M'];
 const PHONE_EXTRA_TFS: ChartTf[] = ['30m', '2h', '1w', '1M'];
 const TF_LONG_KEYS: Record<string, LabelKey> = { '30m': 'CHART_TF_30M_LONG', '2h': 'CHART_TF_2H_LONG', '1w': 'CHART_TF_1W_LONG', '1M': 'CHART_TF_1MO_LONG' };
 
+/* THE OVERLAYS BELOW ARE REGISTERED ONCE PER PAGE LOAD, NOT ONCE PER CHART (row 159). klinecharts keeps one overlay class per name, so their draw
+   callbacks outlive the chart that registered them: after the user leaves the chart and comes back, the new chart is drawn by callbacks written in
+   the first chart's scope. THE RULE: a registered callback never reads a component ref, prop or state. It reads the `chart` klinecharts passes in,
+   the overlay's own extendData (set where the overlay is created, e.g. the currency prefix), module-level values (overlayInk), or the per-chart
+   maps below, keyed by that `chart`. Reading chartRef or coinRef here drew the labels against the first, destroyed chart and priced them in the
+   first visit's coin ("$" on a HK coin, "HK$" on BTC). */
+/** The S/R tag prices of each chart, so the label stack (srTagCenters) reads the chart it is drawing on. Holds the chart's own ref object. */
+const srTagPricesByChart = new WeakMap<object, { current: number[] }>();
+const srTagsOf = (chart: unknown): number[] => (chart && typeof chart === 'object' ? srTagPricesByChart.get(chart)?.current : undefined) ?? [];
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
 let srLevelLineRegistered = false;
@@ -1474,6 +1483,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
       const chart = kc.init(containerRef.current);
       if (!chart) return;
       chartRef.current = chart;
+      srTagPricesByChart.set(chart, srTagPricesRef);   // row 159: the registered overlays read this chart's S/R tags through the chart they draw on
       /* klinecharts gives its inner element `tabindex="1"`. A positive tabindex jumps ahead of the page's own tab order (axe `tabindex`, PM audit 2026-11-17, #1185), so it is set to 0: the chart stays reachable, in its place. */
       for (const el of [containerRef.current, ...Array.from(containerRef.current.querySelectorAll<HTMLElement>('[tabindex]'))]) {
         if (Number(el.getAttribute('tabindex')) > 0) el.setAttribute('tabindex', '0');
@@ -1641,8 +1651,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             }
           },
           createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, pending, price, hovered, word } = overlay.extendData as {
-              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string;
+            const { dir, pending, price, hovered, word, px } = overlay.extendData as {
+              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string; px?: string;
             };
             /* HOLLOW UNTIL THE RULE CONFIRMS (owner, 2026-12-15, #1263; it replaces the 2026-10-22 "solid, identical" choice): a signal still forming on the live candle, or
                still holding its persistence check, is an outline; it turns solid when confirmed and goes away if it fails. */
@@ -1667,7 +1677,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               return [{
                 type: 'text',
                 // Trailing zeros stripped: an alt priced at 0.00001234 and BTC at 67000 cannot share a fixed precision.
-                attrs: { x: x - 27, y: dir === 'long' ? y + 18 : y - 18, text: '$' + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
+                attrs: { x: x - 27, y: dir === 'long' ? y + 18 : y - 18, text: (px ?? '$') + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
                 styles: { color: '#ffffff', size: 10, weight: 'bold', paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3, borderRadius: 3, backgroundColor: col },
               }];
             };
@@ -1834,8 +1844,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           needDefaultXAxisFigure: false,
           needDefaultYAxisFigure: false,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { srType, price, labelYOffset } = overlay.extendData as { srType: 'support' | 'resistance'; price: number; labelYOffset?: number };
+          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+            const { srType, price, labelYOffset, px } = overlay.extendData as { srType: 'support' | 'resistance'; price: number; labelYOffset?: number; px?: string };
             const y = coordinates[0]?.y;
             if (y == null || !isFinite(y) || y < 0) return [];
             const ink = lineInk(srType === 'resistance' ? 'srResistance' : 'srSupport',
@@ -1851,7 +1861,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               },
               {
                 type: 'text',
-                attrs: { x: rightX - 6, y: labelY, text: `${srType === 'resistance' ? 'R' : 'S'} ${currencyPrefix(coinRef.current)}${fmtPx(price)}`, align: 'right', baseline: 'bottom' },
+                attrs: { x: rightX - 6, y: labelY, text: `${srType === 'resistance' ? 'R' : 'S'} ${px ?? '$'}${fmtPx(price)}`, align: 'right', baseline: 'bottom' },
                 // #598 D1 residual, QA pixel-sampled: no backgroundColor meant
                 // klinecharts filled the label with its own default primary
                 // (#1677ff) instead of anything from this file's palette -
@@ -1890,8 +1900,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           needDefaultXAxisFigure: false,
           needDefaultYAxisFigure: false,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { gexType, price, labelYOffset } = overlay.extendData as { gexType: 'maxpain' | 'flip'; price: number; labelYOffset?: number };
+          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+            const { gexType, price, labelYOffset, px } = overlay.extendData as { gexType: 'maxpain' | 'flip'; price: number; labelYOffset?: number; px?: string };
             const y = coordinates[0]?.y;
             if (y == null || !isFinite(y) || y < 0) return [];
             const ink = lineInk(gexType === 'maxpain' ? 'gexMaxPain' : 'gexFlip',
@@ -1908,7 +1918,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               },
               {
                 type: 'text',
-                attrs: { x: 6, y: labelY, text: `${label} ${currencyPrefix(coinRef.current)}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
+                attrs: { x: 6, y: labelY, text: `${label} ${px ?? '$'}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
                 styles: {
                   color: ink.text, size: 9, weight: '700',
                   paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2,
@@ -2042,7 +2052,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         (kc as any).registerOverlay({
           ...base, name: 'strategyLevelLine',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { role, text, prices, rank, slotBase } = overlay.extendData as { role: string; text: string; prices?: number[]; rank?: number; slotBase?: number };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y)) return [];
@@ -2051,28 +2061,28 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             if (c.y < 0 || c.y > paneH) {
               const above = c.y < 0;
               let slot = slotBase ?? 0;
-              if (prices && rank != null && chartRef.current) {
+              if (prices && rank != null && chart) {
                 for (let k = 0; k < prices.length; k++) {
                   if (k === rank) continue;
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  const o = (chartRef.current as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
+                  const o = (chart as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
                   const oy = Array.isArray(o) ? o[0]?.y : o?.y;
                   if (typeof oy === 'number' && isFinite(oy) && (above ? oy < 0 : oy > paneH) && (k < rank)) slot++;
                 }
               }
-              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
+              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chart, srTagsOf(chart)), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
                pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
             let labelBase = c.y - 3;
             let keptApart = false;
-            const tagC = srTagCenters(chartRef.current, srTagPricesRef.current);
-            if (prices && rank != null && chartRef.current) {
+            const tagC = srTagCenters(chart, srTagsOf(chart));
+            if (prices && rank != null && chart) {
               const GAP = 15, LO = 10, HI = paneH - 4;
               const items: Array<{ k: number; y: number }> = [];
               for (let k = 0; k < prices.length; k++) {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const o = k === rank ? null : (chartRef.current as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
+                const o = k === rank ? null : (chart as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
                 const oy = k === rank ? c.y : (Array.isArray(o) ? o[0]?.y : o?.y);
                 /* Each label first steps clear of the S/R tags, then the pass below keeps the labels apart. The tag step must come first: run after the pass (as it was), it walked a label to the nearest free spot, which can be a neighbour's place (QA dev re-run: "NY open" printed under "Range low" and was not seen). */
                 if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: clearOfSrTags(oy - 3, -BOX_HALF_H, tagC, LO, HI) });
@@ -2096,7 +2106,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         (kc as any).registerOverlay({
           ...base, name: 'strategyZone',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { kind, text, priceText, slot } = overlay.extendData as { kind: 'supply' | 'demand'; text: string; priceText?: string; slot?: number };
             const a = coordinates[0], b = coordinates[1];
             if (!a || !b || ![a.x, a.y, b.x, b.y].every(isFinite)) return [];
@@ -2115,7 +2125,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             const paneH = bounding?.height ?? 300, yBottom = y0 + Math.max(h, 1);
             if (text && (yBottom < 0 || y0 > paneH)) {
               const above = yBottom < 0, off = 10 + (slot ?? 0) * 12;
-              return [{ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(above ? Math.min(paneH - 10, off) : Math.max(10, paneH - off), above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }];
+              return [{ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(above ? Math.min(paneH - 10, off) : Math.max(10, paneH - off), above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chart, srTagsOf(chart)), 4, paneH - 4), text: `${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }];
             }
             /* THE LABEL SITS AT THE ZONE'S FAR EDGE, RIGHT END (#1263 box 9, then box 91). The Buy / Sell triangle of the signal candle sits on the PRICE side of the zone (a long's marker is below the candle's low, which is
                just above a demand zone's top), so a label above a demand zone's top covered it (box 91, "Demand" on top of the Buy marker). Demand: under the BOTTOM edge, right-aligned. Supply mirrors it: above the TOP
@@ -2133,7 +2143,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         (kc as any).registerOverlay({
           ...base, totalStep: 2, name: 'readBand',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { text } = overlay.extendData as { text: string };
             const a = coordinates[0], b = coordinates[1];
             if (!a || !b || ![a.y, b.y].every(isFinite)) return [];
@@ -2151,7 +2161,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         (kc as any).registerOverlay({
           ...base, name: 'strategyPolyline',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { role, text, slot, ends, idx } = overlay.extendData as { role: string; text: string; slot?: number; ends?: number[]; idx?: number };
             const pts = coordinates.filter(c => c && isFinite(c.x) && isFinite(c.y));
             if (pts.length < 1) return [];
@@ -2171,12 +2181,12 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             const end = pts[pts.length - 1];
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
             let labelY = end.y;
-            if (ends && idx != null && ends.length > 1 && chartRef.current) {
+            if (ends && idx != null && ends.length > 1 && chart) {
               const LH = 17;
               const ys = ends.map((v, k) => {
                 if (k === idx) return end.y;
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const o = Number.isFinite(v) ? (chartRef.current as any).convertToPixel?.({ value: v }, { paneId: 'candle_pane' }) : null;
+                const o = Number.isFinite(v) ? (chart as any).convertToPixel?.({ value: v }, { paneId: 'candle_pane' }) : null;
                 const oy = Array.isArray(o) ? o[0]?.y : o?.y;
                 return typeof oy === 'number' && isFinite(oy) ? oy : NaN;
               });
@@ -2198,7 +2208,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               for (let r = 0; r < n; r++) pos[r] = Math.max(lo, pos[r]);
               for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
               for (let r = n - 2; r >= 0; r--) if (pos[r + 1] > hi) pos[r] = Math.min(pos[r], pos[r + 1] - LH);
-              const tags = srTagCenters(chartRef.current, srTagPricesRef.current);
+              const tags = srTagCenters(chart, srTagsOf(chart));
               for (let r = 0; r < n; r++) {
                 if (r > 0) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
                 for (let guard = 0; guard < 8; guard++) {
@@ -2224,7 +2234,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         (kc as any).registerOverlay({
           ...base, name: 'positionBox', totalStep: 3,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const d = overlay.extendData as { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; caption: string; entryLabelled?: boolean; outside?: boolean; grey?: boolean; status?: string };
             const e = coordinates[0], t = coordinates[1], s = coordinates[2];
             if (!e || !s || ![e.x, e.y, s.x, s.y].every(isFinite)) return [];
@@ -2241,7 +2251,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             const boxText = groundTextStyle();
             const green = d.grey ? ink : resolveCssColor('var(--green)'), red = d.grey ? ink : resolveCssColor('var(--red)');
             const out: Array<Record<string, unknown>> = [];
-            const tagC = srTagCenters(chartRef.current, srTagPricesRef.current);   // the S/R tags the box labels must stay clear of
+            const tagC = srTagCenters(chart, srTagsOf(chart));   // the S/R tags the box labels must stay clear of
             /* THE STRATEGY'S OWN "Entry $x" LABEL IS ON THE CHART WITH THE BOX (QA #1263, 390 px: "E", "R:R" and "Entry $87,528" within 6 px of one another): the level label already names the entry, so the box prints no second one, and the label's place (just above the entry line) is an obstacle for R:R. */
             if (d.entryLabelled) tagC.push(e.y - 9);
             /* STOP AND TARGET LABELS ARE ALWAYS ON SCREEN (PM/QA 2026-11-18: the SELL stop was off the visible price scale on a short phone chart, so its label was clipped away). A level outside the pane keeps its label, pinned to the pane edge with the full value and an arrow toward the level; the scale is NOT changed, so nothing jumps. */
@@ -3441,7 +3451,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         // price is carried in extendData as well as in the point, because
         // createPointFigures only receives screen coordinates - by the time it
         // runs, the price behind the y pixel is gone.
-        extendData: { dir, pending, price, hovered: false, word: dir === 'long' ? markBuy : markSell },
+        extendData: { dir, pending, price, hovered: false, word: dir === 'long' ? markBuy : markSell, px: currencyPrefix(coinRef.current) },   // row 159: HK$ on a HK coin, not a bare $
         points: [{ timestamp: ts, value: price }],
       } as OverlayCreate);
     };
@@ -3525,12 +3535,12 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         name: 'srLevelLine',
         groupId: 'sr_levels',
         lock: true,
-        extendData: { srType: level.type, price: level.price, labelYOffset: labelOffsets.get(level.price) ?? 0 },
+        extendData: { srType: level.type, price: level.price, labelYOffset: labelOffsets.get(level.price) ?? 0, px: currencyPrefix(coinRef.current) },   // row 159: the prefix travels with the overlay
         points: [{ value: level.price }],
       } as OverlayCreate);
       if (typeof id === 'string') srOverlayIds.current.push(id);
     }
-  }, [srLevels, showSR, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [srLevels, showSR, chartReady, coin]); // eslint-disable-line react-hooks/exhaustive-deps -- coin: the prefix travels in extendData (row 159)
 
   // ── The picked strategy's drawings: its levels, zone or line, and the arrow on a signal candle ──────────
   // Latest state only: everything from the previous state is removed first, so a new strategy, coin or timeframe never leaves a stale line. ovLabelProbe changes when the labels or the language do, so the text is redrawn.
@@ -3733,12 +3743,12 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         name: 'gexLevelLine',
         groupId: 'gex_levels',
         lock: true,
-        extendData: { ...l, labelYOffset: labelOffsets.get(l.price) ?? 0 },
+        extendData: { ...l, labelYOffset: labelOffsets.get(l.price) ?? 0, px: currencyPrefix(coinRef.current) },   // row 159
         points: [{ value: l.price }],
       } as OverlayCreate);
       if (typeof id === 'string') gexLevelIds.current.push(id);
     }
-  }, [gexLevels, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gexLevels, chartReady, coin]); // eslint-disable-line react-hooks/exhaustive-deps -- coin: the prefix travels in extendData (row 159)
 
   // ── Realized liquidation cluster lines (#766) ────────────────────────────
   /* Deliberately NOT built on store.btcLiqLevels. That array is permanently
