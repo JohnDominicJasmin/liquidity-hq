@@ -2272,19 +2272,32 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                 const W = bounding?.width ?? 9999;
                 const bars = chart.getDataList?.() ?? [];
                 const fromTs: number = bars[Math.max(0, (chart.getVisibleRange?.()?.from ?? 0) - 1)]?.timestamp ?? -Infinity;
+                /* The other lines' pixels are converted only when a label really moves left along its line (lazy, once): a stack no tag touches costs one end point per line. */
+                const pixMemo = new Map<number, Array<{ x: number; y: number }>>();
                 const pixOf = (k: number): Array<{ x: number; y: number }> => {
                   if (k === idx) return pts;
+                  const hit = pixMemo.get(k); if (hit) return hit;
                   const ser = series?.[k] ?? [];
                   let i0 = ser.findIndex(p => p.timestamp >= fromTs); if (i0 < 0) i0 = ser.length - 1;
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const r = ser.length ? (chart as any).convertToPixel?.(ser.slice(Math.max(0, i0 - 1)), { paneId: 'candle_pane' }) : [];
-                  return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y));
+                  const got = (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y));
+                  pixMemo.set(k, got); return got;
+                };
+                const endX = (k: number): number => {   // the x of line k's last point: one conversion
+                  if (k === idx) return end.x;
+                  const ser = series?.[k] ?? [], last = ser[ser.length - 1];
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const o = last ? (chart as any).convertToPixel?.(last, { paneId: 'candle_pane' }) : null;
+                  const ox = Array.isArray(o) ? o[0]?.x : o?.x;
+                  return typeof ox === 'number' && isFinite(ox) ? ox : end.x;
                 };
                 const reached = (cy: number) => tags.some(tc => Math.abs(cy - tc) < SR_TAG_APART_PX);
-                const stack: StackLabel[] = order.map((q, r) => {
-                  const lp = pixOf(q.k), e = lp[lp.length - 1];
-                  return { x: (e ? e.x : end.x) + 4, cy: Math.min(pos[r], hi), w: lineLabelW(texts?.[q.k] ?? text), h: LINE_LABEL_H, touched: reached(pos[r]) || reached(Math.min(pos[r], hi)), lineY: (x: number) => polylineYAt(lp, x), minX: Math.max(1, lp[0]?.x ?? 1) };
-                });
+                const stack: StackLabel[] = order.map((q, r) => ({
+                  x: endX(q.k) + 4, cy: Math.min(pos[r], hi), w: lineLabelW(texts?.[q.k] ?? text), h: LINE_LABEL_H, touched: reached(pos[r]) || reached(Math.min(pos[r], hi)),
+                  lineY: (x: number) => polylineYAt(pixOf(q.k), x),
+                  get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1); },
+                }));
                 const st = stepClearOfTags(stack, srTagBoxes(chart, W, px ?? '$'), paneH)[mine];
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
               }

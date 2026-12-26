@@ -7,7 +7,8 @@
  * follow for the S/R tags:
  *   - a label that no S/R tag reaches (`touched` false: the old step would not have moved it), whose drawn box is on no tag and that no moved label covers
  *     keeps its place exactly;
- *   - a label a tag reaches keeps its place if its drawn box is in fact clear; otherwise it moves up or down by at most one label height, clear of every
+ *   - a label a tag reaches keeps its place if its drawn box is in fact clear; otherwise it moves up or down, with at most one label height between its place
+ *     and its near edge (its centre moves up to 1.5 label heights: a tag centred on it needs 6.5 + 8 + 2 = 16.5 px to clear), clear of every
  *     tag and every other label;
  *   - if no such height is free, it goes LEFT along its own line, just above (else just below) it, clear of the tags' width and the other labels;
  *   - only when the whole line offers no free place does it take the nearest free height at its own x; a fully taken column leaves it where it was.
@@ -65,8 +66,9 @@ export function stepClearOfTags(labels: StackLabel[], tags: PaneBox[], paneH: nu
       return b.y >= 1 && b.y + b.h <= paneH - 1 && b.x >= 1 && !tags.some(t => hits(b, t, TAG_STEP_GAP)) && !others.some(o => hits(b, o, TAG_STEP_GAP));
     };
     let placed: StackLabelOut | null = null;
-    /* 1. Its place, or up / down by at most one label height, nearest first (up before down). */
-    for (let d = 0; d <= L.h && !placed; d += 1) {
+    /* 1. Its place, or up / down, nearest first (up before down): at most one label height between its place and its near edge (PM 2026-12-27), so the centre moves up to 1.5 heights. */
+    const reachV = 1.5 * L.h;
+    for (let d = 0; d <= reachV && !placed; d += 1) {
       for (const s of d === 0 ? [0] : [-1, 1]) if (free(L.x, L.cy + s * d)) { placed = { x: L.x, cy: L.cy + s * d, moved: d === 0 ? 'kept' : 'vertical' }; break; }
     }
     /* 2. Left along its line, right beside it (just above, else just below), at the first place clear of the tags and the other labels; only if the whole line has none, a little further out, never more than one label height between the line and the label's near edge. */
@@ -79,7 +81,7 @@ export function stepClearOfTags(labels: StackLabel[], tags: PaneBox[], paneH: nu
       }
     }
     /* 3. No room along the line: the nearest free height at its own x. 4. None at all: it stays at its place. */
-    for (let d = L.h + 1; d <= paneH && !placed; d += 1) {
+    for (let d = Math.floor(reachV) + 1; d <= paneH && !placed; d += 1) {
       for (const s of [-1, 1]) if (free(L.x, L.cy + s * d)) { placed = { x: L.x, cy: L.cy + s * d, moved: 'column' }; break; }
     }
     if (!placed) placed = { x: L.x, cy: L.cy, moved: 'stuck' };
