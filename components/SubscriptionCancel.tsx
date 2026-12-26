@@ -8,6 +8,7 @@ import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
 import SwitchToYearly from '@/components/SwitchToYearly';
+import { isMonthlyPlan, isYearlyPlan, planPrice, usd, PLAN_IDS, type PlanId } from '@/lib/pricing';
 
 /** Test sites only, never production (lib/whopCancel.ts), so it is not a translated label. */
 const TEST_MODE_NOTE = 'Test mode: Whop is not called.';
@@ -46,7 +47,11 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
     else if (status === 'failed' || status === 'canceled') setBack(status);
     else if (yearly && !status) setBack('finished');
   }, []);
-  const paid = (back === 'paid' || back === 'finished') && plan !== 'annual';
+  const paid = (back === 'paid' || back === 'finished') && !isYearlyPlan(plan);
+  const known = plan && (PLAN_IDS as readonly string[]).includes(plan) ? planPrice(plan as PlanId) : null;
+  const planLine = known
+    ? t(known.period === 'annual' ? 'SETTINGS_SUB_PRICE_YEARLY' : known.period === 'monthly' ? 'SETTINGS_SUB_PRICE_MONTHLY' : 'SETTINGS_SUB_PRICE_FORTNIGHTLY', { price: usd(known.usd) })
+    : null;
 
   const send = async (resume: boolean) => {
     setBusy(true);
@@ -102,11 +107,15 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
           : t('SETTINGS_SUB_ACTIVE')}
       </div>
       {testMode && <div className="st-desc" style={{ marginTop: 4, marginBottom: 0 }}>{TEST_MODE_NOTE}</div>}
+      {/* #1630: what this member pays, from lib/pricing.ts and the plan their row records: a founding member reads their founding price, a member on a
+          plan no longer sold (the two-week one) still reads its own words. Nothing when the plan is unknown. */}
+      {!cancelled && planLine && <div className="st-desc" data-testid="settings-sub-price" style={{ marginTop: 4 }}>{planLine}</div>}
       {!cancelled && renewsAt && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(renewsAt, locale) })}</div>}
       {!cancelled && date && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_PAID_UNTIL', { date })}</div>}
-      {back === 'paid' && plan !== 'annual' && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t('SWITCH_YEARLY_PAID')}</div>}
-      {(back === 'failed' || back === 'canceled') && plan !== 'annual' && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t(back === 'failed' ? 'UPGRADE_RETURN_FAILED' : 'UPGRADE_RETURN_CANCELED')}</div>}
-      {!cancelled && plan === 'monthly' && !paid && <SwitchToYearly untilDate={untilDate} />}
+      {back === 'paid' && !isYearlyPlan(plan) && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t('SWITCH_YEARLY_PAID')}</div>}
+      {(back === 'failed' || back === 'canceled') && !isYearlyPlan(plan) && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t(back === 'failed' ? 'UPGRADE_RETURN_FAILED' : 'UPGRADE_RETURN_CANCELED')}</div>}
+      {/* #1630: a member on any monthly plan (the old one, founding or standard) may switch to yearly. */}
+      {!cancelled && isMonthlyPlan(plan) && !paid && <SwitchToYearly untilDate={untilDate} />}
 
       {cancelled ? (
         <button type="button" className="st-save-btn" disabled={busy} onClick={() => { void send(true); }} style={{ marginTop: 8 }}>

@@ -14,7 +14,8 @@ Last verified: 2026-10-10; prices, payments state, environments and permissions 
 - Never propose a country-specific gateway or wallet (GCash, Maya, PayMongo, Xendit). Gateway candidates must accept buyers from most countries.
 
 ## Plans and prices (owner final, 2026-10-08)
-- $49 monthly, $490 annual ("2 months free"), $20 every 2 weeks. Free tier.
+- **Prices from the new-prices release (#1630, owner decision 2026-12-25):** the first 50 paying members (ever; test and owner accounts not counted) pay $19 a month or $190 a year ("2 months free") and keep it while their subscription continues without a break; after that $29 a month or $290 a year. No two-week plan, no lifetime pass. One source in the code: `lib/pricing.ts`. Free tier.
+- Before that release: $49 monthly, $490 annual, $20 every 2 weeks (members still on one of these keep it; `lib/pricing.ts` LEGACY_PRICES).
 - Signal gate (`lib/signalCoinGate.ts`; trial split from paid on 2026-10-20, #1596): signed-out BTC only; **Free and free trial** BTC/ETH/SOL (Free signals on 30m and slower only, `lib/limits.ts`); **paid Pro** every coin. A trial gets other Pro features but not the coin ladder; trial alerts are BTC/ETH/SOL only too (owner, 2026-10-21 04:43 UTC, #1630).
 - Checked 2026-10-21: the English defaults on `dev` (`lib/labelDefaults.en.json`: `UPGRADE_PRICE_*`, `UPGRADE_CHECKOUT_BUTTON_CTA`, `FAQ_Q_PRO_PRICE_A`) and production's `lhq_labels` (en) both say $49/$490/$20; no $35/$350 is left in either. `docs/PRICING_AND_LIMITS.md` carries no dollar prices.
 
@@ -129,8 +130,8 @@ Owner decision at the time: use ALL THREE (superseded 2026-10-17: Whop only).
 All sales final (Return policy PDF uploaded to Whop; the /upgrade Whop panel says "All sales are final"). Once paid, service continues to period end; refund and dispute events never revoke Pro: they are recorded and flagged only. $0 / promo / hand-added Whop members get no Pro by default: they go to review and the owner decides case by case.
 
 ## Whop state, 2026-10-19/20 (verified by PM)
-- Plan checkout links (each opened signed out, price confirmed): $49/month `https://whop.com/checkout/plan_5dwC4qy2nSoS9`; $490/year `https://whop.com/checkout/plan_VahzsWgFwGgnP`; $20 every 2 weeks `https://whop.com/checkout/plan_irN54MDYn9Otb`. Set on `liquidity-hq-qa` only (`NEXT_PUBLIC_WHOP_CHECKOUT_*`), with `WHOP_WEBHOOK_SECRET`; production unchanged, payments still off.
-- Hidden TEST plan `plan_Lt14d8fRCCBIa` ($1/month, recurring, not on the store page) for one real payment to record the webhook body. Never a Pro plan; cancel the membership and archive the plan after the test.
+- Plan checkout links (each opened signed out, price confirmed): $49/month (checkout link: in Render, not in the repo); $490/year (checkout link: in Render, not in the repo); $20 every 2 weeks (checkout link: in Render, not in the repo). Set on `liquidity-hq-qa` only (`NEXT_PUBLIC_WHOP_CHECKOUT_*`), with `WHOP_WEBHOOK_SECRET`; production unchanged, payments still off.
+- Hidden TEST plan (id: in Whop, not in the repo) ($1/month, recurring, not on the store page) for one real payment to record the webhook body. Never a Pro plan; cancel the membership and archive the plan after the test.
 - Whop shows "~~$25~~ $20 / 2 weeks, Save 20%" by itself (no compare-at price is set); it reads as a comparison with the $49 monthly plan. Owner: keep.
 - Product cover: real Arena screenshot with a real Deep Research read. Business logo: the app icon (`public/icons/icon-512.png`).
 - Whop Discover: submitted 2026-10-19 23:02 UTC; status "Pending review for Discover".

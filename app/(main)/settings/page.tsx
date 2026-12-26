@@ -36,6 +36,7 @@ import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
 import { readConsent, writeConsent, onConsentChange, type ConsentState } from '@/lib/consent';
+import { isYearlyPlan } from '@/lib/pricing';
 
 
 
@@ -260,7 +261,7 @@ export default function SettingsPage() {
     setYearlyReturn((q.get('checkout') === 'yearly' && !status) || (status === 'succeeded' && /^pay_[A-Za-z0-9]+$/.test(q.get('payment') ?? '')));
   }, []);
   useEffect(() => {
-    if (!yearlyReturn || !sub || sub.plan === 'annual' || subNonce >= 40) return;
+    if (!yearlyReturn || !sub || isYearlyPlan(sub.plan) || subNonce >= 40) return;
     const id = window.setTimeout(() => setSubNonce((n) => n + 1), subNonce < 20 ? 6_000 : 30_000);
     return () => window.clearTimeout(id);
   }, [yearlyReturn, sub, subNonce]);

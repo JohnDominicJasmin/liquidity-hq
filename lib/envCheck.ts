@@ -167,6 +167,16 @@ export function checkEnv(env: Record<string, string | undefined> = process.env):
     }
   }
 
+  // ── #1630: test and owner accounts are left out of the 50 founding places ──
+  // lib/foundingSeats.ts reads PRICING_EXCLUDED_ACCOUNT_IDS. Empty on production means a test or owner purchase takes a founding place. A warning,
+  // never an error (it must not stop production), and the ids themselves are never printed.
+  if (isProd && !(env.PRICING_EXCLUDED_ACCOUNT_IDS ?? '').trim()) {
+    findings.push({
+      level: 'warn', key: 'PRICING_EXCLUDED_ACCOUNT_IDS',
+      message: 'is empty on production: a test or owner account that buys Pro would take one of the 50 founding places.',
+    });
+  }
+
   // ── Presence checks, last, because a missing one is loud on its own ─────
   for (const key of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'] as const) {
     if (!env[key]) {

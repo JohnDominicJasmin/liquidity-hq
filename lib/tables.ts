@@ -16,6 +16,7 @@ export const T = {
   muted_alerts:       `${p}muted_alerts`,
   user_onboarding:    `${p}user_onboarding`,
   user_subscriptions: `${p}user_subscriptions`,
+  founding_places:    `${p}founding_places`,   // #1630: append-only, no account link (migration 20261227b)
   alert_grok_log:     `${p}alert_grok_log`,
   live_signals:       `${p}live_signals`,
   hypotheses:          `${p}hypotheses`,

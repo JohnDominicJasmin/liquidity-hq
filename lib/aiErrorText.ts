@@ -9,8 +9,15 @@ type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 export interface AiErrorBody { error?: string; code?: string; refunded?: boolean }
 
 const SPEND_CAPS: Record<string, LabelKey> = {
-  pro_daily: 'AI_CAP_PRO_DAILY2', pro_monthly: 'AI_CAP_PRO_MONTHLY', free_daily: 'AI_CAP_FREE_DAILY', fuse: 'AI_CAP_FUSE',
+  pro_daily: 'AI_CAP_PRO_DAILY2', pro_monthly: 'AI_CAP_PRO_MONTHLY', free_daily: 'AI_CAP_FREE_DAILY', fuse: 'AI_CAP_FUSE', free_monthly: 'AI_CAP_FREE_MONTHLY',
 };
+
+/** #1630: the day the free and trial monthly AI pool opens again: the 1st of next month 00:00 UTC, shown in the reader's own time zone and
+ *  language, so it never names a day on which it is still closed (PM, 25 Dec 2026). */
+export function poolReopensOn(locale?: string, nowMs: number = Date.now()): string {
+  const d = new Date(nowMs);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toLocaleString(locale, { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+}
 
 export function aiErrorText(t: T, res: { status: number; headers?: { get(name: string): string | null } }, body: AiErrorBody, fallback: LabelKey, siteLocale?: string): string {
   console.warn(`[ai] ${res.status} ${body.code ?? ''} ${body.error ?? ''}`);
@@ -19,7 +26,8 @@ export function aiErrorText(t: T, res: { status: number; headers?: { get(name: s
   if (res.status === 429) {
     const reason = res.headers?.get('x-ai-reason') ?? '';
     /* The reset is said in the customer's own clock (PM-B65); the lines that have no time in them ignore the value. */
-    return t(SPEND_CAPS[reason] ?? (reason === 'global' || reason === 'pool' ? 'AI_ERR_BUSY2' : 'AI_ERR_LIMIT_TOOL2'), { time: nextResetLocalTime(siteLocale) });
+    const date = poolReopensOn(siteLocale);
+    return t(SPEND_CAPS[reason] ?? (reason === 'global' || reason === 'pool' ? 'AI_ERR_BUSY2' : 'AI_ERR_LIMIT_TOOL2'), { time: nextResetLocalTime(siteLocale), date });
   }
   /* "Nothing was charged" only when the route says the use came back (row 215); a 503 before or without a refund gets the plain line. */
   if (res.status === 503) return t(body.refunded === true ? 'AI_ERR_UNAVAILABLE' : 'AI_ERR_UNAVAILABLE_PLAIN');

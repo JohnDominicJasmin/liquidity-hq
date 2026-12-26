@@ -1,4 +1,4 @@
-import type { CheckoutPlan } from './checkout.ts';
+import { PLAN_IDS, planUsdPerMonth, type PlanId } from './pricing.ts';
 
 // THE ONE RATE TABLE (#1399). Every $ figure the app puts on an xAI call comes
 // from here - the per-call record (lib/aiCallLog.ts, via parseAiUsage below)
@@ -195,21 +195,12 @@ export const SEARCH_CALL_COST_USD = priceTokens(SEARCH_CALL_TOKENS);
 // What one Pro account brings in per month, by the plan it bought (#1403) -
 // used only for the /ops margin figures (cost vs revenue). The plan is
 // lhq_user_subscriptions.plan (migration 20261001h), under the names
-// lib/checkout.ts gives the payment links. Per month:
-//   monthly      $49 a month                                      $49.00
-//   annual       $490 a year / 12                                 $40.83
-//   fortnightly  $20 every two weeks (card, when it exists) and
-//                $10 a week (BoomFi has no two-week interval) are
-//                the same money: 20 x 26 / 12 = 10 x 52 / 12       $43.33
-// Before plans were recorded every Pro account was counted as monthly, which
-// read a fortnightly account ~13% low and an annual one ~20% high. Keep in
-// sync with the UPGRADE_PRICE_* label defaults; there's no single shared
-// constant for the prices yet.
-export const PRO_PRICE_USD_PER_MONTH_BY_PLAN: Record<CheckoutPlan, number> = {
-  monthly:     49,
-  annual:      490 / 12,
-  fortnightly: (20 * 26) / 12,
-};
+// lib/checkout.ts gives the payment links: the price per month each plan
+// really brings in, a yearly plan divided by 12. Since #1630 the numbers come
+// from lib/pricing.ts, the one place that holds the prices, so none is typed
+// here.
+/* #1630: every plan a row can record, the old three and the four new ones, at the price that member really pays. */
+export const PRO_PRICE_USD_PER_MONTH_BY_PLAN: Record<PlanId, number> = Object.fromEntries(PLAN_IDS.map(p => [p, planUsdPerMonth(p)])) as Record<PlanId, number>;
 
 // A Pro row with no plan recorded - every row written before the column, an
 // admin grant, and every row until the BoomFi webhook writes it (#861 Phase
@@ -220,8 +211,8 @@ export const PRO_PRICE_USD_PER_MONTH = PRO_PRICE_USD_PER_MONTH_BY_PLAN.monthly;
 /** The plan a subscription row records, or null when it records none. Anything
  *  other than the three names - null, a database without the column yet, a
  *  value nobody expected - is "not recorded", never a guess at one. */
-export function recordedPlan(v: unknown): CheckoutPlan | null {
-  return v === 'monthly' || v === 'annual' || v === 'fortnightly' ? v : null;
+export function recordedPlan(v: unknown): PlanId | null {
+  return typeof v === 'string' && (PLAN_IDS as readonly string[]).includes(v) ? (v as PlanId) : null;
 }
 
 /** Monthly revenue from one account, for the /ops margin. Free is $0. */
