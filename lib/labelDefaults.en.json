@@ -229,6 +229,7 @@
   "STRAT_OV_CHANNEL_BOTTOM": "Channel bottom",
   "STRAT_NOT_PREDICTIONS": "Signals, not predictions.",
   "STRAT_INVALIDATION": "Wrong if beyond {price}.",
+  "STRAT_NO_BOX_STOP_TOO_CLOSE": "No trade box: the stop is too close to the price to cover trading costs.",
   "STRAT_LIQ_NOTE": "Liquidation cluster near that level.",
   "STRAT_WATCHING": "Watching",
   "STRAT_LIQ_SWEEP_NAME": "Liquidity sweep + structure shift",

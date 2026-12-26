@@ -36,7 +36,8 @@ import { resumeAction } from '@/lib/chartResume';
 import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
 import { emaInk, lineInk, type EmaPeriod } from '@/lib/chartInk';
 import type { StrategyOverlay } from '@/lib/strategies/types';
-import { strategyCallFrom, callStatus, type ReadDrawing } from '@/lib/readOnChart';
+import { strategyCallFrom, callStatus, callTooClose, type ReadDrawing } from '@/lib/readOnChart';
+import { stopTooClose } from '@/lib/strategies/shared';
 import { dateLocale } from '@/lib/dateLocale';
 import HlBands from './HlBands';
 
@@ -3546,7 +3547,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     strategyOverlayIds.current = [];
     /* While the strategy's position box is shown its entry, stop and target are the box, so those three plain lines are left out (the box draws them with their prices). */
     const boxShown = strategyBoxName != null && !!strategyCallFrom(strategyOverlay);
-    const ov = boxShown && strategyOverlay ? { ...strategyOverlay, levels: strategyOverlay.levels.filter(l => l.labelKey !== 'STRAT_OV_ENTRY' && l.labelKey !== 'STRAT_OV_STOP' && l.labelKey !== 'STRAT_OV_TARGET') } : strategyOverlay;
+    /* Row 219: with the stop too close for a trade box, the plain Entry, Stop and Target lines are left out too, or the box's levels would stay as lines. */
+    const ov = (boxShown || callTooClose(strategyOverlay)) && strategyOverlay ? { ...strategyOverlay, levels: strategyOverlay.levels.filter(l => l.labelKey !== 'STRAT_OV_ENTRY' && l.labelKey !== 'STRAT_OV_STOP' && l.labelKey !== 'STRAT_OV_TARGET') } : strategyOverlay;
     if (!ov) return;
     const px = currencyPrefix(coinRef.current);
     /* THE CHART'S PRICE UNIT, NOT THE STRATEGY'S (QA drawings audit #1263, PEPE: 0 of ~190 cells had an overlay in view): a 1000x contract (1000PEPE, 1000BONK, 10000SATS...) is charted on the exchange's own scaled series on purpose (klinecharts' axis collapses at tiny values, see chartDisplaySymbol in lib/coins),
@@ -3970,6 +3972,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
      of AI calls - was shown no difference between that and a click that did not register.
      `DRAW_STRUCTURE_NONE` was written for this and had no render site in the repository. */
   const [dsNone, setDsNone] = useState(false);
+  /* Row 219: the channel setup box was left out because its stop is too close to cover trading costs; the Draw structure menu says so, so the button never seems to do nothing. */
+  const [dsBoxTooClose, setDsBoxTooClose] = useState(false);
   const proposalIds = useRef<string[]>([]);
 
   /* THE DRAW STRUCTURE MENU HAS AN OPEN STATE (#1263). It used to render whenever there was something to
@@ -3986,7 +3990,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
      effect empty the content without touching it), and aria-expanded must describe the screen. */
   const [dsMenuOpen, setDsMenuOpen] = useState(false);
   const dsWrapRef = useRef<HTMLDivElement>(null);
-  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone);
+  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone || dsBoxTooClose);
   useEffect(() => {
     if (!dsMenuShown) return;
     const onKey = (e: KeyboardEvent) => {
@@ -4034,7 +4038,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     boxIds.current.forEach(id => chart.removeOverlay({ id }));
     boxIds.current = [];
     chart.removeOverlay({ groupId: BOX_GROUP });
-    if (!dsClicked) return;
+    if (!dsClicked) { setDsBoxTooClose(false); return; }
     const list = chart.getDataList();
     if (!list || list.length < 60) return;
     const candles: OHLCV[] = list.map(b => ({ time: b.timestamp, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume ?? 0 }));
@@ -4042,6 +4046,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     if (res.verdict === 'wait' || res.signalTimestamp == null) return;
     const p = res.params as { entry: number; stop: number; target?: number; rr?: number };
     if (![p.entry, p.stop].every(Number.isFinite)) return;
+    const tooClose = stopTooClose(p.entry, p.stop);   // row 219: the rails are still drawn; the box is not
+    setDsBoxTooClose(tooClose);
     // The STRATEGY's own channel rails (what it measured), drawn with the box; whatever the model proposes is drawn as before. NOT when the picked Channel strategy already draws the same rails: both were drawn, so every "Channel top" / "Channel bottom" chip stood twice (PM 2026-12-24, 390 px picture).
     const strategyDrawsRails = !!strategyOverlay?.lines.some(l => l.labelKey === 'STRAT_OV_CHANNEL_TOP');
     for (const l of strategyDrawsRails ? [] : res.overlay?.lines ?? []) {
@@ -4064,7 +4070,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         extendData: { kind: l.type === 'resistance' ? 'supply' : 'demand', text: '' } });
     }
     const sameAsStrategyBox = !!strategyCall && Math.abs(strategyCall.entry - p.entry) <= Math.abs(p.entry) * 1e-9 && Math.abs(strategyCall.stop - p.stop) <= Math.abs(p.stop) * 1e-9;   // the strategy's own box already draws this call
-    if (!sameAsStrategyBox) create({ name: 'positionBox', groupId: BOX_GROUP, lock: true, zLevel: BOX_Z_LEVEL,
+    if (!sameAsStrategyBox && !tooClose) create({ name: 'positionBox', groupId: BOX_GROUP, lock: true, zLevel: BOX_Z_LEVEL,
       points: [{ timestamp: entryTs, value: p.entry }, { timestamp: entryTs, value: hasTarget ? p.target! : p.entry }, { timestamp: entryTs, value: p.stop }],
       extendData: {
         hasTarget,
@@ -4354,8 +4360,9 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   /* The Liq button exists only when there is something to turn on; the Hyperliquid bands and their "not available" line follow the same rule, so the line can never show with no button to switch it off. */
   const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
   /* The Draw structure menu's content and the chart labels' lines, shared by the toolbar's own menus and the phone's Layers list, so the two can never say different things. */
-  const dsMenuBody = (
-dsError
+  const dsMenuBody = (<>
+    {dsBoxTooClose && !dsError && <div className="klc-draw-item">{tl('STRAT_NO_BOX_STOP_TOO_CLOSE')}</div>}
+    {dsError
                   ? <div className="klc-draw-item">{dsError}</div>
                   : dsNone
                   /* NO "Discard all" ON THIS BRANCH. There is nothing to discard, and the
@@ -4396,8 +4403,8 @@ dsError
                       <button className="klc-draw-item klc-draw-clear" onClick={() => { clearProposals(); setDsMenuOpen(false); }}>
                         {tl('DRAW_STRUCTURE_CLEAR')}
                       </button>
-                    </>)
-  );
+                    </>)}
+  </>);
   const legendRows = (
 ([
                 ['R / S', 'CHART_LEGEND_SR'],
