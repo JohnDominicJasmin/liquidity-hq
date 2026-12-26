@@ -6,6 +6,7 @@
  *   L1 THE RUNNING CANDLE REACHES THE TARGET WHILE THE PAGE IS OPEN (a live candle update sent over the page's stream): "Target hit", grey, within 12 s     L2 it reaches the stop: "Stopped"     L3 it moves inside the range: no text     L4 after a hit the price comes back: the box stays "Target hit"     L5 one update touches both: "Stopped"
  *   Z1 AFTER SLEEP with a hit shown: tab hidden, clock +3 periods, the 3 new candles served, tab shown: the page holds exactly what the detector gives on those candles (the strategy says wait on a later candle, so no box and no stale "Target hit")     Z2 the same from an open box
  *   Z3 the same sleep with the TAB LEFT VISIBLE (the clock jumps, no visibilitychange event)     Z4 the DEFAULT BUY/SELL MARKS (no strategy picked) after the same sleep: the marks on the slept page = the marks of a fresh load of the same candles
+ *   Z5 A SHORT TAB SWITCH (hidden 5 s, no candle closed, no clock jump): no candle request leaves the page
  *   The detector keeps a call only while its verdict stands (it gives none a candle later for the strategies in the recordings), so a call lives inside the candle after its signal: the live cells L1-L5 are that candle, the sleep cells Z are what is left of it.
  * The page's own box (its anchor candle and its price levels) is compared with the detector's call in every cell: a status on another box would not count. Prints "[A6] ..." lines. */
 import { test, expect, type Page } from '@playwright/test';
@@ -157,6 +158,11 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
         delete MUT[`${p.sym}|${p.tf}`]; };
       await sleep('Z1 after a hit', true);
       await load(p, p.k); await statusIs('Z2 CONTROL open before sleep', p, 'open', 3000); await sleep('Z2 after sleep from open', false);
+      /* Z5: a short tab switch sends no candle request (the wake rule calls back only when a timer is overdue) */
+      { await load(p, p.k); const seen: string[] = []; const onReq = (rq: import('@playwright/test').Request) => { if (/\/api\/market\/(klines|kline-batch)|\/klines\?/.test(rq.url())) seen.push(new URL(rq.url()).pathname + new URL(rq.url()).search.slice(0, 60)); }; page.on('request', onReq);
+        await page.evaluate(() => { const w = window as unknown as { __vis: string }; w.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(5000);
+        await page.evaluate(() => { const w = window as unknown as { __vis: string }; w.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(8000); page.off('request', onReq);
+        say('Z5 short tab switch sends no candle request', seen.length === 0, `candle requests after the tab came back: ${seen.length} ${JSON.stringify(seen.slice(0, 3))}`); await statusIs('Z5 the box is unchanged', p, 'open', 2000); }
       await load(p, p.k); await statusIs('Z3 CONTROL open before sleep', p, 'open', 3000); await sleep('Z3 sleep with the tab left visible', false, false);
       await load(p, p.k); push(hitS()); await statusIs('L2 stop', p, 'stopped');
       await load(p, p.k); push(frame(p, o, Math.max(h, long ? tgt : stp), Math.min(l, long ? stp : tgt), cl)); await statusIs('L5 both', p, 'stopped');
