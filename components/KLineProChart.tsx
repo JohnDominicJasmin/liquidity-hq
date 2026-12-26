@@ -677,17 +677,33 @@ const PA_MAX = 6;
 // same offset until the underlying levels actually change.
 /* A STRATEGY / BOX LABEL NEVER SITS ON AN S/R TAG (QA #1263 on prod at 390 px, PM 2026-11-20: "Stop $85,692" drew over "S $85,692" one pixel apart, "Target" over "R $89,121", "Entry" 8 px from "R $87,659"). The S/R tags are right-aligned on their line (centre about 9 px above it); a label whose centre is within SR_TAG_APART_PX of a tag's centre is moved by that distance, away from the tag (up when level), up to three times, inside the pane. The price is never dropped. */
 const SR_TAG_APART_PX = 14;
-/** The centre y (px) of each visible S/R tag, from the prices the chart is drawing tags for. */
-function srTagCenters(chart: KChart | null, prices: number[]): number[] {
-  if (!chart || !prices.length) return [];
-  const out: number[] = [];
+/* THE S/R TAGS NEVER COVER EACH OTHER (PM's row, 2026-12-26, also on live). Their lift used to be worked out once, when the levels were set, in PRICE terms (2.5 % of the
+   spread), so after a zoom or a scroll two levels close on screen but not in price drew their tags on top of each other. Now every paint lays out all tags from where the lines
+   are drawn: from the bottom tag up, a tag sits 3 px above its line unless that would overlap the tag below it, then it sits just above that one. Every tag's figure runs the
+   same layout from the same prices, so they agree, and the other labels keep clear of the tags at their real places (srTagCenters). */
+const SR_TAG_H = 13;   // 9 px bold text plus 2 + 2 px padding
+function srTagLayout(chart: KChart | null, prices: number[]): Map<number, number> {
+  const out = new Map<number, number>();
+  if (!chart || !prices.length) return out;
+  const ys: Array<{ price: number; y: number }> = [];
   for (const price of prices) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const o = (chart as any).convertToPixel?.({ value: price }, { paneId: 'candle_pane' });
     const oy = Array.isArray(o) ? o[0]?.y : o?.y;
-    if (typeof oy === 'number' && isFinite(oy)) out.push(oy - 9);
+    if (typeof oy === 'number' && isFinite(oy)) ys.push({ price, y: oy });
+  }
+  ys.sort((a, b) => b.y - a.y || a.price - b.price);   // bottom of the screen first
+  let topOfBelow = Infinity;
+  for (const { price, y } of ys) {
+    const base = Math.min(y - 3, topOfBelow - 1);   // the tag's bottom edge (text baseline 'bottom')
+    out.set(price, base);
+    topOfBelow = base - SR_TAG_H;
   }
   return out;
+}
+/** The centre y (px) of each visible S/R tag, at the place the layout above draws it. */
+function srTagCenters(chart: KChart | null, prices: number[]): number[] {
+  return [...srTagLayout(chart, prices).values()].map(base => base - SR_TAG_H / 2);
 }
 /** THE BOX'S TEXTS ARE PAINTED LAST (klinecharts: a higher zLevel paints on top, the default is 0). The structure overlay's own chips ("Channel top", "Channel bottom") and the rails' labels sit near the right end of the chart, where the box's labels are; on a phone they covered "E" and "S", the entry and the stop of the trade. The box texts have an opaque background of their own now, so on top they cover a chip instead of being covered. */
 const BOX_Z_LEVEL = 50;
@@ -1841,7 +1857,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                                    document.documentElement.getAttribute('data-theme') !== 'light');
             const color = ink.bg;
             const rightX = (bounding?.width ?? 9999);
-            const labelY = y - 3 - (labelYOffset ?? 0);
+            const labelY = srTagLayout(chartRef.current, srTagPricesRef.current).get(price) ?? (y - 3 - (labelYOffset ?? 0));
             return [
               {
                 type: 'line',
