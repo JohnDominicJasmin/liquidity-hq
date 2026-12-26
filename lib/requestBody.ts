@@ -34,6 +34,7 @@ export const BODY_CAPS = {
   aiShort: 32_768,           // strategy-research description (4000 chars)
   aiThesis: 65_536,          // thesis 4000 + 20 assumptions of 500
   aiPine: 131_072,           // description 4000 + analysis 20000 chars
+  telegramRestore: 4_096,    // { restore }: a sealed value of a few hundred bytes (lib/telegramRestore.ts refuses over 1 KB)
 } as const;
 
 /** Reads and parses a JSON body with a size cap. `tooLarge` when over the cap (declared or streamed); `value` is null when the body is empty or not valid JSON. */

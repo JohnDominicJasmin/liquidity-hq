@@ -15,7 +15,7 @@ const t = (key: string, vars?: Record<string, string | number>) => (vars ? `${ke
 const say = (status: number, code?: string) => alertErrorText(t, status, code, 'ALERTS_ADD_ALERT_FAILED');
 const CODES: Record<string, string> = {
   PRO_REQUIRED: 'ALERTS_PRICE_LOCKED_DESC', COIN_NOT_COVERED: 'ARENA_ALERT_MAIN_COINS_ONLY', ALERT_LIMIT: `ALERTS_ERR_LIMIT {"max":${ACTIVE_ALERT_CAP}}`,
-  TOO_LONG: 'ALERTS_ERR_NOTE_TOO_LONG', INVALID_INPUT: 'ALERTS_ERR_INVALID',
+  TOO_LONG: 'ALERTS_ERR_NOTE_TOO_LONG', INVALID_INPUT: 'ALERTS_ERR_INVALID', NOT_RESTORABLE: 'UNDO_FAILED',   // #3625: the Undo of a delete could not put the row back
 };
 
 test('E1. codes and 401 pick their labels', () => {
