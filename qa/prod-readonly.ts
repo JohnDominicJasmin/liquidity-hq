@@ -202,6 +202,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-gate-a1': 'picks every strategy on a runner build with recorded real candles served from fixture files and compares the chart marks with the detector run in node; signs in as the A fixture; dispatch-only',
   'arena-strategy-marks-3596': 'picks every strategy on a runner build with the QA chart seam and synthetic candles, signs in as the A fixture, takes the owner pictures; dispatch-only',
   'nav-windows': 'V5, V6 and V7 of the navigation cases (Arena tab, coin picker, windows closed by Back) on a runner build: signs in as the A and B fixtures and drives pages; no server write, never run on production.',
+  'verdict-loading-3632': 'signs in as the A fixture and holds the candle reads through a page route on the throwaway local database (a dev-project account that does not exist on production); local-database runs only.',
   'maintenance-race-3619': 'P5a on a runner build: holds a market read, stubs the config answer as maintenance, releases the read and counts what the app asks next; read-only, the answers are stubbed, dispatch-only',
   'nav-v-cases': 'the owner navigation cases V1-V12, P1-P5 and the maintenance controls on a runner build: signs in as the A and B fixtures and drives pages; read-only on the server (the config answer is stubbed); dispatch-only',
   'site-sweep-app-free': 'the whole-site sweep as the Free fixture account: there is no such account on production',
