@@ -9,6 +9,8 @@
  *   Z5 A SHORT TAB SWITCH (hidden 5 s, no candle closed, no clock jump): no candle request leaves the page
  *   The detector keeps a call only while its verdict stands (it gives none a candle later for the strategies in the recordings), so a call lives inside the candle after its signal: the live cells L1-L5 are that candle, the sleep cells Z are what is left of it.
  * The page's own box (its anchor candle and its price levels) is compared with the detector's call in every cell: a status on another box would not count. Prints "[A6] ..." lines. */
+import { stopTooClose } from '../../lib/strategies/shared';
+let tooClose = 0;
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { clearSavedStrategyOfA } from './_accountState';
@@ -55,7 +57,7 @@ function callAt(id: string, coin: string, sym: string, tf: string, kLast: number
   let ov; try { ov = withWatchedDrawing(def, def.detect(use, cx), use, cx).overlay; } catch { return null; }
   if (!ov?.marker) return null; const at = (key: string) => { const l = ov!.levels.find((x: { labelKey: string }) => x.labelKey === key); return l && Number.isFinite(l.price) ? l.price : null; };
   const entry = at('STRAT_OV_ENTRY'), stop = at('STRAT_OV_STOP'), target = at('STRAT_OV_TARGET');
-  if (entry == null || stop == null || target == null || entry === stop) return null; return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target };
+  if (entry == null || stop == null || target == null || entry === stop) return null; if (stopTooClose(entry, stop)) { tooClose++; return null; }   /* #3650: a call whose stop is within 0.30 % of its entry has no box on the page, so it cannot be a cell of this gate */ return { ts: ov.marker.ts, dir: ov.marker.dir, entry, stop, target };
 }
 /** the written rule on the candles after the signal candle (rows up to and including kLast) */
 function statusOf(call: Call, rows: Row[], kLast: number): 'open' | 'target' | 'stopped' {
@@ -86,7 +88,7 @@ const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_
 const IVB: Record<string, string> = { '1h': '60', '4h': '240', '15m': '15' };
 
 test('A6: the box status on a live candle, a closing candle and after sleep', async ({ browser }) => {
-  const want = plan(); console.log(`[A6] plan: ${JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v && { id: v.id, coin: v.coin, tf: v.tf, k: v.k, status: v.status }])))}`);
+  const want = plan(); console.log(`[A6] calls left out because their stop is within 0.30 % of the entry (no box since #3650): ${tooClose}`); console.log(`[A6] plan: ${JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v && { id: v.id, coin: v.coin, tf: v.tf, k: v.k, status: v.status }])))}`);
   const bad: string[] = []; const say = (c: string, ok: boolean, what: string) => { console.log(`[A6] ${c}: ${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) bad.push(`${c}: ${what}`); };
   for (const k of Object.keys(want)) if (!want[k]) say(`${k} CONTROL`, false, 'no cell of this kind exists in the recordings (see the plan line)');
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
