@@ -53,11 +53,11 @@ export function oiLabelExpired(answeredAt: number | undefined, now: number): boo
   return answeredAt !== undefined && Number.isFinite(answeredAt) && now - answeredAt >= OI_LABEL_MAX_AGE_MS;
 }
 
-/** True when the history holds no reading younger than OI_LABEL_MAX_AGE_MS: nothing in it can become a baseline soon, so the first load's seed is
- *  read again instead of waiting up to an hour for the poll to build one. */
-export function historyTooOld(hist: readonly OiReading[] | undefined, now: number): boolean {
-  if (!hist || hist.length === 0) return true;
-  return now - hist[hist.length - 1].t >= OI_LABEL_MAX_AGE_MS;
+/** True when the history holds no reading about an hour old (pickBaseline gives null), so the poll cannot answer now; the first load's read is then
+ *  run again instead of waiting up to an hour for the poll to build a baseline. Asked this way, not "is the newest reading young": after a two-hour
+ *  sleep the poll that was due can add one fresh reading first, and the history still has nothing an hour old. */
+export function noHourOldReading(hist: readonly OiReading[] | undefined, now: number): boolean {
+  return !hist || pickBaseline(hist, now) === null;
 }
 
 /** A reading the trend can use: a time, open interest in CONTRACTS above zero, and a price above zero. */

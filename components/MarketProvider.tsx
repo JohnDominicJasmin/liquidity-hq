@@ -14,7 +14,7 @@ import type { RealYield } from '@/lib/realYield';
 import { detectPatterns } from '@/lib/patterns';
 import { getAuthToken, getSupabase } from '@/lib/supabase';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
-import { liveOiTrend, bootstrapReadings, bootstrapHistory, trendBetween, oiLabelExpired, historyTooOld, OI_LABEL_MAX_AGE_MS, type OiReading } from '@/lib/oiTrendWindow';
+import { liveOiTrend, bootstrapReadings, bootstrapHistory, trendBetween, oiLabelExpired, noHourOldReading, OI_LABEL_MAX_AGE_MS, type OiReading } from '@/lib/oiTrendWindow';
 import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exchangeFailover';
 import { dropSocket, onPageResume, socketNeedsReconnect } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
@@ -2059,20 +2059,29 @@ export default function MarketProvider(
        when it finds a reading about an hour old; a laptop that slept or tickers that kept failing have none, and the old label stayed on the page as
        current. This sweep runs on its own timer, outside the tickers' success path, so a failed read clears it too; the page then shows its usual
        empty / measuring state. On a resume whose history is too old to give a baseline soon, the bootstrap runs again, at most once per 20 minutes. */
+    /* The first-load read again, when the page is visible, the last one is at least 20 minutes ago, and some coin has no reading about an hour old. */
+    const oiRebootstrapIfNeeded = () => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - oiBootstrapAtRef.current < OI_LABEL_MAX_AGE_MS) return;
+      if (Object.keys(BYBIT_SYMS).some((c) => noHourOldReading(oiHistRef.current[c as CoinId], now))) bootstrapOITrend();
+    };
     const oiLabelSweep = () => {
       const now = Date.now();
+      let cleared = false;
       for (const [coin, at] of Object.entries(oiAnsweredAtRef.current)) {
         if (!oiLabelExpired(at, now)) continue;
         delete oiAnsweredAtRef.current[coin as CoinId];
         updateCoin(coin as CoinId, { oiTrend: null, oiTrendAnswered: false });
+        cleared = true;
       }
+      /* A label just cleared on a page in front (a laptop that woke with no visibility change) reads the hour again now, instead of waiting for a resume. */
+      if (cleared) oiRebootstrapIfNeeded();
     };
     const oiSweepTimer = setInterval(oiLabelSweep, 60_000);
     const offOiResume = onPageResume(() => {
       oiLabelSweep();
-      const now = Date.now();
-      if (now - oiBootstrapAtRef.current < OI_LABEL_MAX_AGE_MS) return;
-      if (Object.keys(BYBIT_SYMS).some((c) => historyTooOld(oiHistRef.current[c as CoinId], now))) bootstrapOITrend();
+      oiRebootstrapIfNeeded();
     });
     const offCatchUpOnline = onBackOnline(() => {
       if (document.hidden) return;
