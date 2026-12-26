@@ -1,6 +1,6 @@
 'use client';
-import { useState, useEffect, useMemo, useContext } from 'react';
-import { ServerHolidaysContext } from '@/components/ServerHolidays';
+import { useState, useEffect, useLayoutEffect, useMemo, useContext } from 'react';
+import { ServerClockContext } from '@/components/ServerClock';
 import { trText } from '@/lib/marketReadText';
 import { getCurrentWindow, isDead, getActiveHolidays, type Window as SessionWindow } from '@/lib/session';
 import { withAlpha } from '@/lib/color';
@@ -52,13 +52,17 @@ export default function SessionCountdown() {
   // element exists at all, so it can't fix this class of mismatch.
   const [mounted, setMounted] = useState(false);
   /* Row 188: the server's clock for the first frame (/briefing): the card's first render uses the SERVER's time (never the browser's own clock, so React sees the same HTML) and draws the running card itself, so its height does not change when the clock starts. Null elsewhere (/hours): the held copy below, as before. */
-  const server = useContext(ServerHolidaysContext);
-  const [nowMs, setNowMs] = useState(() => server?.now ?? Date.now());
-  const live = mounted || server != null;
+  const serverNow = useContext(ServerClockContext);
+  const [nowMs, setNowMs] = useState(() => serverNow ?? Date.now());
+  const live = mounted || serverNow != null;
 
-  useEffect(() => {
+  /* The browser's clock takes over BEFORE the first paint (PM, 26 Dec): a layout reused from the router's cache can carry a server time an hour old,
+     and correcting it after the paint would show the wrong session for one frame. The ticking stays in the effect below. */
+  useLayoutEffect(() => {
     setMounted(true);
-    setNowMs(Date.now());   // the browser's clock takes over at once (a page opened past midnight UTC corrects itself)
+    setNowMs(Date.now());
+  }, []);
+  useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);

@@ -5,8 +5,7 @@ import LabelsSeed from '@/components/LabelsSeed';
 import { resolveOfferedLocale } from '@/lib/locales';
 import { getLabels } from '@/lib/labelsServer';
 import DEFAULT_EN_LABELS from '@/lib/labelDefaults.en.json';
-import ServerHolidays from '@/components/ServerHolidays';
-import { getActiveHolidays } from '@/lib/session';
+import ServerClock from '@/components/ServerClock';
 
 export const metadata: Metadata = { title: 'Morning Briefing', robots: NOINDEX_APP_PAGE };
 
@@ -18,17 +17,16 @@ const SEED_WAIT_MS = 600;
    indexable text (NOINDEX), so it gives up no shared edge cache. English visitors (no cookie) get the page exactly as before. */
 export default async function BriefingLayout({ children }: { children: React.ReactNode }) {
   const locale = resolveOfferedLocale((await cookies()).get('lhq_lang')?.value);
-  /* Row 188: today's market holidays at the request, so the session card draws its first frame (holiday row included) from the server's clock (components/ServerHolidays.tsx). */
+  /* Row 188: the request's time, so the session card draws its first frame (the running card, holiday row included) from the server's clock (components/ServerClock.tsx). */
   const now = Date.now();
-  const holidays = getActiveHolidays(new Date(now));
-  if (locale === 'en') return <ServerHolidays now={now} holidays={holidays}>{children}</ServerHolidays>;
+  if (locale === 'en') return <ServerClock now={now}>{children}</ServerClock>;
   const table = await Promise.race([
     getLabels(locale).then(r => (r.state === 'failed' ? null : r.data)).catch(() => null),
     new Promise<null>(resolve => setTimeout(() => resolve(null), SEED_WAIT_MS)),
   ]);
-  if (!table) return <ServerHolidays now={now} holidays={holidays}>{children}</ServerHolidays>;
+  if (!table) return <ServerClock now={now}>{children}</ServerClock>;
   // Only the keys that differ from the English defaults travel in the page (LabelsSeed layers them over those defaults).
   const en = DEFAULT_EN_LABELS as Record<string, string>;
   const diff = Object.fromEntries(Object.entries(table).filter(([k, v]) => en[k] !== v));
-  return <ServerHolidays now={now} holidays={holidays}><LabelsSeed locale={locale} labels={diff}>{children}</LabelsSeed></ServerHolidays>;
+  return <ServerClock now={now}><LabelsSeed locale={locale} labels={diff}>{children}</LabelsSeed></ServerClock>;
 }
