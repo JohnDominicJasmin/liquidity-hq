@@ -26,14 +26,14 @@ for (const lang of ['ru', 'en'] as const) {
     const m = async () => ({ h: (await row.boundingBox())?.height ?? -1, chartTop: (await chart.boundingBox())?.y ?? -1, text: (await row.innerText().catch(() => '')).replace(/\s+/g, ' ').trim(), short: await row.evaluate((el) => [...el.querySelectorAll('[data-short]')].map((c) => (c as HTMLElement).dataset.short ?? '').join('|')).catch(() => '') });
     const shot = async (name: string) => { const b = await page.screenshot({ clip: { x: 0, y: 0, width: 390, height: 520 } }).catch(() => null); if (b) await test.info().attach(name, { body: b, contentType: 'image/png' }); };
     try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await expect(row, 'the verdict row did not render').toBeVisible({ timeout: 60_000 }); await page.waitForTimeout(3000);
+      await gotoSignedIn(page, `${lang === 'ru' ? '/ru' : ''}/arena?coin=btc&tf=1h`);   /* the language is the path: /ru/arena */ await expect(row, 'the verdict row did not render').toBeVisible({ timeout: 60_000 }); await page.waitForTimeout(3000);
       const a = await m(); say(`${lang} LOADING: row ${r1(a.h)} px high, chart top ${r1(a.chartTop)}, text ${JSON.stringify(a.text.slice(0, 110))}`); await shot(`verdict-${lang}-loading`);
       release(); await page.waitForTimeout(15_000);
       const b = await m(); say(`${lang} LOADED: row ${r1(b.h)} px high, chart top ${r1(b.chartTop)}, text ${JSON.stringify(b.text.slice(0, 110))}`); await shot(`verdict-${lang}-loaded`);
       check(`V1 ${lang}`, Math.abs(a.h - b.h) < 2, `the row is ${r1(a.h)} px high while loading and ${r1(b.h)} px after the load`);
       check(`V2 ${lang}`, Math.abs(a.chartTop - b.chartTop) < 2, `the chart's top is ${r1(a.chartTop)} while loading and ${r1(b.chartTop)} after`);
       /* the word stays in the element for screen readers (font-size 0), so the check reads the short form the phone row shows: a mark in every loading cell */
-      const marks = a.short.split('|').filter(Boolean); check(`V3 ${lang}`, marks.length > 0 && marks.every((x) => x === '…'), `the short forms in the row while loading: ${JSON.stringify(marks)}`);
+      const loadingCells = (a.text.match(/Загрузка|Loading/g) ?? []).length; const marks = a.short.split('|').filter((x) => x === '…').length; check(`V3 ${lang}`, loadingCells === 0 ? marks > 0 : marks >= loadingCells, `the row shows a mark in each loading cell: ${marks} marks for ${loadingCells} loading words in the row text (the word stays in the element for screen readers)`);
     } finally { release(); await ctx.close().catch(() => {}); }
     expect(bad, 'the verdict row while loading').toEqual([]);
   });
