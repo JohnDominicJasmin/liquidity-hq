@@ -894,6 +894,17 @@ much work was left.
    silently. Severity (high / medium / low) is set by PM and changed only by the owner.
 8. **Before telling the owner "done", "finished" or "N left", PM runs the count and quotes its
    total.** If the count was not run in that turn, the sentence is not said.
+9. **Before an issue closes, every item in it is proven to work, the ticked ones too** (owner,
+   2026-12-25: *"no shortcuts"*, passed on by the PM session he told it to). A tick is a claim.
+   Each item names its proof: what was checked, where, and by whom. "Merged" or "Dev says done"
+   is not proof. QA proves the behaviour, PM reads QA's evidence itself. An item that is not live
+   or does not work is unticked and counts as pending again.
+10. **No item is closed, moved or relabelled to make the number smaller.** An item that moves to
+    another tracker stays open there, and the old box names the place.
+11. **A PR that carries part of a plan names in its body the items it leaves out**, and they go
+    back on the list the same hour. Before each release PM matches every planned item to its
+    commit and its files on `qa`. On 2026-12-25 fourteen fixes were marked "built" and were not in
+    the code: the PR that was planned to hold them had merged without them, and nobody compared.
 
 ## 29. THE UI AVOID LIST (SET 2026-12-07)
 
@@ -980,6 +991,17 @@ yes, or asks for changes, on that mockup. Only then does Dev build it, to match 
 - A mockup keeps today's information on screen unless the owner asks for less. The avoid list (rule 29)
   changes how things look, it is not a reason to hide content behind a button.
 - Built without an approved mockup: it is reverted, not shipped.
+
+### 31a. NO DESIGN WORK AT ALL UNTIL THE OWNER ASKS FOR IT (SET 2026-12-25)
+
+> *"Put that in your instructions. You have no approval to make a design until I say so."* (owner, 2026-12-25, spoken in Taglish, translated)
+
+He had asked for Buy and Sell signals that are accurate and adapt. PM answered with pictures of a new Arena panel nobody asked for.
+
+- PM, Dev and QA start no design, mockup, picture of a new look or redesign unless the owner has asked for that design in his own words.
+- A request about behaviour, accuracy or a bug is built inside the screen as it looks today. It is not a request for a new look.
+- If the work cannot be done without changing the look, PM says so in one line and waits. No picture is made first.
+- When he does ask for a design, rule 31 above applies: he sees it and says yes before anything is built.
 
 ## 32. RELEASE IN BIG BATCHES, NOT A STREAM OF SMALL ONES (SET 2026-12-09)
 
