@@ -27,6 +27,21 @@ export function nearestLevel(prices: readonly number[], entry: number, dir: 'lon
   return c.length ? c[0] : null;
 }
 
+/* ROW 219: NO TRADE BOX WHEN THE STOP IS TOO CLOSE. Trading costs take a third of the risk or more when the stop is this close to the entry, so the
+   call (Buy or Sell) stays, but no box, no entry/stop/target lines and no levels in the call box or the AI read are shown for it. One rule, used
+   everywhere: the chart's position box and its plain lines, the call box, the channel "Draw setup" box and the AI read's input. The strategies log
+   records every call with its levels, unchanged. */
+/** The round-trip trading cost as a share of the price (0.10 %). */
+export const TRADE_COST_PCT = 0.001;
+/** Too close when the stop is within three times the trading cost of the entry: the cost is then a third of the risk or more. */
+export const STOP_TOO_CLOSE_PCT = 3 * TRADE_COST_PCT;
+/** True when the stop is too close to the entry for a trade box (the exact edge counts as too close). A missing, zero, negative or non-finite
+ *  entry or stop is NOT too close: those keep today's behaviour. Relative, so a coin with a very small price is judged the same way. */
+export function stopTooClose(entry: unknown, stop: unknown): boolean {
+  if (typeof entry !== 'number' || typeof stop !== 'number' || !Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || stop <= 0) return false;
+  return Math.abs(entry - stop) / entry <= STOP_TOO_CLOSE_PCT + 1e-12;   // the tolerance keeps the edge on the edge despite floating point (100 to 100.3 is 0.0030000000000001137)
+}
+
 export const rr = (entry: number, stop: number, target: number | null): number | null =>
   target == null || entry === stop ? null : Math.round((Math.abs(target - entry) / Math.abs(entry - stop)) * 10) / 10;
 
