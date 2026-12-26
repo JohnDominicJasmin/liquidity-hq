@@ -12,6 +12,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence, isPaidAiPath, assertNoUnstubbedPaidAi } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
+import { expectOneRow } from './_oneRow';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
@@ -98,7 +99,7 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
       await expect(page.locator('[data-arena-part="coin-grade-line"]').first(), 'Health is missing from the small line').toBeVisible(); expect(st.h, `the small line is ${st.h} px tall: more than one line`).toBeLessThanOrEqual(36);
       // the toolbar: one row, one selected timeframe, More, Layers, Fullscreen; Layers opens the Strategy tab
       const bar = page.locator('[data-arena-part="chart-controls"]').first();
-      expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the chart toolbar wraps to more than one row').toBeLessThanOrEqual(56);
+      await expectOneRow(bar, 'the chart toolbar wraps to more than one row');
       const looksOn = await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|30m|1h|2h|4h|1d|1w|1M|More)/.test(t)));
       expect(looksOn.length, `${looksOn.length} timeframe buttons look selected: ${JSON.stringify(looksOn)}`).toBe(1);
       await expect(bar.locator('.klc-more-btn'), 'More is missing').toBeVisible(); await expect(bar.locator('.klc-layers-btn'), 'Layers is missing').toBeVisible(); await expect(bar.locator('.klc-fullscreen-btn').first(), 'Fullscreen is missing').toBeVisible();   /* #3570: up to 640 px the button is an icon and its words (.klc-fs-text) are hidden */
@@ -183,7 +184,7 @@ for (const who of WHOS) for (const w of [390, 430, 500]) if ((!process.env.AUDIT
     for (const want of ['1m', '5m', '15m', '1h', '4h', '1d']) { const x = shown.find((s) => s.t === want); expect(x, `${want} is not drawn in the toolbar at ${w} px (drawn: ${JSON.stringify(names)})`).toBeTruthy(); expect(x!.left, `${want} starts off the left edge`).toBeGreaterThanOrEqual(0); expect(x!.right, `${want} ends past the right edge (${x!.right} > ${w})`).toBeLessThanOrEqual(w); }
     for (const re of [/^More/, /Layers/, /Fullscreen/]) expect(shown.some((s) => re.test(s.t) && s.right <= w && s.left >= 0), `${re} is not on screen at ${w} px (drawn: ${JSON.stringify(names)})`).toBe(true);
     for (const re of [/^EMA ribbon/i, /^RSI/i, /^S\/R/i, /^Structure/i]) expect(shown.some((s) => re.test(s.t)), `${re} is drawn in the phone toolbar at ${w} px (drawn: ${JSON.stringify(names)})`).toBe(false);
-    expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the toolbar is more than one row').toBeLessThanOrEqual(56);
+    await expectOneRow(bar, 'the toolbar is more than one row');
     const tf = bar.locator('.klc-tf-btn', { hasText: /^1h$/ }).first(); await tf.click({ timeout: 8_000 }); await page.waitForTimeout(1500);
     expect(await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|1h|2h|4h|1d|1w|1M)$/.test(t))), 'after a real tap on 1h only 1h looks selected').toEqual(['1h']);
   } finally { await ctx.close().catch(() => {}); }
