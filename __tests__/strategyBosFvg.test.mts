@@ -199,7 +199,8 @@ const defaults: Record<string, string> = JSON.parse(read('lib/labelDefaults.en.j
 const KEYS = ['STRAT_BOS_FVG_NAME', 'STRAT_BOS_FVG_DESC', 'STRAT_BOS_FVG_BUY', 'STRAT_BOS_FVG_SELL', 'STRAT_BOS_FVG_WAIT', 'STRAT_TIP_BOS_FVG', 'STRAT_OV_BOS'];
 
 test('r1. the id appears exactly once in the registry, once in the strategy groups (Price action, after fvg) and once in the tips map; an unknown id is treated as none', () => {
-  assert.equal(STRATEGIES.filter((s) => s.id === 'bos_fvg').length, 1); assert.ok(STRATEGY_IDS.has('bos_fvg')); assert.equal(findStrategy('bos_fvg'), BOS_FVG);
+  assert.equal(STRATEGIES.filter((s) => s.id === 'bos_fvg').length, 1); assert.ok(STRATEGY_IDS.has('bos_fvg')); /* RE-ANCHORED (#3659): the registry holds each strategy inside the chase guard (lib/strategies/chaseGate.ts withChaseGuard), so the entry is no longer the same object as BOS_FVG: it is the same strategy (every field but detect and reasonKeyFor), found once, and the guard is what answers detect (lateMarks3659 C5 proves every entry is wrapped). */
+  const reg = findStrategy('bos_fvg')!; assert.equal(reg, STRATEGIES.find((s) => s.id === 'bos_fvg')); assert.deepEqual({ ...reg, detect: null, reasonKeyFor: null }, { ...BOS_FVG, detect: null, reasonKeyFor: null }); assert.notEqual(reg.detect, BOS_FVG.detect, 'the registry entry is wrapped');
   const inGroups = STRATEGY_GROUPS.filter((g) => g.ids.includes('bos_fvg')); assert.deepEqual(inGroups.map((g) => g.id), ['price']);
   assert.equal(STRATEGY_GROUPS.flatMap((g) => [...g.ids]).filter((id) => id === 'bos_fvg').length, 1);
   const price = STRATEGY_GROUPS.find((g) => g.id === 'price')!; assert.equal(price.ids[price.ids.indexOf('fvg') + 1], 'bos_fvg');
