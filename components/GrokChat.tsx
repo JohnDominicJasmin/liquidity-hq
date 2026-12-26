@@ -580,11 +580,12 @@ export default function GrokChat() {
            False or missing (a refund that failed) keeps the plain fallback below, never a promise. */
         if (j?.code === 'UPSTREAM_FAILED' && j?.refunded === true) throw new LocalizedError(t('AI_ERR_UNAVAILABLE'));
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
-        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED'));
+        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED', j?.refunded === true));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
       /* The server answers an empty or cut-off reply with an error (and hands the use back), so a 200 without text is not shown as an answer. */
-      if (typeof j.text !== 'string' || !j.text) throw new LocalizedError(t('API_ERR_EMPTY_ANSWER'));
+      /* Row 215: a 200 without text is a reply the server counted (an empty one is answered as an error with the use given back), so the plain line, no promise. */
+      if (typeof j.text !== 'string' || !j.text) throw new LocalizedError(t('CHAT_NOT_ANSWERED'));
       const reply: string = j.text;
       /* A cut-off answer is shown with a line saying so (it counts as a use: the trader got content). */
       const shown: string = j.cutShort === true ? `${reply}\n\n${t('CHAT_ANSWER_CUT_SHORT')}` : reply;

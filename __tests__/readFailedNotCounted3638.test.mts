@@ -35,7 +35,8 @@ test('N2. Chat: "nothing was charged" only when the server says the use came bac
   assert.equal(hits({ code: 'OTHER', refunded: true }), false, 'another code never takes this line'); assert.equal(hits(null), false, 'no body');
   const line503 = (j: unknown) => new Function('j', 't', `return ${t503};`)(j, (k: string) => k) as string;
   assert.equal(line503({ refunded: true }), 'AI_ERR_UNAVAILABLE'); assert.equal(line503({ refunded: false }), 'AI_ERR_UNAVAILABLE_PLAIN'); assert.equal(line503({}), 'AI_ERR_UNAVAILABLE_PLAIN'); assert.equal(line503(null), 'AI_ERR_UNAVAILABLE_PLAIN');
-  assert.ok(chat.indexOf("j?.code === 'UPSTREAM_FAILED' && j?.refunded === true") < chat.indexOf("apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED')"), 'the refunded line comes before the plain fallback');
+  /* RE-ANCHORED for #3642: the fallback mapper also takes the refunded flag (sixth argument) */
+  assert.ok(chat.indexOf("j?.code === 'UPSTREAM_FAILED' && j?.refunded === true") < chat.indexOf("apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED', j?.refunded === true)"), 'the refunded line comes before the plain fallback (which gets the flag)');
 });
 
 test('N3. the chat route\'s xAI-refused 502 says whether the use really came back', () => {
