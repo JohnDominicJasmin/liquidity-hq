@@ -5,10 +5,12 @@
  *   S1 open: no text, not grey     S2 target: "Target hit", grey     S3 stopped: "Stopped", grey     S4 one candle touches both: "Stopped"      (page loaded with the chosen candle running)
  *   L1 THE RUNNING CANDLE REACHES THE TARGET WHILE THE PAGE IS OPEN (a live candle update sent over the page's stream): "Target hit", grey, within 12 s     L2 it reaches the stop: "Stopped"     L3 it moves inside the range: no text     L4 after a hit the price comes back: the box stays "Target hit"     L5 one update touches both: "Stopped"
  *   Z1 AFTER SLEEP with a hit shown: tab hidden, clock +3 periods, the 3 new candles served, tab shown: the page holds exactly what the detector gives on those candles (the strategy says wait on a later candle, so no box and no stale "Target hit")     Z2 the same from an open box
+ *   Z3 the same sleep with the TAB LEFT VISIBLE (the clock jumps, no visibilitychange event)     Z4 the DEFAULT BUY/SELL MARKS (no strategy picked) after the same sleep: the marks on the slept page = the marks of a fresh load of the same candles
  *   The detector keeps a call only while its verdict stands (it gives none a candle later for the strategies in the recordings), so a call lives inside the candle after its signal: the live cells L1-L5 are that candle, the sleep cells Z are what is left of it.
  * The page's own box (its anchor candle and its price levels) is compared with the detector's call in every cell: a status on another box would not count. Prints "[A6] ..." lines. */
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
+import { clearSavedStrategyOfA } from './_accountState';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { findStrategy } from '../../lib/strategies/index.ts';
@@ -109,6 +111,8 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
   await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
   await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
 
+  /* pictures go into the run's report (attachments), not into a path */
+  const shot = async (name: string) => { const b = await page.locator('[data-arena-part="chart"]').first().screenshot().catch(() => null); if (b) await test.info().attach(name, { body: b, contentType: 'image/png' }); };
   const read = async () => { const s = (await snap(page))!; const box = s.overlays.filter((o) => o.name === 'positionBox' && o.extendData && 'status' in o.extendData); const b = box[0]; const pts = b?.points ?? [];
     return { n: box.length, status: b?.extendData?.status ?? null, grey: b?.extendData?.grey ?? null, anchor: pts[0]?.timestamp ?? null, e: pts[0]?.value ?? null, tg: pts[1]?.value ?? null, st: pts[2]?.value ?? null, lastBar: s.candles.at(-1) }; };
   const wantTxt = (s: 'open' | 'target' | 'stopped') => (s === 'open' ? '' : TXT[s]);
@@ -136,25 +140,44 @@ test('A6: the box status on a live candle, a closing candle and after sleep', as
       await load(p, p.k); push(hitT()); await statusIs('L1 target', p, 'target');
       push(frame(p, o, long ? Math.max(h, tgt) : h, long ? l : Math.min(l, tgt), (o + cl) / 2)); await page.waitForTimeout(8000); await statusIs('L4 price came back', p, 'target', 2000);
       /* Z1: a hit is shown; sleep 3 periods; the page must hold what the detector gives on the 3 new candles */
-      const tfMs = TF_MS[p.tf]; const sleep = async (cell: string, hit: boolean) => { const k2 = p.k + 3;
+      const tfMs = TF_MS[p.tf]; const sleep = async (cell: string, hit: boolean, events = true) => { const k2 = p.k + 3;
         /* what the exchange serves after the sleep: candle k as it FINALLY was. A hit that came over the stream is in that candle's final high / low, so the served candle k carries it (the first run served the unhit recording and the page, rightly, saw no hit) */
         if (hit) { const rows2 = REC[p.sym][p.tf].map((x) => [...x] as Row); const r1 = rows2[p.k]; if (long) r1[2] = String(Math.max(+r1[2], tgt)); else r1[3] = String(Math.min(+r1[3], tgt)); MUT[`${p.sym}|${p.tf}`] = rows2; } const sh2 = periodStart(tfMs) + 3 * tfMs - REC[p.sym][p.tf][k2][0]; const exp = callAt(p.id, p.coin, p.sym, p.tf, k2);
-        await page.evaluate(() => { const w = window as unknown as { __vis: string }; w.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(1500); cur = { sym: p.sym, tf: p.tf, last: k2, sh: sh2 };
-        await page.evaluate((ms) => { const w = window as unknown as { __skew: number; __vis: string }; w.__skew += ms; w.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }, 3 * tfMs); await page.waitForTimeout(15_000);
+        if (events) { await page.evaluate(() => { const w = window as unknown as { __vis: string }; w.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(1500); } cur = { sym: p.sym, tf: p.tf, last: k2, sh: sh2 };
+        await page.evaluate(([ms, ev]) => { const w = window as unknown as { __skew: number; __vis: string }; w.__skew += ms as number; w.__vis = 'visible'; if (ev) document.dispatchEvent(new Event('visibilitychange')); }, [3 * tfMs, events] as const); await page.waitForTimeout(15_000);
         const v = await read(); const lastBar = v.lastBar?.timestamp ?? null; say(`${cell} CONTROL candles arrived`, lastBar === REC[p.sym][p.tf][k2][0] + sh2, `the page's newest candle is the 3rd one of the sleep (${lastBar} vs ${REC[p.sym][p.tf][k2][0] + sh2})`);
         const rowsNow = rowsOf(p.sym, p.tf);
         if (!exp) say(`${cell} no stale box`, v.n === 0 && !(v.status ?? ''), `the detector gives no call on the new candles; the page has ${v.n} box(es), status ${JSON.stringify(v.status)}`);
         else { say(`${cell} box`, v.n === 1 && v.anchor != null, `the detector gives a call on the new candles; boxes on the page: ${v.n}`); say(`${cell} status`, (v.status ?? '') === wantTxt(statusOf(exp, rowsNow, k2)), `page says ${JSON.stringify(v.status)}, the written rule on the candles served says ${JSON.stringify(wantTxt(statusOf(exp, rowsNow, k2)))}`); }
         /* ONE COMPARISON (PM 26 Dec): the same candles loaded FRESH on the same page object. A box here that a fresh load does not show is a stale box after sleep (a fault); the same box on a fresh load means the last call's box stays by design */
-        const slug = cell.replace(/[^a-z0-9]+/gi, '-').toLowerCase(); await page.locator('[data-arena-part="chart"]').first().screenshot({ path: `qa/.shots/a6-${slug}-slept.png` }).catch(() => {});
-        await load(p, k2); const f = await read(); await page.locator('[data-arena-part="chart"]').first().screenshot({ path: `qa/.shots/a6-${slug}-fresh.png` }).catch(() => {});
+        const slug = cell.replace(/[^a-z0-9]+/gi, '-').toLowerCase(); await shot(`a6-${slug}-slept`);
+        await load(p, k2); const f = await read(); await shot(`a6-${slug}-fresh`);
         console.log(`[A6] ${cell} COMPARE: after sleep ${v.n} box(es), status ${JSON.stringify(v.status)}, anchor ${v.anchor}; fresh load of the same candles ${f.n} box(es), status ${JSON.stringify(f.status)}, anchor ${f.anchor}`);
         say(`${cell} same as a fresh load`, f.n === v.n && (f.status ?? '') === (v.status ?? ''), `after sleep ${v.n} box(es) ${JSON.stringify(v.status)}; fresh load ${f.n} box(es) ${JSON.stringify(f.status)}`);
         delete MUT[`${p.sym}|${p.tf}`]; };
       await sleep('Z1 after a hit', true);
       await load(p, p.k); await statusIs('Z2 CONTROL open before sleep', p, 'open', 3000); await sleep('Z2 after sleep from open', false);
+      await load(p, p.k); await statusIs('Z3 CONTROL open before sleep', p, 'open', 3000); await sleep('Z3 sleep with the tab left visible', false, false);
       await load(p, p.k); push(hitS()); await statusIs('L2 stop', p, 'stopped');
-      await load(p, p.k); push(frame(p, o, Math.max(h, long ? tgt : stp), Math.min(l, long ? stp : tgt), cl)); await statusIs('L5 both', p, 'stopped'); }
+      await load(p, p.k); push(frame(p, o, Math.max(h, long ? tgt : stp), Math.min(l, long ? stp : tgt), cl)); await statusIs('L5 both', p, 'stopped');
+      /* Z4: THE DEFAULT BUY/SELL MARKS (no strategy picked) after the same sleep. Times are normalised to the RECORDED candle time (the page is re-timed). */
+      const tfm = TF_MS[p.tf]; const rowsE = REC[p.sym][p.tf];
+      const marks = async (sh: number) => { const s = (await snap(page))!; return s.overlays.filter((x) => x.name === 'emaSignal').map((x) => `${(x.extendData as { dir?: string } | undefined)?.dir ?? '?'}:${(x.points?.[0]?.timestamp ?? 0) - sh}`).sort(); };
+      const loadPlain = async (k: number) => { await clearSavedStrategyOfA(); const sh = periodStart(tfm) - rowsE[k][0]; cur = { sym: p.sym, tf: p.tf, last: k, sh }; socks.length = 0;
+        await page.evaluate(() => { const w = window as unknown as { __skew?: number; __vis?: string }; w.__skew = 0; w.__vis = 'visible'; }).catch(() => {}); await gotoSignedIn(page, `/arena?coin=${p.coin}&tf=${p.tf}`); await page.waitForTimeout(12_000);
+        const rr = rowsE[k]; push(frame(p, +rr[1], +rr[2], +rr[3], +rr[4])); await page.waitForTimeout(1500); return sh; };
+      const shEnd = await loadPlain(rowsE.length - 1); const mEnd = await marks(shEnd);
+      const lastTs = mEnd.map((m) => Number(m.split(':')[1])).filter((x) => rowsE.some((rw) => rw[0] === x)).sort((a, b) => a - b).at(-1); const idx = lastTs == null ? -1 : rowsE.findIndex((rw) => rw[0] === lastTs);
+      say('Z4 CONTROL a default mark exists to move', idx >= 60 && idx + 2 <= rowsE.length - 1, `default marks on the newest series: ${JSON.stringify(mEnd.slice(-3))}; newest mark on candle index ${idx}`);
+      if (idx >= 60 && idx + 2 <= rowsE.length - 1) { const k0 = idx - 1, k2 = idx + 2; const sh0 = await loadPlain(k0); const m0 = await marks(sh0);
+        say('Z4 CONTROL the mark is not there yet', !m0.some((m) => Number(m.split(':')[1]) === lastTs), `marks before the sleep: ${JSON.stringify(m0.slice(-3))}`);
+        await page.evaluate(() => { const w = window as unknown as { __vis: string }; w.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(1500);
+        const sh2 = periodStart(tfm) + 3 * tfm - rowsE[k2][0]; cur = { sym: p.sym, tf: p.tf, last: k2, sh: sh2 };
+        await page.evaluate((ms) => { const w = window as unknown as { __skew: number; __vis: string }; w.__skew += ms; w.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }, 3 * tfm); await page.waitForTimeout(15_000);
+        const slept = await marks(sh2); await shot('a6-z4-slept'); const shF = await loadPlain(k2); const fresh = await marks(shF); await shot('a6-z4-fresh');
+        console.log(`[A6] Z4 COMPARE: default marks after sleep ${JSON.stringify(slept.slice(-3))}; fresh load of the same candles ${JSON.stringify(fresh.slice(-3))}`);
+        say('Z4 CONTROL a fresh load shows the new mark', fresh.some((m) => Number(m.split(':')[1]) === lastTs), `fresh marks ${JSON.stringify(fresh.slice(-3))}`);
+        say('Z4 default marks after sleep = a fresh load', JSON.stringify(slept) === JSON.stringify(fresh), `slept ${JSON.stringify(slept.slice(-3))} vs fresh ${JSON.stringify(fresh.slice(-3))}`); } }
   } finally { await ctx.close().catch(() => {}); }
   expect(bad, 'the box status differs from the written rule').toEqual([]);
 });
