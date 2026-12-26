@@ -73,7 +73,7 @@ interface Props {
    *  `selected` is not the user's real answer, so no click may persist over it (#1246/#1347). */
   status: SettingsLoadStatus;
   /** Retry for the 'error' state - SettingsProvider's refresh(). */
-  onRetry: () => Promise<void>;
+  onRetry: () => Promise<unknown>;
   /** The current selection, CONTROLLED (the chart, QUICK, DEEP, ASK all read it). Ordered, not a Set. */
   selected: readonly string[];
   onSelectedChange: (next: readonly string[]) => void;

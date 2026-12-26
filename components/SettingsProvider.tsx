@@ -535,10 +535,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // data. 'error' means "we have never successfully read this," which is
   // only true the first time this fails, before anything has landed - the
   // functional setState form checks that rather than overwriting blindly.
-  const refresh = useCallback(async () => {
-    if (!user) return;
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (!user) return false;
     const sb = getSupabase();
-    if (!sb) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return; }
+    if (!sb) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return false; }
     /* W1 (navigation plan): a re-read that started before an edit or a save answers with the old row. Applied, it put the old value back on screen although
        the new one was saved. When anything was edited or saved while it ran, its answer is not applied (the screen already holds the newer value). */
     const epoch = saveEpochRef.current;
@@ -546,8 +546,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle();
-    if (error) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return; }
-    if (saveEpochRef.current !== epoch) { setSettingsLoadStatus('ready'); return; }
+    if (error) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return false; }
+    if (saveEpochRef.current !== epoch) { setSettingsLoadStatus('ready'); return false; }
     if (data) {
       const row = data as Record<string, unknown>;
       const s = rowToSettings(row);
@@ -560,6 +560,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     // A successful refresh always confirms 'ready', whether or not a row
     // came back - never a demotion, so unconditional is correct here.
     setSettingsLoadStatus('ready');
+    return !!data;
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* A STALE TAB BECOMES CURRENT BEFORE THE USER EDITS (path 11 hunt, PM 2026-12-12). There was no cross-tab or cross-device sync: a second tab or phone kept its old values until it wrote, and then the server rejected its edit

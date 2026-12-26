@@ -306,7 +306,10 @@ export default function AlertsPage() {
     let id: ReturnType<typeof setTimeout>;
     const tick = () => {
       attempts += 1;
-      refreshSettings();
+      /* A FRESH READ WHILE A CODE IS OUT IS THE SERVER'S TRUTH (PM's row, 2026-12-26): the mask of a disconnected chat (unlinkedChatId) exists for a LATE read that started
+         before the disconnect landed. A read made while a new code is out started long after it, so it lifts the mask: linking the SAME chat again shows Connected at once,
+         even when the settings read right after the disconnect had failed. */
+      void refreshSettings().then(ok => { if (ok) setUnlinkedChatId(null); }).catch(() => {});
       id = setTimeout(tick, attempts > LINK_POLL_MAX ? LINK_POLL_MS * 5 : LINK_POLL_MS);
     };
     id = setTimeout(tick, LINK_POLL_MS);
@@ -745,7 +748,7 @@ export default function AlertsPage() {
       const d = await res.json() as { ok?: boolean; restore?: unknown };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
       /* the answer decides; the settings read after it is on its own, so a slow or failed read neither delays Undo nor reads as a failed disconnect (the mask covers the card) */
-      afterDisconnectReadRef.current = Promise.resolve().then(() => refreshSettings()).catch(() => {});
+      afterDisconnectReadRef.current = Promise.resolve().then(() => refreshSettings()).then(() => undefined, () => undefined);
       return { ok: true, restore: typeof d.restore === 'string' ? d.restore : null };
     } catch {
       /* the card goes back: the mask is lifted, the toast (if still this one) is closed, the error shows on the Connected card */
