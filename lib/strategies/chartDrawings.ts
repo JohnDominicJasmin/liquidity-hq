@@ -275,6 +275,8 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
    candles and then gives the page back, so drawing and scrolling never wait for it. It stops at PAST_MARKS_CAP marks or PAST_MARKS_BUDGET_MS of work.
    No repeats (a signal is its direction and candle) and no crowding: a mark within PAST_MARKS_MIN_GAP candles of a newer mark of the same direction is left
    out, so a run of near-identical re-fires reads as one. Same detector, same chase rule (lib/strategies/chaseGate.ts) as the call. */
+/** How many candles the Arena reads for the past marks (about what the chart loads); the call keeps its own window. */
+export const PAST_MARKS_CANDLES = 1000;
 export const PAST_MARKS_CAP = 60;
 export const PAST_MARKS_MIN_GAP = 3;
 const PAST_MARKS_SLICE = 24;
@@ -282,7 +284,8 @@ const PAST_MARKS_BUDGET_MS = 4_000;
 
 export async function pastSignals(
   def: StrategyDef, candles: readonly OHLCV[], ctx: StrategyContext,
-  opts: { isCancelled?: () => boolean; onSlice?: (found: PastSignal[]) => void } = {},
+  /** `window`: each cut-off is read on the `window` candles that ended at it, as the call is read on its own; absent = every candle up to it. */
+  opts: { window?: number; isCancelled?: () => boolean; onSlice?: (found: PastSignal[]) => void } = {},
 ): Promise<PastSignal[]> {
   if (def.needsLive) return [];
   const out: PastSignal[] = [];
@@ -291,16 +294,17 @@ export async function pastSignals(
   const indexOf = new Map(candles.map((c, i) => [c.time, i]));
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const n = candles.length;
-  const prefixMemo = new Map<string, unknown>();
+  const prefixMemo = new Map<string, unknown>();   // only while every read starts at the first candle: a sliding window is a different series each time
   let spent = 0;
   let k = n - 2;
   const floor = def.minCandles - 1;
   while (k >= floor && out.length < PAST_MARKS_CAP && spent < PAST_MARKS_BUDGET_MS) {
     const t0 = now();
     for (let j = 0; j < PAST_MARKS_SLICE && k >= floor && out.length < PAST_MARKS_CAP; j++, k--) {
-      const upTo = candles.slice(0, k + 1);
+      const from = opts.window != null ? Math.max(0, k + 1 - opts.window) : 0;
+      const upTo = candles.slice(from, k + 1);
       const at = candles[k].time;
-      const r = def.detect(upTo, { ...ctx, prefixMemo, btcCandles: ctx.btcCandles?.filter(c => c.time <= at) });
+      const r = def.detect(upTo, { ...ctx, ...(from === 0 ? { prefixMemo } : {}), btcCandles: ctx.btcCandles?.filter(c => c.time <= at) });
       if (r.verdict === 'wait' || r.signalTimestamp == null || !r.signalDir) continue;
       const id = `${r.signalDir}:${r.signalTimestamp}`;
       if (seen.has(id)) continue;

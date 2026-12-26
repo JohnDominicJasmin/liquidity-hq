@@ -9,7 +9,7 @@ import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
 import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative } from './strategies/liveInputs.ts';
-import { pastSignals, withWatchedDrawing, type PastSignal } from './strategies/chartDrawings.ts';
+import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, type PastSignal } from './strategies/chartDrawings.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
 
@@ -101,19 +101,24 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       try {
         const wantsBtc = !!def.needsBtc && coin !== 'btc';
         const wanted = candlesWanted(def, tfMs, Date.now());
+        /* THE PAST MARKS COVER WHAT THE CHART LOADS (owner via PM, 2026-12-26): most strategies read 300 candles, the chart about 1000. The read asks for the
+           larger of the two; the CALL is still worked out on the strategy's own `wanted` newest candles, exactly as before and as the fire log reads it, and
+           each past mark on the `wanted` candles that ended at its own candle (pastSignals `window`). */
+        const fetchN = Math.max(wanted, PAST_MARKS_CANDLES);
         /* ROW 216: the moment the request STARTED. A read that was running when the device fell asleep answers with candles from before the sleep; a
            cutoff taken after the answer would count the candle that was still forming at the request as closed, with unfinished numbers. */
         const requestedAt = Date.now();
         const [raw, btcRaw] = await Promise.all([
-          fetchOHLCV(coin, TF_BN[tf], TF_BY[tf], wanted),
-          wantsBtc ? fetchOHLCV('btc', TF_BN[tf], TF_BY[tf], 300) : Promise.resolve(undefined),
+          fetchOHLCV(coin, TF_BN[tf], TF_BY[tf], fetchN),
+          wantsBtc ? fetchOHLCV('btc', TF_BN[tf], TF_BY[tf], Math.max(300, fetchN)) : Promise.resolve(undefined),
         ]);
         if (cancelled) return;
         /* CLOSED MEANS CLOSED IN THE CACHE TOO (PM's review, 2026-12-25): the closed-candle cache turns over CLOSE_SKEW_MS after a boundary, so a candle that ended less than that ago may still be
            an unfinished copy. It counts as forming until then, and the reload below waits past the turnover. */
         const cutoff = requestedAt - CLOSE_SKEW_MS;   // row 216: the request's own moment; `late` below still compares with now, so a stale answer is read again soon
         const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, cutoff) : undefined;
-        const closed = dropForming(raw, tfMs, cutoff);
+        const loaded = dropForming(raw, tfMs, cutoff);
+        const closed = loaded.length > wanted ? loaded.slice(-wanted) : loaded;   // the call's own window, as before
         late = endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
@@ -129,7 +134,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], 300).catch(() => undefined) : undefined;
           if (cancelled) return;
           const shut = coinKind(coin) === 'stock' && !usCashOpen(Date.now());
-          const ctx = { coin, tf, tfMs, historyComplete: historyEnds(closed.length, wanted), liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
+          const ctx = { coin, tf, tfMs, historyComplete: historyEnds(loaded.length, fetchN), liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
           /* THE CALL FIRST, THE PICTURE AFTER (owner, 2026-11-19: show it on the chart): the verdict and what a WAIT is watching are drawn at once; the arrows of the strategy's past signals come from replaying the
              same detector over the earlier candles, which can take a moment, so they are added in a second step and never delay the call. */
           const read = withWatchedDrawing(def, def.detect(closed, ctx), closed, ctx);
@@ -147,7 +152,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           /* THE PAST MARKS STAY THROUGH A RE-READ (a new candle, a wake-up, a retry): the ones already drawn are carried into the new call until its own are
              worked out, so the arrows do not vanish for the time the slices take. Only on the same coin, timeframe and strategy: a switch starts from none
              (this effect's first setState), and only marks on candles the new read still holds, before its newest one. */
-          const newest = closed[closed.length - 1].time, oldest = closed[0].time;
+          const newest = closed[closed.length - 1].time, oldest = loaded[0].time;
           setState(prev => {
             const carried = prev.result?.overlay?.history?.filter(h => h.ts >= oldest && h.ts < newest);
             return { result: carried?.length ? { ...first, overlay: { ...first.overlay, history: carried } } : first, loading: false, error: false, ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) };
@@ -160,7 +165,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             shown = past.length;
             setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom) ? { ...prev, result: { ...prev.result, overlay: { ...prev.result.overlay, history: past } } } : prev));
           };
-          void pastSignals(def, closed, ctx, { isCancelled: () => cancelled, onSlice: showPast }).then(showPast);
+          void pastSignals(def, loaded, ctx, { window: wanted, isCancelled: () => cancelled, onSlice: showPast }).then(showPast);
         }
       /* A FAILED REFRESH KEEPS THE PREVIOUS CALL (audit A10, owner's feature-freeze order: last good value with its age, not a failure line). Only when there never was a call does the unavailable state show. */
       } catch {
