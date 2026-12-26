@@ -56,7 +56,7 @@ import {
 import { OKX_BARS, OKX_MAX_LIMIT, okxBarToMs, okxCandlesParams, okxCandlesToBareArray, okxPageCount, mergeOkxPages } from '@/lib/okx';
 import { shouldFailToBybit, canFailoverForRequest, bybitIntervalFor } from '@/lib/klinesFailover';
 import { polledCacheControl } from '@/lib/cacheHeaders';
-import { exchangeFetch } from '@/lib/exchangeGuard';
+import { exchangeFetch, hlWeightOf } from '@/lib/exchangeGuard';
 import { HttpStatusError } from '@/lib/pool';
 
 /* `okx` added for #1651. Its dialect, its response quirks and the five silent ways it returns the
@@ -246,6 +246,20 @@ const KLINES_FAIL_TTL_MS = 30_000;
 
 /** #1649: range requests per minute per IP; ours is the 429, before any upstream call. */
 const KLINES_RANGE_PER_MIN = 30;
+/* ROW 204: EACH VISITOR'S SHARE OF HYPERLIQUID'S WEIGHT. A Hyperliquid candle read that misses the cache costs weight from one budget shared by everyone
+   (lib/exchangeGuard.ts: 200 a minute for candles), so each IP may spend at most HL_IP_WEIGHT_PER_MIN of it a minute, charged only when the read
+   really goes out (a cached answer costs nothing), and no window may ask for more than HL_MAX_CANDLES candles (a chart never needs more). */
+const HL_IP_WEIGHT_PER_MIN = 50;
+const HL_MAX_CANDLES = 1500;
+const hlIpSpent = new Map<string, Array<{ t: number; w: number }>>();
+function chargeHlWeight(ip: string, w: number, now = Date.now()): boolean {
+  if (hlIpSpent.size > 5000) hlIpSpent.clear();   // bounded: a lost entry only lets one IP spend its minute again
+  const list = (hlIpSpent.get(ip) ?? []).filter((x) => now - x.t < 60_000);
+  const used = list.reduce((a, x) => a + x.w, 0);
+  if (used + w > HL_IP_WEIGHT_PER_MIN) { hlIpSpent.set(ip, list); return false; }
+  list.push({ t: now, w }); hlIpSpent.set(ip, list);
+  return true;
+}
 const RANGE_HISTORY_TTL_MS = 6 * 60 * 60_000;
 
 /** How long a range answer is kept: 6 h once the window ended before the current candle opened (history cannot change), otherwise the
@@ -615,10 +629,14 @@ export async function GET(req: NextRequest) {
 
     const endTime = end ? Number(end) : Date.now();
     const startTime = start ? Number(start) : endTime - (limit + 2) * ms;
+    /* Row 204: a window wider than a chart ever needs is refused, and the read is charged to this visitor's weight share only now that it really goes out. */
+    if (Math.ceil((endTime - startTime) / ms) > HL_MAX_CANDLES) throw new HttpStatusError(400, `hyperliquid: window over ${HL_MAX_CANDLES} candles`);
+    const hlBody = JSON.stringify(hlCandleSnapshotBody(symbol, interval, startTime, endTime));
+    if (!chargeHlWeight(ip, hlWeightOf(hlBody))) throw new HttpStatusError(429, 'hyperliquid: this visitor\'s weight share is spent for the minute');
     const r = await exchangeFetch(HL_INFO_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(hlCandleSnapshotBody(symbol, interval, startTime, endTime)),
+      body: hlBody,
       cache: 'no-store',
     });
     const text = await r.text();
