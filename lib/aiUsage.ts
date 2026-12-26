@@ -76,7 +76,7 @@ export function globalCapFor(tier: UsageTier, max: number | null): number | null
 }
 
 /* Tell the owner, without making the caller wait for it or fail with it. */
-function noteCapTrip(kind: 'global_free' | 'global' | 'fuse'): void {
+function noteCapTrip(kind: 'global_free' | 'global' | 'fuse' | 'free_monthly'): void {
   void import('@/lib/aiCapAlert').then((m) => m.alertAiCapTrip(kind)).catch(() => { /* alerting never changes an answer */ });
 }
 
@@ -174,6 +174,7 @@ export async function incrementUsageColumn(
     // Our own failure, not a limit the account reached: reported as `error` so the caller answers a retryable 503 and never names a cap nobody hit.
     if (dollar.reason === 'ledger_unreadable') return { blocked: true, reason: 'error', limit: 0 };
     if (dollar.reason === 'fuse') noteCapTrip('fuse');
+    if (dollar.reason === 'free_monthly') noteCapTrip('free_monthly');
     return { blocked: true, reason: dollar.reason, limit: 0 };
   }
 

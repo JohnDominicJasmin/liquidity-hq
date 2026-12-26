@@ -38,6 +38,9 @@ export const PRO_DAILY_CAP_USD    = 1.00;
 export const PRO_MONTHLY_CAP_USD   = 10.00;
 export const FREE_DAILY_CAP_USD    = 0.25;
 export const SITE_FUSE_DAILY_USD   = 10.00;
+/** #1630 (owner, 25 Dec 2026): "Limit AI to $100 a month for free and trial users. Paying members are never stopped." One pool for all free and
+ *  trial accounts together, per calendar month (UTC). Paying members never reach this check. */
+export const FREE_MONTHLY_POOL_USD = 100.00;
 
 /* Fallback cost for a ledger row whose cost_usd is NULL (unknown - the schema is
  * explicit "null = UNKNOWN, never 0", so an unmeasured call must not count as free
@@ -88,7 +91,7 @@ export function monthStartIsoUtc(nowMs: number): string {
   return `${d.getUTCFullYear()}-${m}-01T00:00:00.000Z`;
 }
 
-export type SpendReason = 'pro_daily' | 'pro_monthly' | 'free_daily' | 'fuse';
+export type SpendReason = 'pro_daily' | 'pro_monthly' | 'free_daily' | 'fuse' | 'free_monthly';
 /* 'ledger_unreadable' is NOT a cap the account hit: it is the answer for an UNKNOWN PLAN (the caller could not confirm Free or Pro) when the ledger could not be read, so the dollar cap cannot be
    checked. The caller reports it as our own retryable error, never as a limit (see incrementUsageColumn). */
 export type SpendDecision = { blocked: false } | { blocked: true; reason: SpendReason } | { blocked: true; reason: 'ledger_unreadable' };
@@ -170,6 +173,15 @@ export async function spendCapBlock(
       // The caller (lib/aiUsage.ts) tells the owner the first time a day this trips (lib/aiCapAlert.ts).
       return { blocked: true, reason: 'fuse' };
     }
+
+    /* #1630: the month's pool for free and trial together. Only spend made while NOT paying counts (lhq_ai_spend_unpaid_since, migration
+       20261225o): a busy paying member never switches a free account off. A read that fails is thrown and refused below, as today. */
+    const poolRes = await db.rpc('lhq_ai_spend_unpaid_since', { p_since: monthStartIsoUtc(nowMs) });
+    if (poolRes.error) throw poolRes.error;
+    if (spendSumToUsd(firstRow(poolRes.data)) >= FREE_MONTHLY_POOL_USD) {
+      // The caller (lib/aiUsage.ts) tells the owner once a month (lib/aiCapAlert.ts).
+      return { blocked: true, reason: 'free_monthly' };
+    }
     return { blocked: false };
   } catch {
     // Ledger read failed - the third state.
@@ -187,5 +199,6 @@ export function spendCapLabelKey(reason: SpendReason): string {
     case 'pro_monthly': return 'AI_CAP_PRO_MONTHLY';
     case 'free_daily':  return 'AI_CAP_FREE_DAILY';
     case 'fuse':        return 'AI_CAP_FUSE';
+    case 'free_monthly': return 'AI_CAP_FREE_MONTHLY';
   }
 }
