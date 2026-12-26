@@ -1,10 +1,10 @@
-/* QA, #3651 row 188: on a market holiday the Morning Briefing's session card draws its holiday row in the FIRST frame (from the server's value), so it does not grow by that row when its clock starts. The real SessionCountdown and ServerHolidays are transpiled (JSX) and server-rendered (a static render runs no effects, so it IS the first frame), with the card's own helpers real and only the label hook stubbed.
- *   H1 a holiday from the server: the holiday row is in the first frame; no provider (/hours) or an empty one: no row; the markup without a provider equals the markup with an empty provider (nothing else changes)
- *   H2 the first frame never reads the card's own clock: a server holiday shows whatever Date.now() says, and a server with no holiday shows none even when the browser's clock is on a holiday (no hydration mismatch around midnight UTC)
- *   H3 the row is the same row either way: the first-frame row's markup equals the row the live clock draws (so the card does not change height at the swap), several holidays are joined as before
- *   H4 once the clock runs the card works the holidays out itself (a page left open past midnight, a layout kept while navigating)
- *   H5 the layout passes the holidays on every path (English, another language, labels late) from the same getActiveHolidays(new Date()); /hours has no provider
- * Each cell is proven by a planted fault (qa plant batch). The pixel heights (390 px, English and Russian, a holiday date) are for the browser run. */
+/* QA, #3651 + #3655 (row 188): the Morning Briefing's session card draws its first frame as the RUNNING card, from the server's clock (components/ServerClock.tsx), so it keeps one height when the browser's clock starts. RE-ANCHORED for #3655 (the provider value is the server's time as a number; ServerHolidays is gone). The real SessionCountdown and ServerClock are transpiled (JSX) and server-rendered (a static render runs no effects, so it IS the first frame), the card's own helpers real, only the label hook stubbed.
+ *   H1 a server clock on a holiday: the first frame carries the holiday row AND the running card (no hidden placeholder of the widest name); a normal-day clock: no row, the running card; no provider (/hours): the held copy, no holiday row, as before
+ *   H2 the first render uses the SERVER's time, never the browser's: a holiday server clock shows the row whatever Date.now() says, a normal-day server clock shows none although the browser's clock is on a holiday
+ *   H3 the session in the first frame is the server's: two server times in different sessions give two different cards; the same server time gives the same card whatever Date.now() says; several holidays are joined as before
+ *   H4 the browser's clock takes over before the first paint (a layout effect sets nowMs from Date.now()), the ticking stays in a plain effect, the card is "live" with a server time or once mounted
+ *   H5 the layout passes the server's time on all three return paths from one Date.now(); /hours has no provider; the old ServerHolidays provider is gone
+ * Each cell is proven by a planted fault (qa plant batch). The pixel heights (390 and 1280, en ko zh ru, a holiday and a normal day, hydration with the browser on the same day and a day ahead, and returning after a session change) are the browser cells (qa/e2e/briefing-holiday-3651.spec.ts). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -33,39 +33,39 @@ function load(rel: string): Record<string, unknown> {
   new Function('exports', 'module', 'require', transpile(read(rel)))(m.exports, m, r); return m.exports;
 }
 const Card = load('components/SessionCountdown.tsx').default as never;
-const { default: Provider } = load('components/ServerHolidays.tsx') as { default: never };
+const { default: Provider } = load('components/ServerClock.tsx') as { default: never };
 const RealDate = Date;
 function at(ms: number) { clock.now = ms; (globalThis as { Date: unknown }).Date = class extends RealDate { constructor(...a: unknown[]) { super((a.length ? a[0] : clock.now) as number); } static now() { return clock.now; } } as unknown as DateConstructor; }
-function render(holidays: Array<{ region: string; name: string }> | undefined, ms = Date.UTC(2026, 11, 22, 15, 0, 0)) {
-  at(ms); try { const card = React.createElement(Card); return renderToStaticMarkup(holidays ? React.createElement(Provider, { holidays }, card) : card); } finally { (globalThis as { Date: unknown }).Date = RealDate; }
+function render(serverNow: number | undefined, browserMs = Date.UTC(2026, 11, 22, 15, 0, 0)) {
+  at(browserMs); try { const card = React.createElement(Card); return renderToStaticMarkup(serverNow !== undefined ? React.createElement(Provider, { now: serverNow }, card) : card); } finally { (globalThis as { Date: unknown }).Date = RealDate; }
 }
-const row = (html: string) => /<[^>]*>[^<]*SESSION_COUNTDOWN_HOLIDAY_ITEM[^<]*<\/[a-z]+>/.exec(html)?.[0] ?? '';
-const NY = { region: 'NY', name: 'Christmas Day' }, LON = { region: 'London', name: 'Boxing Day' };
+const HOLIDAY = Date.UTC(2026, 11, 25, 15, 0, 0), NORMAL_NY = Date.UTC(2026, 11, 22, 15, 0, 0), NORMAL_NIGHT = Date.UTC(2026, 11, 22, 3, 0, 0);
+const hasRow = (html: string) => /SESSION_COUNTDOWN_HOLIDAY_ITEM/.test(html);
+const placeholder = (html: string) => /visibility:hidden/.test(html);
 
-test('H1. a holiday from the server draws the row in the first frame; no provider or an empty one does not', () => {
-  const withHoliday = render([NY]); assert.match(withHoliday, /SESSION_COUNTDOWN_HOLIDAY_ITEM/, 'the holiday row is in the first frame'); assert.match(withHoliday, /SESSION_COUNTDOWN_HOLIDAY_ITEM\(SESSION_REGION_NY\|SESSION_HOL_CHRISTMAS_DAY\)/, 'the region and the holiday\'s name');
-  assert.doesNotMatch(render(undefined), /SESSION_COUNTDOWN_HOLIDAY_ITEM/, 'no provider (/hours): no row before the clock'); assert.doesNotMatch(render([]), /SESSION_COUNTDOWN_HOLIDAY_ITEM/, 'an empty provider: no row');
-  assert.equal(render([]), render(undefined), 'the markup without a provider equals the markup with an empty one: nothing else changes');
+test('H1. a server clock on a holiday draws the row and the running card in the first frame; the held copy is kept without a provider', () => {
+  const hol = render(HOLIDAY); assert.equal(hasRow(hol), true, 'the holiday row is in the first frame'); assert.match(hol, /SESSION_COUNTDOWN_HOLIDAY_ITEM\(SESSION_REGION_NY\|SESSION_HOL_CHRISTMAS_DAY\)/, 'the region and the holiday\'s name'); assert.equal(placeholder(hol), false, 'no hidden placeholder: this is the running card');
+  const normal = render(NORMAL_NY); assert.equal(hasRow(normal), false, 'a normal-day clock: no holiday row'); assert.equal(placeholder(normal), false, 'the running card on a normal day too');
+  const held = render(undefined); assert.equal(hasRow(held), false, 'no provider (/hours): no holiday row before the clock'); assert.equal(placeholder(held), true, 'no provider: the held copy with its hidden placeholder, as before');
 });
 
-test('H2. the first frame never reads the card\'s own clock', () => {
-  const holiday = Date.UTC(2026, 11, 25, 15, 0, 0), normal = Date.UTC(2026, 11, 22, 15, 0, 0);
-  assert.match(render([NY], normal), /SESSION_COUNTDOWN_HOLIDAY_ITEM/, 'a server holiday shows although the browser clock is on a normal day (the server and the browser disagree around midnight UTC)');
-  assert.doesNotMatch(render([], holiday), /SESSION_COUNTDOWN_HOLIDAY_ITEM/, 'a server with no holiday shows none although the browser clock is on a holiday: the first render matches the server HTML');
+test('H2. the first render uses the server\'s time, never the browser\'s', () => {
+  assert.equal(hasRow(render(HOLIDAY, NORMAL_NY)), true, 'a holiday server clock shows the row although the browser is on a normal day'); assert.equal(hasRow(render(NORMAL_NY, HOLIDAY)), false, 'a normal-day server clock shows none although the browser clock is on a holiday: the first render matches the server HTML');
+  assert.equal(render(NORMAL_NY, HOLIDAY), render(NORMAL_NY, NORMAL_NIGHT), 'the markup does not depend on the browser clock at all');
 });
 
-test('H3. several holidays are joined as before, and the first-frame row is built by the same code as the live one', () => {
-  const two = render([NY, LON]); assert.match(two, /SESSION_COUNTDOWN_HOLIDAY_ITEM\(SESSION_REGION_NY\|SESSION_HOL_CHRISTMAS_DAY\), SESSION_COUNTDOWN_HOLIDAY_ITEM\(SESSION_REGION_LONDON\|Boxing Day\)/, 'joined with a comma and a space, in the server\'s order');
-  const src = read('components/SessionCountdown.tsx'); const both = [...src.matchAll(/\(mounted \? holidays : serverHolidays \?\? \[\]\)/g)].length; assert.equal(both, 2, 'the test of the row, and its text: one expression for the first frame and the live clock (two uses: the test of the row and its text)');
-  assert.equal(row(two).startsWith('<'), true, 'the row is one element');
+test('H3. the session in the first frame is the server\'s; several holidays are joined as before', () => {
+  const day = render(NORMAL_NY), night = render(NORMAL_NIGHT); assert.notEqual(day, night, 'two server times in different sessions give two different first frames'); assert.equal(render(NORMAL_NY, HOLIDAY), day, 'the same server time gives the same card whatever the browser says');
+  const two = render(Date.UTC(2026, 11, 25, 15, 0, 0)); assert.match(two, /SESSION_COUNTDOWN_HOLIDAY_ITEM\([^)]*\), SESSION_COUNTDOWN_HOLIDAY_ITEM\(/, 'NY and London joined with a comma and a space');
 });
 
-test('H4. once the clock runs the card works the holidays out itself', () => {
-  const src = read('components/SessionCountdown.tsx'); assert.match(src, /useEffect\(\(\) => \{\s*setMounted\(true\);/, 'the clock starts in an effect and flips mounted'); assert.match(src, /const holidays = getActiveHolidays\(now\);/, 'the live holidays come from the clock'); assert.match(src, /const serverHolidays = useContext\(ServerHolidaysContext\);/);
-  assert.equal(/\bmounted &&\s*holidays\.length/.test(src), false, 'the old gate that drew the row only after the clock started is gone');
+test('H4. the browser\'s clock takes over before the first paint; the ticking stays in an effect', () => {
+  const src = read('components/SessionCountdown.tsx'); assert.match(src, /const serverNow = useContext\(ServerClockContext\);\s*const \[nowMs, setNowMs\] = useState\(\(\) => serverNow \?\? Date\.now\(\)\);\s*const live = mounted \|\| serverNow != null;/, 'the first render uses the server time; live with a server time or once mounted');
+  assert.match(src, /useLayoutEffect\(\(\) => \{\s*setMounted\(true\);\s*setNowMs\(Date\.now\(\)\);\s*\}, \[\]\);/, 'the browser clock is set in a layout effect (with mounted), before the paint'); assert.match(src, /useEffect\(\(\) => \{\s*const id = setInterval\(\(\) => setNowMs\(Date\.now\(\)\), 1000\);\s*return \(\) => clearInterval\(id\);/, 'the interval stays in the plain effect');
+  assert.equal(/\bmounted &&|!mounted\b/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), false, 'no block still waits on mounted alone: they read live');
 });
 
-test('H5. the layout passes the holidays on every path, from the same call; /hours has no provider', () => {
-  const lay = read('app/(main)/briefing/layout.tsx'); assert.match(lay, /const holidays = getActiveHolidays\(new Date\(\)\);/); assert.equal([...lay.matchAll(/<ServerHolidays holidays=\{holidays\}>/g)].length, 3, 'English, no label table, and the seeded labels: all three return paths');
-  assert.equal(/<>\{children\}<\/>/.test(lay), false, 'a path that returns the children without the provider is back'); assert.equal(/ServerHolidays/.test(read('app/(main)/hours/page.tsx')), false, '/hours is unchanged: no provider');
+test('H5. the layout passes the server time on every path from one call; /hours has no provider; ServerHolidays is gone', () => {
+  const lay = read('app/(main)/briefing/layout.tsx'); assert.match(lay, /const now = Date\.now\(\);/); assert.equal([...lay.matchAll(/<ServerClock now=\{now\}>/g)].length, 3, 'English, no label table, and the seeded labels'); assert.equal(/<>\{children\}<\/>/.test(lay), false, 'a path without the provider is back');
+  assert.equal(/ServerClock/.test(read('app/(main)/hours/page.tsx')), false, '/hours is unchanged: no provider'); let gone = false; try { readFileSync(path.join(TREE, 'components/ServerHolidays.tsx')); } catch { gone = true; } assert.equal(gone, true, 'the old provider file is gone'); assert.equal(/ServerHolidays/.test(lay + read('components/SessionCountdown.tsx')), false, 'nothing refers to it');
 });
