@@ -131,6 +131,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
       .eq('telegram_chat_id', String(chat.id));
     // A failed write is said so: "Disconnected" while alerts keep arriving was a false reply (PM's review, 2026-12-25, S2).
     if (stopErr) { console.error('[telegram/webhook] /stop could not save', stopErr.message); await say(BOT_SAVE_FAILED); return; }
+    noteChatRevoked(chat.id);   // AND after: a disconnect that started while the clear was in flight is dated after the first note, not after this one (#3622)
     await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', pageButton('/alerts'));
     return;
   }
@@ -221,6 +222,7 @@ async function handleMyChatMember(token: string, m: NonNullable<TgUpdate['my_cha
     await admin.from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
+    noteChatRevoked(chat.id);   // and after the write, as for /stop
     return;
   }
   if (status === 'member' && (was === 'kicked' || was === 'left')) {
@@ -349,6 +351,7 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     { user_id: claimed.user_id, telegram_chat_id: String(chat.id), updated_at: new Date().toISOString() },
     { onConflict: 'user_id' },
   );
+  noteChatRevoked(chat.id);   // and after the write, as for /stop (#3622)
   if (error) {
     // Do not leave the user with a burned code and no link: put the code back so Confirm can be pressed again.
     await admin.from(T.telegram_link_codes).update({ used_at: null }).eq('code', code);

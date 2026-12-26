@@ -192,13 +192,28 @@ export async function PATCH(req: NextRequest) {
       .eq('user_id', auth.user.id)
       .eq('telegram_chat_id', '')
       .eq('updated_at', claim.updatedAt)
-      .select('user_id');
+      .select('user_id, updated_at');
     if (error) return apiError('telegram/link-code', error);
     if (!Array.isArray(data) || data.length !== 1) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    const restoredAt = typeof data[0]?.updated_at === 'string' ? data[0].updated_at : null;
     /* AFTER THE WRITE, once more: a /stop or a new link that arrived while this ran is not overruled. The webhook notes the chat before its own write, so either its clear saw
        this row, or this check sees its note; then the restore is taken back here. */
     if (chatRevokedSince(claim.chatId, claim.issuedAt)) {
-      await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() }).eq('user_id', auth.user.id).eq('telegram_chat_id', claim.chatId);
+      /* Only what THIS Undo wrote is taken back: the row must still carry this write's own updated_at, so a link the same account made again a moment later is never wiped (PM). */
+      const callerId = auth.user.id;
+      const takeBack = async () => {
+        if (!restoredAt) return { error: new Error('no updated_at from the restore') };
+        const { error: e } = await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() })
+          .eq('user_id', callerId).eq('telegram_chat_id', claim.chatId).eq('updated_at', restoredAt);
+        return { error: e };
+      };
+      /* A failed take-back is not silent: tried once more, then logged and answered as a server error, never as a plain "not restorable" while the chat stays linked (PM). */
+      let tb = await takeBack();
+      if (tb.error) tb = await takeBack();
+      if (tb.error) {
+        console.error('[telegram/link-code] restore take-back failed twice', tb.error instanceof Error ? tb.error.message : String((tb.error as { message?: unknown }).message ?? tb.error));
+        return apiError('telegram/link-code', tb.error);
+      }
       return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
     }
     return NextResponse.json({ ok: true });
