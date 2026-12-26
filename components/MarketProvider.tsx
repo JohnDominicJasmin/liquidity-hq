@@ -134,6 +134,8 @@ export default function MarketProvider(
   const lastAggIdRef = useRef<Partial<Record<CoinId, number>>>({});
   /* OI Trend: sliding window of last 4 OI + price readings per coin */
   const oiHistRef = useRef<Partial<Record<CoinId, OiReading[]>>>({});
+  /* Row 208: the one later try per Bybit-only coin after a poll whose three tries all failed (fetchBybitKlines). Cleared with the polling. */
+  const klineLateTryRef = useRef<Map<CoinId, ReturnType<typeof setTimeout>>>(new Map());
   /* Row 209: when each coin's open-interest label was last ANSWERED (live poll or bootstrap). A label older than OI_LABEL_MAX_AGE_MS is cleared. */
   const oiAnsweredAtRef = useRef<Partial<Record<CoinId, number>>>({});
   /* When the bootstrap last ran, so a page resume re-runs it at most once per OI_LABEL_MAX_AGE_MS, never on every focus. */
@@ -765,7 +767,20 @@ export default function MarketProvider(
   // Bybit kline format (newest-first): [startTime, open, high, low, close, volume, turnover]
   const fetchBybitKlines = useCallback(async () => {
     const bybitOnly = (Object.keys(BYBIT_SYMS) as CoinId[]).filter(c => !BINANCE_SYMS[c]);
-    await Promise.allSettled(bybitOnly.map(async (coin) => {
+    /* ONE LATER TRY PER COIN WHEN ALL THREE FAILED (row 208). Bybit refuses this server for some seconds just after :00, :15, :30 and :45, right when a
+       15-minute read's kept answer has lost its candle, so the route still answers 502 there; on a first load the coins only Bybit has then showed no
+       candles, RSI or VWAP until the next poll, 3 minutes later. One more try 40 to 60 s later (random, so every visitor does not come back at once),
+       at most once per coin per poll (a later try that fails does not schedule another), dropped when the provider is switched off, cleared on unmount. */
+    const scheduleLateTry = (coin: CoinId) => {
+      const timers = klineLateTryRef.current;
+      if (timers.has(coin)) return;
+      timers.set(coin, setTimeout(() => {
+        timers.delete(coin);
+        if (!enabledRef.current) return;
+        void readCoin(coin, true);
+      }, 40_000 + Math.floor(Math.random() * 20_000)));
+    };
+    const readCoin = async (coin: CoinId, lateTry: boolean): Promise<void> => {
       const sym = BYBIT_SYMS[coin];
       try {
         // #1080: retry + r.ok shared with every other Bybit-klines caller
@@ -777,7 +792,7 @@ export default function MarketProvider(
         // #1626 C: 121 candles - the RSI reads the 120 CLOSED ones (Wilder needs the history to settle); everything else keeps reading the
         // newest 100 exactly as before (VWAP, volume profile, MA20, volume ratio).
         const d = await fetchBybitKlinesRetry(sym, '15', 121, { attemptTimeoutMs: 15_000 });
-        if (d === null) return;
+        if (d === null) { if (!lateTry) scheduleLateTry(coin); return; }
         // Bybit returns newest-first - reverse to oldest-first
         const allKlines: string[][] = [...(d.result?.list ?? [])].reverse();
         const klines: string[][] = allKlines.slice(-100);
@@ -869,7 +884,8 @@ export default function MarketProvider(
         } catch { /* */ }
 
       } catch { /* */ }
-    }));
+    };
+    await Promise.allSettled(bybitOnly.map((coin) => readCoin(coin, false)));
   }, [updateCoin]);
 
   /* ── RSI for every coin and timeframe, in one server call ──
@@ -2119,6 +2135,8 @@ export default function MarketProvider(
       intervals.forEach(clearInterval);
       document.removeEventListener('visibilitychange', onVisible);
       offCatchUpResume();
+      klineLateTryRef.current.forEach(clearTimeout);   // row 208: no later candle try outlives the polling (unmount, or the provider switched off)
+      klineLateTryRef.current.clear();
       offOiResume();
       clearInterval(oiSweepTimer);
       offCatchUpOnline();
