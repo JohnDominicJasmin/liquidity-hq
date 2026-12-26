@@ -242,6 +242,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-toolbar-one-row-control': 'signs in as the A fixture (a dev-project account that does not exist on production) and checks the phone toolbar one-row rule; local-database runs only.',
   'arena-used-up': 'signs in as the A fixture (a dev-project account that does not exist on production); the checks of #3507 (used-up counts, 429 cell, drag bar, shift at 768); dispatch-only (QA_SWEEP).',
   'arena-venue-fallback': 'forces the Bybit klines route to 502 to prove the Binance fallback runs (#1767). Injecting a venue outage against production would make a live signal card show a failure to any real visitor sharing that build, and it signs in as the Pro fixture',
+  'arena-verdict-320': 'signs in as the A fixture on the throwaway local database (a dev-project account that does not exist on production) and sets text in the live DOM; writes nothing; local-database runs only.',
   'arena-verdict-nodata-3524': 'signs in as the Pro fixture account (A) and rewrites the verdict row text in the page only; reads and writes nothing on the server, and the fixture account does not exist on production.',
   'audit-001-item-1-2': 'writes on purpose: PATCHes settings',
   'audit-001-item-23-24-25': 'writes on purpose: PATCHes settings',
