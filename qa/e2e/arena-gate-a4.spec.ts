@@ -34,19 +34,21 @@ async function open(browser: import('@playwright/test').Browser, refunds = 0) {
   await setUsage(refunds);
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   const page = await ctx.newPage(); await page.goto('/arena?coin=btc&tf=1h', { waitUntil: 'domcontentloaded', timeout: 120_000 });
-  await expect(page.locator('button.arena-quick-btn'), 'Quick never became clickable').toBeEnabled({ timeout: 60_000 }); await page.waitForTimeout(3000);
+  await expect(page.locator('button.arena-quick-btn').first(), 'Quick never became clickable').toBeEnabled({ timeout: 60_000 }); await page.waitForTimeout(3000);
   return { ctx, page };
 }
-const press = (page: Page, kind: 'quick' | 'deep') => (kind === 'quick' ? page.locator('button.arena-quick-btn') : page.locator('button.arena-fire-btn:not(.arena-quick-btn)').first());
+const press = (page: Page, kind: 'quick' | 'deep') => (kind === 'quick' ? page.locator('button.arena-quick-btn').first() : page.locator('button.arena-fire-btn:not(.arena-quick-btn)').first());
 /* the chart as drawn, without its live numbers (the legend text moves with every tick): the number of candles and the overlays by name */
-const legend = (page: Page) => page.evaluate(() => { const s = (window as unknown as { __LHQ_QA_CHART__?: { get: () => { candles?: unknown[]; overlays?: Array<{ name?: string }> } | null } }).__LHQ_QA_CHART__?.get(); if (!s) return 'no chart seam'; return `${s.candles?.length ?? -1} candles; overlays ${(s.overlays ?? []).map((o) => o.name ?? '?').sort().join(',')}`; });
+const legend = (page: Page) => page.evaluate(() => { const s = (window as unknown as { __LHQ_QA_CHART__?: { get: () => { candles?: unknown[]; overlays?: Array<{ name?: string }> } | null } }).__LHQ_QA_CHART__?.get(); if (!s) return 'no chart seam'; return JSON.stringify({ n: s.candles?.length ?? -1, names: [...new Set((s.overlays ?? []).map((o) => o.name ?? '?'))].sort() }); });
+/* same chart: no fewer candles, at most one more (a new period may begin during a long wait), and no overlay KIND that was not there before (a half read would add one); live marks of a kind already there may come and go */
+const sameChart = (a: string, b: string) => { try { const x = JSON.parse(a) as { n: number; names: string[] }, y = JSON.parse(b) as { n: number; names: string[] }; return y.n >= x.n && y.n <= x.n + 1 && y.names.every((nm) => x.names.includes(nm)); } catch { return a === b; } };
 type Out = { before: { q: number; d: number }; during: { q: number; d: number }; after: { q: number; d: number }; err: string | null; legendSame: boolean };
 async function readOnce(page: Page, kind: 'quick' | 'deep', waitMs: number): Promise<Out> {
   const before = await usage(); const lg0 = await legend(page); await expect(press(page, kind)).toBeEnabled({ timeout: 30_000 }); await press(page, kind).click();
   await page.waitForTimeout(1500); const during = await usage();
   const err = page.locator('.arena-err'); const done = await Promise.race([err.waitFor({ state: 'visible', timeout: waitMs }).then(() => 'err'), page.waitForTimeout(waitMs).then(() => 'timeout')]).catch(() => 'timeout');
   await page.waitForTimeout(2500); const after = await usage(); const e = await err.first().isVisible().catch(() => false) ? (await err.first().innerText()).trim() : null; const lg1 = await legend(page);
-  void done; return { before, during, after, err: e, legendSame: lg0 === lg1 };
+  void done; return { before, during, after, err: e, legendSame: sameChart(lg0, lg1) };
 }
 const delta = (o: Out, k: 'q' | 'd') => o.after[k] - o.before[k];
 
