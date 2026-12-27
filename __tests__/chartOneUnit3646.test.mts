@@ -34,7 +34,12 @@ test('X2. an equal scale or a missing symbol gives the same object back; the tim
 
 test('X3. the Binance history is converted once, before applyBars, into the coin\'s own unit; nothing else is', () => {
   assert.match(K, /const unitSym = bybitSym \?\? bnSym;\n\s*const bars = raw\.map\(k => toUnitOf\(\{\n[\s\S]*?\}, bnSym, unitSym\)\);/, 'the Binance history rows go through toUnitOf from this load\'s Binance symbol into the Bybit symbol, else the Binance one');
-  assert.equal([...code.matchAll(/toUnitOf\(/g)].length, 1, 'exactly one conversion in the component: the stream, the backfill and the older pages are not converted');
+  /* RE-ANCHORED for #3656 row 226 (older pages come from the venue that gave the first page): an older page of the BINANCE branch is now converted too, into the same unit as the first page, because it is prepended to candles in the coin's own unit. The rule stands: only Binance rows are converted, and into the one unit; the stream, the backfill and a Bybit older page are not converted. So: TWO conversions, the first page's (before applyBars) and the Binance older-page branch's, and none in the Bybit older-page branch. */
+  assert.equal([...code.matchAll(/toUnitOf\(/g)].length, 2, 'two conversions in the component: the first page and the Binance older page; the stream, the backfill and a Bybit older page are not converted');
+  const olderBybit = K.slice(K.indexOf("if (bybitSym && (histSrc === 'bybit' || !bnSym)) {"), K.indexOf('} else if (bnSym) {', K.indexOf("if (bybitSym && (histSrc === 'bybit' || !bnSym)) {")));
+  assert.ok(olderBybit.length > 100 && !olderBybit.includes('toUnitOf('), 'a Bybit older page is already in the coin\'s unit and is not converted');
+  const olderBinance = K.slice(K.indexOf('} else if (bnSym) {', K.indexOf("if (bybitSym && (histSrc === 'bybit' || !bnSym)) {")));
+  assert.match(olderBinance.slice(0, 1200), /toUnitOf\(\{\n[\s\S]*?\}, bnSym, bybitSym \?\? bnSym\)/, 'the Binance older page goes through toUnitOf from its Binance symbol into the Bybit symbol, else the Binance one: the same unit as the first page (unitSym = bybitSym ?? bnSym)');
   assert.ok(K.indexOf('const bars = raw.map(k => toUnitOf({') < K.indexOf('applyBars(bars, src);'), 'converted before the candles are applied'); assert.match(K, /import \{ toUnitOf \} from '@\/lib\/candleUnit';/);
 });
 

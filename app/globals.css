@@ -2033,6 +2033,18 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
 .ntab-btn:hover { color: var(--txt2); border-color: var(--bdr2); }
 .ntab-btn.on { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
 /* The count uses the red tokens (tint, hairline, text), not a hard-coded fill: square, no radius (UI avoid list, PM 2026-12-10). */
+/* #1185 box 11: the bar keeps the height it has once a tab's count badge arrives (QA: 40 to 43 px at about 0.45 s): the badge's box
+   (1.4 x --fs-data, plus 2 px padding and 1 px border) plus the button's 18 px padding and 1 px border, held from the first frame. */
+.ntab-btn { min-height: max(36px, calc(var(--fs-data) * 1.4 + 22px)); }
+/* #1185 box 11: the news caption's status texts. Inline after the source list on wide screens, as before; on a phone a line of their own, always
+   present, one line high, so a status arriving late shifts nothing. */
+.news-status-line > span { margin-left: 8px; }
+@media (max-width: 640px) {
+  .news-status-line { display: flex; gap: 8px; min-height: 1.5em; line-height: 1.5; white-space: nowrap; }
+  .news-status-line > span { margin-left: 0; }
+  .news-status-sources { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .news-status-count { flex: none; }
+}
 .ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 6px; border-radius: 0; background: var(--red-bg); border: 0.5px solid var(--red-bdr); color: var(--red-fg); line-height: 1.4; }
 
 /* ── NEWS FEED ── */

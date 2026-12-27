@@ -608,6 +608,29 @@ function groundTextStyle() {
   return { backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X };
 }
 
+/* ROW 229, THE CANDLE COUNTDOWN AND THE PRICE AXIS. klinecharts puts each of its widgets (the price axis included) in a div at z-index 1
+   inside .klc-canvas, so the axis is painted over the countdown, and the price tag, the S/R tags and the crosshair label stay on top of it
+   (they must: the box is wider than the axis). So an axis tick whose text touches the box keeps its place but has its TEXT blanked while
+   they touch: then no axis figure lies under the box and none is cut at its edges, while the tick's grid line and its short mark on the axis
+   stay (klinecharts draws both from the same ticks), so no line across the chart comes and goes with the price. The text is formatted by
+   klinecharts BEFORE createTicks and drawn as given, so a blank stays blank (never "0" or "NaN"). COUNTDOWN_TICK_HALF is half the 10 px tick
+   text, rounded up. The box keeps the place and the paint order it had. */
+const COUNTDOWN_BELOW = 11;       // the box's top, under the price tag
+const COUNTDOWN_FAB_ROOM = 90;    // the box stays out of the bottom 90 px: the AI button's corner
+const COUNTDOWN_BOX_H = 22;       // the box's height before it is measured (12 px x 1.5 + 3 px padding + 1 px border)
+const COUNTDOWN_TICK_HALF = 6;
+
+/** The countdown's top, in the candle pane's pixels: the place it is drawn at (the JSX below uses the same sum). */
+function countdownTop(priceY: number, paneH: number): number {
+  return Math.min(priceY + COUNTDOWN_BELOW, paneH - COUNTDOWN_FAB_ROOM);
+}
+
+/** The ticks whose text touches the band, as one key (their values), so a rebuild is asked for only when that set changes. */
+function touchingTickKey(ticks: ReadonlyArray<{ coord: number; value: unknown }>, band: { top: number; bottom: number } | null): string {
+  if (!band) return '';
+  return ticks.filter(t => t.coord + COUNTDOWN_TICK_HALF >= band.top && t.coord - COUNTDOWN_TICK_HALF <= band.bottom).map(t => String(t.value)).join('|');
+}
+
 /* Same fix, applied to the styles klinecharts paints itself rather than to our
    own overlays. `var(--accent-2)` reaches the canvas twice - the default
    overlay line (the palettes above) and the RSI indicator - and both were
@@ -1021,6 +1044,11 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const [themeInk,     setThemeInk]    = useState<'dark' | 'light'>('dark');
   const [countdown,    setCountdown]   = useState('-');
   const [priceLabelY,  setPriceLabelY] = useState<number | null>(null);
+  const countdownBoxRef  = useRef<HTMLDivElement>(null);
+  /* Row 229: the band the countdown box covers; the ticks the axis built last, before any text was blanked; and whose text is blank now. */
+  const countdownBandRef = useRef<{ top: number; bottom: number } | null>(null);
+  const axisTicksRef     = useRef<ReadonlyArray<{ coord: number; value: unknown }> | null>(null);
+  const leftOutKeyRef    = useRef<string | null>(null);
   const lastCloseRef   = useRef<number>(0);
   /* Newest bar timestamp the live stream has delivered. The backfill on
      reconnect (#313) fetches everything after it - without this there is no way
@@ -1049,6 +1077,18 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const paSetRef                  = useRef(setPaSignals);
   const [sqHover, setSqHover]     = useState(false);
   const [rwTooltip, setRwTooltip] = useState<{ x: number; y: number; dir: 'bullish' | 'bearish' } | null>(null);
+  /* ROW 227: THE REVERSAL-WARNING BOX STAYS INSIDE THE WINDOW. It is centred on the pointer, so at 390 px it stood up to 110 px off the screen in 7
+     of 9 pointer positions. Measured before the paint, it is moved just enough to keep an 8 px margin on both sides, in any language; where it
+     already fits (any wide screen, the middle of a phone) the shift is 0 and it sits where it did. */
+  const rwBoxRef = useRef<HTMLDivElement | null>(null);
+  const [rwShift, setRwShift] = useState(0);
+  useLayoutEffect(() => {
+    const el = rwBoxRef.current;
+    if (!rwTooltip || !el) { setRwShift(0); return; }
+    const M = 8, w = el.offsetWidth, vw = document.documentElement.clientWidth;
+    const left = rwTooltip.x - w / 2, right = rwTooltip.x + w / 2;
+    setRwShift(w + 2 * M >= vw ? M - left : left < M ? M - left : right > vw - M ? vw - M - right : 0);
+  }, [rwTooltip]);
 
   // User-adjustable chart height (drag handle below the canvas), persisted.
   // null = follow the responsive CSS default (taller-than-wide on mobile);
@@ -1247,6 +1287,42 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
       clearInterval(poll);
     };
   }, [chartReady]);
+
+  /* ROW 229: the price axis blanks the text of a tick that touches the countdown box (see COUNTDOWN_TICK_HALF). The filter sits on the
+     axis's createTicks, so every tick build klinecharts makes itself (zoom, scroll, new data, a coin or timeframe, a theme) runs it and
+     records which ticks it blanked. klinecharts builds ticks only when the axis range changes, so when the BOX moves this effect works out
+     which ticks touch the new band, and forces a rebuild (forceBuildYAxisTick, the flag klinecharts sets when a pane is dragged; the width
+     is not measured again, so the axis does not shift) ONLY when that set differs from the one blanked: a price that moves without
+     touching a new tick, or leaving one, costs no layout. The count of those rebuilds is on the box, data-axis-rebuilds, for QA. */
+  const keepTicksClearRef = useRef((p: { defaultTicks: Array<{ coord: number; value: unknown; text: string }> }) => {
+    axisTicksRef.current = p.defaultTicks;
+    const b = countdownBandRef.current;
+    const key = touchingTickKey(p.defaultTicks, b);
+    leftOutKeyRef.current = key;
+    if (!b || !key) return p.defaultTicks;
+    return p.defaultTicks.map(t => (t.coord + COUNTDOWN_TICK_HALF < b.top || t.coord - COUNTDOWN_TICK_HALF > b.bottom ? t : { ...t, text: '' }));
+  });
+  const axisRebuildsRef = useRef(0);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chartReady || !chart) return;
+    const boxH = countdownBoxRef.current?.offsetHeight || COUNTDOWN_BOX_H;
+    const top = priceLabelY === null ? null : countdownTop(priceLabelY, containerRef.current?.clientHeight ?? 400);
+    countdownBandRef.current = top === null ? null : { top, bottom: top + boxH };
+    try {
+      const keepClear = keepTicksClearRef.current;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const axes: Array<{ createTicks?: unknown }> = (chart as any).getDrawPaneById?.('candle_pane')?.getYAxisComponents?.() ?? [];
+      let fresh = false;
+      for (const axis of axes) if (axis.createTicks !== keepClear) { axis.createTicks = keepClear; fresh = true; }
+      const key = axisTicksRef.current ? touchingTickKey(axisTicksRef.current, countdownBandRef.current) : null;
+      if (!fresh && key === leftOutKeyRef.current) return;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (chart as any).layout?.({ update: true, buildYAxisTick: true, forceBuildYAxisTick: true });
+      axisRebuildsRef.current += 1;
+      if (countdownBoxRef.current) countdownBoxRef.current.dataset.axisRebuilds = String(axisRebuildsRef.current);
+    } catch { /* the axis keeps every tick's text: the released look */ }
+  }, [chartReady, priceLabelY]);
 
   // ── Theme sync - apply LIGHT/TERMINAL_DARK styles when the theme
   //    changes. #598 D1 follow-up: this used to run once at
@@ -2469,7 +2545,11 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               const endMs = timestamp - 1;
               type Bar = { timestamp: number; open: number; high: number; low: number; close: number; volume: number };
               let older: Bar[] = [];
-              if (bybitSym) {
+              /* ROW 226: OLDER PAGES COME FROM THE VENUE THAT GAVE THE FIRST PAGE (histSourceRef, set when those candles were delivered). This asked
+                 Bybit whenever the coin had a Bybit symbol, so a chart whose history came from Binance because Bybit refused loaded nothing on
+                 scroll-back until Bybit answered again. A Binance page is converted to the chart's one unit (lib/candleUnit.ts), as the first page is. */
+              const histSrc = histSourceRef.current;
+              if (bybitSym && (histSrc === 'bybit' || !bnSym)) {
                 const json = await fetchBybitKlinesRetry(bybitSym, periodToBybitInterval(period), 1000, {
                   extraParams: { end: String(endMs) },
                   isStale: stale,
@@ -2481,18 +2561,19 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                   low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
                 }));
               } else if (bnSym) {
+                const bnSource = histSrc === 'binance' ? 'binance' : 'binance-futures';   // spot answers at most 1000 rows, futures 1500
                 const res = await fetch(
-                  `/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1500&end=${endMs}`,
+                  `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=${bnSource === 'binance' ? 1000 : 1500}&end=${endMs}`,
                   { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
                 );
                 if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
                 if (res.ok) {
                   const j = await res.json() as unknown;
                   if (Array.isArray(j)) {
-                    older = (j as (string | number)[][]).map(k => ({
+                    older = (j as (string | number)[][]).map(k => toUnitOf({
                       timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
                       low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
-                    }));
+                    }, bnSym, bybitSym ?? bnSym));
                   }
                 }
               }
@@ -5013,10 +5094,10 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         )}
         {/* Reversal warning hover tooltip */}
         {rwTooltip && (
-          <div style={{
+          <div ref={rwBoxRef} style={{
             position: 'fixed',
             top: rwTooltip.y - 52,
-            left: rwTooltip.x,
+            left: rwTooltip.x + rwShift,
             transform: 'translateX(-50%)',
             zIndex: 9999,
             background: '#13172e',
@@ -5047,13 +5128,16 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             too - whenever price trades in the lower part of the visible range, the
             unclamped badge would drift into and overlap the FAB. */}
         {priceLabelY !== null && (
-          <div style={{
+          <div ref={countdownBoxRef} data-testid="chart-candle-countdown" style={{
             position: 'absolute',
             right: 0,
             top: Math.min(priceLabelY + 11, (containerRef.current?.clientHeight ?? 400) - 90),
             pointerEvents: 'none',
-            /* THEME TOKENS, NOT A FIXED DARK CHIP (PM: the countdown read 1.21:1 in the LIGHT theme). --bg1 / --txt2 / --bdr follow the theme; --txt2 on --bg1 is about 5.6:1 in both. */
-            background: 'color-mix(in srgb, var(--bg1) 92%, transparent)',
+            /* THEME TOKENS, NOT A FIXED DARK CHIP (PM: the countdown read 1.21:1 in the LIGHT theme). --txt2 / --bdr follow the theme.
+               ROW 229: an OPAQUE ground in the axis's own colour (--bg, the .klc-wrap background the price axis is painted on). It was --bg1 at 92%.
+               The axis is painted above this box (see COUNTDOWN_TICK_HALF), so the ground alone hid nothing: an axis tick whose text touches the
+               box has its text blanked while they touch (its grid line stays). Place, size, paint order and text colour are unchanged; the top is countdownTop()'s sum. */
+            background: 'var(--bg)',
             border: '1px solid var(--bdr)',
             borderTop: 'none',
             borderRadius: '0 0 3px 3px',
