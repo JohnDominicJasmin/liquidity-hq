@@ -51,9 +51,10 @@ for (const [W, H] of [[390, 844], [1280, 900]] as const) for (const theme of ['d
     if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: sym, list: slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) }); else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) }); });
   await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
   try {
-    await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000); await openStrategyPanel(page); await pickStrategy(page, 'ema_stack'); await page.waitForTimeout(4000);
+    await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000); await openStrategyPanel(page); let pickNote = 'picked'; await pickStrategy(page, 'ema_stack').catch((e) => { pickNote = `pick failed: ${String(e).slice(0, 120)}`; }); await page.waitForTimeout(4000);
+    const sel = await page.evaluate(() => [...document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]')].map((e) => `${e.getAttribute('data-arena-strategy')}:${e.getAttribute('aria-pressed') ?? e.getAttribute('aria-checked') ?? e.getAttribute('data-selected') ?? '?'}`).slice(0, 20)); say(`${W} ${theme}: strategy ${pickNote}; picker ${JSON.stringify(sel)}`);
     const chart = page.locator('[data-arena-part="chart"]').first(); await chart.scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(800);
-    const all = await texts(page); const ema = all.filter((d) => /^EMA \d+$/.test(d.text)); const probs = overlapProblems(ema);
+    const all = await texts(page); say(`${W} ${theme}: ${all.length} texts recorded: ${JSON.stringify([...new Set(all.map((d) => d.text))].slice(0, 45))}`); const ema = all.filter((d) => /^EMA\s*\d+/.test(d.text)); const probs = overlapProblems(ema);
     say(`${W} ${theme} ${AFTER ? 'PR head' : 'dev'}: ${ema.length} EMA names drawn: ${ema.map((d) => `${d.text}@y${Math.round(d.y0)}-${Math.round(d.y1)}`).join(', ')}`); say(`${W} ${theme}: overlaps: ${probs.length ? probs.join(' | ') : 'none'}`);
     const box = await chart.boundingBox(); say(`${W} ${theme}: chart box ${JSON.stringify(box)}`);
     await test.info().attach(`ema-names-${AFTER ? 'after' : 'before'}-${W}-${theme}`, { body: await chart.screenshot(), contentType: 'image/png' });
