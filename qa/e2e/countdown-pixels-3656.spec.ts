@@ -115,7 +115,7 @@ for (const theme of ['dark', 'light'] as const) for (const w of [1280, 390] as c
       const s = await settle(h, target, c); if (!s) { say(`CD ${theme} ${w} target ${target}: the gap could not be set (6 pushes)`); fails.push(`target ${target}: not reached`); continue; }
       c = s.c; judged++; const j = await judge(h.page, s.m);
       say(`CD ${theme} ${w} target ${target} (axis price ${s.gap.toFixed(1)} px under the price): countdown box ${Math.round((s.m.cd as NonNullable<typeof s.m.cd>).x)},${Math.round((s.m.cd as NonNullable<typeof s.m.cd>).y)}; ${j.text} => ${j.ok ? 'clean' : 'BROKEN'}`);
-      if (j.A) await test.info().attach(`cd-${theme}-${w}-g${target}`, { body: j.A, contentType: 'image/png' }); if (!j.ok) fails.push(`target ${target}: ${j.text}`);
+      if (j.A) await test.info().attach(`cd-${theme}-${w}-g${target}`, { body: j.A, contentType: 'image/png' }); await test.info().attach(`final-cd-${theme}-${w}-g${target}`, { body: await wideCrop(h.page, s.m.cd as NonNullable<typeof s.m.cd>, w), contentType: 'image/png' }); if (!j.ok) fails.push(`target ${target}: ${j.text}`);
     }
     say(`CD ${theme} ${w}: ${judged} of 5 gaps judged; ${fails.length} broken${fails.length ? ': ' + fails.join(' | ') : ''}`);
     expect(judged, 'CONTROL: the five gaps were set and judged').toBe(5); expect(fails, 'axis ink inside the countdown box, or an axis price cut at its edge').toEqual([]);
@@ -134,11 +134,11 @@ for (const theme of ['dark', 'light'] as const) for (const w of [1280, 390] as c
     for (let i = 0; i < 7 && !ok; i++) { h.push(c); await h.page.waitForTimeout(1_300); m = await geometry(h.page, fmt(c)); if (m.priceY == null || !m.cd) continue; const sTags = m.tags.filter((t) => t.text.startsWith('S') && (t.y0 + t.y1) / 2 > (m.priceY as number)).sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1)); const tg = sTags[0]; if (!tg) { c = Math.round((c - 60) * 100) / 100; continue; } tagUsed = tg.text; const ppu = ppuFrom(m.ticks) ?? 0.15; const d = ((tg.y0 + tg.y1) / 2 - 12) - m.priceY; if (Math.abs(d) <= 2.5) { ok = true; break; } c = Math.round((c - d / ppu) * 100) / 100; }
     say(`CDX ${theme} ${w}: support tag used ${tagUsed || 'none'}; price tag set ${ok ? 'about 12 px above it' : 'NOT reached'}`); expect(ok && m.cd, 'CONTROL: the price tag is about 12 px above a support tag').toBeTruthy(); const cd = m.cd as NonNullable<typeof m.cd>; const cv = (await h.page.locator('.klc-canvas').first().boundingBox())!;
     const px = await pixels(h.page, cd, m.lines.map((l) => l.y)); say(`CDX ${theme} ${w}: S/R tag ${tagUsed}, countdown box y ${Math.round(cd.y)}-${Math.round(cd.y + cd.h)}; coloured (tag) ink inside the box's ring ${px.tagInkB} px, of it lost with the countdown on ${px.tagLost} px => ${px.tagLost > 3 ? 'COVERED' : px.tagInkB > 20 ? 'whole' : 'no tag there (case not exercised)'}`);
-    await test.info().attach(`cdx-tag-${theme}-${w}`, { body: px.A, contentType: 'image/png' }); expect(px.tagInkB, 'CONTROL: a coloured S/R tag is in the box area').toBeGreaterThan(20); if (px.tagLost > 3) fails.push(`S/R tag covered (${px.tagLost} px)`);
+    await test.info().attach(`cdx-tag-${theme}-${w}`, { body: px.A, contentType: 'image/png' }); await test.info().attach(`final-tag-${theme}-${w}`, { body: await wideCrop(h.page, cd, w), contentType: 'image/png' }); expect(px.tagInkB, 'CONTROL: a coloured S/R tag is in the box area').toBeGreaterThan(20); if (px.tagLost > 3) fails.push(`S/R tag covered (${px.tagLost} px)`);
     /* C10: the crosshair at the countdown's height */
     const py = cd.y + cd.h / 2; const clip = { x: Math.max(0, cd.x - 20), y: Math.max(0, py - 16), width: Math.min(w - Math.max(0, cd.x - 20), cd.w + 110), height: 32 };
     await h.page.mouse.move(cv.x + 20, cv.y + 20); await h.page.waitForTimeout(500); const off = await h.page.screenshot({ clip });
-    await h.page.mouse.move(cv.x + cv.width * 0.5, py - 6); await h.page.mouse.move(cv.x + cv.width * 0.5, py, { steps: 4 }); await h.page.waitForTimeout(700); const on = await h.page.screenshot({ clip });
+    await h.page.mouse.move(cv.x + cv.width * 0.5, py - 6); await h.page.mouse.move(cv.x + cv.width * 0.5, py, { steps: 4 }); await h.page.waitForTimeout(700); const on = await h.page.screenshot({ clip }); await test.info().attach(`final-crosshair-${theme}-${w}`, { body: await wideCrop(h.page, cd, w), contentType: 'image/png' });
     const lab = await diffBox(h.page, on, off, clip); say(`CDX ${theme} ${w}: crosshair at y ${Math.round(py)}: ${lab.n} pixels differ from no-crosshair in the axis band; label box x ${lab.x0.toFixed(0)}-${lab.x1.toFixed(0)} y ${lab.y0.toFixed(0)}-${lab.y1.toFixed(0)}`);
     expect(lab.n, 'CONTROL: the crosshair drew a price label in the axis band').toBeGreaterThan(80);
     const L = { x0: lab.x0, x1: lab.x1, y0: lab.y0, y1: lab.y1 }; const rect = { x: Math.max(0, L.x0 - 1), y: Math.max(0, L.y0 - 1), w: L.x1 - L.x0 + 2, h: L.y1 - L.y0 + 2 };
@@ -161,6 +161,9 @@ async function textInk(page: Page, r: { x0: number; x1: number; y0: number; y1: 
   return page.evaluate(async ({ b64, lineY, top }) => { const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); const bm = await createImageBitmap(new Blob([bytes], { type: 'image/png' })); const cv = new OffscreenCanvas(bm.width, bm.height); const g = cv.getContext('2d')!; g.drawImage(bm, 0, 0); const d = g.getImageData(0, 0, bm.width, bm.height).data; const sc = bm.width / Math.max(1, bm.width / 2); void sc; let n = 0; for (let y = 0; y < bm.height; y++) { const yy = top + y / 2; if (Math.abs(yy - lineY) <= 1.6) continue; for (let x = 0; x < bm.width; x++) { const i = (y * bm.width + x) * 4; if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60) n++; } } return n; }, { b64: png.toString('base64'), lineY: r.y, top: clip.y });
 }
 const shown = async (page: Page, m: Geo, v: number) => { const rec = m.ticks.find((t) => t.v === v); if (!rec) return false; return (await textInk(page, rec)) > 8; };
+
+/** the same wide crop for every picture PM judges by eye: the box, the axis beside it and about 4 axis prices, 290 x 130 css px around the box (2x) */
+const wideCrop = (page: Page, cd: { x: number; y: number }, w: number) => page.screenshot({ clip: { x: Math.max(0, cd.x - 130), y: Math.max(0, cd.y - 55), width: Math.min(w - Math.max(0, cd.x - 130), 290), height: 130 } });
 
 /** one pixel verdict of a state: axis ink still visible in the countdown's box, an axis price cut at its edge */
 async function judge(page: Page, m: Geo) {
