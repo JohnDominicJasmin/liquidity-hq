@@ -903,7 +903,7 @@ async function handle(req: NextRequest, waited: boolean) {
        refusal, as above), only once per request, only while the pause has at most a few seconds left, and not when too many already wait or the
        visitor has gone (lib/bybitPauseWait.ts). The second read goes through the same cache, so waiters for one key share it; if Bybit pauses again,
        its answer is the refusal below. */
-    if (!waited && source === 'bybit' && !isRange && !closedOnly && await waitOutBybitPause(e, req.signal)) return handle(req, true);
+    if (!waited && source === 'bybit' && !isRange && !closedOnly && false) return handle(req, true);
 
     logDeep502({ route: '/api/market/klines', kind: 'klines-upstream', upstream: source, upstreamStatus: typeof status === 'number' ? status : null, coin: symbol, ms: Date.now() - t0 });
     /* 502 with the upstream status attached: "refused" must be distinguishable
