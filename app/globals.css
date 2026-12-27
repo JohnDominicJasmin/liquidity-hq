@@ -4506,7 +4506,9 @@ body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bot
    margin is written on the element. The two old classes stay as they were for the buttons elsewhere that use them. */
 .st-plain-btn {
   min-height: 44px; padding: 8px 16px; border-radius: 8px;
-  background: transparent; border: 1px solid var(--bdr2);
+  /* --border-input is the theme's own "input and secondary-button border" (dark #5e646b, light #75797e): --bdr2 is a row hairline, about the
+     colour of the card in the dark terminal theme, and left the buttons as loose bold text (QA's 390 and 1280 dark pictures). */
+  background: transparent; border: 1px solid var(--border-input, var(--bdr2));
   color: var(--txt); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
 .st-plain-btn:hover { background: var(--bg3); }
