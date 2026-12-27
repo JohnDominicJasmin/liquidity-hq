@@ -6811,6 +6811,7 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
    source order (this block sits after [data-theme="light"] in the file,
    so without the guard terminal's black --bg1 always won). */
 [data-design="terminal"]:not([data-theme="light"]) {
+  --page-bg: #06070a;   /* row 233: the colour the body paints the page with (the body rule's own value), declared here like every terminal token */
   --bg0:  #08090a;   /* canvas */
   --bg1:  #141517;   /* raised region - lifted from #0c0d0f (#512 bug 2): that
                          was only 13 hex units off --bg (#000), imperceptible
@@ -7010,7 +7011,7 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
    because the dark values measure under 2.6:1 on a light ground (spec's own
    before-numbers); every light value here clears WCAG AA against --bg0. */
 [data-design="terminal"][data-theme="light"] {
-  --page-bg: var(--bg0);   /* row 233: the page is painted with --bg0 in the terminal light theme */
+  --page-bg: #f7f6f3;   /* row 233: the page colour in the terminal light theme: the same value as --bg0 below, which painted it before */
   --bg0:  #f7f6f3;
   --bg1:  #ebe9e6;
   --bg2:  #e3e1dd;
