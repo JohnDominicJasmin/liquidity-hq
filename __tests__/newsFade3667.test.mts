@@ -64,6 +64,7 @@ test('H1. useMoreToRight: not attached false; fits false; room and not at the en
   row.scrollLeft = 499; row.emit('scroll'); await h.settle(); assert.equal(h.get()[1], false, 'one pixel from the end is the end');
   row.scrollLeft = 480; row.emit('scroll'); await h.settle(); assert.equal(h.get()[1], true, 'scrolled back: it returns');
   row.clientWidth = 900; await fireAll(h); assert.equal(h.get()[1], false, 'the row grew wide enough to fit: the fade goes (resize)');
+  assert.ok(observers.mo.length >= 1 && observers.mo.every((m) => m.target === row), 'the content of the row is watched');
   row.clientWidth = 300; row.scrollWidth = 1200; for (const m of observers.mo) if (!m.disconnected) m.cb(); await h.settle(); assert.equal(h.get()[1], true, 'chips were added: more again (content change)');
   h.get()[0](null); await h.settle(); assert.equal(h.get()[1], false, 'a row that goes away: false'); assert.ok(row.removed >= 1, 'its scroll listener was removed'); assert.ok(observers.ro.every((r) => r.disconnected) && observers.mo.every((r) => r.disconnected), 'both observers were disconnected');
 });
@@ -74,6 +75,7 @@ test('H2. right-to-left: the row starts at its right end, so more is true only o
   row.scrollLeft = -120; row.emit('scroll'); await h.settle(); assert.equal(h.get()[1], true, 'scrolled away from the right end: more');
   row.scrollLeft = -1; row.emit('scroll'); await h.settle(); assert.equal(h.get()[1], false, 'one pixel away is still the start');
   row.scrollLeft = 120; row.emit('scroll'); await h.settle(); assert.equal(h.get()[1], true, 'browsers that report a positive scrollLeft in right-to-left are read by magnitude');
+  const rtlSlack = await attach({ scrollWidth: 301, clientWidth: 300, scrollLeft: -50, rtl: true }); await fireAll(rtlSlack.h); assert.equal(rtlSlack.h.get()[1], false, 'one pixel of room is slack in right-to-left too');
   const fit = await attach({ scrollWidth: 300, clientWidth: 300, scrollLeft: -50, rtl: true }); await fireAll(fit.h); assert.equal(fit.h.get()[1], false, 'a row that fits has no more, whatever its scrollLeft');
 });
 
