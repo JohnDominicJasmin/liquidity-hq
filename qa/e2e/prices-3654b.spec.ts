@@ -8,6 +8,8 @@ import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_
 import { installPaidAiFence } from './_no-paid-ai';
 import { serveShippedWords, answerAccountLanguage } from './_shippedLabels';
 import { KEY, LOCAL, LOCAL_ONLY_REASON, P, psql } from './_pay3583';
+import { holdPlacesLock } from './_placesLock';
+holdPlacesLock();   /* the rows of founding places are global: one of these files at a time (see _placesLock.ts) */
 
 const say = (s: string) => console.log(`[P3654B] ${s}`);
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
