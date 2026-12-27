@@ -730,7 +730,7 @@ export default function SettingsPage() {
                   type="button"
                   className="st-plain-btn"
                   disabled={signingOut}
-                  style={{ minHeight: 44, marginTop: 10 }}
+                  style={{ minHeight: 44 }}
                   onClick={async () => {
                     if (signingOut) return;
                     setSigningOut(true);

@@ -11077,6 +11077,8 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
 .uo-again{font:inherit;white-space:nowrap;font-size:.875rem;color:var(--txt);background:none;border:0;min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .uo-again:active{transform:scale(.97)}
 .uo-again:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+/* With reduced motion nothing plays, so there is nothing to play again (PM, 27 Dec); the caption stays. */
+@media (prefers-reduced-motion:reduce){.uo-again{display:none}}
 .uo-trend{stroke-dasharray:1;stroke-dashoffset:0}
 @media (prefers-reduced-motion:no-preference){
  .uo-cover{display:block;transform:translateX(100%);animation:uo-wipe 1500ms var(--uo-move) both}
