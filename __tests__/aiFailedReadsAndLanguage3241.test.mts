@@ -36,9 +36,11 @@ test('F4. reset times take the site language: nextResetLocalTime, utcHourToLocal
 });
 test('F5. /api/grok: a failed read answers 500 READ_FAILED with whether the use went back and the corrected counter; nothing is refunded after the 2xx (spent)', () => {
   const s = read('app/api/grok/route.ts'); const a = s.indexOf('let handedBack: number | null = null;'); assert.ok(a > 0, 'CONTROL: the catch block was not found'); const c = s.slice(a, a + 1900);
-  assert.ok(/if \(!spent\.current\) \{\s*handedBack = await refundUsageColumn\(userId, column, reservedOn\);\s*\}/.test(c), 'the refund is no longer limited to a call that was never billed');
+  /* RE-ANCHORED for #3642 (row 215): the refund is refundUsageOutcome, whose state (given / queued / refused) goes beside `refunded`; after a 2xx nothing is handed back and that reads as refused */
+  assert.ok(/if \(!spent\.current\) \{\s*const refundOut = await refundUsageOutcome\(userId, column, reservedOn\);\s*refundState = refundOut\.state;\s*handedBack = refundOut\.state === 'given' \? refundOut\.count : null;\s*\}/.test(c), 'the refund is no longer limited to a call that was never billed, or no longer reads the outcome');
+  assert.ok(/let refundState: 'given' \| 'queued' \| 'refused' = 'refused';/.test(s), 'after a 2xx (spent) the state must start as refused: nothing is handed back');
   assert.ok(c.includes('const nowCount = handedBack ?? usageResult.count;'), 'the counter is not the refund result, else the reserved count');
-  assert.ok(c.includes("apiError('grok', e, 500, 'AI service error', {") && c.includes("code: 'READ_FAILED', refunded: handedBack !== null,"), 'the typed failure changed');
+  assert.ok(c.includes("apiError('grok', e, 500, 'AI service error', {") && c.includes("code: 'READ_FAILED', refunded: handedBack !== null, refundState,"), 'the typed failure changed');
   assert.ok(c.includes("deep_used:     type === 'deep'  ? nowCount : deepUsed,") && c.includes("quick_used:    type === 'quick' ? nowCount : quickUsed,"), 'the corrected usage is not the deep or quick counter for the type that ran');
   for (const k of ['chat_used', 'search_used', 'briefing_used', 'deep_limit', 'quick_limit']) assert.ok(c.includes(k), `usage lost ${k}`);
   const arith = (handed: number | null, reserved: number, type: 'deep' | 'quick', deep: number, quick: number) => { const n = handed ?? reserved; return { deep: type === 'deep' ? n : deep, quick: type === 'quick' ? n : quick, refunded: handed !== null }; };

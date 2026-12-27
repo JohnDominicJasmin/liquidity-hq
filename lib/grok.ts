@@ -5,6 +5,7 @@ import { getAuthToken } from './supabase.ts';
 import { nextResetLocalTime } from './resetTime.ts';
 import { wilderRsiSeries } from './rsi.ts';
 import { priceText } from './numberFormat.ts';
+import { stopTooClose } from './strategies/shared.ts';
 import type { ArenaStrategyRead, StrategyReading } from './arenaStrategyRead.ts';
 
 export interface GrokUsageInfo {
@@ -78,7 +79,7 @@ export async function callGrokViaProxy(
 
   if (!res.ok) {
     /* `?? {}`: a failure whose body is the JSON literal `null` parsed to null and threw a TypeError at the first `err.` read, before any code or log line (QA review of #2723). */
-    const err = ((await res.json().catch(() => ({}))) ?? {}) as { error?: string; code?: string; refunded?: boolean; usage?: GrokUsageInfo };
+    const err = ((await res.json().catch(() => ({}))) ?? {}) as { error?: string; code?: string; refunded?: boolean; refundState?: 'given' | 'queued' | 'refused'; usage?: GrokUsageInfo };
     // The Pro gate (#1263) answers 403 { error: 'PRO_REQUIRED', message } with the code in
     // `error`, not `code`. Passed on as a code so the caller can show its own labelled locked
     // state - used as the message it reached Arena's banner as the raw text "PRO_REQUIRED".
@@ -117,7 +118,7 @@ export async function callGrokViaProxy(
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`
       : err.error ?? 'The AI read failed. Try again.';  // never the vendor name (product UI says "AI" only)
     /* `reason` is which cap was hit (the server's x-ai-reason header), so the page can say it in the customer's language and clock instead of showing the server's English sentence (PM-B65). */
-    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, usage: err.usage, status: res.status, reason: res.headers?.get?.('x-ai-reason') ?? '' });
+    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, refundState: err.refundState, usage: err.usage, status: res.status, reason: res.headers?.get?.('x-ai-reason') ?? '' });
   }
 
   /* The answer is checked here, once, because every reader downstream (the page's raid alert, the result card, the history, the saved
@@ -1702,6 +1703,8 @@ export function strategyReadBlock(read: ArenaStrategyRead): string {
     if (s.status === 'none') return `${s.name}: NO READING (${s.why}). Do not guess its call.`;
     const lv = [s.entry != null ? `entry ${priceText(s.entry)}` : '', s.stop != null ? `stop ${priceText(s.stop)}` : '', s.target != null ? `target ${priceText(s.target)}` : ''].filter(Boolean);
     const age = s.barsAgo == null ? '' : s.barsAgo === 0 ? ' Signal on the latest closed candle.' : ` Signal ${s.barsAgo} closed candle${s.barsAgo === 1 ? '' : 's'} ago.`;
+    /* Row 219: with the stop this close, trading costs take a third of the risk or more, so the app shows no trade levels for this call. The model is told so, and told not to make them up. */
+    if (stopTooClose(s.entry, s.stop)) return `${s.name}: ${s.verdict}. Reason: ${s.reason} No trade levels for this call: its stop is too close to the price to cover trading costs. Do not give an entry, stop or target for this call.${age}`;
     return `${s.name}: ${s.verdict}. Reason: ${s.reason}${lv.length ? ` Levels: ${lv.join(', ')}.` : ''}${age}`;
   };
   const rules = 'These are rule-based signals computed by the app from closed candles on this timeframe: signals, not predictions, and not advice.';

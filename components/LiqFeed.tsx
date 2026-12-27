@@ -183,6 +183,9 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
   const historyRef      = useRef<LiqEvent[]>([]);
   const lastEmitRef     = useRef(0);
   const msgRef          = useRef(0);
+  /* Row 166: the count shown under the feed. The first event shows at once, then at most one update a second; a trailing update always brings the last event of a burst in. */
+  const countTimer      = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCountAt     = useRef(0);
   const cascadeTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimer       = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -356,7 +359,13 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
   ) => {
     if (usd < MIN_SHOW || !isFinite(usd)) return;
     msgRef.current++;
-    if (msgRef.current % 5 === 0) setMsgCount(msgRef.current);
+    /* Row 166: this used to show only every fifth event, so the line read "waiting" through the first four and then moved in fives. */
+    if (!countTimer.current) {
+      const sinceLast = Date.now() - lastCountAt.current;
+      /* a clock set back makes sinceLast negative: treated as due now, never as a wait of hours */
+      if (sinceLast >= 1000 || sinceLast < 0) { lastCountAt.current = Date.now(); setMsgCount(msgRef.current); }
+      else countTimer.current = setTimeout(() => { countTimer.current = null; lastCountAt.current = Date.now(); setMsgCount(msgRef.current); }, 1000 - sinceLast);
+    }
 
     const ev: LiqEvent = {
       id: ++idCounter, symbol: sym, coin: coinFromSym(sym),
@@ -532,6 +541,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       dropSocket(bnWsRef.current); bnWsRef.current = null;
       dropSocket(bbWsRef.current); bbWsRef.current = null;
       if (cascadeTimer.current) clearTimeout(cascadeTimer.current);
+      if (countTimer.current) { clearTimeout(countTimer.current); countTimer.current = null; }
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

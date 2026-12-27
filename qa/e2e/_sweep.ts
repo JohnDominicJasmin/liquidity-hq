@@ -19,6 +19,7 @@
  *   (768, Free and Pro, the other pages, the raw-key and NaN text checks, the bottom bar, the 15 s loading wait, the English leftovers, the link answers, the hidden pages). Where a cell is also in one of them the same fact is simply measured twice.
  * WHAT IT CANNOT PROVE: how a page LOOKS (colour, spacing: by eye, in the pictures), a screen reader, anything behind a purchase, the Ops pages' content. A pass is "none of the checks above fired", not "correct". */
 import { outletNames, isOutletLine } from './_outletLine';
+import { consoleLeftOver } from './_sweepConsole';
 import { expect, type Browser, type BrowserContext, type Page, type APIRequestContext } from '@playwright/test';
 
 /** The sweep runs only where it is meant to: against a deployed site (E2E_BASE_URL), in the local-database workflow (its name is in GITHUB_WORKFLOW), or when asked (SWEEP_RUN=1). In the default suite every sweep file skips. */
@@ -110,7 +111,7 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     lastFailedResponses = [...new Set([...failed, ...foreign])].slice(0, 8);
     /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
     const unexpected = failed.filter((f) => !expectedOnRunner(f)); const explained = failed.length - unexpected.length;
-    let allowFailedResource = explained; const consoleLeft = consoleErr.filter((c) => { if (RUNNER && /^WebSocket connection to 'wss:\/\/(stream|fstream)\.binance\.com/.test(c)) return false; if (allowFailedResource > 0 && /^Failed to load resource: the server responded with a status of (500|502|503)/.test(c)) { allowFailedResource--; return false; } return true; });
+    const consoleLeft = consoleLeftOver(consoleErr, { path, runnerLocalBuild: RUNNER, foreign, explainedFailures: explained });   // the rule and its two exceptions live in _sweepConsole.ts (unit-tested)
     if (consoleLeft.length) found.push(`console: ${[...new Set(consoleLeft)].slice(0, 2).join(' | ')}${foreign.length ? ` (failed requests to other hosts: ${[...new Set(foreign)].slice(0, 3).join(' | ')})` : ''}`);
     if (unexpected.length) found.push(`failed own requests: ${[...new Set(unexpected)].slice(0, 3).join(' | ')}`);
     const keys = [...new Set(m.text.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/g) ?? [])].slice(0, 3); if (keys.length) found.push(`raw label key: ${keys.join(', ')}`);

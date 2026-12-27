@@ -297,12 +297,23 @@ export default function HypothesisTracker() {
       const now = prev[hypothesisId];
       return now?.status === 'ready' ? { ...prev, [hypothesisId]: { ...now, data: putBack(now.data, item, index, e => e.id) } } : prev;
     });
-    // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back.
+    /* SENT NOW, NOT WHEN THE UNDO RUNS OUT (PM, 2026-12-26): a delete sent as the page closed could be lost (QA run 51863563398) and the evidence came back. Off the screen and
+       deleted on the server at once; a refused delete puts it back. The delete answers with the row sealed (lib/undoSeal.ts), and Undo sends that back (PATCH): same id and time,
+       so it returns to its place. A refused or failed put-back says so and the evidence stays deleted. */
     setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));
-    undo.start(async () => {
+    const sent: Promise<string | null | false> = (async () => {
       const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' }).catch(() => null);
-      if (!res?.ok) putItBack();
-    }, putItBack, 'evidence');
+      if (!res?.ok) { putItBack(); return false; }
+      const d = await res.json().catch(() => ({})) as { restore?: unknown };
+      return typeof d.restore === 'string' ? d.restore : null;
+    })();
+    undo.start(() => sent.then(() => undefined), () => { void (async () => {
+      const restore = await sent;   // Undo before the delete answered: its answer first
+      if (restore === false) return;   // the delete was refused: the row is already back
+      const res = restore ? await apiFetch(`/api/hypotheses/${hypothesisId}/evidence`, { method: 'PATCH', body: JSON.stringify({ restore }) }).catch(() => null) : null;
+      if (res?.ok) putItBack();
+      else setCardError({ id: hypothesisId, where: 'evidence', text: t('UNDO_FAILED') });
+    })(); }, 'evidence');
   };
 
   const runAnalysis = async (id: string) => {

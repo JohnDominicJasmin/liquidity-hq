@@ -46,6 +46,9 @@ on:
       audit_theme:
         description: 'public-site-audit: dark or light (empty = both)'
         default: ''
+      ai_standin:
+        description: 'LOCAL BUILD ONLY (base_url empty): answer api.x.ai from memory (qa/aiStandin.mjs) so the real /api/grok route runs with no AI spend; true or empty. With a base_url the run stops.'
+        default: ''
 jobs:
   e2e-local-db:
     runs-on: ubuntu-latest
@@ -104,9 +107,11 @@ jobs:
           set -euo pipefail
           case "$QA_SPEC" in *[!A-Za-z0-9_./|-]*) echo "::error::spec input rejected"; exit 1 ;; esac
           case "$E2E_BASE_URL" in ''|https://*) ;; *) echo "::error::base_url must be https"; exit 1 ;; esac
+          if [ -n "$E2E_BASE_URL" ] && [ -n "$QA_AI_STANDIN_INPUT" ]; then echo "::error::ai_standin is for the local build only: a run with a base_url stops"; exit 1; fi
           echo "local-db run: $QA_SPEC on ${{ inputs.project || 'desktop' }}"
           npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=1 --trace=off "$QA_SPEC"
         env:
+          QA_AI_STANDIN_INPUT: ${{ inputs.ai_standin }}
           CI: true
           QA_SPEC: ${{ inputs.spec || 'bola|a11y-auth' }}
           MATRIX_PLAN: ${{ inputs.matrix_plan || 'pro' }}
@@ -127,6 +132,9 @@ jobs:
           # break-glass switch, set ONLY here, on a throwaway runner against a throwaway database. It must never appear in a deployed config; the gate itself is pinned by opsSecondFactor2803 and localGrantsMatchDev.
           OPS_SECOND_FACTOR_OFF: '1'
           NODE_OPTIONS: ${{ inputs.base_url == '' && '--import ./qa/server-intercept.mjs' || '' }}
+          # the AI stand-in (qa/aiStandin.mjs): only for the local build. The value of GROK_API_KEY is a plain word, not a key: the stand-in answers before any network.
+          QA_AI_STANDIN: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && '1' || '' }}
+          GROK_API_KEY: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && 'standin' || '' }}
           QA_INTERCEPT_UPSTREAM: ${{ inputs.base_url == '' && '1' || '' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}

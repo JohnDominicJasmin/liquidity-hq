@@ -24,7 +24,7 @@ export function swings(c: C[], look = 20): { highs: Array<{ i: number; p: number
  * extreme for the coin (the 6-candle change is above zero and in the top 20% of that coin's own changes: supplied here as oiExtreme true / false), (3) the FIRST close through the last 3-bar swing AGAINST the crowd within the last 2 candles. A liquidation cluster within
  * 1.5% on the crowded side is NO LONGER a condition: it only adds a note (liq) and stays a target candidate. A missing funding class or a missing OI answer (null) is "no reading". A WAIT names the FIRST condition not met: funding, oi, trigger. Entry / stop / target as before. */
 export interface SqueezeLive { fundingClass: 'longs_heavy' | 'shorts_heavy' | 'none' | null; oiExtreme: boolean | null; clusters: number[]; }
-export type SqueezeCall = Call & { wait?: 'noLive' | 'funding' | 'oi' | 'trigger'; liq?: boolean };
+export type SqueezeCall = Call & { wait?: 'noLive' | 'funding' | 'oi' | 'trigger' | 'chased'; liq?: boolean; /** the candle the call stands on (BUY / SELL only) */ at?: number };
 export function squeezeCall(c: C[], live: SqueezeLive, zones: Zone[]): SqueezeCall {
   if (live.fundingClass == null || live.oiExtreme == null) return { verdict: 'WAIT', wait: 'noLive' };
   if (live.fundingClass === 'none') return { verdict: 'WAIT', wait: 'funding' };
@@ -36,18 +36,18 @@ export function squeezeCall(c: C[], live: SqueezeLive, zones: Zone[]): SqueezeCa
     if (crowdLong) {
       if (!low || !hi || !(x.close < low.p) || !(c[k - 1].close >= low.p)) continue;
       const entry = x.close, stop = hi.p, beyond = live.clusters.filter((q) => q < entry && entry - q >= stop - entry).sort((q, r) => r - q)[0] ?? null;
-      return { ...call('SELL', entry, stop, beyond ?? nearestR(zones, entry, stop, 'SELL')), liq: near.length > 0 };
+      return { ...call('SELL', entry, stop, beyond ?? nearestR(zones, entry, stop, 'SELL')), liq: near.length > 0, at: k };
     }
     if (!low || !hi || !(x.close > hi.p) || !(c[k - 1].close <= hi.p)) continue;
     const entry = x.close, stop = low.p, beyond = live.clusters.filter((q) => q > entry && q - entry >= entry - stop).sort((q, r) => q - r)[0] ?? null;
-    return { ...call('BUY', entry, stop, beyond ?? nearestR(zones, entry, stop, 'BUY')), liq: near.length > 0 };
+    return { ...call('BUY', entry, stop, beyond ?? nearestR(zones, entry, stop, 'BUY')), liq: near.length > 0, at: k };
   }
   return { verdict: 'WAIT', wait: 'trigger' };
 }
 /** 60 candles of a zigzag with 3-bar swings; the LAST candle is `trigger`: 'through' (a close through the last swing against the crowd), 'inside' (stays inside), 'already' (the previous candle was already through). Prices near 100,000. */
-export function squeezeFixture(crowd: 'long' | 'short', trigger: 'through' | 'inside' | 'already', t0 = 1_760_000_000_000): { candles: C[]; swingLow: number; swingHigh: number; price: number } {
+export function squeezeFixture(crowd: 'long' | 'short', trigger: 'through' | 'inside' | 'already', t0 = 1_760_000_000_000, wick = 0): { candles: C[]; swingLow: number; swingHigh: number; price: number } {
   const out: C[] = []; let i = 0; const push = (o: number, a: number, b: number, cl: number) => out.push(mk(i++, t0, o, a, b, cl));
-  for (let j = 0; j < 54; j++) { const ph = (j % 12) / 12, tri = ph <= 0.5 ? ph * 2 : (1 - ph) * 2, mid = 99_000 + 2_000 * tri, prev = 99_000 + 2_000 * (j % 12 === 0 ? 0 : (((j - 1) % 12) / 12 <= 0.5 ? (((j - 1) % 12) / 12) * 2 : (1 - ((j - 1) % 12) / 12) * 2)); push(prev, mid + (j % 12 === 6 ? 150 : 40), mid - (j % 12 === 0 ? 150 : 40), mid); }
+  for (let j = 0; j < 54; j++) { const ph = (j % 12) / 12, tri = ph <= 0.5 ? ph * 2 : (1 - ph) * 2, mid = 99_000 + 2_000 * tri, prev = 99_000 + 2_000 * (j % 12 === 0 ? 0 : (((j - 1) % 12) / 12 <= 0.5 ? (((j - 1) % 12) / 12) * 2 : (1 - ((j - 1) % 12) / 12) * 2)); push(prev, mid + (j % 12 === 6 ? 150 : 40) + wick, mid - (j % 12 === 0 ? 150 : 40) - wick, mid); }
   const { highs, lows } = swings(out, 20), sl = lows[lows.length - 1].p, sh = highs[highs.length - 1].p, last = out[out.length - 1].close;
   const down = crowd === 'long';   // a long crowd is stopped out by a close BELOW the swing low; a short crowd by a close ABOVE the swing high
   const through = down ? sl - 120 : sh + 120, inside = down ? sl + 400 : sh - 400;
@@ -91,4 +91,20 @@ export function absorptionFixture(delta: 'sell' | 'buy' | 'normal', trigger: 'up
   const w = out[out.length - 1], pH = w.high, pL = w.low;
   if (trigger === 'up') push(w.close, pH + 400, w.close - 40, pH + 250, 700, 600); else if (trigger === 'down') push(w.close, w.close + 40, pL - 400, pL - 250, 600, 700); else push(w.close, pH - 20, pL + 20, w.close, 600, 600);
   return out;
+}
+
+/* NO CHASED SIGNAL (#3659, PM 2026-12-26), as an oracle written from the words: a BUY / SELL whose candle closed MORE than `limit` ATR(14) from the extreme of the 12 candles ending at it (lowest low for a BUY, highest high for a SELL), the ATR taken at the candle just
+ * before those 12 (Wilder: the first value the mean of the first 14 true ranges), is not given; exactly at the limit is kept; too little history to measure is kept. It is answered as a WAIT. Not read from lib/chaseGuard.ts. */
+export function chasedByRule(c: C[], k: number, dir: 'BUY' | 'SELL', limit = 3): boolean {
+  const at = k - 12; if (at < 14) return false;
+  const tr = (i: number) => (i === 0 ? c[0].high - c[0].low : Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)));
+  let a = 0; for (let i = 0; i < 14; i++) a += tr(i); a /= 14; for (let i = 14; i <= at; i++) a = (a * 13 + tr(i)) / 14;
+  if (!(a > 0)) return false;
+  let ext = dir === 'BUY' ? Infinity : -Infinity; for (let j = k - 11; j <= k; j++) ext = dir === 'BUY' ? Math.min(ext, c[j].low) : Math.max(ext, c[j].high);
+  return (dir === 'BUY' ? c[k].close - ext : ext - c[k].close) / a > limit;
+}
+/** squeezeCall with the skip rule: a call that is chased is a WAIT that says so (and an older call never takes its place). */
+export function squeezeCallSkipping(c: C[], live: SqueezeLive, zones: Zone[]): SqueezeCall {
+  const o = squeezeCall(c, live, zones);
+  return o.verdict !== 'WAIT' && o.at != null && chasedByRule(c, o.at, o.verdict) ? { verdict: 'WAIT', entry: 0, stop: 0, target: null, rr: null, wait: 'chased' } as unknown as SqueezeCall : o;
 }

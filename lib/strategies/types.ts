@@ -20,6 +20,9 @@ export interface StrategyContext {
      fundingClass: "paying heavily" judged against THE COIN'S OWN last 90 days (liveInputs.ts fundingClassRelative: longs_heavy = a positive rate above 95% of its settlements, shorts_heavy = a negative rate below 95% of them), absent when that history is not available; fundingPct: the rate in percent; oiChange6Pct: open interest change over the last 6 candles of this timeframe, in percent;
      taker: per-candle taker buy / sell volume by candle open time, Binance klines only (absent for a coin without the split). */
   fundingClass?: 'longs_heavy' | 'shorts_heavy' | 'none';
+  /** A cache for ONE run over the same candles (recentSignals reads the past marks by running a detector at many cut-off candles of one series). A detector may keep
+   *  results that depend only on a prefix of the candles here, so each prefix is worked out once. Never shared between two series; absent on the live call. */
+  prefixMemo?: Map<string, unknown>;
   fundingPct?: number;
   /** The rate equals the coin's own extreme value and too many settlements share it for the relative rule to ever hold (liveInputs.ts fundingClassRelative): the squeeze says so instead of a bare "not extreme". */
   fundingPinned?: boolean;

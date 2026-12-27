@@ -1,5 +1,6 @@
 'use client';
 import { CLOSE_SKEW_MS, dropFormingBy, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from '@/lib/candles';
+import { wakeWhenOverdue } from '@/lib/candleWake';
 import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols } from '@/lib/marketStore';
@@ -144,6 +145,7 @@ export default function MarketStructure({ coin, onData }: Props) {
     const run = ++runRef.current;
     let ok = false;
     let lastOpen: number | null = null;   // the newest closed candle read (S2: a late venue is read again soon)
+    const requestedAt = Date.now();   // row 216: closed as of the request, not of a late answer (a read running when the device fell asleep)
     setLoading(true); setErr('');
     try {
       const binSym = BINANCE_SYMS[coin] as string | undefined;
@@ -184,7 +186,7 @@ export default function MarketStructure({ coin, onData }: Props) {
 
       if (run !== runRef.current) return null;
       /* closed 4h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
-      const closedBars = dropFormingBy(candles, k => k.t, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS);
+      const closedBars = dropFormingBy(candles, k => k.t, 4 * 3_600_000, requestedAt - CLOSE_SKEW_MS);
       const ms = analyzeStructure(closedBars);
       lastOpen = closedBars.length ? closedBars[closedBars.length - 1].t : null;
       setData(ms);
@@ -205,15 +207,29 @@ export default function MarketStructure({ coin, onData }: Props) {
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /* ROW 216: when the timer was due and whether a read is running (lib/candleWake.ts); one read at a time, and runRef in load drops an older answer. */
+    let dueAt: number | null = null;
+    let running = false;
     const tick = async () => {
-      const read = await load();
+      if (running || stopped) return;
+      running = true;
+      if (timer) { clearTimeout(timer); timer = undefined; }
+      dueAt = null;
+      /* Row 216: `running` is cleared even if load throws unexpectedly, so a wake-up can always read again. load ends: fetchQuiet gives Binance 20 s,
+         the Bybit fallback three tries of 15 s. */
+      let read: Awaited<ReturnType<typeof load>> = null;
+      try { read = await load(); } finally { running = false; }
       if (stopped) return;
       // S2 (PM's review of #3584): a read that ended before the 4h candle that just closed (the venue is late) is read again soon, as the two signal hooks do.
       const late = read != null && endsBeforeJustClosed(read.lastOpen, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS);
-      timer = setTimeout(tick, read == null ? 60_000 : late ? LATE_REPEAT_MS : msUntilNextClose(4 * 3_600_000, Date.now()) + CLOSE_SKEW_MS + 1_000);
+      const wait = read == null ? 60_000 : late ? LATE_REPEAT_MS : msUntilNextClose(4 * 3_600_000, Date.now()) + CLOSE_SKEW_MS + 1_000;
+      dueAt = Date.now() + wait;
+      timer = setTimeout(tick, wait);
     };
     void tick();
-    return () => { stopped = true; if (timer) clearTimeout(timer); runRef.current++; };
+    /* ROW 216: a timer that a sleep froze is woken: past its due time (a 4h candle has closed) the structure is read again at once. */
+    const offWake = wakeWhenOverdue(() => dueAt, () => { void tick(); });
+    return () => { stopped = true; offWake(); if (timer) clearTimeout(timer); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */

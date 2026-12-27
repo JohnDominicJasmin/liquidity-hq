@@ -2,7 +2,7 @@
 import { QuietFeed } from '@/components/StateArt';
 import { useState, useEffect, useMemo } from 'react';
 import { eventName } from '@/lib/eventName';
-import { useNews, type CalEvent, type EconEvent } from '@/components/NewsProvider';
+import { useNews, type CalEvent, type EconEvent, type GeoEvent } from '@/components/NewsProvider';
 import { useNow } from '@/lib/useNow';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
@@ -492,6 +492,31 @@ function useNewsSources(): { total: number; failing: number } | null {
   return state;
 }
 
+/* ── A war or politics story (geoEvents): the same card in Top stories and in All (row 210) ──
+   At module level like NewsCard, so React keeps the same component between renders: declared inside NewsPage it was a new component at every render,
+   the cards were rebuilt each time, keyboard focus on Ask AI was lost and a click could land on a button that had just been replaced. */
+function GeoCard({ g, nowMs }: { g: GeoEvent; nowMs: number }) {
+  const { t } = useLabels();
+  return (
+    <article className="ncard-grid ncard-grid-text">
+      <div className="ncard-grid-body">
+        <div className="ncard-grid-top">
+          <div className="ncard-tags">
+            <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{geoTagText(g.tag, t)}</span>
+            <SourcePill source={g.source} />
+          </div>
+          <span className="ncard-meta">{timeAgo(g.ts, t, nowMs)}</span>
+        </div>
+        <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
+        <div className="ncard-grid-actions">
+          <ImpactChip note={geoNoteText(g.tag, g.note, t)} color="var(--txt3)" whole />
+          <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function NewsPage() {
   const { t, locale } = useLabels();
   const { alerts, geoEvents, econEvents: providerEconEvents, econStale, eventsLoaded, whaleAlerts, alertsLoaded, alertsFailed, retryNews } = useNews();
@@ -545,6 +570,19 @@ export default function NewsPage() {
   const geoAlertKeys = new Set(catalysts.map(c => c.headline.slice(0, 50)));
   const extraGeo = geoEvents.filter(g => !geoAlertKeys.has(g.headline.slice(0, 50)));
 
+  /* ROW 210: ALL IS EVERY STORY THE PAGE HAS. The war and politics stories (geoEvents) were shown in Top stories but not in All, and "Stories loaded"
+     did not count them, so All could show 1 while Top stories showed 7. All now holds every alert plus every geo story no alert already carries (the
+     same first-50-characters key Top stories uses, against ALL alerts here), newest first, and the count is the length of that same list. Each geo
+     story keeps the card it has in Top stories. Whale transfers are not stories and stay in Top stories only. */
+  const anyAlertKeys = new Set(alerts.map(a => a.headline.slice(0, 50)));
+  const allGeo = geoEvents.filter(g => !anyAlertKeys.has(g.headline.slice(0, 50)));
+  type AllItem = { kind: 'alert'; a: (typeof alerts)[number]; ts: number } | { kind: 'geo'; g: (typeof geoEvents)[number]; ts: number };
+  const allItems: AllItem[] = [
+    ...alerts.map(a => ({ kind: 'alert' as const, a, ts: a.ts })),
+    ...allGeo.map(g => ({ kind: 'geo' as const, g, ts: g.ts })),
+  ].sort((x, y) => y.ts - x.ts);
+  const storyCount = allItems.length;
+
   const hasHighImpact = catalysts.length > 0 || whaleAlerts.length > 0 || extraGeo.length > 0;
   const foryouFallback = !hasHighImpact && cryptoNews.length > 0;
 
@@ -565,7 +603,7 @@ export default function NewsPage() {
   };
 
   const isEmpty = (tab !== 'events' && tab !== 'foryou' && tab !== 'breaking') &&
-    tabContent[tab as Exclude<Tab,'events'|'breaking'>].length === 0;
+    (tab === 'all' ? allItems.length : tabContent[tab as Exclude<Tab,'events'|'breaking'>].length) === 0;
   const foryouEmpty = tab === 'foryou' && !hasHighImpact && cryptoNews.length === 0;
 
   /* ── Render a feed with optional hero treatment for first card ── */
@@ -596,8 +634,8 @@ export default function NewsPage() {
           )}
           {/* NO "0 alerts" BEFORE THE FEED HAS ANSWERED (bounty PM-B16, unknown is not zero): the count shows once the alerts have loaded or some are in; a feed that failed says nothing here (the page says it below). */}
           {(alertsLoaded || alerts.length > 0) && (
-            <span style={{ marginLeft: 8, fontWeight: 700, color: alerts.length > 0 ? 'var(--green)' : 'var(--txt3)' }}>
-              {t('NEWS_ALERT_COUNT2', { count: alerts.length })}
+            <span style={{ marginLeft: 8, fontWeight: 700, color: storyCount > 0 ? 'var(--green)' : 'var(--txt3)' }}>
+              {t('NEWS_ALERT_COUNT2', { count: storyCount })}
             </span>
           )}
         </div>
@@ -734,30 +772,23 @@ export default function NewsPage() {
           {tabContent.foryou.map((a, i) => <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0 && whaleAlerts.length === 0} />)}
 
           {/* Extra geo events */}
-          {extraGeo.map((g, i) => (
-            <article key={i} className="ncard-grid ncard-grid-text">
-              <div className="ncard-grid-body">
-                <div className="ncard-grid-top">
-                  <div className="ncard-tags">
-                    <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{geoTagText(g.tag, t)}</span>
-                    <SourcePill source={g.source} />
-                  </div>
-                  <span className="ncard-meta">{timeAgo(g.ts, t, nowMs)}</span>
-                </div>
-                <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
-                <div className="ncard-grid-actions">
-                  <ImpactChip note={geoNoteText(g.tag, g.note, t)} color="var(--txt3)" whole />
-                  <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
-                </div>
-              </div>
-            </article>
-          ))}
+          {extraGeo.map((g, i) => <GeoCard key={i} g={g} nowMs={nowMs} />)}
         </div>
       )}
 
       {/* ── All / Geo / Crypto ── */}
       {(tab === 'all' || tab === 'geo' || tab === 'crypto') && (
         <div className="nfeed">
+          {/* ROW 210: THE FAILURE LINE DOES NOT DISAPPEAR BEHIND THE GEO STORIES. The alert read failed and nothing ever arrived, but war and politics
+              stories exist (they come from their own read): All shows the same failure line and Try again as an empty All does, above those cards. */}
+          {tab === 'all' && !isEmpty && alertsFailed && !alertsLoaded && (
+            <div className="nfeed-empty">
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
+                {t('NEWS_FEED_FAILED')}{' '}
+                <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              </div>
+            </div>
+          )}
           {isEmpty && (
             <div className="nfeed-empty">
               {tab === 'geo' ? (
@@ -800,9 +831,13 @@ export default function NewsPage() {
               )}
             </div>
           )}
-          {tabContent[tab as Exclude<Tab,'events'|'breaking'>].map((a, i) => (
-            <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />
-          ))}
+          {tab === 'all'
+            ? allItems.map((it, i) => it.kind === 'alert'
+              ? <NewsCard key={it.a.id} a={it.a} nowMs={nowMs} hero={i === 0} />
+              : <GeoCard key={`geo-${it.g.ts}-${it.g.headline.slice(0, 50)}`} g={it.g} nowMs={nowMs} />)
+            : tabContent[tab as Exclude<Tab,'events'|'breaking'>].map((a, i) => (
+              <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />
+            ))}
         </div>
       )}
 

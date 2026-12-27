@@ -4,7 +4,7 @@ import { useLabels } from '@/lib/labels';
 
 /* THE FAILED SETTINGS READ, SAID ONCE, AT THE STRATEGY ROW, WHICHEVER TAB IS OPEN (PM, 2026-12-23): the row is disabled on every tab while the saved settings cannot be read, so the reason and the Retry are
    drawn right under it. The Strategy panel no longer draws its own copy of this (it was visible only on the Signals tab). */
-export default function ArenaSettingsError({ onRetry }: { onRetry: () => Promise<void> }) {
+export default function ArenaSettingsError({ onRetry }: { onRetry: () => Promise<unknown> }) {
   const { t } = useLabels();
   const [retrying, setRetrying] = useState(false);
   return (

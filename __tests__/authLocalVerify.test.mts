@@ -265,7 +265,8 @@ test('P1. who asks Auth: telegram/status and admin-auth on auth.getUser(); the w
   // #1657: welcome-email and the claim check the token locally and ask Auth only when they have work (an unsent email, a waiting claim)
   /* #2959, #2967, #2976, #3175, the email preferences and #3219: an account deletion, an email switch, a password change, a cancel and the preferences ask Auth like the other write handlers; the problem report asks too. */
   assert.deepEqual(fetchAuthCallers, ['app/api/account/delete/route.ts', 'app/api/account/email/route.ts', 'app/api/account/export/route.ts', 'app/api/account/password/route.ts', 'app/api/alert-prefs/route.ts', 'app/api/auth/welcome-email/route.ts', 'app/api/email/preferences/route.ts', 'app/api/push/subscribe/route.ts', 'app/api/push/test/route.ts', 'app/api/report-problem/route.ts', 'app/api/subscription/cancel/route.ts', 'app/api/telegram/link-code/route.ts', 'app/api/whop/claim/route.ts']);
-  assert.equal(count('app/api/telegram/link-code/route.ts', /\bfetchAuthUser\(/g), 2, 'link-code create and unlink should both ask Auth');
+  /* #3622 (row 116): the Undo of a disconnect is a third handler on this route (PATCH puts the link back) and asks Auth like the other two. */
+  assert.equal(count('app/api/telegram/link-code/route.ts', /\bfetchAuthUser\(/g), 3, 'link-code create, unlink and the put-back (Undo) should each ask Auth');
 });
 
 test('P2. every route that spends on xAI checks the ban flag (getUserCompatForBilledCall), ops routes aside', () => {

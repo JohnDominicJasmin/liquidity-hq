@@ -17,8 +17,9 @@ const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])
 /** The coin/timeframe effect body: from its own `let cancelled = false;` to the end of its cleanup. */
 function effectBody(src: string): string | null {
   const a = src.indexOf('let cancelled = false;'); if (a < 0) return null;
-  const clear = src.indexOf('clearTimeout(timer)', a); if (clear < 0) return null;
-  return src.slice(a, src.indexOf('}', clear) + 1);
+  /* RE-ANCHORED for #3640 (row 216): the effect now also clears the timer inside `tick` (a wake-up reads at once), so the first clearTimeout(timer) is no longer the cleanup's. The body runs to the effect's own dependency list. */
+  const end = src.indexOf('}, [coin, tf]);', a); if (end < 0 || src.indexOf('clearTimeout(timer)', a) < 0) return null;
+  return src.slice(a, end + 1);
 }
 function checks(src: string) {
   const out: string[] = [];
@@ -35,6 +36,7 @@ function checks(src: string) {
   if (guards.length !== 3) out.push(`H3: expected 3 mountedRef checks inside the effect, found ${guards.length}`);
   for (const g of guards) if (!/cancelled \|\| !mountedRef\.current/.test(g)) out.push(`H3: a check without cancelled: ${g.trim()}`);
   if (!/clearTimeout\(timer\)/.test(c)) out.push('H4: the cleanup does not clear the timer');
+  if (!/return \(\) => \{[^}]*cancelled = true;[^}]*offWake\(\);[^}]*clearTimeout\(timer\)/.test(c)) out.push('H5: the cleanup does not unregister the wake-up (offWake) next to cancelled and the timer');
   const sn = c.indexOf('const scheduleNext'); const st = c.indexOf('setTimeout(', sn);
   if (sn < 0 || st < 0 || !/cancelled \|\| !mountedRef\.current\) return;/.test(c.slice(sn, st))) out.push('H4: scheduleNext arms a timer without checking first');
   return out;
@@ -53,4 +55,5 @@ test('controls: each way of bringing the old bug back is flagged', () => {
   assert.ok(checks(swap('if (cancelled || !mountedRef.current) return;', 'if (!mountedRef.current) return;')).some((m) => m.startsWith('H3') || m.startsWith('H4')), 'a scheduleNext without cancelled was not flagged');
   assert.ok(checks(swap('if (cancelled || !mountedRef.current) return false;', 'if (!mountedRef.current) return false;')).some((m) => m.startsWith('H3')), 'a load answer without cancelled was not flagged');
   assert.ok(checks(swap('if (timer) clearTimeout(timer);', '')).length > 0, 'a cleanup without clearTimeout was not flagged');
+  assert.ok(checks(swap('      offWake();\n', '')).some((m) => m.startsWith('H5')), 'a cleanup that leaves the wake-up registered was not flagged');
 });

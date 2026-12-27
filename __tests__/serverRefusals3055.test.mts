@@ -76,7 +76,8 @@ test('A6. the Briefing words its own failures: the daily limit with the reset ti
   assert.ok(/data\.code === 'RATE_LIMIT'\s*\? t\('BRIEFING_LIMIT', \{ resetTime: nextResetLocalTime\((locale)?\) \}\)/.test(blk), 'the daily limit does not use BRIEFING_LIMIT with the reset time');
   assert.ok(/res\.status === 504\s*\? t\('BRIEFING_TOO_SLOW'\)/.test(blk), '504 is not "too slow"');
   assert.ok(/res\.status === 502 && !data\.code\s*\? t\('BRIEFING_EMPTY'\)/.test(blk), 'a code-less 502 is not "empty"');
-  assert.ok(/apiErrorText\(t, res\.status, data\.code, data\.error, 'BRIEFING_UNKNOWN_ERROR'\)/.test(blk), 'any other failure no longer goes through the shared mapper with the unknown fallback');
+  /* RE-ANCHORED for #3642 (row 215): the mapper also gets the route's own word on the refund as a sixth argument, so a cut-short or mismatched briefing says "given back" only when it was; the fallback is now undefined (the mapper's generic line with the code), not "Unknown error" */
+  assert.ok(/apiErrorText\(t, res\.status, data\.code, data\.error, undefined, data\.refunded === true\)/.test(blk), 'any other failure no longer goes through the shared mapper (its own generic line with the code, no "Unknown error") with the refund flag');
   assert.ok(/e instanceof Error && e\.name === 'TimeoutError' \? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR'/.test(src), 'the browser timeout is not "too slow", or a network failure is not the unknown line');
   assert.ok(!/setBriefErr\(data\.error/.test(src) && !/setBriefErr\(e\.message/.test(src), 'the server or exception text reaches the screen');
 });

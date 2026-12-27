@@ -44,14 +44,38 @@ export function trendBetween(base: OiReading, last: { oi: number; price: number 
   return oiTrend1h(pctChange(base.oi, last.oi), pctChange(base.price, last.price));
 }
 
+/** A label lives at most this long after its last answer (two missed 8-minute polls and a little). Past it the label is cleared: a laptop that slept,
+ *  or tickers that failed for an hour, must not leave an hours-old label on the page as if it were current. */
+export const OI_LABEL_MAX_AGE_MS = 20 * 60_000;
+
+/** True when a label answered at `answeredAt` must be cleared now: at 20 minutes, not at 19. False when there is no label (no time). */
+export function oiLabelExpired(answeredAt: number | undefined, now: number): boolean {
+  return answeredAt !== undefined && Number.isFinite(answeredAt) && now - answeredAt >= OI_LABEL_MAX_AGE_MS;
+}
+
+/** True when the history holds no reading about an hour old (pickBaseline gives null), so the poll cannot answer now; the first load's read is then
+ *  run again instead of waiting up to an hour for the poll to build a baseline. Asked this way, not "is the newest reading young": after a two-hour
+ *  sleep the poll that was due can add one fresh reading first, and the history still has nothing an hour old. */
+export function noHourOldReading(hist: readonly OiReading[] | undefined, now: number): boolean {
+  return !hist || pickBaseline(hist, now) === null;
+}
+
+/** A reading the trend can use: a time, open interest in CONTRACTS above zero, and a price above zero. */
+function readable(r: OiReading): boolean {
+  return Number.isFinite(r.t) && Number.isFinite(r.oi) && r.oi > 0 && Number.isFinite(r.price) && r.price > 0;
+}
+
 /** The live path: given the history and the newest reading, what should the store's oiTrend become?
- *   { trend }  a 60-minute baseline exists: this is the answer (possibly null = no strong signal, which CLEARS an older label)
- *   null       no baseline yet: leave the store as it is. */
-export function liveOiTrend(hist: readonly OiReading[], last: OiReading, now: number): { trend: OiTrend | null; history: OiReading[] } & { answered: boolean } {
+ *   answered    a 60-minute baseline exists: `trend` is the answer (possibly null = no strong signal, which CLEARS an older label)
+ *   unreadable  the newest reading has no usable contracts figure (or price): there is no answer, and the store's label is cleared, because a label
+ *               the poll can no longer check is not kept as if it were current (never a dollar figure in its place)
+ *   neither     no baseline yet: leave the store as it is. */
+export function liveOiTrend(hist: readonly OiReading[], last: OiReading, now: number): { trend: OiTrend | null; history: OiReading[]; answered: boolean; unreadable: boolean } {
   const history = pushReading(hist, last, now);
+  if (!readable(last)) return { trend: null, history, answered: false, unreadable: true };
   const base = pickBaseline(history.filter((r) => r !== last && r.t < last.t), now);
-  if (!base) return { trend: null, history, answered: false };
-  return { trend: trendBetween(base, last), history, answered: true };
+  if (!base) return { trend: null, history, answered: false, unreadable: false };
+  return { trend: trendBetween(base, last), history, answered: true, unreadable: false };
 }
 
 /** The bootstrap: from Bybit's open-interest points (newest first, each with the interval's start `timestamp`) and klines ([startTime, open, high, low,
@@ -81,7 +105,30 @@ export function bootstrapReadings(
   };
   const p1 = openAt(t1), p0 = openAt(t0);
   if (p1 === null || p0 === null) return null;
-  /* ONE UNIT END TO END: USD. Bybit's open-interest history is in CONTRACTS (base-coin quantity) while the live 8-minute poll stores openInterestValue (USD). A contracts reading picked as the 60-minute baseline against a USD reading
-     read as a change of about +6,000,000% and a false strong_up. Contracts x the price at that same moment is the USD value the live poll uses. */
-  return [{ t: t0, oi: oi0 * p0, price: p0 }, { t: t1, oi: oi1 * p1, price: p1 }];
+  /* ONE UNIT END TO END: CONTRACTS (row 209). Bybit's open-interest history is in contracts (base-coin quantity), and so is the live poll's reading now
+     (the tickers' `openInterest`). This used to multiply by the price to match a live poll that stored dollars, and a dollar figure is contracts x price,
+     so a 0.4% rise in the price alone read as a 0.4% rise in open interest: "New buyers opening" with no new contracts, "Longs exiting" on a falling
+     price, and "New sellers" / "Short covering" (price and open interest moving apart) hidden. The price stays in the reading for the price leg only. */
+  return [{ t: t0, oi: oi0, price: p0 }, { t: t1, oi: oi1, price: p1 }];
+}
+
+/** Every Bybit open-interest point (contracts) paired with the open of the candle that starts at its timestamp, oldest first; a point that does not
+ *  line up is left out. The live poll's history is seeded with these, so a reading about an hour old exists for every poll in the first hour after a
+ *  load. Seeded with only the two bootstrap readings, the first hour had no baseline for most polls, and the first label stayed on the page for up to
+ *  about 50 minutes while the hour it described moved on. */
+export function bootstrapHistory(
+  oiNewestFirst: ReadonlyArray<{ openInterest?: unknown; timestamp?: unknown }> | undefined,
+  klines: ReadonlyArray<ReadonlyArray<unknown>> | undefined,
+): OiReading[] {
+  if (!oiNewestFirst || !klines) return [];
+  const n = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? Number(v) : NaN);
+  const out: OiReading[] = [];
+  for (const p of oiNewestFirst) {
+    const t = n(p.timestamp), oi = n(p.openInterest);
+    const k = klines.find((c) => Math.abs(n(c[0]) - t) < 1000);
+    const price = k ? n(k[1]) : NaN;
+    const r = { t, oi, price };
+    if (readable(r)) out.push(r);
+  }
+  return out.sort((a, b) => a.t - b.t);
 }

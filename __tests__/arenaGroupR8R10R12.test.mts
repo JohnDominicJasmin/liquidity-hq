@@ -27,14 +27,15 @@ async function structureTimers(ok: boolean, nowMs: number, t: TestContext, lastO
   const body = strip(`async function effect(): Promise<unknown> ${src.slice(start, end)} }`.replace('async function effect(): Promise<unknown>', 'function effect(): unknown'));
   try { t.mock.timers.reset(); } catch { /* not enabled yet */ }
   t.mock.timers.enable({ apis: ['Date'], now: nowMs });
-  const delays: number[] = []; let loads = 0;
+  const delays: number[] = []; let loads = 0; const wakes: Array<{ dueAt: number | null; cb: () => void }> = []; let wakeOffs = 0;   /* #3640: the effect also registers the shared wake (lib/candleWake.ts), stubbed here: the delay under test is still the one given to setTimeout */
   const cleanup = run<() => (() => void) | void>(`${body}\nreturn effect;`, {
     load: async () => { loads += 1; return ok ? { lastOpen: lastOpen ?? (Math.floor(nowMs / H4) - 1) * H4 } : null; }, runRef: { current: 0 }, msUntilNextClose, CLOSE_SKEW_MS, endsBeforeJustClosed, LATE_REPEAT_MS,
+    wakeWhenOverdue: (dueAt: number | null, cb: () => void) => { wakes.push({ dueAt, cb }); return () => { wakeOffs += 1; }; },
     setTimeout: (_f: unknown, ms: number) => { delays.push(ms); return delays.length; }, clearTimeout() {}, setInterval: (_f: unknown, ms: number) => { delays.push(ms); return delays.length; }, clearInterval() {},
   })();
   for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r));
   if (typeof cleanup === 'function') cleanup();
-  return { delays, loads };
+  return { delays, loads, wakes, wakeOffs };
 }
 test('R8a. Market Structure reads again at the next 4h close plus the settle time, not 4 hours after the page opened', async (t) => {
   const nextClose = (Math.floor(1_900_000_000_000 / H4) + 1) * H4;

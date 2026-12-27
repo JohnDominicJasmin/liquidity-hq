@@ -32,9 +32,15 @@ export function detectSrFlip(candles: readonly OHLCV[], _ctx: StrategyContext): 
      candle in the window that closed through one, the chart's levels as they stood just before that candle. */
   const k = n - 1;
   const atBreak: number[] = [];
+  /* The chart's levels at candle i depend only on the candles before it, so on a run over many cut-off candles of one series (the past marks, recentSignals) each is
+     worked out once and kept in the run's prefixMemo (row 199: the past marks ran out of the 250 ms budget). The same levels, the same rule. */
+  const memo = _ctx.prefixMemo;
   for (let i = Math.max(1, k - LOOKBACK); i < k; i++) {
     const c = candles[i].close, p = candles[i - 1].close;
-    for (const lv of computeSRLevels(candles.slice(0, i).map(x => ({ high: x.high, low: x.low, close: x.close })), p)) if (lv.touches >= MIN_TOUCHES && ((c > lv.price && p <= lv.price) || (c < lv.price && p >= lv.price))) atBreak.push(lv.price);
+    const key = `srflip:${i}:${candles[i - 1].time}`;
+    let levelsAt = memo?.get(key) as ReturnType<typeof computeSRLevels> | undefined;
+    if (!levelsAt) { levelsAt = computeSRLevels(candles.slice(0, i).map(x => ({ high: x.high, low: x.low, close: x.close })), p); memo?.set(key, levelsAt); }
+    for (const lv of levelsAt) if (lv.touches >= MIN_TOUCHES && ((c > lv.price && p <= lv.price) || (c < lv.price && p >= lv.price))) atBreak.push(lv.price);
   }
   // The TARGET stays on the chart's levels as they stand at the retest (the lines the trader sees), so the retest itself does not create or move them.
   const watched = watchedLevels(atBreak, candles[k].close);

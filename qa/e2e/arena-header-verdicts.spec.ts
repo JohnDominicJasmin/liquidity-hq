@@ -41,7 +41,7 @@ function candidates(L: Record<string, string>): Record<Cell, Cand[]> {
   const loading = g('ARENA_VERDICT_LOADING'), unavailable = g('ARENA_VERDICT_UNAVAILABLE'), pro = g('ARENA_VERDICT_PRO');
   const ema = (k: string) => sentenceCase(g(k).replace(/^[^\p{L}\p{N}]+/u, '').trim());
   const stateWords = new Set([loading, unavailable, pro, g('ARENA_VERDICT_SIGN_IN'), g('ARENA_VERDICT_NOT_RUN')]);
-  const flag = (r: Record<Cell, Cand[]>) => { for (const k of Object.keys(r) as Cell[]) for (const c of r[k]) if (stateWords.has(c.text)) c.state = true; return r; };
+  const flag = (r: Record<Cell, Cand[]>) => { for (const k of Object.keys(r) as Cell[]) for (const c of r[k]) { if (stateWords.has(c.text)) c.state = true; /* since #3524 the app gives every UNAVAILABLE cell its short form (ARENA_VERDICT_UNAVAILABLE_SHORT, "N/A"), and the phone CSS shows only that: the candidate carries it as the app does (PM, 26 Dec; run 51869708464 was red at ru 320 for the missing short form) */ if (c.text === unavailable && !c.short) c.short = g('ARENA_VERDICT_UNAVAILABLE_SHORT'); } return r; };
   return flag({
     ai: [
       { text: `${g('ARENA_VERDICT_LONG')} 100%` }, { text: `${g('ARENA_VERDICT_SHORT')} 100%` }, { text: `${g('ARENA_VERDICT_WAIT')} 100%` },

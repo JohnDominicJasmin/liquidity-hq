@@ -84,8 +84,8 @@ test('B3. each BAD_ANSWER return refunds on ITS OWN path, not merely somewhere i
     assert.ok(at >= 0, 'internal: matched return not locatable');
     const preceding = route.slice(Math.max(0, at - REFUND_WINDOW), at);
     assert.match(
-      preceding, /refundUsageColumn\s*\(/,
-      `BAD_ANSWER return #${i + 1} has no refundUsageColumn() in the ${REFUND_WINDOW} characters before it - ` +
+      preceding, /refundUsage(?:Column|Outcome)\s*\(/,   /* RE-ANCHORED for #3642 (row 215): the paths now call refundUsageOutcome; re-measured in the comment-stripped source: each return's own refund is 133-135 characters before it, the nearest refund of another path 789 or more back, so the 400 window still sits in [136, 788] */
+      `BAD_ANSWER return #${i + 1} has no refundUsageColumn() or refundUsageOutcome() in the ${REFUND_WINDOW} characters before it - ` +
       'this path refuses a paid read without handing it back, which is the defect PM measured on 2026-10-22 ' +
       '(two refusals took deep_used 1 -> 2 with no answer either time). Do not relax this to a file-wide count: ' +
       'that version could not fail.',

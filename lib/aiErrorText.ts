@@ -21,7 +21,8 @@ export function aiErrorText(t: T, res: { status: number; headers?: { get(name: s
     /* The reset is said in the customer's own clock (PM-B65); the lines that have no time in them ignore the value. */
     return t(SPEND_CAPS[reason] ?? (reason === 'global' || reason === 'pool' ? 'AI_ERR_BUSY2' : 'AI_ERR_LIMIT_TOOL2'), { time: nextResetLocalTime(siteLocale) });
   }
-  if (res.status === 503) return t('AI_ERR_UNAVAILABLE');
+  /* "Nothing was charged" only when the route says the use came back (row 215); a 503 before or without a refund gets the plain line. */
+  if (res.status === 503) return t(body.refunded === true ? 'AI_ERR_UNAVAILABLE' : 'AI_ERR_UNAVAILABLE_PLAIN');
   if (body.error === 'NO_TRADES') return t('AI_ERR_NO_TRADES');
   if (res.status === 400 || res.status === 413) return t('AI_ERR_INPUT');
   return t(fallback);

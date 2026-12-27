@@ -155,13 +155,15 @@ test('S1. the admin password sign-in sends the human-check token', () => {
 const HOOK = read('app/api/telegram/webhook/route.ts');
 test('S2. /stop answers "could not save" when the save failed', async () => {
   const block = cut(HOOK, /if \(\/\^\\\/stop\(@\\w\+\)\?\$\/i\.test\(text\)\) \{/);
-  const said: string[] = [];
+  const said: string[] = []; const notes: string[] = [];
   const fn = run<() => Promise<void>>(`${strip(`async function f(): Promise<void> { ${block} }`)}\nreturn f;`, scopeOf({
     text: '/stop', chat: { id: 7 }, T: { user_settings: 'user_settings' }, pageButton: () => ({}), BOT_SAVE_FAILED,
     getSupabaseAdmin: () => ({ from: () => ({ update: () => ({ eq: async () => ({ error: { message: 'db down' } }) }) }) }),
     say: async (t: string) => { said.push(t); },
+    noteChatRevoked: (id: unknown) => { notes.push(String(id)); },   // #3622: /stop notes the chat before its clear, so an Undo made earlier cannot bring it back
   }));
   await fn();
+  assert.deepEqual(notes, ['7'], '/stop must note the chat as revoked BEFORE its clear and not after a clear that failed (#3622)');
   assert.equal(said.length, 1, 'CONTROL: one reply');
   assert.doesNotMatch(said[0], /Disconnected/, `the chat is told "${said[0].slice(0, 40)}..." although the save failed`);
   assert.ok(said[0].includes(BOT_SAVE_FAILED), `the reply is "${said[0].slice(0, 50)}"`);
@@ -220,7 +222,7 @@ test('P2b. a coin under the minimum has its liquidation delta and both totals se
   assert.equal(updates.find((u) => u.coin === 'btc')?.patch.liqDelta, 80_000, 'CONTROL: a coin over the minimum keeps its figures');
 });
 
-function providerEffect(enabled: boolean, refs: { rest: { current: unknown }; retry: { current: unknown } }) {
+function providerEffect(enabled: boolean, refs: { rest: { current: unknown }; retry: { current: unknown }; late?: { current: Map<string, unknown> } }) {
   const marker = MP_SRC.indexOf('/* #200: mount the context');
   const start = MP_SRC.lastIndexOf('useEffect(() => {', marker) + 'useEffect(() => '.length;
   const end = MP_SRC.indexOf('}, [enabled]);', marker);
@@ -229,7 +231,7 @@ function providerEffect(enabled: boolean, refs: { rest: { current: unknown }; re
   const updaters: ((s: Record<string, unknown>) => Record<string, unknown>)[] = [];
   const noopFn = () => { const f = () => f; return f; };
   const scope = new Proxy({
-    enabled, restTimerRef: refs.rest, wsRetryRef: refs.retry, wsRef: { current: null }, scannerRetryTimer: { current: null },
+    enabled, restTimerRef: refs.rest, wsRetryRef: refs.retry, klineLateTryRef: refs.late ?? { current: new Map<string, unknown>() }, wsRef:   /* #3635: the cleanup also clears the later-try timers (klineLateTryRef) */  { current: null }, scannerRetryTimer: { current: null },
     setStore: (u: unknown) => { if (typeof u === 'function') updaters.push(u as never); },
     setInterval: () => 1, setTimeout: () => 2, clearInterval() {}, clearTimeout() {},
     document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' }, window: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} },
@@ -246,6 +248,13 @@ test('P5a. the provider\'s cleanup nulls the interval and timeout refs', () => {
   assert.equal(typeof cleanup, 'function', 'CONTROL: the effect returns a cleanup');
   cleanup!();
   assert.deepEqual([refs.rest.current, refs.retry.current], [null, null], 'the refs still hold the cleared timers, so the next start thinks they are running');
+});
+test('P5a2. #3635: the provider\'s cleanup also cancels and forgets the later-try timers', () => {
+  const late = { current: new Map<string, unknown>([['xau', 5], ['1000pepe', 6]]) };
+  const { cleanup } = providerEffect(true, { rest: { current: 1 }, retry: { current: 2 }, late });
+  assert.equal(late.current.size, 2, 'CONTROL: two later tries are waiting before the cleanup');
+  cleanup!();
+  assert.equal(late.current.size, 0, 'a later try survived the provider being switched off: it would read and write after the provider is gone');
 });
 test('P5b. when the provider is enabled again the status goes back to Connecting', () => {
   const { updaters } = providerEffect(true, { rest: { current: null }, retry: { current: null } });

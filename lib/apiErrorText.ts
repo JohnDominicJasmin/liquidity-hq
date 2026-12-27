@@ -13,16 +13,19 @@ const codeOf = (...candidates: unknown[]): string | undefined => {
   return undefined;
 };
 
-/** `code` and `bodyError` are what the route sent; either may be a code ("PRO_REQUIRED") or an English sentence, and only a code is used. */
-export function apiErrorText(t: T, status: number, code?: unknown, bodyError?: unknown, fallback?: LabelKey): string {
+/** `code` and `bodyError` are what the route sent; either may be a code ("PRO_REQUIRED") or an English sentence, and only a code is used.
+ *  `refunded` is the route's own word on whether the use came back (row 215): the three sentences that say "Your use was given back" are said only when it is
+ *  true; otherwise the caller's plain "it failed" line (or the generic one), which promises nothing. */
+export function apiErrorText(t: T, status: number, code?: unknown, bodyError?: unknown, fallback?: LabelKey, refunded?: boolean): string {
   const c = codeOf(code, bodyError);
   if (status === 401 || c === 'AUTH_REQUIRED') return t('ALERTS_ERR_SIGN_IN');
   if (c === 'PRO_REQUIRED') return t('API_ERR_PRO');
   if (status === 429 || c === 'RATE_LIMIT') return t('API_ERR_RATE_LIMIT');
   if (c === 'STALE_CLIENT') return t('API_ERR_STALE');
-  if (c === 'CUT_SHORT') return t('API_ERR_CUT_SHORT');
-  if (c === 'EMPTY_ANSWER') return t('API_ERR_EMPTY_ANSWER');
-  if (c === 'READ_MISMATCH') return t('API_ERR_MISMATCH');
+  if (c === 'CUT_SHORT' || c === 'EMPTY_ANSWER' || c === 'READ_MISMATCH') {
+    if (refunded === true) return t(c === 'CUT_SHORT' ? 'API_ERR_CUT_SHORT' : c === 'EMPTY_ANSWER' ? 'API_ERR_EMPTY_ANSWER' : 'API_ERR_MISMATCH');
+    return fallback ? t(fallback) : t('API_ERR_GENERIC', { code: c });
+  }
   if (status === 503 || c === 'UNAVAILABLE' || c === 'FEATURE_DISABLED' || c === 'MARKET_UNAVAILABLE') return t('API_ERR_UNAVAILABLE');
   if (status === 400 || status === 413 || status === 422) return t('API_ERR_INPUT');
   if (fallback) return t(fallback);

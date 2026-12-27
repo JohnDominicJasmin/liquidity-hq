@@ -14,6 +14,7 @@ export function alertErrorText(t: T, status: number, code: string | undefined, f
     case 'ALERT_LIMIT':      return t('ALERTS_ERR_LIMIT', { max: ACTIVE_ALERT_CAP });
     case 'TOO_LONG':         return t('ALERTS_ERR_NOTE_TOO_LONG');
     case 'INVALID_INPUT':    return t('ALERTS_ERR_INVALID');
+    case 'NOT_RESTORABLE':   return t('UNDO_FAILED');   // the Undo of a delete could not put the alert back
     default:                 return t(fallback);
   }
 }
