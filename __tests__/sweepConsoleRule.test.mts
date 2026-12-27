@@ -21,13 +21,24 @@ test('K1. the Binance spot socket failures are ignored by address; nothing else 
   assert.deepEqual(consoleLeftOver(other, base), other, 'another host or another path is ignored');
 });
 
+const CF_D = '%c%d font-size:0;color:transparent NaN', CF_O = '%c%o font-size:0;color:transparent {}';
+test('K2b. the two Cloudflare lines as TWO console entries (the runner delivers them so): both kinds ignored, TWICE each, for one 401 on /login (measured live: one 401 gives four console errors); a third of either kind stays; on another page both stay', () => {
+  assert.deepEqual(consoleLeftOver([CF_D, CF_O], { ...base, path: '/login', foreign: [CF401] }), [], 'both entries ignored for one 401');
+  assert.deepEqual(consoleLeftOver([CF_D, CF_D, CF_O, CF_O], { ...base, path: '/forgot-password', foreign: [CF401] }), [], 'the four entries of one 401 (the order the live site gives them)');
+  assert.deepEqual(consoleLeftOver([CF_D, CF_D, CF_D, CF_O, CF_O, CF_O], { ...base, path: '/login', foreign: [CF401] }), [CF_D, CF_O], 'a third of either kind stays');
+  assert.deepEqual(consoleLeftOver([CF_D, CF_D, CF_O, CF_O], { ...base, path: '/login', foreign: [] }), [CF_D, CF_D, CF_O, CF_O], 'no 401 behind them');
+  assert.deepEqual(consoleLeftOver([CF_D, CF_O], { ...base, path: '/arena', foreign: [CF401] }), [CF_D, CF_O], 'another page');
+  assert.deepEqual(consoleLeftOver([CF_O], { ...base, path: '/login', foreign: [] }), [CF_O], 'no 401 behind it');
+});
+
 test('K2. Cloudflare\'s challenge line is ignored only on /login and /forgot-password, once per 401 from the challenge-platform address', () => {
   for (const path of ['/login', '/forgot-password']) assert.deepEqual(consoleLeftOver([CF], { ...base, path, foreign: [CF401] }), [], `${path}: stays`);
   assert.deepEqual(consoleLeftOver([CF], { ...base, path: '/dashboard', foreign: [CF401] }), [CF], 'ignored on another page');
   assert.deepEqual(consoleLeftOver([CF], { ...base, path: '/login', foreign: [] }), [CF], 'ignored with no 401 behind it');
   assert.deepEqual(consoleLeftOver([CF], { ...base, path: '/login', foreign: ['500 https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/pat/x/1'] }), [CF], 'ignored when the answer was not 401');
   assert.deepEqual(consoleLeftOver([CF], { ...base, path: '/login', foreign: ['401 https://other.example.com/cdn-cgi/challenge-platform/x'] }), [CF], 'ignored for another host');
-  assert.deepEqual(consoleLeftOver([CF, CF], { ...base, path: '/login', foreign: [CF401] }), [CF], 'two lines ignored for one 401');
+  assert.deepEqual(consoleLeftOver([CF, CF], { ...base, path: '/login', foreign: [CF401] }), [], 'two lines of that kind ignored for one 401');
+  assert.deepEqual(consoleLeftOver([CF, CF, CF], { ...base, path: '/login', foreign: [CF401] }), [CF], 'a third stays');
 });
 
 test('K3. PLANT: an error of the site\'s own still turns the cell red next to the ignored ones', () => {

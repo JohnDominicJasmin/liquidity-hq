@@ -14,9 +14,15 @@ const close = src.indexOf('\n          </>\n        )}', open); assert.ok(close 
 const inside = src.slice(open, close), before = src.slice(0, open), after = src.slice(close);
 
 test('P1. the sales part is inside the one not-Pro block; the confirmation is outside it, before it', () => {
-  for (const k of ["t('UPGRADE_HERO_TITLE2')", "t('UPGRADE_HERO_QUOTE')", "t('UPGRADE_HERO_SUBTITLE2')", '{/* Plan cards */}', 'data-testid="checkout-cta-monthly"', 'data-testid="checkout-cta-annual"', 'data-testid="upgrade-reveal-plans"', 'data-testid="upgrade-plans-pending"']) assert.ok(inside.includes(k), `${k} is not inside the not-Pro block: a Pro account would see it`);
-  const nc = (x: string) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''); assert.ok(inside.includes('<h1') && !nc(before).includes('<h1') && !nc(after).includes('<h1'), 'the hero heading is not only inside the not-Pro block');
-  for (const k of ['{/* Plan cards */}', 'data-testid="checkout-cta-monthly"', 'data-testid="checkout-cta-annual"', 'data-testid="upgrade-reveal-plans"']) assert.equal(before.includes(k) || after.includes(k), false, `${k} also appears outside the not-Pro block`);
+  /* #3654: the sales part is the offer (title, rows, button), the table, the quote line, the launching-soon block and the checkout panel; the heading lives in the offer component. */
+  const offerSrc = readFileSync(new URL('../components/UpgradeOffer.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const sales = ['<UpgradeOffer', '<PlanCompareTable />', "t('UPGRADE_HERO_QUOTE')", 'data-testid="upgrade-coming-soon"', '{!nothingToSell && methodPanel &&'];
+  for (const k of sales) assert.ok(inside.includes(k), `${k} is not inside the not-Pro block`);
+  for (const k of ['<UpgradeOffer', '<PlanCompareTable />', 'data-testid="upgrade-coming-soon"']) assert.equal(before.includes(k) || after.includes(k), false, `${k} also appears outside the not-Pro block`);
+  assert.equal((src.match(/<UpgradeOffer/g) ?? []).length, 1, 'the offer is mounted more than once');
+  const nc = (x: string) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert.equal((nc(offerSrc).match(/<h1/g) ?? []).length, 1, 'the offer has not exactly one heading');
+  assert.equal(nc(src).includes('<h1'), false, 'the page types a heading outside the offer: it could show to a Pro account');
   assert.ok(before.includes('data-testid="upgrade-purchase-banner"') && before.includes('{isPro ? <ProWelcome />') && /href="\/arena"[^>]*data-testid="upgrade-purchase-cta"/.test(welcome), 'the confirmation and its Arena button are not before the block');
   assert.equal(inside.includes('upgrade-purchase-banner') || inside.includes('<ProWelcome'), false, 'the confirmation is inside the not-Pro block: a Pro account would lose it');
   assert.ok(before.includes('{(isPro || (arrivedFromPurchase'), 'CONTROL: the banner is no longer shown for isPro');

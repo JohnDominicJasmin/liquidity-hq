@@ -5,7 +5,7 @@ import { expect, type Page } from '@playwright/test';
 /** THE WORDS THAT SHIP. A label row reaches a customer through the labels table, and the verdict row's new words (migration 20261222c) are in no database yet, so the runner's /api/labels does not have them
  *  and every language reads English there. This reads the migration files themselves (every insert into lhq_labels, in file order) and lays them over what /api/labels answers, for the four offered languages:
  *  a row from a file dated 20261201 or later always wins (it is this release's), an older file's row only fills a key the table has no translation for. The page is served that merged table (see the route in the test). */
-const SHIPPED_LOCALES = ['en', 'ko', 'zh', 'ru'];
+const SHIPPED_LOCALES = ['en', 'ko', 'zh', 'ru', 'ar'];
 let shippedCache: Record<string, Record<string, string>> | null = null;
 function shippedRows(): Record<string, Record<string, string>> {
   if (shippedCache) return shippedCache;

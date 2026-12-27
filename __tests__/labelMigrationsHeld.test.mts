@@ -18,6 +18,9 @@ const held = readdirSync(dir).filter((f) => /_labels_.*\.sql$/.test(f)).filter((
 /* Keys a later release removed from the page on purpose: their database rows stay, unread. marketReadNoWall2805 N4 proves nothing registers, ships or reads them, so this list cannot hide a key that is merely unregistered. */
 const RETIRED = new Set(['ORDER_WALL', 'TIGHT', 'NEARBY', 'FAR', 'NO_WALLS', 'WALL_TIGHT', 'WALL_CLOSE', 'WALL_AWAY', 'WALL_FAR', 'WALL_TOO_FAR'].map((k) => 'MARKET_READ_TXT_' + k));
 
+/* ONE NAMED EXCEPTION (#3665, owner 27 Dec): the News page no longer says how many sources are down, so NEWS_SOURCES_DOWN has no shipped default and is not registered any more. The old migration 20261214zj is already applied live and stays as it is: its rows for this key remain in the databases, unread. This is not a general rule: M6 below turns red if the key comes back in the key list, the defaults or any page. */
+const RETIRED_BY_3665 = new Set(['NEWS_SOURCES_DOWN']);
+
 type Rows = Map<string, Map<string, string>>;   // key -> locale -> value
 /* two letters or language-REGION (pt-BR), and an optional E prefix (an escape string: TG_BOT_HELP has line breaks): the old pattern read neither, so those rows were never checked (#2638) */
 const ROW = /\('([A-Za-z0-9_]+)','([a-z]{2}(?:-[A-Z]{2})?)',(E?)'((?:[^']|'')*)'\)/g;
@@ -44,6 +47,7 @@ for (const f of held) {
     const later = held.slice(held.indexOf(f) + 1).map((g) => blocks(readFileSync(new URL(g, dir), 'utf8')).prod);
     for (const [name, rows] of [['PROD', prod], ['DEV', dev]] as const) for (const [k, loc] of rows) {
       const en = loc.get('en'); if (en === undefined) continue;
+      if (RETIRED_BY_3665.has(k)) continue;   // retired on purpose (see RETIRED_BY_3665); M6 guards that it stays retired
       if (later.some((p) => p.get(k)?.has('en'))) continue;
       assert.ok(k in defaults, `${k}: has an en row in the ${name} block but no shipped default`);
       assert.equal(en, defaults[k], `${f} ${name} ${k}: the stored English differs from the shipped default, so the words depend on whether the migration ran`);
@@ -61,6 +65,17 @@ for (const f of held) {
     }
   });
   test(`M4. ${f}: every key is registered in labelKeys.ts`, () => {
-    for (const k of prod.keys()) if (!RETIRED.has(k)) assert.ok(keysSrc.includes(`'${k}'`), `${k} is not registered in lib/labelKeys.ts: nothing reads it`);
+    for (const k of prod.keys()) if (!RETIRED.has(k) && !RETIRED_BY_3665.has(k)) assert.ok(keysSrc.includes(`'${k}'`), `${k} is not registered in lib/labelKeys.ts: nothing reads it`);
   });
 }
+
+test('M6. the one retired key stays retired: NEWS_SOURCES_DOWN is in no key list, no defaults file, no page or component, and no held migration of this release (#3665)', () => {
+  for (const k of RETIRED_BY_3665) {
+    assert.ok(!keysSrc.includes(`'${k}'`), `${k} is registered in lib/labelKeys.ts again`);
+    assert.ok(!(k in defaults), `${k} has a shipped default again`);
+    const rest = JSON.parse(readFileSync(new URL('lib/labelDefaults.rest.json', root), 'utf8')) as Record<string, string>; assert.ok(!(k in rest), `${k} is in labelDefaults.rest.json again`);
+    for (const f of held.filter((g) => g >= '20261227')) assert.ok(!readFileSync(new URL(f, dir), 'utf8').includes(`'${k}'`), `${f} carries ${k} again`);
+    const walk = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (/^(node_modules|\.next|\.git)$/.test(e.name) ? [] : walk(new URL(`${e.name}/`, d))) : /\.(tsx?|mts)$/.test(e.name) ? [new URL(e.name, d).href] : []));
+    for (const sub of ['app/', 'components/']) for (const href of walk(new URL(sub, root))) assert.ok(!readFileSync(new URL(href), 'utf8').includes(k), `${href.replace(root.href, '')} reads ${k} again`);
+  }
+});

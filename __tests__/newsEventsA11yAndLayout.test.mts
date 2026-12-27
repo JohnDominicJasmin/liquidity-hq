@@ -1,7 +1,7 @@
 /* #2403: News > Events table, a11y and phone-layout items from the UI audit (#1185). Source/CSS pins (rendering is the browser cell at 390/768/1280, dark+light).
  *   N1  the events grid is ONE class (.ne-row) for the header and every row: 5 columns wide (70px / flexible event / 72 / 72 / 72) and 4 columns under 480 px with the Previous column (.ne-prev) hidden in BOTH the header and the rows, so the columns cannot drift; the header has 5 cells and a row has 5 children
  *   N2  there is NO Impact column, and the reason holds: the calendar route marks every event it returns 'high' (so a fixed HIGH on each row said nothing)
- *   N3  the Free plan card says "Not included:" in words for an excluded row (the cross is aria-hidden), through a registered key with an English default
+ *   N3  the Free vs Pro table says Yes and No in words (never a glyph alone) with real column and row headers, through registered keys with English defaults (#3654: it replaced the Free card)
  *   N4  the chart toolbar's S/R, price-action and Liq toggles expose aria-pressed; the Journal thesis ticker/direction/date inputs have a labelled name through registered keys
  *   N5  native controls follow the theme (color-scheme dark / light on html) and the minimise/dismiss controls are at least 24 x 24 (WCAG 2.5.8)
  * WHAT IT CANNOT PROVE: the rendered table at 390 (no sideways scroll, no clipped Est/Actual), picker colours in each theme, real screen-reader output: browser cells. */
@@ -33,11 +33,16 @@ test('N2. Impact column: the cell shows the route\'s impact (High / Medium), "-"
   assert.ok(fromRoute.every((v) => v === 'high' || v === 'med'), `the route returns an impact the page cannot word: ${fromRoute}`); assert.ok(r.includes('scheduledImpact(r.type)'), 'scheduled events no longer carry a per-type impact');
   const ea = read('lib/econActual.ts'); assert.ok(ea.includes("return type === 'FOMC' || type === 'CPI' || type === 'NFP' ? 'high' : 'med';"), 'the per-type impact rule changed (FOMC/CPI/NFP high, rest med)');
 });
-test('N3.the Free plan card names an excluded row in words for a screen reader, through a registered key with an English default', () => {
-  const up = read('app/(main)/upgrade/page.tsx'); assert.ok(up.includes("{!included && <span className=\"sr-only\">{t('UPGRADE_FREE_NOT_INCLUDED_SR')}{' '}</span>}"), 'the excluded row has no visually-hidden "Not included"');
-  assert.equal(en.UPGRADE_FREE_NOT_INCLUDED_SR, 'Not included:'); assert.ok(keys.includes("'UPGRADE_FREE_NOT_INCLUDED_SR'"), 'the key is not registered');
-  assert.ok(/\.sr-only\s*\{/.test(css), 'CONTROL: no .sr-only class exists, the text would be visible');
+test('N3.the Free vs Pro table says Yes and No in words (never a mark alone), under real column and row headers, through registered keys with an English default', () => {
+  const tb = read('components/PlanCompareTable.tsx');
+  assert.ok(tb.includes("case 'yes': return t('UPGRADE_CMP_YES');") && tb.includes("case 'no': return t('UPGRADE_CMP_NO');"), 'a yes or no cell is no longer worded through its label');
+  assert.equal(en.UPGRADE_CMP_YES, 'Yes'); assert.equal(en.UPGRADE_CMP_NO, 'No');
+  for (const k of ['UPGRADE_CMP_YES', 'UPGRADE_CMP_NO']) assert.ok(keys.includes(`'${k}'`), `${k} is not registered`);
+  assert.equal(/[\u2713\u2714\u2715\u2716\u2717\u2718\u00d7]/.test(tb), false, 'a tick or cross glyph stands in for a word');
+  assert.equal((tb.match(/<th scope="col"/g) ?? []).length, 3, 'the table does not have three real column headers');
+  assert.ok(tb.includes('<th scope="row">') && tb.includes('<th scope="colgroup">'), 'the rows or the groups lost their header cells');
 });
+
 test('N4. toggles expose aria-pressed; the Journal thesis fields have a named input; keys registered with English defaults', () => {
   const chart = read('components/KLineProChart.tsx'); for (const v of ['showSR', 'showPA', 'showLiq']) assert.ok(chart.includes(`aria-pressed={${v}}`), `${v} toggle lost aria-pressed`);
   const tj = read('components/TradeJournal.tsx'); for (const k of ['TRADE_JOURNAL_THESIS_TICKER_ARIA', 'TRADE_JOURNAL_THESIS_DIRECTION_ARIA', 'TRADE_JOURNAL_THESIS_DATE_ARIA']) {
