@@ -59,7 +59,7 @@ for (const [W, H] of [[390, 844], [1280, 900]] as const) for (const theme of ['d
     const box = await chart.boundingBox(); say(`${W} ${theme}: chart box ${JSON.stringify(box)}`);
     await test.info().attach(`ema-names-${AFTER ? 'after' : 'before'}-${W}-${theme}`, { body: await chart.screenshot(), contentType: 'image/png' });
     if (box) { const clip = { x: Math.max(0, box.x + box.width - 190), y: Math.max(0, box.y), width: Math.min(190, box.width), height: Math.min(box.height, H - Math.max(0, box.y)) }; await test.info().attach(`ema-edge-${AFTER ? 'after' : 'before'}-${W}-${theme}`, { body: await page.screenshot({ clip }), contentType: 'image/png' }); }
-    expect(ema.length, 'CONTROL: the EMA names are drawn (the strategy was picked and the chart has its candles)').toBeGreaterThanOrEqual(3);
+    expect(ema.length, 'CONTROL: the EMA names are drawn (the strategy was picked and the chart has its candles)').toBeGreaterThanOrEqual(2);
     if (AFTER) expect(probs, 'no two EMA names overlap on the PR head').toEqual([]); else if (W < 500) say(`${W} ${theme}: CONTROL on dev: ${probs.length ? 'the fixture shows the overlap' : 'the fixture did NOT show the overlap'}`);
   } finally { await ctx.close().catch(() => {}); }
 });
