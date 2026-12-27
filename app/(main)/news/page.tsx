@@ -18,6 +18,7 @@ import PageHint from '@/components/PageHint';
 import { dateLocale } from '@/lib/dateLocale';
 import { sentenceCase } from '@/lib/sentenceCase';
 import { useKeptChoice } from '@/lib/useKeptChoice';
+import { useMoreToRight } from '@/lib/useMoreToRight';
 
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 
@@ -168,10 +169,11 @@ function SentimentBadge({ headline }: { headline: string }) {
 /* ── Coin Buzz Bar - summary of coin mentions across all alerts ── */
 function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; bullish: number; bearish: number }[] }) {
   const { t } = useLabels();
+  const [rowRef, more] = useMoreToRight<HTMLDivElement>();
   if (mentions.length < 2) return null;
   return (
-    <div className="hscroll-fade-outer">
-    <div style={{
+    <div className={`hscroll-fade-outer${more ? ' more' : ''}`}>
+    <div ref={rowRef} style={{
       display: 'flex', alignItems: 'center', gap: 6,
       padding: '8px 0 10px', overflowX: 'auto', scrollbarWidth: 'none',
     }}>
@@ -533,6 +535,8 @@ export default function NewsPage() {
   /* ONE MINUTE TICK FOR EVERY AGE AND THE BREAKING RULE ON THE PAGE (path 11 hunt). */
   const nowMs = useNow(60_000);
   const nowSec = nowMs / 1000;
+  /* Row 233: the fade at the right end of the tabs shows only while more tabs are off to the right. */
+  const [tabsRef, tabsMore] = useMoreToRight<HTMLDivElement>();
   const sources = useNewsSources();
 
   /* ── Coin mention tally ── */
@@ -648,8 +652,8 @@ export default function NewsPage() {
       </div>
 
       {/* ── Tab bar ── */}
-      <div className="hscroll-fade-outer">
-        <div className="ntab-bar">
+      <div className={`hscroll-fade-outer${tabsMore ? ' more' : ''}`}>
+        <div className="ntab-bar" ref={tabsRef}>
           {TABS.map(tabItem => (
             <button
               key={tabItem.id}

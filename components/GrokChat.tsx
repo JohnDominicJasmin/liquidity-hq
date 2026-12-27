@@ -43,6 +43,7 @@ import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
 import { dateLocale } from '@/lib/dateLocale';
 import { useBackCloses } from '@/lib/useBackCloses';
+import { useMoreToRight } from '@/lib/useMoreToRight';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -211,6 +212,8 @@ export default function GrokChat() {
   const { settings, settingsLoadStatus } = useSettings();
   const { t, locale } = useLabels();
   const undo = useUndoDelete();
+  /* Row 233: the quick prompts' right-edge fade shows only while more prompts are off to the right. */
+  const [quickRowRef, quickMore] = useMoreToRight<HTMLDivElement>();
 
   const [open,           setOpen]           = useState(false);
   // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
@@ -1239,8 +1242,8 @@ export default function GrokChat() {
             </div>
 
             {/* Quick prompts */}
-            <div className="hscroll-fade-outer">
-              <div className="gchat-quick-row">
+            <div className={`hscroll-fade-outer${quickMore ? ' more' : ''}`}>
+              <div className="gchat-quick-row" ref={quickRowRef}>
                 {QUICK.map((q, qi) => (
                   /* The chip's LABEL is in the visitor's language; the question it sends stays the English `q`, because the server's live-search triggers and the chat prompt match English words. */
                   <button
@@ -1253,7 +1256,7 @@ export default function GrokChat() {
                   </button>
                 ))}
               </div>
-              <div className="hscroll-fade hscroll-fade-panel" />
+              <div className="hscroll-fade" />
             </div>
 
             {/* Input */}
