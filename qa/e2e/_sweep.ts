@@ -93,11 +93,11 @@ export async function measure(page: Page, lang: string): Promise<Measured> {
   }, lang);
 }
 
-/** ONE LOAD OF A PAGE, and what refusals of the market routes it saw (PM, 27 Dec: Bybit refuses the server in the seconds after :00, :15, :30 and :45, so a load that fell into that window and shows refusals is loaded once more after 30 s) */
+/** ONE LOAD OF A PAGE, and what refusals of the market routes it saw (PM, 27 Dec: Bybit refuses the server, and the server pauses its Bybit reads, in the seconds after every five-minute mark, so a load that fell into that window and shows refusals is loaded once more after 30 s) */
 async function sweepPage(page: Page, request: APIRequestContext, path: string, ctx: { who: string; lang: string }): Promise<string[]> {
   const first = await sweepPageOnce(page, request, path, ctx);
   if (first.refused.length && loadTouchedBybitWindow(first.t0, first.t1)) {
-    console.log(`[SWEEP] ${ctx.who} ${path}: the first load (${new Date(first.t0).toISOString().slice(11, 19)} to ${new Date(first.t1).toISOString().slice(11, 19)}Z) fell into the seconds after a quarter hour and shows refusals; first load: ${first.refused.join(" | ")}${first.found.length ? ` ; its other findings: ${first.found.join(" ; ")}` : ""}. Loading once more after 30 s.`);
+    console.log(`[SWEEP] ${ctx.who} ${path}: the first load (${new Date(first.t0).toISOString().slice(11, 19)} to ${new Date(first.t1).toISOString().slice(11, 19)}Z) fell into the seconds after a five-minute mark and shows refusals; first load: ${first.refused.join(" | ")}${first.found.length ? ` ; its other findings: ${first.found.join(" ; ")}` : ""}. Loading once more after 30 s.`);
     await page.waitForTimeout(30_000);
     return (await sweepPageOnce(page, request, path, ctx)).found;
   }
