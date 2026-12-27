@@ -46,6 +46,9 @@ on:
       audit_theme:
         description: 'public-site-audit: dark or light (empty = both)'
         default: ''
+      cvd_cases:
+        description: 'LOCAL BUILD ONLY (base_url empty): JSON {SYMBOL:{pct,net}} shaping the last 4 closed 15-minute candles of a symbol on the runner build (qa/syntheticMarket.mjs QA_CVD_CASES). Empty = nothing changes.'
+        default: ''
       ai_standin:
         description: 'LOCAL BUILD ONLY (base_url empty): answer api.x.ai from memory (qa/aiStandin.mjs) so the real /api/grok route runs with no AI spend; true or empty. With a base_url the run stops.'
         default: ''
@@ -136,6 +139,7 @@ jobs:
           QA_AI_STANDIN: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && '1' || '' }}
           GROK_API_KEY: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && 'standin' || '' }}
           QA_INTERCEPT_UPSTREAM: ${{ inputs.base_url == '' && '1' || '' }}
+          QA_CVD_CASES: ${{ inputs.base_url == '' && inputs.cvd_cases || '' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
