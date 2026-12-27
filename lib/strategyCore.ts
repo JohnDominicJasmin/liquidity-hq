@@ -389,12 +389,12 @@ export function judgeRibbon(i: {
   let verdict: RibbonVerdict = 'FREEZE';
   let phase = 'No clear setup';
   if (ribbonBull) {
-    if (inVZoneLong) { verdict = 'LONG_SETUP'; phase = 'In Value Zone - price pulled back to 20 EMA'; }
+    if (inVZoneLong) { verdict = 'LONG_SETUP'; phase = 'In Value Zone at the last close - price pulled back to 20 EMA'; }
     else if (price > ema9) { verdict = 'TRENDING_LONG'; phase = 'Trending long - above 9 EMA'; }
     else if (price < ema50) { verdict = 'FREEZE'; phase = 'Price below 50 EMA'; }
     else { verdict = 'TRENDING_LONG'; phase = 'Between 20 and 50 EMA - ribbon aligned, not yet in entry zone'; }
   } else if (ribbonBear) {
-    if (inVZoneShort) { verdict = 'SHORT_SETUP'; phase = 'In Value Zone - price bounced to 20 EMA'; }
+    if (inVZoneShort) { verdict = 'SHORT_SETUP'; phase = 'In Value Zone at the last close - price bounced to 20 EMA'; }
     else if (price < ema9) { verdict = 'TRENDING_SHORT'; phase = 'Trending short - below 9 EMA'; }
     else if (price > ema50) { verdict = 'FREEZE'; phase = 'Price above 50 EMA - bearish breakdown not confirmed yet'; }
     else { verdict = 'TRENDING_SHORT'; phase = 'Between 20 and 50 EMA - ribbon aligned bearish, not in entry zone'; }
