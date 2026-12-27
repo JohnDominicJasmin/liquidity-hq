@@ -1,6 +1,5 @@
-/* #3656 pictures and numbers (PM, 27 Dec): the same fixtures on the build BEFORE (the released head) and AFTER (the PR head). Prints "[PIC3656] ..." lines; (the candle-countdown pixel cell is not part of this file: its tick pick could read the chart's low-price label as a tick); the pictures are attached to the report. Dark, 1280 and 390.
+/* #3656 pictures and numbers (PM, 27 Dec): the same fixtures on the build BEFORE (the released head) and AFTER (the PR head). Prints "[PIC3656] ..." lines; (the candle-countdown pixel cell is not part of this file: its tick pick could read the chart's low-price label as a tick; the /news status-line cells are not either: #3665 removes that line); the pictures are attached to the report. Dark, 1280 and 390.
  *   MP     /liq options panel: a served BTC options chain whose pooled max pain (54,000) is not the nearest-expiry one (49,000); the line's text, with the date after the fix
- *   NEWS   /news with one source down (the page's own read answered {total: 13, failing: 1}): the status line's rect, its text, whether the sources text is cut, the top of the page
  * Fixture only (served candles, a served options chain, a served news list); AI fenced; nothing is written. Local stack only; dispatch-only. */
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -43,23 +42,4 @@ for (const w of [1280, 390] as const) test(`MP ${w}: the /liq options panel's ma
       if (lang === 'en') { expect(there, 'CONTROL: the options panel drew a max pain line').toBeGreaterThan(0); const want = (BEFORE ? pooled : nearest).toLocaleString('en-US'); expect(text, `the line carries ${want}`).toContain(want); if (!BEFORE) expect(text, 'the line names a date').toMatch(/\d{1,2}\s+\w{3}|\w{3}\s+\d{1,2}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}/); }
     } finally { await ctx.close().catch(() => {}); }
   }
-});
-
-/* ---------- NEWS ---------- */
-const SOURCES = ['CoinDesk', 'The Block', 'Decrypt', 'Cointelegraph', 'Bloomberg', 'Reuters', 'CNBC', 'Bitcoin Magazine', 'Blockworks', 'Axios'];
-const newsRows = () => Array.from({ length: 20 }, (_, i) => ({ dedup_key: `qa-3656-${i}`, headline: `${['Bitcoin ETF flows turn positive', 'Fed minutes show split on rate path', 'Exchange reserves fall to a multi-year low', 'Solana network upgrade goes live on mainnet', 'Stablecoin supply passes a new record high'][i % 5]} (${i + 1})`, source: SOURCES[i % SOURCES.length], published_at: new Date(Date.now() - (2 + i * 7) * 60_000).toISOString(), severity: i % 6 === 0 ? 'amber' : null, cat: i % 3 === 0 ? 'markets' : 'crypto', link: null, image: null }));
-for (const w of [1280, 390] as const) for (const lang of w === 390 ? ['en', 'ru', 'ko', 'zh'] : ['en']) test(`NEWS ${w} ${lang}: the status line with one source down`, async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, colorScheme: 'dark' }); await ctx.addInitScript(INIT, lang);
-  const page = await ctx.newPage();
-  await page.route((u) => u.pathname === '/api/news/recent', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: newsRows(), readAt: new Date().toISOString(), stale: false }) }));
-  await page.route((u) => u.href.includes('/rest/v1/') && /news\b/i.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(newsRows()) }));
-  await page.route((u) => u.pathname === '/api/news/sources', async (r) => { await new Promise((res) => setTimeout(res, 600)); await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: 13, failing: 1 }) }); });
-  try {
-    await page.goto('/news', { waitUntil: 'commit' }); await page.waitForTimeout(8_000);
-    const m = await page.evaluate(() => { const line = document.querySelector('.news-status-line') as HTMLElement | null; const src = (document.querySelector('.news-status-sources') as HTMLElement | null) ?? ([...document.querySelectorAll('body *')].find((e) => e.children.length === 0 && (/(^|\D)13(\D|$)/.test((e.textContent || '').trim()) && /(^|\D)1(\D|$)/.test((e.textContent || '').trim())) && (e.textContent || '').length < 90) as HTMLElement | undefined) ?? null; const r = (e: HTMLElement | null) => (e ? { x: Math.round(e.getBoundingClientRect().x), y: Math.round(e.getBoundingClientRect().y), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) } : null); return { line: r(line), lineText: line ? (line.innerText || '').replace(/\s+/g, ' ').trim() : null, src: r(src), srcText: src ? (src.innerText || '').replace(/\s+/g, ' ').trim() : null, cut: src ? src.scrollWidth > src.clientWidth + 1 : null, sw: document.documentElement.scrollWidth, vw: window.innerWidth }; });
-    say(`NEWS ${w} ${lang}: status line (own box) ${JSON.stringify(m.line)} text ${JSON.stringify(m.lineText)}; sources text ${JSON.stringify(m.srcText)} box ${JSON.stringify(m.src)}; cut by the ellipsis: ${m.cut}; page scrollWidth ${m.sw} of ${m.vw}`);
-    const shot = await page.screenshot({ clip: { x: 0, y: 0, width: w, height: w < 500 ? 560 : 640 } }).catch(() => null); if (shot) await test.info().attach(`news-${w}-${lang}`, { body: shot, contentType: 'image/png' });
-    expect(m.src, 'CONTROL: the sources-down text is on the page').not.toBeNull(); expect(m.sw, 'sideways scroll').toBeLessThanOrEqual(m.vw);
-    if (!BEFORE && w === 390) { expect(m.line, 'the status texts have a line of their own').not.toBeNull(); expect(m.cut, 'the sources text is whole at 390').toBe(false); }
-  } finally { await ctx.close().catch(() => {}); }
 });
