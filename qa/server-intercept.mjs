@@ -1,4 +1,4 @@
-import { writeFileSync, appendFileSync } from 'node:fs';
+import { writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { synthUpstream } from "./syntheticMarket.mjs";
 import { standinPlan, standinLogger } from "./aiStandin.mjs";
@@ -274,6 +274,22 @@ if (ENABLED) {
     }
 
     served++;
+
+    /* THE BYBIT-PAUSE STAND-IN (QA_BYBIT_PAUSE_STANDIN=1, local-database runs only; QA, 28 Dec, #3668): while the control file (QA_BYBIT_PAUSE_FILE, default
+       qa/.bybit-pause.json, { "refuse": N, "retryAfter": seconds }) says refuse > 0, the next N Bybit candle reads are answered 429 with that Retry-After and
+       Bybit's own "too many visits" body (retCode 10006), and N is counted down in the file. A short Retry-After makes the app's exchange guard take its short
+       pause; a long one makes it a ban. No file, or refuse 0: nothing changes. Nothing leaves the machine. */
+    if (process.env.QA_BYBIT_PAUSE_STANDIN === '1' && host === 'api.bybit.com' && /\/v5\/market\/kline/.test(url)) {
+      try {
+        const pf = process.env.QA_BYBIT_PAUSE_FILE || 'qa/.bybit-pause.json';
+        const st = JSON.parse(readFileSync(pf, 'utf8'));
+        if (st && st.refuse > 0) {
+          writeFileSync(pf, JSON.stringify({ ...st, refuse: st.refuse - 1, refused: (st.refused || 0) + 1 }));
+          log(`[intercept] bybit pause stand-in: refused a candle read (429, retry-after ${st.retryAfter}) [${st.refuse - 1} left]`);
+          return new Response(JSON.stringify({ retCode: 10006, retMsg: 'Too many visits. Exceeded the API Rate Limit.', result: {}, time: Date.now() }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': String(st.retryAfter || 3) } });
+        }
+      } catch { /* no control file: nothing to refuse */ }
+    }
 
     /* SYNTHETIC BODY FIRST (option iii). If this URL is a venue endpoint we generate - klines,
        tickers, open-interest - return deterministic data in that venue's own shape so the real
