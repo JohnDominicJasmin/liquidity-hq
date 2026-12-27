@@ -14,12 +14,14 @@ test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its 
 const say = (s: string) => console.log(`[PIC3657] ${s}`);
 const INIT = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
 
-/** every leaf text that names CVD, with its parent's text, and the rect of the first */
+/** every element whose OWN text names the CVD reading (CVD, net flow, net buying or selling, smart buyers or sellers), with its parent text and rect */
 const cvdTexts = (page: Page) => page.evaluate(() => {
   const out: Array<{ text: string; parent: string; x: number; y: number; w: number; h: number }> = [];
+  const RE = /\bCVD\b|net flow|net buying|net selling|smart (buyers|sellers)/i;
   for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) {
-    if (e.children.length > 0) continue; const tx = (e.textContent || '').trim(); if (!/\bCVD\b|net flow|net taker/i.test(tx) || tx.length > 140) continue;
-    const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue; const p = e.parentElement; out.push({ text: tx, parent: ((p?.innerText || p?.textContent || '')).replace(/\s+/g, ' ').trim().slice(0, 160), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) });
+    const own = Array.from(e.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent || '').join(' ').replace(/\s+/g, ' ').trim(); if (!own || own.length > 140 || !RE.test(own)) continue;
+    const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0 || r.x < 0 || r.x > window.innerWidth) continue; const p = e.parentElement;
+    out.push({ text: own, parent: ((p?.innerText || p?.textContent || '')).replace(/\s+/g, ' ').trim().slice(0, 160), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) });
   }
   return out;
 });
@@ -40,11 +42,11 @@ for (const w of [1280, 390] as const) for (const coin of ['btc', 'pepe'] as cons
   } finally { await ctx.close().catch(() => {}); }
 });
 
-for (const w of [1280, 390] as const) test(`CVD pepe ${w}: /briefing and /markets`, async ({ browser }) => {
+for (const w of [1280, 390] as const) test(`CVD pepe ${w}: /briefing, /markets, /scanner, /dashboard`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: w < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(INIT);
   const page = await ctx.newPage(); await installPaidAiFence(page);
   try {
-    for (const path of ['/briefing', '/markets']) {
+    for (const path of ['/briefing', '/markets', '/scanner', '/dashboard']) {
       await gotoSignedIn(page, path); await page.waitForTimeout(12_000);
       const texts = await cvdTexts(page); const pepe = await page.evaluate(() => [...document.querySelectorAll('tr, [role="row"], li, div')].filter((e) => (e as HTMLElement).children.length > 1 && /\bPEPE\b/.test((e as HTMLElement).innerText || '') && ((e as HTMLElement).innerText || '').length < 400).slice(0, 2).map((e) => ((e as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim()));
       say(`CVD ${path} ${w}: ${texts.length} texts name CVD: ${texts.slice(0, 5).map((t) => JSON.stringify(t.text)).join(' | ')}; PEPE rows: ${JSON.stringify(pepe)}`);
