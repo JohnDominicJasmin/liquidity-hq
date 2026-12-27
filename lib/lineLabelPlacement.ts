@@ -1,0 +1,103 @@
+/**
+ * THE TAG STEP FOR A STRATEGY'S LINE LABELS (PM, 2026-12-27, QA full run on qa 921132e5b: BTC 1d, Channel breakout, 1280 px: "Channel bottom" was walked about
+ * 34 px off its line through a pile of S/R tags, one 14 px hop per tag, and the clamp to the pane's foot then put it back on "S $66,382").
+ *
+ * components/KLineProChart.tsx keeps its own steps for labels against labels exactly as they were (the order-keeping spread for the polylines, the
+ * keep-apart pass for the levels) and the final clamp, and gives each label its place from those steps (`y`). This step replaces only what used to
+ * follow for the S/R tags:
+ *   - a label that no S/R tag reaches (`touched` false: the old step would not have moved it), whose drawn box is on no tag and that no moved label covers
+ *     keeps its place exactly;
+ *   - a label a tag reaches keeps its place if its drawn box is in fact clear; otherwise it moves up or down, with at most one label height between its place
+ *     and its near edge (its centre moves up to 1.5 label heights: a tag centred on it needs 6.5 + 8 + 2 = 16.5 px to clear), clear of every
+ *     tag and every other label;
+ *   - if no such height is free, it goes LEFT along its own line, just above (else just below) it, clear of the tags' width and the other labels;
+ *   - only when the whole line offers no free place does it take the nearest free height at its own x; a fully taken column leaves it where it was.
+ *
+ * Pure: no chart, no canvas.
+ */
+
+/** A box in pane pixels: left, top, width, height. */
+export interface PaneBox { x: number; y: number; w: number; h: number }
+
+export interface StackLabel {
+  /** Left edge of the drawn box. */
+  x: number;
+  /** Centre y of the drawn box, at the place the label-against-label steps (and the final clamp) gave it. */
+  cy: number;
+  w: number;
+  h: number;
+  /** True when an S/R tag is within the old reach of the label (the old tag step would have moved it). */
+  touched: boolean;
+  /** The line's y at a pane x, or NaN where the line is not drawn. */
+  lineY: (x: number) => number;
+  /** The smallest left edge the label may take along its line. */
+  minX: number;
+}
+
+export type TagMove = 'kept' | 'vertical' | 'left' | 'column' | 'stuck';
+export interface StackLabelOut { x: number; cy: number; moved: TagMove }
+
+/** Free space kept between a label and a tag or another label. */
+export const TAG_STEP_GAP = 2;
+/** Step of the walk to the left, px. */
+export const TAG_STEP_X = 4;
+
+const hits = (a: PaneBox, b: PaneBox, gap: number) =>
+  a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+/**
+ * `labels` in the order of the stack (top first). `tags`: the drawn S/R tag boxes. `paneH`: the price pane's height.
+ * Returns each label's final left edge and centre y, in the same order.
+ */
+export function stepClearOfTags(labels: StackLabel[], tags: PaneBox[], paneH: number): StackLabelOut[] {
+  const boxAt = (L: StackLabel, x: number, cy: number): PaneBox => ({ x, y: cy - L.h / 2, w: L.w, h: L.h });
+  const out: StackLabelOut[] = [];
+  const finalBoxes: PaneBox[] = [];
+  for (let i = 0; i < labels.length; i++) {
+    const L = labels[i];
+    const own = boxAt(L, L.x, L.cy);
+    /* The others: the labels already placed where they ended, the ones after this at their own places. */
+    const others = [...finalBoxes, ...labels.slice(i + 1).map(o => boxAt(o, o.x, o.cy))];
+    const coveredByMoved = out.some((p, k) => p.moved !== 'kept' && hits(own, finalBoxes[k], 0));
+    const onTag = tags.some(t => hits(own, t, 0));   // drawn on a tag at its place, whatever the old reach said
+    if (!L.touched && !onTag && !coveredByMoved) { out.push({ x: L.x, cy: L.cy, moved: 'kept' }); finalBoxes.push(own); continue; }
+    const free = (x: number, cy: number) => {
+      const b = boxAt(L, x, cy);
+      return b.y >= 1 && b.y + b.h <= paneH - 1 && b.x >= 1 && !tags.some(t => hits(b, t, TAG_STEP_GAP)) && !others.some(o => hits(b, o, TAG_STEP_GAP));
+    };
+    let placed: StackLabelOut | null = null;
+    /* 1. Its place, or up / down, nearest first (up before down): at most one label height between its place and its near edge (PM 2026-12-27), so the centre moves up to 1.5 heights. */
+    const reachV = 1.5 * L.h;
+    for (let d = 0; d <= reachV && !placed; d += 1) {
+      for (const s of d === 0 ? [0] : [-1, 1]) if (free(L.x, L.cy + s * d)) { placed = { x: L.x, cy: L.cy + s * d, moved: d === 0 ? 'kept' : 'vertical' }; break; }
+    }
+    /* 2. Left along its line, right beside it (just above, else just below), at the first place clear of the tags and the other labels; only if the whole line has none, a little further out, never more than one label height between the line and the label's near edge. */
+    const near = L.h / 2 + TAG_STEP_GAP;
+    for (let e = 0; e <= L.h - TAG_STEP_GAP && !placed; e += 2) {
+      for (let x = L.x - TAG_STEP_X; x >= L.minX && !placed; x -= TAG_STEP_X) {
+        const ly = L.lineY(x + L.w / 2);
+        const base = Number.isFinite(ly) ? ly : L.cy;
+        for (const s of [-1, 1]) if (free(x, base + s * (near + e))) { placed = { x, cy: base + s * (near + e), moved: 'left' }; break; }
+      }
+    }
+    /* 3. No room along the line: the nearest free height at its own x. 4. None at all: it stays at its place. */
+    for (let d = Math.floor(reachV) + 1; d <= paneH && !placed; d += 1) {
+      for (const s of [-1, 1]) if (free(L.x, L.cy + s * d)) { placed = { x: L.x, cy: L.cy + s * d, moved: 'column' }; break; }
+    }
+    if (!placed) placed = { x: L.x, cy: L.cy, moved: 'stuck' };
+    out.push(placed);
+    finalBoxes.push(boxAt(L, placed.x, placed.cy));
+  }
+  return out;
+}
+
+/** The y of a polyline at pane x, from its points in pane pixels (sorted by x); NaN outside the drawn span. */
+export function polylineYAt(pts: Array<{ x: number; y: number }>, x: number): number {
+  if (!pts.length) return NaN;
+  if (x < pts[0].x || x > pts[pts.length - 1].x) return NaN;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (x <= b.x) return b.x === a.x ? b.y : a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+  }
+  return pts[pts.length - 1].y;
+}

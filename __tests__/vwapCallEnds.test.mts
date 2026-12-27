@@ -114,7 +114,8 @@ test('D6. the forming candle never ends a call: the real closedCandles keeps it 
 
 /* ── L1: the real fire-log route over stood-in exchanges and a stood-in table ── */
 type Plan = { closes: Array<{ c: number; hi?: number; lo?: number }> };
-const w = { now: DAY0, plan: { closes: [] } as Plan, fires: [] as Array<Record<string, unknown>>, unsupported: [] as string[] };
+/* `wide`: the 15m candles BEFORE the day carry a 10-point wick each side (true range about 20, so ATR(14) about 20) instead of the quiet +-0.5. NO CHASED SIGNAL (#3659): a call is not given (and so not logged) when its candle closed more than 3 ATR(14) from the extreme of the 12 candles ending at it; on the quiet days these hand-built calls are 20 to 25 ATR runs, so they are skipped, and on the wide ones they are 1 to 2 ATR runs and stand. */
+const w = { now: DAY0, plan: { closes: [] } as Plan, fires: [] as Array<Record<string, unknown>>, unsupported: [] as string[], wide: false };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const realFetch = globalThis.fetch;
 const TFS: Record<string, number> = { '1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '1d': DAY };
@@ -123,6 +124,7 @@ function klines(tfMs: number, limit: number, planned: boolean): Bar[] {
   const last = Math.floor(w.now / tfMs) * tfMs, out: Bar[] = [];
   for (let t = last - (limit - 1) * tfMs; t <= last; t += tfMs) {
     if (planned && tfMs === TF && t >= DAY0) { const p = w.plan.closes[(t - DAY0) / TF] ?? { c: 100 }; out.push(bar(t, p.c, { hi: p.hi, lo: p.lo })); }
+    else if (planned && tfMs === TF && w.wide) { const c = 100 + (Math.round(t / tfMs) % 2) * 0.2; out.push(bar(t, c, { hi: c + 10, lo: c - 10 })); }
     else out.push(bar(t, 100 + (Math.round(t / tfMs) % 2) * 0.2));
   }
   return out;
@@ -157,7 +159,7 @@ after(() => { globalThis.fetch = realFetch; mock.timers.reset(); });
 const { GET: track } = await import('../app/api/strategies/track/route.ts');
 const { clearCandleCache } = await import('../lib/ribbonCandles.ts');
 const { _resetExchangeGuard, _setExchangeBreakerStore } = await import('../lib/exchangeGuard.ts');
-beforeEach(() => { w.fires = []; w.unsupported = []; clearCandleCache(); _resetExchangeGuard(); _setExchangeBreakerStore(null); });
+beforeEach(() => { w.fires = []; w.unsupported = []; w.wide = false; clearCandleCache(); _resetExchangeGuard(); _setExchangeBreakerStore(null); });
 const KEY = 'strat_vwap_reclaim_15m';
 const rows = () => w.fires.filter((r) => r.rule_key === KEY);
 /** one pass of the fire log at `now` */
@@ -174,6 +176,7 @@ const closeOf = (i: number) => DAY0 + (i + 1) * TF;   /* the moment candle i clo
 
 for (const [name, day, dir, last, price] of [['BUY', BUY_DAY, 'long', 100, 125], ['SELL', SELL_DAY, 'short', 130, 95]] as const) {
   test(`L1. ${name}: logged once, at the close of its own candle and at that candle's close; the break changes nothing in the log, whether the pass before it ran or not`, async () => {
+    w.wide = true;   /* a run of 1 to 2 ATR, not chased: the call stands */
     w.plan = { closes: [...day.map((c) => ({ c })), { c: last }, { c: 100 }] };   /* candle 7 is the breaking one, candle 8 is quiet */
     const want = { rule_key: KEY, coin: 'btc', dir, price_at_fire: price, fired_at: new Date(closeOf(6)).toISOString() };
     /* pass A: candle 6 has just closed and candle 7 is FORMING with the break already in its close (the forming candle must change nothing) */
@@ -187,5 +190,15 @@ for (const [name, day, dir, last, price] of [['BUY', BUY_DAY, 'long', 100, 125],
     w.fires = [];
     await pass(closeOf(7) + 20_000);
     assert.equal(rows().length, 1, 'a first pass after the break lost the call'); const { id: _a, ...a } = first, { id: _b, ...b } = rows()[0]; assert.deepEqual(b, a, 'a first pass after the break wrote a different row');
+  });
+}
+
+for (const [name, day, last] of [['BUY', BUY_DAY, 100], ['SELL', SELL_DAY, 130]] as const) {
+  test(`L2. ${name}: a CHASED call (a run of 20 ATR or more into its candle) is never logged: not at its own candle, not after the break, not on a first pass that ran late`, async () => {
+    w.wide = false;   /* the quiet days: ATR about 1 */
+    w.plan = { closes: [...day.map((c) => ({ c })), { c: last }, { c: 100 }] };
+    await pass(closeOf(6) + 20_000); assert.equal(rows().length, 0, 'a chased call was logged at its own candle');
+    await pass(closeOf(7) + 20_000); assert.equal(rows().length, 0, 'a chased call was logged after the break');
+    w.fires = []; await pass(closeOf(7) + 20_000); assert.equal(rows().length, 0, 'a chased call was logged by a pass that ran late');
   });
 }

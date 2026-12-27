@@ -37,6 +37,8 @@ let running = false;
 let lastTry = 0;
 let holdUntil = 0;
 let missesWithoutSnap = 0;
+/* Row 205: how the last sweep ended, so the market ingest job can report it (a sweep that keeps missing used to say nothing until the layer aged out). */
+let lastRun: { at: number; reached: number; tracked: number; stopped: boolean } | null = null;
 
 function holdAfterMiss(): void {
   let wait = HOLD_MS;
@@ -93,16 +95,22 @@ async function sweep(): Promise<void> {
       }));
       /* a batch with no good answer adds its size to the run of misses; any good answer ends the run */
       failsInARow = ok === okBefore ? failsInARow + batch.length : 0;
-      if (failsInARow >= STOP_AFTER_FAILS) { holdAfterMiss(); return; }
+      if (failsInARow >= STOP_AFTER_FAILS) { lastRun = { at: Date.now(), reached: ok, tracked: list.length, stopped: true }; holdAfterMiss(); return; }
       const wait = 1000 - (Date.now() - started);
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
     }
     /* A sweep that reached fewer than half of the tracked accounts (the venue's limit was hit, or it was down) is NOT shown as current: the bands would draw a fraction of the money as if it were all of it. The last good sweep stays until it is too old (app/api/hl-levels/route.ts). */
     /* UNDER HALF IS A MISS AND WAITS LIKE ONE: without the hold the next tick started all ~3,000 requests again at once against a venue that had just refused most of them. */
+    lastRun = { at: Date.now(), reached: ok, tracked: list.length, stopped: false };
     if (ok >= Math.ceil(list.length / 2)) { snap = { at: Date.now(), marks, positions, accounts: ok }; missesWithoutSnap = 0; } else holdAfterMiss();
   } finally {
     agent.destroy();
   }
+}
+
+/** Row 205: the last good sweep (its time and how many accounts it reached) and how the last sweep ended, for the ingest job's health line. Reads only. */
+export function hlSweepStatus(): { lastGoodAt: number | null; goodAccounts: number | null; lastRun: { at: number; reached: number; tracked: number; stopped: boolean } | null; running: boolean } {
+  return { lastGoodAt: snap?.at ?? null, goodAccounts: snap?.accounts ?? null, lastRun, running };
 }
 
 /** The latest snapshot (or null while the first sweep runs), starting a sweep when it is old and none is running. */

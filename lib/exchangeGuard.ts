@@ -47,6 +47,45 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 /** Non-exchange upstreams (Deribit, DefiLlama, alternative.me ...) went straight to fetch with NO timeout, so a slow one held a page's skeleton for as long as the platform allowed (OWNER-RULES 21). A caller that passes its own signal keeps it. */
 const NON_EXCHANGE_TIMEOUT_MS = 5_000;
 export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance's 2,400 per minute
+/* HYPERLIQUID'S OWN LIMIT IS WEIGHT, NOT A COUNT (row 204): 1,200 weight a minute per address; an account read is 2, the asset list, vault details and a
+   candle snapshot 20 and up. The liquidation sweep and the daily census send their own requests (lib/hlSweep.ts, lib/hlCensus.ts) and take about 800 of
+   it at their worst; every Hyperliquid call that goes through this guard (candle reads on /api/market/klines?source=hyperliquid, the price backup, the
+   market snapshot) shares this budget, so together they stay under the venue's limit. No page of the app asks for Hyperliquid candles today (charts
+   read Bybit, then Binance, then OKX), so candle reads here come from direct calls to the route; the budget holds whoever makes them. */
+export const HL_WEIGHT_BUDGET_PER_MIN = 300;
+/** Candle snapshots (any candle read on the klines route's Hyperliquid source, range or not) may use at most this much of it, so the price backup and the
+ *  market snapshot always keep the rest. */
+export const HL_CANDLE_WEIGHT_MAX_PER_MIN = 200;
+/** At most this many Hyperliquid requests wait for weight at once; more are refused (429) at once. */
+const HL_MAX_WAITING = 8;
+const HL_WEIGHT_BY_TYPE: Record<string, number> = {
+  allMids: 2, l2Book: 2, clearinghouseState: 2, orderStatus: 2, spotClearinghouseState: 2, exchangeStatus: 2, userRole: 2,
+  metaAndAssetCtxs: 20, meta: 20, spotMeta: 20, spotMetaAndAssetCtxs: 20, vaultDetails: 20,
+};
+const HL_TF_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000, M: 2_592_000_000 };
+/** The heaviest a candle snapshot can be: 20, plus 1 for every 60 candles it returns, and the venue returns at most 5,000. */
+const HL_CANDLE_MAX_WEIGHT = 20 + Math.ceil(5000 / 60);
+/** The weight of one Hyperliquid info request, from its body. A candle snapshot weighs 20 plus 1 per 60 candles in its window (at most 5,000); a
+ *  window that cannot be read counts as the heaviest. Any other unknown or unreadable body counts as 20, never as free. */
+export function hlWeightOf(body: unknown): number {
+  if (typeof body !== 'string') return 20;
+  try {
+    const b = JSON.parse(body) as { type?: unknown; req?: { interval?: unknown; startTime?: unknown; endTime?: unknown } };
+    if (b.type === 'candleSnapshot') {
+      const iv = typeof b.req?.interval === 'string' ? /^(\d+)([mhdwM])$/.exec(b.req.interval) : null;
+      const ms = iv ? Number(iv[1]) * HL_TF_MS[iv[2]] : NaN;
+      const st = Number(b.req?.startTime), en = Number(b.req?.endTime);
+      if (!(ms > 0) || !Number.isFinite(st) || !Number.isFinite(en) || en <= st) return HL_CANDLE_MAX_WEIGHT;
+      return 20 + Math.ceil(Math.min(5000, Math.ceil((en - st) / ms)) / 60);
+    }
+    return typeof b.type === 'string' && HL_WEIGHT_BY_TYPE[b.type] != null ? HL_WEIGHT_BY_TYPE[b.type] : 20;
+  } catch { return 20; }
+}
+/** True for a candle snapshot body: it counts against the candle share of the budget. */
+function hlIsCandle(body: unknown): boolean {
+  if (typeof body !== 'string') return false;
+  try { return (JSON.parse(body) as { type?: unknown }).type === 'candleSnapshot'; } catch { return false; }
+}
 export const BYBIT_WINDOW_MS = 5_000;
 export const BYBIT_WINDOW_MAX = 150;                   // a quarter of Bybit's documented 600 per 5 s per IP (was 250; #3407: the limit was still hit, so the IP's other users and our own bursts count against it too)
 /* AND NO MORE THAN THIS IN ANY ONE SECOND. The 5-second budget alone let 250 requests leave almost at once, and Bybit answered the
@@ -85,6 +124,10 @@ interface ExchangeState {
   openUntil: number; strikes: number; lastTripAt: number;
   inFlight: number; waiters: Array<() => void>;
   recent: number[]; weight: number; weightMinute: number;
+  /** Hyperliquid only (row 204): the weight of each request of the last minute, for the weight budget. */
+  hlSpent?: Array<{ t: number; w: number; candle: boolean }>;
+  /** Hyperliquid only: how many candle reads, and how many other requests, are waiting for weight right now. */
+  hlWaitingCandle?: number; hlWaitingOther?: number;
   trips: number; refused: number; lastEvidenceAt: number;
   lastTrip: { status: number; at: string; kind: string; body: string } | null;
   /** What opened the running stop: a 429 that named its own wait ('retry-after') or a ban. Memory only; a stop restored from the store counts as a ban. */
@@ -251,8 +294,36 @@ export function exchangeCoolingDown(ex: Exchange, now: number = Date.now()): { u
 const minuteOf = (ms: number) => Math.floor(ms / 60_000);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-async function respectBudget(ex: Exchange, s: ExchangeState): Promise<void> {
+async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle = false): Promise<void> {
   const now = Date.now();
+  /* Only on the running server, like Bybit's per-second cap below: unit tests stop the clock, and a wait on a stopped clock never ends. */
+  if (ex === 'hyperliquid' && serving()) {
+    const spent = (s.hlSpent ??= []);
+    /* A BOUNDED WAIT (row 204), and only for a request that really has to wait: room is checked first, so a request that fits never meets the cap.
+       Candle reads and the others wait in separate counts of at most HL_MAX_WAITING each, so waiting candle reads can never take the places of the price
+       backup or the market snapshot. Each waits at most WAIT_TIMEOUT_MS in total from here. */
+    const deadline = Date.now() + WAIT_TIMEOUT_MS;
+    const waitKey: 'hlWaitingCandle' | 'hlWaitingOther' = candle ? 'hlWaitingCandle' : 'hlWaitingOther';
+    let waiting = false;
+    try {
+      for (;;) {
+        const t = Date.now();
+        while (spent.length && t - spent[0].t >= 60_000) spent.shift();
+        const used = spent.reduce((a, x) => a + x.w, 0);
+        const usedCandles = spent.reduce((a, x) => a + (x.candle ? x.w : 0), 0);
+        /* A candle snapshot also fits inside the candle share, so the price backup and the market snapshot always keep the rest of the minute. */
+        if (used + weight <= HL_WEIGHT_BUDGET_PER_MIN && (!candle || usedCandles + weight <= HL_CANDLE_WEIGHT_MAX_PER_MIN)) { spent.push({ t, w: weight, candle }); return; }
+        if (!waiting) {
+          if ((s[waitKey] ?? 0) >= HL_MAX_WAITING) { s.refused++; throw new HttpStatusError(429, 'hyperliquid: too many requests waiting for weight'); }
+          s[waitKey] = (s[waitKey] ?? 0) + 1; waiting = true;
+        }
+        /* The oldest weight leaves the window first; a wait longer than a caller would sit through is a refusal, said as one (429), never a hang. */
+        const wait = 60_000 - (t - spent[0].t) + 5;
+        if (t + wait > deadline) { s.refused++; throw new HttpStatusError(429, `hyperliquid: weight budget spent this minute (${used} of ${HL_WEIGHT_BUDGET_PER_MIN})`); }
+        await sleep(wait);
+      }
+    } finally { if (waiting) s[waitKey] = Math.max(0, (s[waitKey] ?? 1) - 1); }
+  }
   if (ex === 'binance' && s.weightMinute === minuteOf(now) && s.weight >= BINANCE_WEIGHT_SOFT_LIMIT) {
     const wait = (minuteOf(now) + 1) * 60_000 - now + 250;
     if (wait > WAIT_TIMEOUT_MS) { s.refused++; throw new HttpStatusError(429, `binance: request budget spent this minute (used weight ${s.weight})`); }
@@ -375,9 +446,11 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
   const cool = exchangeCoolingDown(ex);
   if (cool) { s.refused++; throw new HttpStatusError(429, `${ex}: cooling down`); }
 
+  /* Row 204: Hyperliquid's weight budget first, then a slot: a request waiting for weight must not hold one of the four slots meanwhile. */
+  if (ex === 'hyperliquid') await respectBudget(ex, s, hlWeightOf(init.body), hlIsCandle(init.body));
   await acquire(ex, s);
   try {
-    await respectBudget(ex, s);
+    if (ex !== 'hyperliquid') await respectBudget(ex, s);   // Hyperliquid's weight budget is waited for BEFORE a slot is taken (above), so a wait never holds a slot
     // Re-checked after any wait: the breaker may have opened while this request was queued.
     const cool2 = exchangeCoolingDown(ex);
     if (cool2) { s.refused++; throw new HttpStatusError(429, `${ex}: cooling down`); }
@@ -426,6 +499,7 @@ export function _exchangeGuardStats(now: number = Date.now()) {
          `NaN != null` in a different costume: absence must not be readable as a value. Not the string "undefined" either. */
       binanceWeight: ex === 'binance' ? s.weight : null,
       bybitLast5s: ex === 'bybit' ? s.recent.filter((t) => now - t < BYBIT_WINDOW_MS).length : null,
+      hlWeightLastMin: ex === 'hyperliquid' ? (s.hlSpent ?? []).filter((x) => now - x.t < 60_000).reduce((a, x) => a + x.w, 0) : null,
       lastTrip: s.lastTrip,
     };
   }

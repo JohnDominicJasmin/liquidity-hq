@@ -197,7 +197,7 @@ test('A4. one headline is one alert: the same headline seen again 6 minutes late
   const sent: string[] = [];
   const fn = run<(t: string, r: unknown[], m: Map<string, Set<string>>, s: string) => Promise<string[]>>(`${strip(cut(ROUTE, /async function checkNews\(\n[\s\S]*?\): Promise<string\[\]> \{/))}\nreturn checkNews;`, scopeOf({
     FINNHUB_KEY: 'k', recipientChatIds: (r: { chatId: string }[]) => r.map((x) => x.chatId), isMutedFor: () => false, classifyNews, isBreaking, CD: { news: 5 * 60_000 }, escapeHtml: (x: string) => x, alertAtToken: (ms: number) => String(ms),
-    onCooldown: ledgerOnCooldown, markSent: ledgerMarkSent, tg: async (_t: string, _to: unknown, text: string) => { sent.push(text); return { sent: 1, failed: 0 }; },
+    onCooldown: ledgerOnCooldown, markSent: ledgerMarkSent, owedChats: () => null, addOwed: () => {}, clearOwed: () => {}, clearOwedKey: () => {}, tg: async (_t: string, _to: unknown, text: string) => { sent.push(text); return { sent: 1, failed: 0 }; },   /* RE-ANCHORED for #3648 (row 187): checkNews now calls owedChats / addOwed / clearOwed / clearOwedKey; no chat is owed here, so the old behaviour is unchanged */
     fetch: async (url: string) => ({ ok: true, json: async () => (String(url).includes('category=crypto') ? [{ id: 777001, headline, datetime: Math.floor((Date.now() - 30_000) / 1000), source: 'A' }] : []) }),
   }));
   await fn('tok', [{ userId: 'u1', chatId: 'c1' }], new Map(), 'stamp');

@@ -273,13 +273,15 @@ type ScrubbableEvent = {
 /* EXPECTED UPSTREAM REFUSALS ARE NOT ERRORS (P1: GlitchTip was over its free limit, 1,537 of 1,000 events, about half of new errors dropped, most of it these).
    An exchange telling us to slow down (HTTP 403 / 418 / 429 from Bybit or Binance) and our own breaker refusing a call while an exchange is cooling down or its request budget
    is spent are the system working as designed; they are counted in api_health (lib/exchangeGuard.ts reports each trip and keeps refused / trips counters), so sending them to
-   GlitchTip as well only burned the quota that real errors need. Narrow on purpose: only an HttpStatusError whose message names a rate-limit status, or one of the two guard
-   messages. Everything else still goes through. */
+   GlitchTip as well only burned the quota that real errors need. Narrow on purpose: only an HttpStatusError whose message names a rate-limit status, or one of the guard's own
+   messages (cooling down, request budget, and Hyperliquid's weight budget, waiting cap and visitor share). Everything else still goes through. */
 export function isExpectedUpstreamRefusal(event: unknown): boolean {
   const values = (event as ScrubbableEvent).exception?.values ?? [];
   return values.length > 0 && values.every((v) => {
     const msg = v.value ?? '';
     if (/^(binance|bybit|okx|hyperliquid): (cooling down|request budget spent)/.test(msg)) return true;
+    /* Row 204: Hyperliquid's weight budget, its waiting cap and a visitor's weight share are the same "slow down" by design, not faults. */
+    if (/^hyperliquid: (weight budget spent|too many requests waiting for weight|this visitor's weight share is spent)/.test(msg)) return true;
     return v.type === 'HttpStatusError' && /\b(403|418|429)\b/.test(msg);
   });
 }
