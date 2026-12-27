@@ -689,6 +689,7 @@ export default function SettingsPage() {
             10 px top margin, the margin is now written here so nothing moves. */}
         <button
           className="st-plain-btn"
+          data-testid="sign-out"
           disabled={signingOut}
           style={{ marginTop: 10 }}
           onClick={async () => {
