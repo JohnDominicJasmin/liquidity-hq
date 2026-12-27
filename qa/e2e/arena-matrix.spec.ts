@@ -223,7 +223,7 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
     step = 'start'; const out = await stallGuard(CELL_MS, () => run(s.page, c, problems).catch((e) => { problems.push(`X|the case threw at step ${step}: ${String(e).slice(0, 140)}`); }));
     if (out === STALLED) { problems.push(`X|the case did not finish in ${CELL_MS / 1000} s (stuck at step ${step}; the page's own heartbeat last ticked ${Math.round((Date.now() - lastBeat) / 1000)} s ago: ${Date.now() - lastBeat > 8000 ? 'THE PAGE WAS FROZEN' : 'the page was alive, something never answered'})`); await s.ctx.close().catch(() => {}); s = await open(); }
     if (problems.length) {
-      let shot: string | undefined; try { shot = `${c.id}`.replace(/[^a-z0-9._=+-]/gi, '_').slice(0, 120) + '.png'; await ti.attach(shot, { body: await s.page.screenshot({ animations: 'disabled' }), contentType: 'image/png' }); } catch { shot = undefined; }
+      let shot: string | undefined; try { shot = `${c.id}`.replace(/[^a-z0-9._=+-]/gi, '_').slice(0, 120) + '.png'; await s.page.evaluate(() => window.scrollTo(0, 0)).catch(() => undefined); await s.page.waitForTimeout(500); await ti.attach(shot, { body: await s.page.screenshot({ animations: 'disabled' }), contentType: 'image/png' }); } catch { shot = undefined; }
       for (const p of problems) { const [check, saw] = [p.slice(0, p.indexOf('|')), p.slice(p.indexOf('|') + 1)]; fails.push({ cell: c.id, plan: c.plan, coin: c.coin, tf: c.tf, strategy: c.strategy, layers: c.layers, indicators: c.indicators, check, saw, shot }); console.log(`[MATRIXFAIL] ${JSON.stringify({ cell: c.id, check, saw })}`); }
     }
     finished++;
