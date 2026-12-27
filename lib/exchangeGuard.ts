@@ -132,6 +132,8 @@ interface ExchangeState {
   lastTrip: { status: number; at: string; kind: string; body: string } | null;
   /** What opened the running stop: a 429 that named its own wait ('retry-after') or a ban. Memory only; a stop restored from the store counts as a ban. */
   openKind?: 'retry-after' | 'ban';
+  /** Whether the stop now running added a strike: a named 503's does not (row 228). */
+  openCounted?: boolean;
 }
 const blank = (): ExchangeState => ({
   lastCallAt: 0, lastOkAt: 0, lastFailAt: 0, failStreak: 0, openUntil: 0, strikes: 0, lastTripAt: 0, inFlight: 0, waiters: [], recent: [], weight: 0, weightMinute: 0, trips: 0, refused: 0,
@@ -382,19 +384,27 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
     return;
   }
 
-  const named429 = r.status === 429 && retryAfterMs > 0;
+  /* Row 228: a 503 WITH Retry-After is an overloaded exchange naming its own wait, not a ban: taken at its word like a named 429 (5 s floor)
+     and it adds no strike, so one busy moment no longer stops every call for 10 minutes and doubles the next stop. 418 and a 429 without
+     Retry-After keep the escalating cooldown. */
+  const named503 = r.status === 503 && retryAfterMs > 0;
+  const named429 = (r.status === 429 && retryAfterMs > 0) || named503;
   const namedMs = Math.min(COOLDOWN_MAX_MS, Math.max(RETRY_AFTER_FLOOR_MS, retryAfterMs));
   const alreadyOpen = now < s.openUntil;
   /* O1: ONE STOP, ONE STRIKE. Several requests in flight come back with the same ban, and each used to add a strike and double the cooldown before the open breaker was noticed (one ban
      answered to 8 requests made 10 minutes into 6 hours, saved over a restart). While the breaker is open an answer adds no strike and no doubling; it may only lengthen the stop by its own
-     longer Retry-After. The one exception: a real ban arriving while the stop is a short Retry-After one is a new trip and gets its full cooldown (strikes unchanged: the 429 counted one). */
+     longer Retry-After. The one exception: a real ban arriving while the stop is a short Retry-After one is a new trip and gets its full cooldown. Its strike: a named 429
+     already counted one, so it stays; a named 503 counted none (row 228), so the ban counts its own, and the next ban within the hour is doubled as it should be. */
   if (alreadyOpen && !(s.openKind === 'retry-after' && !named429)) {
     const until = retryAfterMs > 0 ? now + namedMs : 0;
     if (until > s.openUntil) { s.openUntil = until; persistBreaker(); }
     return;
   }
-  if (!alreadyOpen) s.strikes = now - s.lastTripAt < STRIKE_MEMORY_MS ? s.strikes + 1 : 1;
-  s.lastTripAt = now;
+  const overStrikeless503 = alreadyOpen && s.openKind === 'retry-after' && !s.openCounted;
+  if ((!alreadyOpen || overStrikeless503) && !named503) {
+    s.strikes = now - s.lastTripAt < STRIKE_MEMORY_MS ? s.strikes + 1 : 1;
+    s.lastTripAt = now;
+  }
   /* A 429 that SAYS how long to wait is taken at its word (owner sweep 2026-11-18): Binance and Bybit send Retry-After in seconds,
      usually well under a minute, and stopping every call for the 10-minute minimum instead turned one busy second into ten minutes
      of empty cells. Floor of 5 s so a Retry-After of 0/1 cannot hammer. A ban (Binance 418) and a 429 without Retry-After keep the
@@ -403,10 +413,11 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
   // Math.max: a later, shorter answer never shortens a longer stop already running, restored ones included.
   s.openUntil = Math.max(s.openUntil, now + ms);
   s.openKind = named429 ? 'retry-after' : 'ban';
+  s.openCounted = !named503;   // whether this stop added a strike (a named 503's does not)
   persistBreaker();
   s.trips++;
   s.lastTrip = { status: r.status, at: new Date(now).toISOString(), kind, body };
-  const detail = `HTTP ${r.status} (${kind}); every ${ex} call stopped for ${Math.round(ms / 60_000)} min, strike ${s.strikes}`;
+  const detail = `HTTP ${r.status} (${kind}); every ${ex} call stopped for ${ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`}, strike ${s.strikes}`;
   void report(ex, false, detail, `[${ex}] ${detail}. Body: ${body || '(empty)'}`);
 }
 
