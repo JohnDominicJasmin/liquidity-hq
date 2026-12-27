@@ -181,7 +181,7 @@ function TCoinSidebar() {
            which is a real reading of balanced flow - the same picture a genuinely 50/50 coin gets. Unknown now
            draws nothing, the same way price falls back to '-' twenty lines below rather than to a number. */
         const tbp    = d?.takerBuyRatio != null && d.takerBasis !== 'trades' ? Math.round(d.takerBuyRatio * 100) : null;   // the 500-trade sample of a Bybit-only coin is seconds long: no bar, as the squeeze score does not score it
-        const health = computeCoinHealth(d);
+        const health = computeCoinHealth(d, id);
         const badgeCol = coinBadgeColor(id);
 
         let sig: { text: string; col: string } | null = null;

@@ -126,10 +126,6 @@ export default function MarketProvider(
   /* Retries the socket while the REST fallback is running, so falling back is
      temporary rather than permanent. See ws.onclose. */
   const wsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /* CVD divergence: 5-snapshot sliding window per coin */
-  const cvdSnapsRef = useRef<Partial<Record<CoinId, Array<{ price: number; cvd: number }>>>>({});
-  /* O5: which venue each coin's trade sums came from last time (the agg-trades answer names the symbols Bybit answered for in viaFallback). */
-  const cvdSourceRef = useRef<Partial<Record<CoinId, 'binance' | 'bybit'>>>({});
   /* Whale dedup: track last seen aggTrade id per symbol */
   const lastAggIdRef = useRef<Partial<Record<CoinId, number>>>({});
   /* OI Trend: sliding window of last 4 OI + price readings per coin */
@@ -145,8 +141,6 @@ export default function MarketProvider(
   // that so the retry can check instead of firing unconditionally.
   const cmcOkRef = useRef(false);
   const macroOkRef = useRef(false);
-  /* CVD Divergence alerts: last known divergence + 30-min cooldown */
-  const cvdDivStateRef    = useRef<Partial<Record<string, 'bullish' | 'bearish' | null>>>({});
   /* Liquidation cascade: rolling event buffer + per-coin cooldown */
   const liqBufferRef    = useRef<Array<{ coin: string; side: 'LONG' | 'SHORT'; usd: number; ts: number }>>([]);
 
@@ -946,7 +940,9 @@ export default function MarketProvider(
     } catch { /* */ }
   }, [updateCoin]);
 
-  /* ── CVD + Divergence + Whale detection (all Binance coins + HYPE via Bybit) ── */
+  /* ── Whale detection (all Binance coins + HYPE via Bybit) ──
+     Row 225: this no longer sets CVD. The coin's CVD and its divergence come with the 15-minute candles of the snapshot
+     (lib/cvdRule.ts: the last closed hour, one venue), so a 200-trade sample of about a minute no longer stands in for the hour. */
   const fetchCVD = useCallback(async () => {
     // All Binance-listed coins
     const binanceCoins = (Object.keys(BINANCE_SYMS) as CoinId[]).filter(c => c !== 'hype');
@@ -958,19 +954,17 @@ export default function MarketProvider(
       (async () => {
         /* The SERVER sums each coin's 200 trades (buy volume, sell volume, newest id, the whale-size trades) and sends only those: about 1 MB of raw trades became a few tens of KB (#1651). */
         let aggAll: Record<string, AggSummary> = {};
-        let viaBybit = new Set<string>();
         try {
           const r = await fetch('/api/market/agg-trades?limit=200&shape=summary');
-          if (r.ok) { const j = await r.json() as { data?: Record<string, AggSummary>; viaFallback?: unknown }; aggAll = j.data ?? {}; viaBybit = new Set(Array.isArray(j.viaFallback) ? j.viaFallback.filter((x): x is string => typeof x === 'string') : []); }
+          if (r.ok) { const j = await r.json() as { data?: Record<string, AggSummary> }; aggAll = j.data ?? {}; }
         } catch { /* every coin below then sees no trades and returns early */ }
 
         await Promise.allSettled(binanceCoins.map(async (coin) => {
         const sym = BINANCE_SYMS[coin];
         try {
           const sum = aggAll[sym];
-          if (!sum || !Array.isArray(sum.whales) || !Number.isFinite(sum.buyVol) || !Number.isFinite(sum.sellVol)) return;
+          if (!sum || !Array.isArray(sum.whales)) return;
 
-          const buyVol = sum.buyVol, sellVol = sum.sellVol;
           const lastSeenId = lastAggIdRef.current[coin] ?? 0;
           let newLastId = lastSeenId;
 
@@ -986,39 +980,6 @@ export default function MarketProvider(
           if (sum.maxId != null && sum.maxId > newLastId) newLastId = sum.maxId;
 
           lastAggIdRef.current[coin] = newLastId;
-          const cvdValue = buyVol - sellVol;
-          /* O5: A SOURCE CHANGE STARTS THE COMPARISON AGAIN. Binance spot trades and the Bybit perpetual's are different markets with different volumes, so a divergence read across the switch compared the two venues, not a change in flow: that coin's stored snapshots are dropped. */
-          const source = viaBybit.has(sym) ? 'bybit' : 'binance';
-          if (cvdSourceRef.current[coin] && cvdSourceRef.current[coin] !== source) cvdSnapsRef.current[coin] = [];
-          cvdSourceRef.current[coin] = source;
-
-          // CVD divergence: compare first vs last of 5-snapshot window
-          let _newDiv: 'bullish' | 'bearish' | null = null;
-          setStore(prev => {
-            const currentPrice = prev.coins[coin]?.price ?? 0;
-            const snaps = [...(cvdSnapsRef.current[coin] ?? []), { price: currentPrice, cvd: cvdValue }].slice(-5);
-            cvdSnapsRef.current[coin] = snaps;
-
-            let cvdDivergence: 'bullish' | 'bearish' | null = null;
-            if (snaps.length >= 4 && snaps[0].price > 0) {
-              const first = snaps[0], last = snaps[snaps.length - 1];
-              const pricePct = (last.price - first.price) / first.price;
-              const cvdDelta = last.cvd - first.cvd;
-              // Direction matters more than magnitude for alts - use price % as primary gate
-              if (pricePct > 0.003 && cvdDelta < 0) cvdDivergence = 'bearish';
-              if (pricePct < -0.003 && cvdDelta > 0) cvdDivergence = 'bullish';
-            }
-            _newDiv = cvdDivergence;
-
-            return {
-              ...prev,
-              coins: {
-                ...prev.coins,
-                [coin]: { ...prev.coins[coin], cvd: cvdValue, cvdDivergence } as CoinData,
-              },
-            };
-          });
-          cvdDivStateRef.current[coin] = _newDiv;
         } catch { /* */ }
         }));
       })(),
@@ -1042,12 +1003,10 @@ export default function MarketProvider(
           // Bybit linear recent-trade fields: price, size, side (NOT p/v/S - those are spot fields)
           const trades: Array<{ side: string; size: string; price: string }> = data.result?.list;
           if (!Array.isArray(trades)) return;
-          let buyVol = 0, sellVol = 0;
           trades.forEach(t => {
             const qty = parseFloat(t.size);
             const usd = parseFloat(t.price) * qty;
             if (!isFinite(qty) || !isFinite(usd)) return;
-            if (t.side === 'Buy') buyVol += qty; else sellVol += qty;
             // Whale detection for HYPE
             if (usd >= WHALE_USD_THRESHOLD) {
               window.dispatchEvent(new CustomEvent('whale-trade', {
@@ -1055,24 +1014,6 @@ export default function MarketProvider(
               }));
             }
           });
-          const cvdValue = buyVol - sellVol;
-          let _hypeDiv: 'bullish' | 'bearish' | null = null;
-          setStore(prev => {
-            const currentPrice = prev.coins.hype?.price ?? 0;
-            const snaps = [...(cvdSnapsRef.current.hype ?? []), { price: currentPrice, cvd: cvdValue }].slice(-5);
-            cvdSnapsRef.current.hype = snaps;
-            let cvdDivergence: 'bullish' | 'bearish' | null = null;
-            if (snaps.length >= 4 && snaps[0].price > 0) {
-              const first = snaps[0], last = snaps[snaps.length - 1];
-              const pricePct = (last.price - first.price) / first.price;
-              const cvdDelta = last.cvd - first.cvd;
-              if (pricePct > 0.003 && cvdDelta < 0) cvdDivergence = 'bearish';
-              if (pricePct < -0.003 && cvdDelta > 0) cvdDivergence = 'bullish';
-            }
-            _hypeDiv = cvdDivergence;
-            return { ...prev, coins: { ...prev.coins, hype: { ...prev.coins.hype, cvd: cvdValue, cvdDivergence } as CoinData } };
-          });
-          cvdDivStateRef.current.hype = _hypeDiv;
         } catch { /* */ }
       })(),
     ]);
