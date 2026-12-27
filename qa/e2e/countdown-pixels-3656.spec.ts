@@ -78,88 +78,73 @@ async function pixels(page: Page, g: NonNullable<Geo['cd']>) {
     const A = await dec(a), B = await dec(b); const sc = A.w / (c.w + 2 * c.pad); const inset = Math.round(3 * sc);
     const bgIdx = (inset + 2) * A.w * 4 + (inset + 2) * 4; const bg = [A.d[bgIdx], A.d[bgIdx + 1], A.d[bgIdx + 2]];
     const diff = (d: Uint8ClampedArray, i: number) => Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]);
-    let surviving = 0, inkB = 0; const dx0 = (c.dx - c.x + c.pad) * sc - 1, dx1 = dx0 + c.dw * sc + 2, dy0 = (c.dy - c.y + c.pad) * sc - 1, dy1 = dy0 + c.dh * sc + 2;
-    for (let y = inset; y < A.h - inset; y++) for (let x = inset; x < A.w - inset; x++) { const i = (y * A.w + x) * 4; if (diff(B.d, i) > 60) { inkB++; if (Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]) < 24) surviving++; } }
+    let surviving = 0, inkB = 0, tagInkB = 0, tagLost = 0; const dx0 = (c.dx - c.x + c.pad) * sc - 1, dx1 = dx0 + c.dw * sc + 2, dy0 = (c.dy - c.y + c.pad) * sc - 1, dy1 = dy0 + c.dh * sc + 2;
+    for (let y = inset; y < A.h - inset; y++) for (let x = inset; x < A.w - inset; x++) { const i = (y * A.w + x) * 4; if (diff(B.d, i) > 60) { const same = Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]) < 24; const sat = Math.max(B.d[i], B.d[i + 1], B.d[i + 2]) - Math.min(B.d[i], B.d[i + 1], B.d[i + 2]) > 70; if (sat) { tagInkB++; if (!same) tagLost++; } else { inkB++; if (same) surviving++; } } }
     void dx0; void dx1; void dy0; void dy1;
-    return { surviving, inkB, bg };
+    return { surviving, inkB, tagInkB, tagLost, bg };
   }, { a: A.toString('base64'), b: B.toString('base64'), c: { x: g.x, y: g.y, w: g.w, dx: g.dx, dw: g.dw, dy: g.dy, dh: g.dh, pad } });
   return { ...verdict, A };
 }
-for (const theme of ['dark', 'light'] as const) for (const w of [1280, 390] as const) test(`CD ${theme} ${w}: no axis ink inside the countdown box and none cut at its edge, ticks 11 to 24 px under the price`, async ({ browser }) => {
-  const fails: string[] = []; let judged = 0;
-  const base = await loadWith(browser, w, theme, 65_020); let below: { v: number } | null = null; let ppu = 0.2;
-  try {
-    const m = await geometry(base.page, fmt(65_020)); const under = m.priceY == null ? [] : m.ticks.filter((t) => t.y > (m.priceY as number)).sort((a, b) => a.y - b.y);
-    if (m.priceY == null || !under[0]) { say(`CD ${theme} ${w}: the price tag or the axis prices could not be read`); expect(false, 'CONTROL: the price tag and axis prices were read').toBe(true); return; }
-    below = { v: under[0].v }; ppu = (under[0].y - m.priceY) / Math.max(0.5, 65_020 - under[0].v); if (!(ppu > 0.02)) ppu = 0.2; say(`CD ${theme} ${w}: base: axis price ${under[0].v} is ${(under[0].y - m.priceY).toFixed(1)} px under the price; ${ppu.toFixed(3)} px per dollar`);
-  } finally { await base.ctx.close().catch(() => {}); }
-  for (const target of [11, 15, 17, 20, 24]) {
-    let c = Math.round(((below as { v: number }).v + target / ppu) * 100) / 100;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const h = await loadWith(browser, w, theme, c);
-      try {
-        const m = await geometry(h.page, fmt(c)); const under = m.priceY == null ? [] : m.ticks.filter((t) => t.y > (m.priceY as number)).sort((a, b) => a.y - b.y); const gap = m.priceY != null && under[0] ? under[0].y - m.priceY : null;
-        if (gap == null || !m.cd) { say(`CD ${theme} ${w} target ${target}: could not read (gap ${gap}, countdown ${m.cd ? 'found' : 'NOT FOUND'})`); fails.push(`target ${target}: not read`); break; }
-        if (Math.abs(gap - target) > 1.6 && attempt === 1) { const p = (under[0].y - (m.priceY as number)) / Math.max(0.5, c - under[0].v); if (p > 0.02) c = Math.round((under[0].v + target / p) * 100) / 100; continue; }
-        judged++; const cdBox = { x0: m.cd.x, x1: m.cd.x + m.cd.w, y0: m.cd.y, y1: m.cd.y + m.cd.h };
-        const cuts = m.ticks.filter((t) => { const ox = Math.min(t.x1, cdBox.x1) - Math.max(t.x0, cdBox.x0), oy = Math.min(t.y1, cdBox.y1) - Math.max(t.y0, cdBox.y0); if (ox <= 0.5 || oy <= 0.5) return false; const inside = t.x0 >= cdBox.x0 - 0.5 && t.x1 <= cdBox.x1 + 0.5 && t.y0 >= cdBox.y0 - 0.5 && t.y1 <= cdBox.y1 + 0.5; return !inside; });
-        const px = await pixels(h.page, m.cd);
-        const bad = px.surviving > 3 || cuts.length > 0;
-        say(`CD ${theme} ${w} target ${target} (axis price ${gap.toFixed(1)} px under the price): countdown box ${Math.round(m.cd.x)},${Math.round(m.cd.y)} ${Math.round(m.cd.w)}x${Math.round(m.cd.h)}; axis ink in the box's ring ${px.inkB} px, of it STILL VISIBLE with the countdown on: ${px.surviving} px; axis prices cut by the box's edge: ${cuts.length}${cuts.length ? ' (' + cuts.map((t) => `${t.text} y ${t.y0.toFixed(0)}-${t.y1.toFixed(0)}`).join(', ') + ')' : ''} => ${bad ? 'BROKEN' : 'clean'}`);
-        await test.info().attach(`cd-${theme}-${w}-g${target}`, { body: px.A, contentType: 'image/png' });
-        if (bad) fails.push(`target ${target}: ${px.surviving} px of axis ink visible, ${cuts.length} cut`);
-        break;
-      } finally { await h.ctx.close().catch(() => {}); }
-    }
+const ppuFrom = (ticks: Array<{ v: number; y: number }>) => { const s = [...ticks].sort((a, b) => a.v - b.v); const r: number[] = []; for (let i = 1; i < s.length; i++) { const dv = s[i].v - s[i - 1].v, dy = s[i - 1].y - s[i].y; if (dv > 0 && dy > 0) r.push(dy / dv); } r.sort((a, b) => a - b); return r.length ? r[Math.floor(r.length / 2)] : null; };
+/** move the live price until the nearest axis price under the price tag is `target` px under it (the price tag read off the chart's own drawn texts); at most 6 pushes */
+async function settle(h: { page: Page; push: (p: number) => void }, target: number, c0: number) {
+  let c = c0; let ppu = 0.15;
+  for (let i = 0; i < 6; i++) {
+    h.push(c); await h.page.waitForTimeout(1_300); const m = await geometry(h.page, fmt(c)); const under = m.priceY == null ? [] : m.ticks.filter((t) => t.y > (m.priceY as number)).sort((a, b) => a.y - b.y);
+    if (!m.cd || m.priceY == null || !under[0]) continue; const gap = under[0].y - m.priceY; ppu = ppuFrom(m.ticks) ?? ppu;
+    if (Math.abs(gap - target) <= 1.2) return { m, gap, c, ppu };
+    c = Math.round((c + (target - gap) / ppu) * 100) / 100;
   }
-  say(`CD ${theme} ${w}: ${judged} of 5 gaps judged; ${fails.length} broken${fails.length ? ': ' + fails.join(' | ') : ''}`);
-  expect(judged, 'CONTROL: the five gaps were judged').toBeGreaterThanOrEqual(4); expect(fails, 'axis ink inside the countdown box, or an axis price cut at its edge').toEqual([]);
+  return null;
+}
+for (const theme of ['dark', 'light'] as const) for (const w of [1280, 390] as const) test(`CD ${theme} ${w}: no axis ink inside the countdown box and none cut at its edge, ticks 11 to 24 px under the price (C1 to C5)`, async ({ browser }) => {
+  const fails: string[] = []; let judged = 0; let c = 65_030; const h = await loadWith(browser, w, theme, c, true);
+  try {
+    for (const target of [11, 15, 17, 20, 24]) {
+      const s = await settle(h, target, c); if (!s) { say(`CD ${theme} ${w} target ${target}: the gap could not be set (6 pushes)`); fails.push(`target ${target}: not reached`); continue; }
+      c = s.c; judged++; const j = await judge(h.page, s.m);
+      say(`CD ${theme} ${w} target ${target} (axis price ${s.gap.toFixed(1)} px under the price): countdown box ${Math.round((s.m.cd as NonNullable<typeof s.m.cd>).x)},${Math.round((s.m.cd as NonNullable<typeof s.m.cd>).y)}; ${j.text} => ${j.ok ? 'clean' : 'BROKEN'}`);
+      if (j.A) await test.info().attach(`cd-${theme}-${w}-g${target}`, { body: j.A, contentType: 'image/png' }); if (!j.ok) fails.push(`target ${target}: ${j.text}`);
+    }
+    say(`CD ${theme} ${w}: ${judged} of 5 gaps judged; ${fails.length} broken${fails.length ? ': ' + fails.join(' | ') : ''}`);
+    expect(judged, 'CONTROL: the five gaps were set and judged').toBe(5); expect(fails, 'axis ink inside the countdown box, or an axis price cut at its edge').toEqual([]);
+  } finally { await h.ctx.close().catch(() => {}); }
 });
 
-/** is the countdown covering this rect? A (as it is) against B (the countdown hidden): the same picture means the box covers nothing there */
-async function coverDiff(page: Page, r: { x0: number; x1: number; y0: number; y1: number }) {
-  const pad = 3; const clip = { x: Math.max(0, r.x0 - pad), y: Math.max(0, r.y0 - pad), width: r.x1 - r.x0 + 2 * pad, height: r.y1 - r.y0 + 2 * pad };
-  const A = await page.screenshot({ clip });
-  const set = (v: string) => page.evaluate((vis) => { const cd = (document.querySelector('[data-testid="chart-candle-countdown"]') ?? [...document.querySelectorAll('div')].find((d) => d.children.length === 0 && /^\d+\s?[hms](\s?\d+\s?[hms])*$/.test((d.textContent || '').trim()) && getComputedStyle(d).fontFamily.includes('mono'))) as HTMLElement | undefined; if (cd) cd.style.visibility = vis; }, v);
-  await set('hidden'); await page.waitForTimeout(250); const B = await page.screenshot({ clip }); await set('');
-  const differing = await page.evaluate(async ({ a, b }) => { const dec = async (s: string) => { const bytes = Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0)); const bm = await createImageBitmap(new Blob([bytes], { type: 'image/png' })); const cv = new OffscreenCanvas(bm.width, bm.height); const cx = cv.getContext('2d')!; cx.drawImage(bm, 0, 0); return cx.getImageData(0, 0, bm.width, bm.height).data; }; const da = await dec(a), db = await dec(b); let n = 0; for (let i = 0; i < da.length; i += 4) if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 24) n++; return n; }, { a: A.toString('base64'), b: B.toString('base64') });
-  return { differing, A };
+/** the differing pixels between two screenshots of the same clip, as a bounding box (CSS px) and a count */
+async function diffBox(page: Page, a: Buffer, b: Buffer, clip: { x: number; y: number }) {
+  return page.evaluate(async ({ a, b, cx, cy }) => { const dec = async (s: string) => { const bytes = Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0)); const bm = await createImageBitmap(new Blob([bytes], { type: 'image/png' })); const cv = new OffscreenCanvas(bm.width, bm.height); const g = cv.getContext('2d')!; g.drawImage(bm, 0, 0); return { w: bm.width, h: bm.height, d: g.getImageData(0, 0, bm.width, bm.height).data }; }; const A = await dec(a), B = await dec(b); let n = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const i = (y * A.w + x) * 4; if (Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]) > 40) { n++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } } return { n, x0: cx + x0 / 2, y0: cy + y0 / 2, x1: cx + x1 / 2, y1: cy + y1 / 2 }; }, { a: a.toString('base64'), b: b.toString('base64'), cx: clip.x, cy: clip.y });
 }
-for (const theme of ['dark', 'light'] as const) for (const w of [1280, 390] as const) test(`CD-extra ${theme} ${w}: the S/R tag beside the countdown is whole, the crosshair price label at its height is whole, the axis price comes back when the price moves away`, async ({ browser }) => {
-  const fails: string[] = [];
-  /* a level about 90 dollars under the price: read the support tags the chart draws, put the price 90 above the nearest one under 65,020 */
-  const probe = await loadWith(browser, w, theme, 65_020); let sLevel = 0;
-  try { const m = await geometry(probe.page, fmt(65_020)); const under = m.tags.filter((t) => t.text.startsWith('S') && t.v < 65_020).sort((a, b) => b.v - a.v)[0]; sLevel = under?.v ?? 0; say(`CDX ${theme} ${w}: support tags drawn ${JSON.stringify(m.tags.map((t) => t.text))}; the one under the price: ${sLevel || 'none'}`); } finally { await probe.ctx.close().catch(() => {}); }
-  expect(sLevel, 'CONTROL: the chart draws a support level under the price').toBeGreaterThan(0);
-  /* 1 and 2: the S/R tag and the crosshair label, with the price 90 above the support level */
-  const c1 = sLevel + 90; const h = await loadWith(browser, w, theme, c1);
+for (const theme of ['dark', 'light'] as const) for (const w of [1280, 390] as const) test(`CDX ${theme} ${w}: S/R tag whole (C9), crosshair price label whole and on top (C10), the price text comes back (C7), a drag on the axis still scales (C8)`, async ({ browser }) => {
+  const fails: string[] = []; const h = await loadWith(browser, w, theme, 65_030, true);
   try {
-    const m = await geometry(h.page, fmt(c1)); const tag = m.tags.find((t) => t.v === sLevel); expect(m.cd, 'CONTROL: the countdown is on the page').not.toBeNull(); expect(tag, `CONTROL: the S $${sLevel} tag is drawn`).toBeTruthy();
-    const cd = m.cd as NonNullable<typeof m.cd>; const t1 = tag as NonNullable<typeof tag>; const near = Math.abs((t1.y0 + t1.y1) / 2 - (cd.y + cd.h / 2));
-    const d1 = await coverDiff(h.page, t1); say(`CDX ${theme} ${w}: S/R tag "${t1.text}" ${Math.round(t1.x0)}-${Math.round(t1.x1)} x ${Math.round(t1.y0)}-${Math.round(t1.y1)}, ${near.toFixed(0)} px from the countdown's middle; pixels the countdown changes inside the tag: ${d1.differing} => ${d1.differing > 3 ? 'COVERED' : 'whole'}`); await test.info().attach(`cdx-tag-${theme}-${w}`, { body: d1.A, contentType: 'image/png' }); if (d1.differing > 3) fails.push(`S/R tag covered (${d1.differing} px)`);
-    /* the crosshair at the countdown's height, over the chart */
-    const before = new Set(await h.page.evaluate(() => [...((window as unknown as { __lhqTexts?: Map<string, { text: string }> }).__lhqTexts?.keys() ?? [])]));
-    const canvas = (await h.page.locator('.klc-canvas').first().boundingBox())!; const py = cd.y + cd.h / 2; await h.page.mouse.move(canvas.x + canvas.width * 0.5, py - 6); await h.page.mouse.move(canvas.x + canvas.width * 0.5, py, { steps: 4 }); await h.page.waitForTimeout(700);
-    const labels = await h.page.evaluate((y) => [...((window as unknown as { __lhqTexts?: Map<string, { text: string; x0: number; x1: number; y0: number; y1: number }> }).__lhqTexts?.entries() ?? [])].filter(([, v]) => /^\d{2,3},\d{3}\.\d{2}$/.test(v.text) && Math.abs((v.y0 + v.y1) / 2 - y) < 8).map(([k, v]) => ({ k, ...v })), py);
-    const fresh = labels.filter((l) => !before.has(l.k));
-    say(`CDX ${theme} ${w}: crosshair at y ${Math.round(py)}: ${fresh.length} new axis label(s) at that height: ${JSON.stringify(fresh.map((l) => l.text))}`);
-    expect(fresh.length, 'CONTROL: the crosshair drew a price label at the countdown height').toBeGreaterThan(0);
-    const l1 = fresh[0]; const d2 = await coverDiff(h.page, l1); say(`CDX ${theme} ${w}: crosshair label "${l1.text}" pixels the countdown changes inside it: ${d2.differing} => ${d2.differing > 3 ? 'COVERED' : 'whole and on top'}`); await test.info().attach(`cdx-crosshair-${theme}-${w}`, { body: d2.A, contentType: 'image/png' }); if (d2.differing > 3) fails.push(`crosshair label covered (${d2.differing} px)`);
+    /* C9: put the price a few px above a support level so its tag sits beside the countdown (levels read through the QA chart seam, the price tag off the chart's own texts) */
+    const levels = await h.page.evaluate(() => { const g = (window as unknown as { __LHQ_QA_CHART__?: { get: () => { overlays: Array<{ name: string; points: Array<{ value?: number }>; pixels: Array<{ y: number | null }> }> } } }).__LHQ_QA_CHART__?.get(); return (g?.overlays ?? []).filter((o) => o.name === 'srLevelLine').map((o) => ({ v: o.points[0]?.value ?? 0, y: o.pixels[0]?.y ?? null })).filter((o) => o.y != null); });
+    const cv = (await h.page.locator('.klc-canvas').first().boundingBox())!; const under = levels.filter((l) => l.v < 65_030 && l.v > 64_700).sort((a, b) => b.v - a.v)[0] ?? levels.filter((l) => l.v < 65_030).sort((a, b) => b.v - a.v)[0];
+    say(`CDX ${theme} ${w}: support levels through the seam ${JSON.stringify(levels.map((l) => l.v))}; the one used: ${under ? under.v : 'none'}`); expect(under, 'CONTROL: the chart holds a support level under the price').toBeTruthy();
+    let c = 65_030; let ok = false; let m = await geometry(h.page, fmt(c)); const levelY = cv.y + (under.y as number);
+    for (let i = 0; i < 6 && !ok; i++) { h.push(c); await h.page.waitForTimeout(1_300); m = await geometry(h.page, fmt(c)); if (m.priceY == null || !m.cd) continue; const ppu = ppuFrom(m.ticks) ?? 0.15; const d = (levelY - 12) - m.priceY; if (Math.abs(d) <= 2) { ok = true; break; } c = Math.round((c - d / ppu) * 100) / 100; }
+    expect(ok && m.cd, 'CONTROL: the price tag is about 12 px above the support level').toBeTruthy(); const cd = m.cd as NonNullable<typeof m.cd>;
+    const px = await pixels(h.page, cd); say(`CDX ${theme} ${w}: S/R level at y ${Math.round(levelY)}, countdown box y ${Math.round(cd.y)}-${Math.round(cd.y + cd.h)}; coloured (tag) ink inside the box's ring ${px.tagInkB} px, of it lost with the countdown on ${px.tagLost} px => ${px.tagLost > 3 ? 'COVERED' : px.tagInkB > 20 ? 'whole' : 'no tag there (case not exercised)'}`);
+    await test.info().attach(`cdx-tag-${theme}-${w}`, { body: px.A, contentType: 'image/png' }); expect(px.tagInkB, 'CONTROL: a coloured S/R tag is in the box area').toBeGreaterThan(20); if (px.tagLost > 3) fails.push(`S/R tag covered (${px.tagLost} px)`);
+    /* C10: the crosshair at the countdown's height */
+    const py = cd.y + cd.h / 2; const clip = { x: Math.max(0, cd.x - 20), y: Math.max(0, py - 16), width: Math.min(w - Math.max(0, cd.x - 20), cd.w + 110), height: 32 };
+    await h.page.mouse.move(cv.x + 20, cv.y + 20); await h.page.waitForTimeout(500); const off = await h.page.screenshot({ clip });
+    await h.page.mouse.move(cv.x + cv.width * 0.5, py - 6); await h.page.mouse.move(cv.x + cv.width * 0.5, py, { steps: 4 }); await h.page.waitForTimeout(700); const on = await h.page.screenshot({ clip });
+    const lab = await diffBox(h.page, on, off, clip); say(`CDX ${theme} ${w}: crosshair at y ${Math.round(py)}: ${lab.n} pixels differ from no-crosshair in the axis band; label box x ${lab.x0.toFixed(0)}-${lab.x1.toFixed(0)} y ${lab.y0.toFixed(0)}-${lab.y1.toFixed(0)}`);
+    expect(lab.n, 'CONTROL: the crosshair drew a price label in the axis band').toBeGreaterThan(80);
+    const L = { x0: lab.x0, x1: lab.x1, y0: lab.y0, y1: lab.y1 }; const rect = { x: Math.max(0, L.x0 - 1), y: Math.max(0, L.y0 - 1), w: L.x1 - L.x0 + 2, h: L.y1 - L.y0 + 2 };
+    const A2 = await h.page.screenshot({ clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } });
+    await h.page.evaluate((sel) => { const el = document.querySelector(sel) as HTMLElement | null; if (el) el.style.visibility = 'hidden'; }, BOX); await h.page.waitForTimeout(250); const B2 = await h.page.screenshot({ clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } }); await h.page.evaluate((sel) => { const el = document.querySelector(sel) as HTMLElement | null; if (el) el.style.visibility = ''; }, BOX);
+    const cover = await diffBox(h.page, A2, B2, { x: rect.x, y: rect.y }); say(`CDX ${theme} ${w}: crosshair label: pixels the countdown changes inside it ${cover.n} => ${cover.n > 6 ? 'COVERED' : 'whole and on top'}`); await test.info().attach(`cdx-crosshair-${theme}-${w}`, { body: A2, contentType: 'image/png' }); if (cover.n > 6) fails.push(`crosshair label covered (${cover.n} px)`);
+    await h.page.mouse.move(cv.x + 20, cv.y + 20);
+    /* C7: the price text comes back when the price moves away; C8: a drag on the axis at the box's height still scales the chart */
+    const s = await settle(h, 17, c); expect(s, 'CONTROL: the gap was set to 17 px').toBeTruthy(); const base = (s as NonNullable<typeof s>); const tv = base.m.ticks.filter((t) => t.y > (base.m.priceY as number)).sort((a, b) => a.y - b.y)[0].v;
+    h.push(Math.round((base.c + 70) * 100) / 100); await h.page.waitForTimeout(2_000); const back = await geometry(h.page, fmt(Math.round((base.c + 70) * 100) / 100)); const returned = back.ticks.some((t) => t.v === tv);
+    say(`CDX ${theme} ${w}: axis price ${fmt(tv)} (touching the box at 17 px) after the price moved 70 dollars up: ${returned ? 'drawn' : 'STILL MISSING'}`); if (!returned) fails.push(`axis price ${fmt(tv)} did not come back`);
+    const s2 = await settle(h, 17, Math.round((base.c + 70) * 100) / 100); if (s2 && s2.m.cd) { const ppu0 = s2.ppu; const x = s2.m.cd.x + s2.m.cd.w / 2, y = s2.m.cd.y + s2.m.cd.h / 2; await h.page.mouse.move(x, y); await h.page.mouse.down(); await h.page.mouse.move(x, y - 90, { steps: 12 }); await h.page.mouse.up(); await h.page.waitForTimeout(1_500); const g3 = await geometry(h.page, fmt(s2.c)); const ppu1 = ppuFrom(g3.ticks) ?? ppu0; const change = Math.abs(ppu1 - ppu0) / ppu0 * 100; say(`CDX ${theme} ${w}: a drag on the axis at the box's height changed the scale ${ppu0.toFixed(3)} -> ${ppu1.toFixed(3)} px per dollar (${change.toFixed(0)}%)`); if (change < 5) fails.push(`the axis drag did not scale the chart (${change.toFixed(1)}%)`); } else fails.push('could not set the gap for the drag');
+    say(`CDX ${theme} ${w}: ${fails.length} broken${fails.length ? ': ' + fails.join(' | ') : ''}`); expect(fails, 'S/R tag, crosshair label, returning price text or axis drag broken').toEqual([]);
   } finally { await h.ctx.close().catch(() => {}); }
-  /* 3: the axis price that touches the box is left out, and comes back when the price moves away (live frames) */
-  const pb = await loadWith(browser, w, theme, 65_020); let v0 = 0; let ppu = 0.2;
-  try { const m = await geometry(pb.page, fmt(65_020)); const u = m.priceY == null ? [] : m.ticks.filter((t) => t.y > (m.priceY as number)).sort((a, b) => a.y - b.y); if (u[0] && m.priceY != null) { v0 = u[0].v; ppu = (u[0].y - m.priceY) / Math.max(0.5, 65_020 - u[0].v); if (!(ppu > 0.02)) ppu = 0.2; } } finally { await pb.ctx.close().catch(() => {}); }
-  expect(v0, 'CONTROL: an axis price under the price was read').toBeGreaterThan(0);
-  const c2 = Math.round((v0 + 17 / ppu) * 100) / 100; const c3 = Math.round((c2 + 70) * 100) / 100; const lv = await loadWith(browser, w, theme, c2, true);
-  try {
-    const g1 = await geometry(lv.page, fmt(c2)); const has1 = g1.ticks.some((t) => t.v === v0);
-    lv.push(c3); await lv.page.waitForTimeout(4_000); const g2 = await geometry(lv.page, fmt(c3)); const has2 = g2.ticks.some((t) => t.v === v0); const moved = g2.priceY != null && g1.priceY != null ? g1.priceY - g2.priceY : null;
-    say(`CDX ${theme} ${w}: axis price ${fmt(v0)} with the price at ${fmt(c2)} (touching the box): ${has1 ? 'drawn' : 'left out'}; after the live price moved to ${fmt(c3)} (price tag ${moved == null ? '?' : moved.toFixed(0)} px higher): ${has2 ? 'drawn again' : 'STILL LEFT OUT'}; price tag read after the move: ${g2.priceY != null}`);
-    expect(g2.priceY, 'CONTROL: the live price moved the price tag').not.toBeNull(); expect(moved ?? 0, 'CONTROL: the price tag moved up').toBeGreaterThan(5);
-    if (!has2) fails.push(`axis price ${fmt(v0)} did not come back`);
-  } finally { await lv.ctx.close().catch(() => {}); }
-  say(`CDX ${theme} ${w}: ${fails.length} broken${fails.length ? ': ' + fails.join(' | ') : ''}`);
-  expect(fails, 'S/R tag, crosshair label or axis price broken').toEqual([]);
 });
 
 /** one pixel verdict of a state: axis ink still visible in the countdown's box, an axis price cut at its edge */
@@ -182,10 +167,10 @@ async function liveSession(browser: import('@playwright/test').Browser, w: numbe
   return { ...h, send: (m: string) => { /* the same frame the build's own push() sends, to every open socket */ h.pushRaw(m); } };
 }
 
-/** the price (and the px-per-dollar) that put the nearest axis price 17 px under the price tag, from a base load */
+/** the price that put the nearest axis price 17 px under the price tag, from a live session's first load (kept for the tests below) */
 async function prep(browser: import('@playwright/test').Browser, w: number, theme: 'dark' | 'light') {
-  const pb = await loadWith(browser, w, theme, 65_020);
-  try { const m = await geometry(pb.page, fmt(65_020)); const u = m.priceY == null ? [] : m.ticks.filter((t) => t.y > (m.priceY as number)).sort((a, b) => a.y - b.y); if (!u[0] || m.priceY == null) return null; let ppu = (u[0].y - m.priceY) / Math.max(0.5, 65_020 - u[0].v); if (!(ppu > 0.02)) ppu = 0.2; return { v0: u[0].v, ppu, c2: Math.round((u[0].v + 17 / ppu) * 100) / 100 }; } finally { await pb.ctx.close().catch(() => {}); }
+  const h = await loadWith(browser, w, theme, 65_030, true);
+  try { const s = await settle(h, 17, 65_030); if (!s) return null; const under = s.m.ticks.filter((t) => t.y > (s.m.priceY as number)).sort((a, b) => a.y - b.y)[0]; return { v0: under.v, ppu: s.ppu, c2: s.c }; } finally { await h.ctx.close().catch(() => {}); }
 }
 const BOX = '[data-testid="chart-candle-countdown"]';
 for (const w of [1280, 390] as const) test(`C11 ${w}: the countdown's axis rebuild count does not grow during 60 price updates that touch no new tick`, async ({ browser }) => {
