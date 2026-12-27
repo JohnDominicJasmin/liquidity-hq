@@ -969,7 +969,10 @@ jobs:
       - name: Start the local Supabase stack
         if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
         run: |
-          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api
+          # THE PORTS OF THE LOCAL STACK (54320-54329) LIE INSIDE THE RANGE LINUX GIVES TO OUTGOING CONNECTIONS (32768-60999): a connection opened earlier in the job can hold 54322 and the database container then cannot start
+          # ("address already in use"; runs 52121070951 and 52140987914 lost a whole shard to it). Reserve the ports first, and try the start once more if it still fails.
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api || { echo '::warning::supabase start failed; stopping the stack and trying once more'; supabase stop --workdir qa/localdb --no-backup || true; sleep 10; supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api; }
           supabase status --workdir qa/localdb -o env > status.env
           grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' status.env | sed 's/"//g' > status.clean
           while IFS='=' read -r k v; do
