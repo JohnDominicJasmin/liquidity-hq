@@ -11,6 +11,7 @@ import { COIN_DEC, CoinId, useMarket, computeSqueezeScore, venueSymbols } from '
 import { liftClearOfLevels } from '@/lib/chartLabelOffsets';
 import { chartDisplaySymbol, currencyPrefix } from '@/lib/coins';
 import { toUnitOf } from '@/lib/candleUnit';
+import { stackLabelYs } from '@/lib/lineLabelStack';
 import type { CombinedResult } from '@/lib/grok';
 import type { StrategySignal } from '@/lib/useEMAStrategy';
 import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
@@ -2324,23 +2325,11 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && (q.k === idx || (q.y >= 0 && q.y <= paneH))).sort((m, n) => m.y - n.y || m.k - n.k);   // a line off the pane has its own edge label and never pushes this one
               /* ONE STACK FOR LINES AND S/R TAGS (PM, QA picture of #3115: the EMA 200 label sat over the "S $68,594" tag): a label that would land within a tag's reach moves down to just under that tag, then the stack carries on from there, so a later label never goes back onto it. */
               /* SAME ORDER AS THE LINES, EACH AS NEAR ITS LINE AS IT CAN BE (PM, 2026-12-12, QA picture of #3115: with a nearest-spot rule the EMA 200 label jumped to the top of the others, away from its line): the labels keep the top-to-bottom order of their lines and sit at least 17 px apart. Where they are too close, the group is spread about its centre (isotonic least-squares: the smallest total movement that keeps the order and the gaps), so no label goes far from its line. Then a label that lands within 14 px of an S/R tag drops to just under it and the labels after it follow. Every line works out the same layout from the same ends, so they agree. */
-              const n = order.length;
-              const z = order.map((q, r) => q.y - r * LH);
-              const blocks: Array<{ sum: number; cnt: number }> = [];
-              for (const v of z) {
-                blocks.push({ sum: v, cnt: 1 });
-                while (blocks.length > 1 && blocks[blocks.length - 2].sum / blocks[blocks.length - 2].cnt > blocks[blocks.length - 1].sum / blocks[blocks.length - 1].cnt) {
-                  const b = blocks.pop()!; const a = blocks[blocks.length - 1]; a.sum += b.sum; a.cnt += b.cnt;
-                }
-              }
-              const pos: number[] = [];
-              for (const b of blocks) for (let c = 0; c < b.cnt; c++) pos.push(b.sum / b.cnt + pos.length * LH);
+              /* ROW 222 (PM 2026-12-28): the stack is placed by lib/lineLabelStack.ts, which keeps the whole stack inside the pane AND one label height apart. The
+                 old inline code clamped each label to the pane's foot on its own, so near the bottom of a short pane (a phone) two or more names landed on one height. */
               const lo = 10, hi = paneH - 10;
-              for (let r = 0; r < n; r++) pos[r] = Math.max(lo, pos[r]);
-              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
-              for (let r = n - 2; r >= 0; r--) if (pos[r + 1] > hi) pos[r] = Math.min(pos[r], pos[r + 1] - LH);
+              const pos = stackLabelYs(order.map(q => q.y), lo, hi, LH);
               const tags = srTagCenters(chart, srTagsOf(chart));
-              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);   // the stack's last spread, as before (it ran inside the old tag loop)
               const mine = order.findIndex(q => q.k === idx);
               if (mine >= 0) labelY = Math.min(pos[mine], hi);
               /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
