@@ -3966,7 +3966,7 @@
   "UPGRADE_OFFER_RETRY": "Try again",
   "UPGRADE_OFFER_PRICE_CHANGED": "The price is now {price}. Press the button again to continue.",
   "UPGRADE_OFFER_TRY_AGAIN": "The checkout could not open. Try again in a moment.",
-  "UPGRADE_OFFER_CHART_ALT": "Arena chart of Bitcoin with Buy and Sell signals and price levels",
+  "UPGRADE_OFFER_CHART_ALT": "Bitcoin chart from the Arena with trend lines and price levels",
   "UPGRADE_CMP_HEAD": "What you get",
   "UPGRADE_CMP_FREE": "Free",
   "UPGRADE_CMP_PRO": "Pro",

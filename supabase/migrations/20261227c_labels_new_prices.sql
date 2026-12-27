@@ -72,10 +72,10 @@
 --   UPGRADE_OFFER_TRY_AGAIN ko 04b95e6dde4427d112b64f56db919b5a
 --   UPGRADE_OFFER_TRY_AGAIN zh b5892e2c366a7fcc5d459a4592db0914
 --   UPGRADE_OFFER_TRY_AGAIN ru 8de7c931f0f895d65dcda30ad77da5ca
---   UPGRADE_OFFER_CHART_ALT en 9338d3b602a986f4d0e20469805cbb00
---   UPGRADE_OFFER_CHART_ALT ko ad7215dcf197d52ecd857bf5cb4356e1
---   UPGRADE_OFFER_CHART_ALT zh 12fef499be81af918e4930c249ffc312
---   UPGRADE_OFFER_CHART_ALT ru c48fd3469aac0fe736750d7702136622
+--   UPGRADE_OFFER_CHART_ALT en 27a650346522691fecd93ff7f6c325b3
+--   UPGRADE_OFFER_CHART_ALT ko bc809b97e440f5e356f9ec1211567a8f
+--   UPGRADE_OFFER_CHART_ALT zh 23526e4424c527f4a47647a142f0ec6d
+--   UPGRADE_OFFER_CHART_ALT ru 619c4ead3b871f8e8c6a1f138a72c50d
 --   UPGRADE_CMP_HEAD en 788215738840f3dd44cc910ee70d8e75
 --   UPGRADE_CMP_HEAD ko 3344789499bce520e60b65a696ad6983
 --   UPGRADE_CMP_HEAD zh 4a3e40a2ec0596f3bffa51e831a34905
@@ -268,10 +268,10 @@ insert into lhq_labels (key, locale, value) values
   ('UPGRADE_OFFER_TRY_AGAIN','ko','결제 창을 열지 못했습니다. 잠시 후 다시 시도하세요.'),
   ('UPGRADE_OFFER_TRY_AGAIN','zh','结账无法打开。请稍后再试。'),
   ('UPGRADE_OFFER_TRY_AGAIN','ru','Не удалось открыть оплату. Попробуйте ещё раз через минуту.'),
-  ('UPGRADE_OFFER_CHART_ALT','en','Arena chart of Bitcoin with Buy and Sell signals and price levels'),
-  ('UPGRADE_OFFER_CHART_ALT','ko','매수 및 매도 신호와 가격 레벨이 표시된 비트코인 Arena 차트'),
-  ('UPGRADE_OFFER_CHART_ALT','zh','显示买入和卖出信号及价格水平的比特币 Arena 图表'),
-  ('UPGRADE_OFFER_CHART_ALT','ru','График Arena по биткоину с сигналами покупки и продажи и ценовыми уровнями'),
+  ('UPGRADE_OFFER_CHART_ALT','en','Bitcoin chart from the Arena with trend lines and price levels'),
+  ('UPGRADE_OFFER_CHART_ALT','ko','추세선과 가격 레벨이 표시된 Arena의 비트코인 차트'),
+  ('UPGRADE_OFFER_CHART_ALT','zh','Arena 中带趋势线和价格水平的比特币图表'),
+  ('UPGRADE_OFFER_CHART_ALT','ru','График биткоина из Arena с линиями тренда и ценовыми уровнями'),
   ('UPGRADE_CMP_HEAD','en','What you get'),
   ('UPGRADE_CMP_HEAD','ko','포함 내용'),
   ('UPGRADE_CMP_HEAD','zh','包含内容'),
@@ -465,10 +465,10 @@ insert into lhq_dev_labels (key, locale, value) values
   ('UPGRADE_OFFER_TRY_AGAIN','ko','결제 창을 열지 못했습니다. 잠시 후 다시 시도하세요.'),
   ('UPGRADE_OFFER_TRY_AGAIN','zh','结账无法打开。请稍后再试。'),
   ('UPGRADE_OFFER_TRY_AGAIN','ru','Не удалось открыть оплату. Попробуйте ещё раз через минуту.'),
-  ('UPGRADE_OFFER_CHART_ALT','en','Arena chart of Bitcoin with Buy and Sell signals and price levels'),
-  ('UPGRADE_OFFER_CHART_ALT','ko','매수 및 매도 신호와 가격 레벨이 표시된 비트코인 Arena 차트'),
-  ('UPGRADE_OFFER_CHART_ALT','zh','显示买入和卖出信号及价格水平的比特币 Arena 图表'),
-  ('UPGRADE_OFFER_CHART_ALT','ru','График Arena по биткоину с сигналами покупки и продажи и ценовыми уровнями'),
+  ('UPGRADE_OFFER_CHART_ALT','en','Bitcoin chart from the Arena with trend lines and price levels'),
+  ('UPGRADE_OFFER_CHART_ALT','ko','추세선과 가격 레벨이 표시된 Arena의 비트코인 차트'),
+  ('UPGRADE_OFFER_CHART_ALT','zh','Arena 中带趋势线和价格水平的比特币图表'),
+  ('UPGRADE_OFFER_CHART_ALT','ru','График биткоина из Arena с линиями тренда и ценовыми уровнями'),
   ('UPGRADE_CMP_HEAD','en','What you get'),
   ('UPGRADE_CMP_HEAD','ko','포함 내용'),
   ('UPGRADE_CMP_HEAD','zh','包含内容'),
