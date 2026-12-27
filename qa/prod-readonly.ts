@@ -278,6 +278,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'maintenance-race-3619': 'P5a on a runner build: holds a market read, stubs the config answer as maintenance, releases the read and counts what the app asks next; read-only, the answers are stubbed, dispatch-only',
   'nav-v-cases': 'the owner navigation cases V1-V12, P1-P5 and the maintenance controls on a runner build: signs in as the A and B fixtures and drives pages; read-only on the server (the config answer is stubbed); dispatch-only',
   'nav-windows': 'V5, V6 and V7 of the navigation cases (Arena tab, coin picker, windows closed by Back) on a runner build: signs in as the A and B fixtures and drives pages; no server write, never run on production.',
+  'news-fade-pics-3667': 'reads /news, /correlation and the chat panel (signed in as the A fixture for the last two) on the throwaway local database and takes pictures; writes nothing; run branch only.',
   'news-honesty-3665': 'signed out; the news answers are stood in by page routes; reads /news in a browser; writes nothing; local-database runs only.',
   'news-ticker-buttons-3527': 'signed out; answers the news read from a fixture row inside the browser and measures the ticker bar; writes nothing anywhere.',
   'no-trade-box-3650': 'signs in as the A fixture and serves crafted candles through a page route on the throwaway local database (a dev-project account that does not exist on production); local-database runs only.',
