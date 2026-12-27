@@ -12,6 +12,10 @@ import { appPath } from './_appPath.mts';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHECKOUT = readFileSync(path.join(ROOT, 'lib', 'checkout.ts'), 'utf8');
 const UPGRADE = readFileSync(path.join(ROOT, appPath('app', 'upgrade', 'page.tsx')), 'utf8');
+const noComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const PAGE = noComments(UPGRADE.replace(/\r\n/g, '\n'));
+const OFFER = noComments(readFileSync(path.join(ROOT, 'components', 'UpgradeOffer.tsx'), 'utf8').replace(/\r\n/g, '\n'));
+const TABLE = noComments(readFileSync(path.join(ROOT, 'components', 'PlanCompareTable.tsx'), 'utf8').replace(/\r\n/g, '\n'));
 
 const PLANS: CheckoutPlan[] = ['monthly', 'annual', 'fortnightly'];
 const VAR: Record<CheckoutPlan, string> = { monthly: 'NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY', annual: 'NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL', fortnightly: 'NEXT_PUBLIC_WHOP_CHECKOUT_FORTNIGHTLY' };
@@ -51,45 +55,32 @@ test('/api/version reports each plan as a yes or no from the same read, and neve
   assert.equal(JSON.stringify(configuredFlags(env(LINK))).includes('whop.example.test'), false, 'a link value reached /api/version');
 });
 
-test('/upgrade branches on both flags, in the order that makes state 2 safe', () => {
-  /* Source-asserted because the states are a render, and the ORDER is the part
-     that matters: `both ? … : monthly ? … : coming-soon`. Testing `monthly`
-     first would show the monthly-only layout even when annual is configured. */
-  assert.match(UPGRADE, /CHECKOUT_CONFIGURED && CHECKOUT_ANNUAL_CONFIGURED \?/);
-  assert.match(UPGRADE, /\) : CHECKOUT_CONFIGURED \?/);
-  const both = UPGRADE.indexOf('CHECKOUT_CONFIGURED && CHECKOUT_ANNUAL_CONFIGURED');
-  const monthlyOnly = UPGRADE.indexOf(') : CHECKOUT_CONFIGURED ?');
-  assert.ok(both > 0 && monthlyOnly > both,
-    'the monthly-only branch is tested before the both branch - annual would never render');
+test('W1. /upgrade has two states, decided by the SERVER\'s answer: the offer, and nothing-for-sale only after an answer that offered no plan (never while loading or failed)', () => {
+  /* #3654: the page no longer branches on three public link flags. Written from the rule: a price read that is still loading or has failed must never say "launching soon". */
+  assert.equal(/CHECKOUT_CONFIGURED|CHECKOUT_ANNUAL_CONFIGURED|CHECKOUT_FORTNIGHTLY_CONFIGURED/.test(PAGE), false, 'the page branches on a public link flag again');
+  const soon = PAGE.indexOf("quote.status === 'ready' && !quote.monthly && !quote.annual ?");
+  const offer = PAGE.indexOf('<UpgradeOffer');
+  assert.ok(soon > 0 && offer > soon, 'the nothing-for-sale branch is not "answered, and offered neither plan", or the offer is not the other branch');
+  assert.match(OFFER, /quote\.status === 'failed' && \(/, 'a failed price read has no line of its own');
+  assert.match(OFFER, /aria-busy=\{quote\.status === 'loading'\}/, 'the plan rows do not say they are loading');
 });
 
-test('/upgrade: the two-weekly button is ADDITIVE - only inside a monthly-anchored state, and the annual branching order is untouched', () => {
-  /* Source-asserted, like the annual test, because the states are a render. */
-  assert.match(UPGRADE, /const CHECKOUT_FORTNIGHTLY_CONFIGURED = isWhopCheckoutConfiguredFortnightly\(\);/);
-  assert.match(UPGRADE, /const fortnightlyButton = CHECKOUT_FORTNIGHTLY_CONFIGURED && \(/, 'the button must be gated on its own flag');
-  assert.match(UPGRADE, /data-testid="checkout-cta-fortnightly"/);
-
-  // The annual test's pinned order still holds: both -> monthly-only -> coming-soon.
-  const both = UPGRADE.indexOf('CHECKOUT_CONFIGURED && CHECKOUT_ANNUAL_CONFIGURED ?');
-  const monthlyOnly = UPGRADE.indexOf(') : CHECKOUT_CONFIGURED ?');
-  assert.ok(both > 0 && monthlyOnly > both, 'the branching order the annual test pins has moved');
-
-  // The button is placed inside the "both" and "monthly only" branches, and NOT after the monthly-only branch closes (the coming-soon block).
-  const uses = [...UPGRADE.matchAll(/\{fortnightlyButton\}/g)].map(m => m.index!);
-  assert.equal(uses.length, 2, `expected the button in exactly the two anchored states, found ${uses.length} placements`);
-  assert.ok(uses[0] > both && uses[0] < monthlyOnly, 'first placement is not inside the "both" branch');
-  const comingSoon = UPGRADE.indexOf('coming', monthlyOnly);
-  assert.ok(uses[1] > monthlyOnly && (comingSoon === -1 || uses[1] < comingSoon), 'second placement is not inside the monthly-only branch');
-  // No third, unanchored render path: the flag never decides a branch on its own.
-  assert.equal(/CHECKOUT_FORTNIGHTLY_CONFIGURED \?/.test(UPGRADE), false, 'the two-weekly flag opens its own branch - a two-weekly link without a monthly one would render a lone button');
-});
-
-test('the page renders no "$25" any more, and every price literal became a label', () => {
-  // Comments stripped: a historical note may still say "$25"; what a visitor sees may not.
-  const code = UPGRADE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  assert.equal(/\$25\b/.test(code), false, 'a $25 literal survives in /upgrade\'s rendered code');
-  assert.equal(/\$\{'250'\}|\$250\b/.test(code), false, 'the $250 annual literal survives on /upgrade');
-  for (const key of ['UPGRADE_PRICE_MONTHLY', 'UPGRADE_PRICE_ANNUAL', 'UPGRADE_PRICE_FORTNIGHTLY', 'UPGRADE_FORTNIGHTLY_CHECKOUT_BUTTON_CTA', 'UPGRADE_PRICE_SUFFIX_FORTNIGHTLY']) {
-    assert.ok(UPGRADE.includes(`t('${key}')`), `${key} is not rendered through t()`);
+test('W2. no plan is sold every two weeks: nothing on the page, the offer or the table, and the checkout answer is monthly or yearly only', async () => {
+  for (const [name, src] of [['the page', PAGE], ['the offer', OFFER], ['the table', TABLE]] as const) {
+    assert.equal(/fortnight|two-week|two weeks|biweekly|bi-weekly/i.test(src), false, `a two-week plan is on ${name}`);
   }
+  const { parseBillingPeriod } = await import('../lib/checkoutPlan.ts');
+  for (const ok of ['monthly', 'annual']) assert.equal(parseBillingPeriod(ok), ok, ok);
+  for (const bad of ['fortnightly', 'weekly', 'ANNUAL', ' annual', 'annual ', '', null, undefined]) assert.equal(parseBillingPeriod(bad as never), null, JSON.stringify(bad));
 });
+
+test('W3. no old price on the page: every amount goes through usd(), and the owner\'s prices live in lib/pricing only (founding 19 / 190, standard 29 / 290, the first 50)', async () => {
+  for (const [name, src] of [['the page', PAGE], ['the offer', OFFER], ['the table', TABLE]] as const) {
+    assert.equal(/\$\s?\d/.test(src), false, `a typed dollar amount is in ${name}`);
+    assert.equal(/'(250|490|49|25|20)'|\$\{'250'\}/.test(src), false, `an old price literal is in ${name}`);
+  }
+  const { PRICES, FOUNDING_SEATS } = await import('../lib/pricing.ts');
+  assert.deepEqual(PRICES, { founding: { monthly: 19, annual: 190 }, standard: { monthly: 29, annual: 290 } }, 'the approved prices changed');
+  assert.equal(FOUNDING_SEATS, 50, 'the number of founding places changed');
+});
+

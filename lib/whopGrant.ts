@@ -8,6 +8,8 @@ import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { setWhopCancelAtPeriodEnd, whopMembershipBillingState } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
+import { excludedAccountIds, foundingSeatsTaken, takeFoundingPlace } from '@/lib/foundingSeats';
+import { FOUNDING_SEATS } from '@/lib/pricing';
 import { extendSubscription } from '@/lib/extendSubscription';
 
 /* The two things the Whop webhook and the sign-up claim both do, in one place so they cannot drift (#1567, recovery for a payer with no
@@ -442,6 +444,29 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
     if (!link.ok) apiError('whop/grant', new Error(`payment ${paymentId} granted, but its membership ${d.membershipId} could not be linked - the cancel state will be unavailable for this account: ${(link.error as { message?: string })?.message ?? String(link.error)}`));
     // Whop's next charge date, when the payment body carries it: kept on the link for Settings ("Renews ..."). Best effort, display only.
     else if (d.renewsAt) await recordRenewsAt(sb, d.membershipId, d.renewsAt);
+  }
+  /* #1630: A FOUNDING PAYMENT TAKES ITS PERSON'S FOUNDING PLACE, in the step that grants it (security review of 2026-12-25: the cap was never
+     written). One place per person, whatever the plan switches, renewals or repeated deliveries (lib/foundingSeats.ts takeFoundingPlace). A
+     buyer is never refused after paying: past place 50 the payment still grants and keeps its price, and the alert below asks for the two
+     founding plans to be closed on Whop (N4). Best effort like the link above: the grant has already succeeded. */
+  if (d.plan.startsWith('founding_')) {
+    const place = await takeFoundingPlace(sb, accountId);
+    if (place === 'error') apiError('whop/grant', new Error(`payment ${paymentId} granted on a founding plan, but its founding place could not be written: the count is now one short`));
+    /* N4: on every NEW place at or past FOUNDING_SEATS (two payments at the same moment can both read 51, so not "exactly 50"; a renewal or a
+       switch writes no new place and says nothing): hide the two founding plans on Whop, and tell the operations recipients either way. A new
+       place past 50 is a stranger with a saved founding checkout: accepted (they keep what they paid), and each one sends this email again. */
+    /* A test or owner account's place is written excluded and counts for nothing, so it never sends the "places full" email or hides the plans (PM, 26 Dec). */
+    const excluded = excludedAccountIds().includes(accountId);
+    const taken = place === 'new' && !excluded ? await foundingSeatsTaken(sb) : null;
+    // A count that cannot be read after a new place is reported too: it may be the one that fills the places.
+    if (place === 'new' && !excluded && taken === null) apiError('whop/grant', new Error(`payment ${paymentId}: a new founding place was written but the count could not be read - check whether the founding places are full`));
+    if (taken !== null && taken >= FOUNDING_SEATS) {
+      // Loaded here, only on this rare path, so the grant's own imports stay as they were.
+      const [{ hideFoundingPlans }, { sendFoundingPlacesAlertEmail }] = await Promise.all([import('@/lib/whopCancel'), import('@/lib/email')]);
+      const hidden = await hideFoundingPlans();
+      apiError('whop/grant', new Error(`FOUNDING PLACES FULL (${taken} of ${FOUNDING_SEATS}): the founding plans were ${hidden ? 'hidden on Whop' : 'NOT hidden on Whop - hide them by hand now'}`));
+      await sendFoundingPlacesAlertEmail({ taken, seats: FOUNDING_SEATS, hidden });
+    }
   }
   return res;
 }

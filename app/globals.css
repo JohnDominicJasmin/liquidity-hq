@@ -4500,6 +4500,21 @@ body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bot
 }
 .st-signout-btn:hover { background: rgba(248,113,113,0.18); }
 
+/* PLAIN SETTINGS BUTTON (owner, 27 Dec): the Account card's Download my data, Sign out and Sign out of all devices and the Subscription card's
+   Switch to yearly, Cancel subscription and the buttons that take their place (confirm steps, Resume, the payment link). One neutral style, no
+   yellow and no red, from the theme's own tokens, so light mode works too. Same size and corners as .st-save-btn / .st-signout-btn; their top
+   margin is written on the element. The two old classes stay as they were for the buttons elsewhere that use them. */
+.st-plain-btn {
+  min-height: 44px; padding: 8px 16px; border-radius: 8px;
+  /* --border-input is the theme's own "input and secondary-button border" (dark #5e646b, light #75797e): --bdr2 is a row hairline, about the
+     colour of the card in the dark terminal theme, and left the buttons as loose bold text (QA's 390 and 1280 dark pictures). */
+  background: transparent; border: 1px solid var(--border-input, var(--bdr2));
+  color: var(--txt); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
+}
+.st-plain-btn:hover { background: var(--bg3); }
+.st-plain-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-plain-btn:disabled { color: var(--txt3); cursor: not-allowed; }
+
 /* Telegram status */
 .st-tg-status { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); color: var(--txt); font-weight: 600; }
 .st-tg-dot    { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
@@ -11009,4 +11024,126 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
 @media (max-width: 640px) {
   .klc-toolbar > .sq-badge { display: none; }
   .klc-sq-note { display: block; }
+}
+
+/* ── /upgrade, the approved pricing page (#1630, owner's yes on the picture 25 Dec 2026; sizes from the handoff's page.html) ── */
+.uo-wrap{max-width:1080px;margin:0 auto;color:var(--txt)}
+.uo-top{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:56px;align-items:center}
+.uo-title{font-size:3.25rem;line-height:1.05;font-weight:800;margin:0 0 14px}
+.uo-sub{font-size:1.0625rem;line-height:1.5;color:var(--txt2);margin:0;text-wrap:balance}
+.uo-trial{font-size:.9375rem;color:var(--accent);margin:12px 0 0}
+.uo-plans{display:grid;gap:8px;margin:28px 0 14px;border:0;padding:0;min-width:0}
+/* A plan row grows with its text (PM 2026-12-27: the Russian yearly row touched its edges at 390 and 320). 12px above and below: the English
+   yearly row's two lines are 46px (QA measured), so 46 + 24 stays inside the 72px minimum and English does not move; a row grows only
+   when its text needs more than 48px. (15px made the English yearly row 76px.) */
+.uo-plan{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:center;min-height:72px;padding:12px 18px;background:var(--bg3);cursor:pointer;border:0;font:inherit;color:var(--txt);text-align:left;width:100%}
+.uo-plan:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
+.uo-plan.on{background:var(--accent-bg);box-shadow:inset 0 0 0 2px var(--accent)}
+.uo-plan:has(input:disabled){cursor:default}
+.uo-dot{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--txt3)}
+.uo-plan.on .uo-dot{box-shadow:inset 0 0 0 6px var(--accent)}
+.uo-retry{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer;min-height:24px}
+.uo-retry:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.uo-name{font-size:1rem;font-weight:700}
+.uo-save{display:block;font-size:.8125rem;font-weight:400;color:var(--txt2);margin-top:2px}
+.uo-amt{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px;white-space:nowrap;font-size:1.75rem;font-weight:800;font-variant-numeric:tabular-nums}
+.uo-per{font-size:.875rem;font-weight:400;color:var(--txt2)}
+/* The buy button grows with a second line (Russian at 320); 14px above and below keeps a one-line English button 54px tall. */
+.uo-go{display:block;width:100%;min-height:54px;padding:14px 16px;border:0;background:var(--accent-solid,var(--accent));color:var(--on-accent,#000);font-family:inherit;font-size:1.0625rem;font-weight:700;cursor:pointer}
+.uo-go:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.uo-go:disabled{cursor:default;opacity:.6}
+.uo-note{font-size:.9375rem;line-height:1.5;color:var(--txt2);margin:16px 0 0}
+.uo-note b{color:var(--txt);font-weight:600}
+.uo-alert{font-size:.9375rem;line-height:1.5;color:var(--txt);margin:12px 0 0}
+.uo-trust{font-size:.8125rem;color:var(--txt3);margin:12px 0 0}
+.uo-shot img{display:block;width:100%;height:auto}
+/* THE EXAMPLE READ OVER THE CHART (owner, 27 Dec; components/UpgradeOffer.tsx ChartDemo). The picture shows its top 1120 x 650 and is painted at
+   once, never hidden or clipped: a plain cover in the page's background colour lies over it and slides away to the right, so the chart seems to draw
+   itself while the page's largest paint is not held back. Everything plays ONCE, by CSS, from the first paint, and ends in the finished read (also
+   with no JavaScript at all). With reduced motion there is no cover and the finished read stands at once. The script only puts it back to the start
+   (.wait) while it is mostly off screen, and lets it play when 40% is visible; "Play again" restarts it. Only opacity, transform and the trend line's
+   dash offset move, and the panel's room is kept from the first paint, so nothing on the page moves. */
+.uo-demo{--uo-ease:cubic-bezier(.23,1,.32,1);--uo-move:cubic-bezier(.77,0,.175,1)}
+.uo-pic{position:relative;aspect-ratio:1120/650;overflow:hidden}
+.uo-pic img,.uo-pic svg{position:absolute;left:0;top:0;width:100%;height:auto;display:block}
+.uo-cover{display:none;position:absolute;inset:0;background:var(--bg);pointer-events:none}
+.uo-read{background:var(--bg3);padding:16px 18px 18px;min-height:206px}
+.uo-state{position:relative;height:30px;margin:0 0 10px;font-size:1.1875rem;font-weight:700;color:var(--txt)}
+.uo-state span{position:absolute;inset:0}
+.uo-busy{opacity:0}
+.uo-read dl{margin:0;display:grid;gap:7px}
+.uo-read dl div{display:grid;grid-template-columns:104px 1fr;gap:12px}
+.uo-read dt{color:var(--txt3)}
+.uo-read dd{margin:0;color:var(--txt);font-variant-numeric:tabular-nums}
+.uo-under{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:.8125rem;color:var(--txt3);margin-top:4px}
+.uo-again{font:inherit;white-space:nowrap;font-size:.875rem;color:var(--txt);background:none;border:0;min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.uo-again:active{transform:scale(.97)}
+.uo-again:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+/* With reduced motion nothing plays, so there is nothing to play again (PM, 27 Dec); the caption stays. */
+@media (prefers-reduced-motion:reduce){.uo-again{display:none}}
+.uo-trend{stroke-dasharray:1;stroke-dashoffset:0}
+@media (prefers-reduced-motion:no-preference){
+ .uo-cover{display:block;transform:translateX(100%);animation:uo-wipe 1500ms var(--uo-move) both}
+ .uo-read{animation:uo-up 420ms 1300ms var(--uo-ease) both}
+ .uo-busy{animation:uo-hold 3400ms 1300ms linear both}
+ .uo-done{animation:uo-up 420ms 4700ms var(--uo-ease) both}
+ .uo-r1{animation:uo-up 380ms 1900ms var(--uo-ease) both}
+ .uo-r2{animation:uo-up 380ms 2700ms var(--uo-ease) both}
+ .uo-r3{animation:uo-up 380ms 3500ms var(--uo-ease) both}
+ .uo-r4{animation:uo-up 380ms 4760ms var(--uo-ease) both}
+ .uo-trend{animation:uo-trace 900ms 1800ms var(--uo-move) both}
+ .uo-z1{animation:uo-lit 420ms 2700ms var(--uo-ease) both}
+ .uo-z2{animation:uo-lit 420ms 3500ms var(--uo-ease) both}
+ .uo-need{animation:uo-lit 420ms 4760ms var(--uo-ease) both}
+ /* Held at the start while it waits to be seen (the script sets .wait; removing it starts every animation again from the top). */
+ .uo-demo.wait :is(.uo-cover,.uo-read,.uo-busy,.uo-done,.uo-r,.uo-trend,.uo-hl){animation:none}
+ .uo-demo.wait .uo-cover{transform:none}
+ .uo-demo.wait :is(.uo-read,.uo-done,.uo-r,.uo-hl){opacity:0}
+ .uo-demo.wait .uo-trend{stroke-dashoffset:1}
+}
+@keyframes uo-wipe{from{transform:translateX(0)}to{transform:translateX(100%)}}
+@keyframes uo-up{from{opacity:0;transform:translateY(8px)}}
+@keyframes uo-hold{0%{opacity:0}6%,94%{opacity:1}100%{opacity:0}}
+@keyframes uo-trace{from{stroke-dashoffset:1}}
+@keyframes uo-lit{from{opacity:0}}
+.uo-cmp{margin-top:72px}
+.uo-cmp table{width:100%;border-collapse:collapse;font-size:1rem}
+.uo-cmp th,.uo-cmp td{text-align:left;font-weight:400;padding:11px 0;vertical-align:middle}
+.uo-cmp thead th{font-size:1.25rem;font-weight:800;padding:18px 0}
+.uo-cmp tbody th{color:var(--txt2)}
+.uo-cmp .f{color:var(--txt3);width:24%;font-variant-numeric:tabular-nums}
+.uo-cmp .p{background:var(--accent-bg);width:32%;padding-left:28px;padding-right:20px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums}
+.uo-cmp .g th{padding-top:30px;color:var(--txt);font-weight:700;font-size:1.0625rem}
+.uo-cmp .z td,.uo-cmp .z th{padding:8px 0}
+.uo-both{margin:22px 0 0;font-size:.9375rem;color:var(--txt2);line-height:1.5}
+.uo-quote{font-size:.8125rem;line-height:1.5;color:var(--txt3);font-style:italic;margin:40px 0 0}
+@media (max-width:900px){
+ .uo-sub{max-width:300px;font-size:1rem}
+ .uo-title{font-size:2.375rem;margin-bottom:10px}
+ .uo-top{grid-template-columns:minmax(0,1fr);gap:32px}
+ .uo-plans{margin:22px 0 12px}
+ .uo-shot{margin:0 -20px}
+ .uo-under{padding:0 20px}
+ .uo-cmp{margin-top:32px}
+ .uo-cmp table{font-size:.9375rem}
+ .uo-cmp th,.uo-cmp td{padding:9px 0}
+ .uo-cmp .f{width:25%;padding-right:8px}
+ .uo-cmp .p{width:27%;padding-left:12px;padding-right:6px}
+ .uo-cmp tbody th{padding-right:10px;line-height:1.35}
+ .uo-cmp thead th{font-size:1.0625rem;padding:14px 0}
+ .uo-cmp .g th{padding-top:24px;font-size:1rem}
+}
+/* BELOW 360 PX ONLY (PM 2026-12-27; QA: Russian at 320 made the table 326px wide in 248 and the page scrolled sideways). The Free and Pro
+   columns get about a third each and less space between cells, the table takes 16px of the page's right padding, and the column
+   widths are fixed: a word that still does not fit is hyphenated or broken (last resort). The Free and Pro headers stay on one line
+   (15px, the size of the table's own text). At 360 and up nothing here applies. */
+@media (max-width:359.98px){
+ .uo-cmp table{table-layout:fixed;width:calc(100% + 16px)}
+ .uo-cmp .f{width:34%;padding-right:4px}
+ .uo-cmp .p{width:32%;padding-left:8px;padding-right:4px}
+ .uo-cmp tbody th{padding-right:6px}
+ .uo-cmp th,.uo-cmp td{overflow-wrap:break-word;hyphens:auto}
+ .uo-cmp thead th{font-size:.9375rem}
+ .uo-cmp thead .f,.uo-cmp thead .p{white-space:nowrap}
+ .uo-read dl div{grid-template-columns:84px 1fr}
 }

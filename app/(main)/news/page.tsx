@@ -472,26 +472,6 @@ function useEconRouteFallback(needed: boolean): { events: EconEvent[]; answered:
 /* ────────────────────────────────────────────────
    PAGE
 ──────────────────────────────────────────────── */
-/** HOW MANY NEWS SOURCES ARE NOT ANSWERING (app/api/news/sources): read once and every 5 minutes. Unknown (a failed read) shows nothing: a count is shown only when it is real. */
-function useNewsSources(): { total: number; failing: number } | null {
-  const [state, setState] = useState<{ total: number; failing: number } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const res = await fetch('/api/news/sources', { signal: deadlineSignal(10_000) });
-        if (!res.ok) return;
-        const j = await res.json() as { total?: unknown; failing?: unknown };
-        if (alive && typeof j.total === 'number' && typeof j.failing === 'number') setState({ total: j.total, failing: j.failing });
-      } catch { /* unknown: nothing is shown */ }
-    };
-    void load();
-    const iv = setInterval(load, 5 * 60_000);
-    return () => { alive = false; clearInterval(iv); };
-  }, []);
-  return state;
-}
-
 /* ── A war or politics story (geoEvents): the same card in Top stories and in All (row 210) ──
    At module level like NewsCard, so React keeps the same component between renders: declared inside NewsPage it was a new component at every render,
    the cards were rebuilt each time, keyboard focus on Ask AI was lost and a click could land on a button that had just been replaced. */
@@ -533,7 +513,6 @@ export default function NewsPage() {
   /* ONE MINUTE TICK FOR EVERY AGE AND THE BREAKING RULE ON THE PAGE (path 11 hunt). */
   const nowMs = useNow(60_000);
   const nowSec = nowMs / 1000;
-  const sources = useNewsSources();
 
   /* ── Coin mention tally ── */
   const coinMentions = (() => {
@@ -627,16 +606,12 @@ export default function NewsPage() {
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
           {t('NEWS_SOURCE_LIST2')}
-          {/* THE STATUS TEXTS HAVE A LINE OF THEIR OWN ON A PHONE, its height held from the first frame (#1185 box 11, QA run 51961305925): "1 of 13 news
-              sources..." arriving late wrapped the caption to a second line and pushed the feed down 18 px (shift 0.21 on 8 of 8 loads). On a phone the
-              line is always there, so text coming early, late or never moves nothing. The sources text is short ("1 of 13 sources down", PM) so both fit at 390
-              in every site language; the ellipsis is only a safety net for 320. Wide screens keep them inline after the source list, as before. */}
+          {/* THE STATUS TEXT HAS A LINE OF ITS OWN ON A PHONE, its height held from the first frame (#1185 box 11, QA run 51961305925): text arriving late
+              wrapped the caption to a second line and pushed the feed down. On a phone the line is always there, so text coming early, late or never moves
+              nothing. Wide screens keep it inline after the source list.
+              NO COUNT OF SOURCES THAT ARE DOWN (owner, 27 Dec): a visitor is never told how many news sources are not answering, on screen or to a screen
+              reader. The team still sees it (each source's api_health row, on /ops); when NO news can be loaded the page says so below. */}
           <span className="news-status-line">
-          {sources && sources.failing > 0 && (
-            <span role="status" className="news-status-sources" title={t('NEWS_SOURCES_DOWN', { n: sources.failing, m: sources.total })} style={{ fontWeight: 700, color: 'var(--amber)' }}>
-              {t('NEWS_SOURCES_DOWN', { n: sources.failing, m: sources.total })}
-            </span>
-          )}
           {/* NO "0 alerts" BEFORE THE FEED HAS ANSWERED (bounty PM-B16, unknown is not zero): the count shows once the alerts have loaded or some are in; a feed that failed says nothing here (the page says it below). */}
           {(alertsLoaded || alerts.length > 0) && (
             <span className="news-status-count" style={{ fontWeight: 700, color: storyCount > 0 ? 'var(--green)' : 'var(--txt3)' }}>
