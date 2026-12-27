@@ -11018,9 +11018,10 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
 .uo-sub{font-size:1.0625rem;line-height:1.5;color:var(--txt2);margin:0;text-wrap:balance}
 .uo-trial{font-size:.9375rem;color:var(--accent);margin:12px 0 0}
 .uo-plans{display:grid;gap:8px;margin:28px 0 14px;border:0;padding:0;min-width:0}
-/* A plan row grows with its text (PM 2026-12-27: the Russian yearly row touched its edges at 390 and 320). 15px above and below is the room the
-   English rows already have inside their 72px (about 16px), so an English row stays 72px tall and does not move. */
-.uo-plan{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:center;min-height:72px;padding:15px 18px;background:var(--bg3);cursor:pointer;border:0;font:inherit;color:var(--txt);text-align:left;width:100%}
+/* A plan row grows with its text (PM 2026-12-27: the Russian yearly row touched its edges at 390 and 320). 12px above and below: the English
+   yearly row's two lines are 46px (QA measured), so 46 + 24 stays inside the 72px minimum and English does not move; a row grows only
+   when its text needs more than 48px. (15px made the English yearly row 76px.) */
+.uo-plan{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:center;min-height:72px;padding:12px 18px;background:var(--bg3);cursor:pointer;border:0;font:inherit;color:var(--txt);text-align:left;width:100%}
 .uo-plan:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
 .uo-plan.on{background:var(--accent-bg);box-shadow:inset 0 0 0 2px var(--accent)}
 .uo-plan:has(input:disabled){cursor:default}
