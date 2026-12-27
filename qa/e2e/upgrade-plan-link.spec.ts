@@ -7,6 +7,8 @@
  * Runs on the local-database runner build (the fixtures A = Pro, B = Free). Not a production spec. */
 import { test, expect, type Page } from '@playwright/test';
 import { signedInContext } from './_auth';
+import { holdPlacesLock } from './_placesLock';
+holdPlacesLock();   /* these cells read free account B; whop-2962-proof and settings-real-pro-3654 make B Pro for a few seconds: one at a time (see _placesLock.ts) */
 
 test.describe('plan link opens the checkout (#3422)', () => {
   test.describe.configure({ timeout: 240_000 });
