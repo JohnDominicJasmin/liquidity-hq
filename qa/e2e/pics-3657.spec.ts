@@ -31,8 +31,10 @@ for (const w of [1280, 390] as const) for (const coin of ['btc', 'pepe'] as cons
   const page = await ctx.newPage(); await installPaidAiFence(page);
   try {
     await gotoSignedIn(page, `/arena?coin=${coin}&tf=1h`); await page.waitForTimeout(14_000);
+    /* the Signals tab of the Arena panel carries the flow chips, Whale CVD among them */
+    const sig = page.getByRole('tab', { name: /^Signals$/ }).or(page.getByText(/^Signals$/)).first(); if (await sig.count()) { await sig.click({ timeout: 8_000 }).catch(() => undefined); await page.waitForTimeout(2_500); } else say(`CVD ${coin} ${w}: no Signals tab found`);
     const snapRaw = await page.request.get('/api/market/snapshot').then((r) => r.json()).catch(() => null) as { coins?: Record<string, Record<string, unknown>> } | null;
-    const c = snapRaw?.coins?.[coin] ?? null; const fields = c ? Object.fromEntries(Object.entries(c).filter(([k]) => /cvd|sellers|taker/i.test(k))) : null;
+    say(`CVD ${coin} ${w}: snapshot top-level keys ${JSON.stringify(Object.keys(snapRaw ?? {}).slice(0, 12))}`); const c = (snapRaw?.coins?.[coin] ?? (snapRaw as unknown as Record<string, Record<string, Record<string, unknown>>> | null)?.metrics?.[coin] ?? null) as Record<string, unknown> | null; const fields = c ? Object.fromEntries(Object.entries(c).filter(([k]) => /cvd|sellers|taker/i.test(k))) : null;
     say(`CVD ${coin} ${w}: snapshot fields ${JSON.stringify(fields)}`);
     const texts = await cvdTexts(page);
     say(`CVD ${coin} ${w}: ${texts.length} texts name CVD`); for (const t of texts.slice(0, 8)) say(`CVD ${coin} ${w}:   "${t.text}" in "${t.parent}" at ${t.x},${t.y} ${t.w}x${t.h}`);
