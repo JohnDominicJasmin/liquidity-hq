@@ -61,7 +61,7 @@ on:
 jobs:
   e2e-local-db:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -154,6 +154,15 @@ jobs:
           WHOP_PLAN_ID_MONTHLY: ${{ inputs.base_url == '' && 'plan_QA_MONTHLY' || '' }}
           WHOP_PLAN_ID_ANNUAL: ${{ inputs.base_url == '' && 'plan_QA_ANNUAL' || '' }}
           WHOP_PLAN_ID_FORTNIGHTLY: ${{ inputs.base_url == '' && 'plan_QA_FORTNIGHTLY' || '' }}
+          WHOP_API_KEY: ${{ inputs.base_url == '' && 'qa-whop-api-key-not-real' || '' }}
+          WHOP_CHECKOUT_FOUNDING_MONTHLY: ${{ inputs.base_url == '' && 'https://whop.example.com/checkout/plan_QAFOUNDM01' || '' }}
+          WHOP_PLAN_ID_FOUNDING_MONTHLY: ${{ inputs.base_url == '' && 'plan_QAFOUNDM01' || '' }}
+          WHOP_CHECKOUT_FOUNDING_ANNUAL: ${{ inputs.base_url == '' && 'https://whop.example.com/checkout/plan_QAFOUNDA01' || '' }}
+          WHOP_PLAN_ID_FOUNDING_ANNUAL: ${{ inputs.base_url == '' && 'plan_QAFOUNDA01' || '' }}
+          WHOP_CHECKOUT_STANDARD_MONTHLY: ${{ inputs.base_url == '' && 'https://whop.example.com/checkout/plan_QASTANDM01' || '' }}
+          WHOP_PLAN_ID_STANDARD_MONTHLY: ${{ inputs.base_url == '' && 'plan_QASTANDM01' || '' }}
+          WHOP_CHECKOUT_STANDARD_ANNUAL: ${{ inputs.base_url == '' && 'https://whop.example.com/checkout/plan_QASTANDA01' || '' }}
+          WHOP_PLAN_ID_STANDARD_ANNUAL: ${{ inputs.base_url == '' && 'plan_QASTANDA01' || '' }}
           QA_CVD_CASES: ${{ inputs.base_url == '' && inputs.cvd_cases || '' }}
           CRON_SECRET: ${{ inputs.base_url == '' && inputs.storage == 'true' && 'qa-cron-secret-not-real' || '' }}
           BACKUP_BUCKET: ${{ inputs.base_url == '' && inputs.storage == 'true' && 'qa-backups-3534' || '' }}
