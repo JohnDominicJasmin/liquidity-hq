@@ -55,12 +55,12 @@ test('S4. the header counts only coins that have a price read, and Neutral is ne
 });
 const gradeBlock = SRC.slice(SRC.indexOf("if (sort === 'grade') {"), SRC.indexOf("if (sort === 'signal') {"));
 const GRADE_ORDER = { A: 0, B: 1, C: 2, D: 3, F: 4, '-': 5 } as Record<string, number>;
-const gradeCmp = new Function('computeCoinHealth', 'GRADE_ORDER', `return (${stripTypeScriptTypes(`function f(da: any, db: any, sortAsc: boolean) {
+const gradeCmp = new Function('computeCoinHealth', 'GRADE_ORDER', `return (${stripTypeScriptTypes(`function f(da: any, db: any, sortAsc: boolean, a = 'btc', b = 'btc') {   /* #3657: the grade branch reads each coin's own id (a, b): the CVD source is decided by the coin */
  let cmp = 0;
  const sort = 'grade';
 ${gradeBlock}
  return sortAsc ? cmp : -cmp;
-}`)});`)(computeCoinHealth, GRADE_ORDER) as (da: unknown, db: unknown, asc: boolean) => number;
+}`)});`)(computeCoinHealth, GRADE_ORDER) as (da: unknown, db: unknown, asc: boolean, a?: string, b?: string) => number;
 test('S5. the Grade column keeps coins with NO PRICE last in both directions (real grade branch sliced from the component, real computeCoinHealth), and priced coins order best-first / worst-first', () => {
   /* RE-ANCHORED for #3254: a coin whose RSI, open interest or CVD has not been READ (the raw rsi14, oi, cvd) and whose unread points could change its letter is a PARTIAL read and sorts with the unknown, so the three priced fixtures carry all three raw readings; PR is the partial one. */
   const R3 = { oi: 1, cvd: 1 };
@@ -77,4 +77,16 @@ test('S5. the Grade column keeps coins with NO PRICE last in both directions (re
     assert.deepEqual(order.slice(0, 3), asc ? ['C', 'D', 'F'] : ['F', 'D', 'C'], `grade ${asc ? 'ascending' : 'descending'}: the priced coins are mis-ordered: ${order.join(',')}`);
   }
   assert.equal(gradeCmp(undefined, {}, true), 0, 'two no-data coins must tie'); assert.equal(gradeCmp(P, undefined, true), 0, 'a price-only coin and a missing coin must tie (both No data)');
+});
+
+/* #3657 (CVD is one rule), written from the rule: a coin with no CVD source (pepe, bonk, xau) does not have CVD among the points it can be missing, so with its price, RSI and open interest read it is a full read; a Binance coin with the same readings and no CVD read is a PARTIAL read and sorts with the unknown. */
+test('S5b. the Grade column and the CVD source: pepe, bonk and xau are graded without CVD; a Binance coin with CVD not read is partial and sorts last in both directions', () => {
+  const read = { price: 1, rsi14: 75, oi: 1, oiTrend: 'strong_up' };   // price, RSI and open interest read; CVD not
+  for (const id of ['pepe', 'bonk', 'xau']) { const h = computeCoinHealth(read as never, id); assert.equal(h.partial, false, id + ': nothing it can have is missing'); assert.equal(h.hasData, true); }
+  assert.equal(computeCoinHealth(read as never, 'btc').partial, true, 'btc: its CVD was not read, 12 points could change the letter: partial');
+  for (const asc of [true, false]) {
+    assert.ok(gradeCmp(read, read, asc, 'pepe', 'btc') < 0, 'asc=' + asc + ': pepe (full read) before btc (partial) in both directions');
+    assert.ok(gradeCmp(read, read, asc, 'btc', 'pepe') > 0, 'asc=' + asc + ': btc (partial) after pepe in both directions');
+    assert.equal(gradeCmp(read, read, asc, 'btc', 'btc'), 0, 'two partial reads tie');
+  }
 });

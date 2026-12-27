@@ -115,7 +115,9 @@ test('Q6. accumulation (the REAL scoreCoin, sliced): a taker share on basis "tra
   const SRC = read('components/AccumulationTracker.tsx');
   const a = SRC.indexOf('function scoreCoin('); assert.ok(a > 0, 'CONTROL: scoreCoin not found');
   const fn = SRC.slice(a, SRC.indexOf('\n}\n', a) + 3);
-  const score = new Function('fundingBandOf', `return (${stripTypeScriptTypes(fn)});`)(fundingBandOf) as (id: string, d: Record<string, unknown> | undefined) => { score: number; footprints: number; reasons: string[]; inputsPresent: number } | null;
+  /* #3657 (CVD is one rule): the sliced scoreCoin asks cvdSourceExists(coin); it is given the rule as the PR states it, written out (only a coin with a Binance symbol has a CVD: pepe, bonk and xau have none), not the app's function. */
+  const cvdSourceExists = (id: string) => !['pepe', 'bonk', 'xau'].includes(id);
+  const score = new Function('fundingBandOf', 'cvdSourceExists', `return (${stripTypeScriptTypes(fn)});`)(fundingBandOf, cvdSourceExists) as (id: string, d: Record<string, unknown> | undefined) => { score: number; footprints: number; reasons: string[]; inputsPresent: number } | null;
   const base = { price: 100, change: 0.4, takerBuyRatio: 0.62 };
   const candles = score('btc', { ...base, takerBasis: 'candles' })!; const trades = score('btc', { ...base, takerBasis: 'trades' })!; const none = score('btc', { ...base, takerBuyRatio: undefined })!;
   assert.equal(candles.footprints, 1); assert.ok(candles.reasons.some((r) => /taker buys/.test(r)));
