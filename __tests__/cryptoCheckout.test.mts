@@ -9,18 +9,18 @@ import { appPath } from './_appPath.mts';
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').split(/\r?\n/).join('\n');
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const UPGRADE = stripComments(read(appPath('app/upgrade/page.tsx')));
+const OFFER = stripComments(read('components/UpgradeOffer.tsx'));   /* #3654: the top of the page, with the plan rows and the one buy button */
 const labelDefaults = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
 
 /* ══ /upgrade: source-asserted ══ */
 
-test('U1. /upgrade gates every plan on its Whop link (#1567 Phase 2), and imports nothing that could send a buyer to the rejected store', () => {
-  /* The monthly gate goes through isProBuyable() since 58f64e3d - the one answer
-     the trial-ending email and /api/version also give. Today it IS the BoomFi
-     monthly link (proBuyable.test.mts pins that), so the page still shows plan
-     buttons exactly when that link is set. */
-  assert.match(UPGRADE, /const CHECKOUT_CONFIGURED = isProBuyable\(\);/);
-  assert.match(UPGRADE, /const CHECKOUT_ANNUAL_CONFIGURED = isWhopCheckoutConfiguredAnnual\(\);/);
-  assert.match(UPGRADE, /const CHECKOUT_FORTNIGHTLY_CONFIGURED = isWhopCheckoutConfiguredFortnightly\(\);/);
+test('U1. /upgrade sells only what the SERVER offers (#3654): the plan to open comes from askCheckoutPlan, the link from hostedCheckoutUrlFor, and the page reads no checkout link or payment switch of its own', () => {
+  /* Written from the rule: the four new plans' links are server-only settings, so the page has nothing to read; it asks the server which plan opens. */
+  assert.match(UPGRADE, /import \{[^}]*\baskCheckoutPlan\b[^}]*\} from '@\/lib\/checkout';/, 'the page no longer asks the server which plan opens');
+  assert.match(UPGRADE, /import \{[^}]*\bhostedCheckoutUrlFor\b[^}]*\} from '@\/lib\/checkout';/, 'the hosted link no longer comes from the server\'s choice');
+  for (const gone of ['isProBuyable', 'isWhopCheckoutConfigured', 'getWhopCheckoutUrl', 'getWhopEmbed', 'CHECKOUT_CONFIGURED', 'CHECKOUT_ANNUAL_CONFIGURED', 'process.env', 'NEXT_PUBLIC_']) {
+    assert.equal(UPGRADE.includes(gone), false, `/upgrade reads ${gone} itself again: a link or a switch the server must own`);
+  }
   assert.equal(/\bgetCheckoutUrl(Annual|Fortnightly)?\b|\bisCheckoutConfigured(Annual|Fortnightly)?\b/.test(UPGRADE), false, '/upgrade still references a Lemon Squeezy checkout function');
 });
 
@@ -34,28 +34,28 @@ test('U2. step 1 - a plan button only CHOOSES: signed out it goes to sign-up and
   assert.equal(/window\.location|getWhopCheckoutUrl/.test(body), false, 'choosePlan navigates or reads a link - step 1 must not leave the page');
 });
 
-test('U3. each plan button chooses ITS plan', () => {
-  assert.match(UPGRADE, /const handleCheckout = \(\) => choosePlan\('monthly'\);/);
-  assert.match(UPGRADE, /const handleCheckoutAnnual = \(\) => choosePlan\('annual'\);/);
-  assert.match(UPGRADE, /const handleCheckoutFortnightly = \(\) => choosePlan\('fortnightly'\);/);
-  const handlerFor = (testid: string) => {
-    const hits = [...UPGRADE.matchAll(new RegExp(`data-testid="${testid}"\\s+onClick=\\{(\\w+)\\}`, 'g'))].map((m) => m[1]);
-    assert.ok(hits.length > 0, `${testid} has no onClick directly after its test id - re-derive this test`);
-    return [...new Set(hits)];
-  };
-  assert.deepEqual(handlerFor('checkout-cta-monthly'), ['handleCheckout']);
-  assert.deepEqual(handlerFor('checkout-cta-annual'), ['handleCheckoutAnnual']);
-  assert.deepEqual(handlerFor('checkout-cta-fortnightly'), ['handleCheckoutFortnightly']);
+test('U3. the ONE button chooses the PICKED period, a row only picks it, and no plan is sold every two weeks', () => {
+  assert.match(UPGRADE, /async function choosePlan\(plan: BillingPeriod\)/, 'choosePlan takes something other than a billing period (monthly or annual)');
+  assert.match(UPGRADE, /onBuy=\{\(\) => \{ void choosePlan\(period\); \}\}/, 'the button no longer chooses the PICKED period');
+  assert.match(OFFER, /onChange=\{\(\) => onPeriod\(r\.p\)\}/, 'a row no longer just reports its pick');
+  assert.equal(/fortnight|two-week|two weeks|handleCheckout/i.test(UPGRADE + OFFER), false, 'a two-week plan or a per-plan handler is back on the page');
 });
 
-test('U4. step 2 - the only navigation to a payment page is payWithWhop, to the picked plan\'s Whop link, with the account email filled and locked (#1606)', () => {
-  assert.match(UPGRADE, /const whopUrl = selectedPlan \? getWhopCheckoutUrl\(selectedPlan, accountEmail\) : null;/, 'the link is no longer read for the selected plan with the account email');
+test('U4. step 2 - the only navigation to a payment page is payWithWhop, to the link of the plan the SERVER chose, with the account email filled and locked (#1606); and a price that differs from the button opens nothing (N1)', () => {
+  assert.match(UPGRADE, /const whopUrl = choice && selectedPlan \? hostedCheckoutUrlFor\(choice, accountEmail\) : null;/, 'the link is no longer built from the server\'s choice with the account email');
   const navigations = [...UPGRADE.matchAll(/window\.location(?:\.href)?\s*=\s*([^;]+);/g)].map((m) => m[1].trim());
   assert.deepEqual(navigations, ['whopUrl'], `expected exactly one navigation, to whopUrl; found: ${navigations.join(' | ') || '(none)'}`);
   const at = UPGRADE.indexOf('function payWithWhop(');
   const body = UPGRADE.slice(at, UPGRADE.indexOf('\n  }', at));
   assert.match(body, /if \(!selectedPlan \|\| !whopUrl\) return;/, 'payWithWhop no longer refuses when there is no plan or no link');
   assert.ok(body.indexOf('return;') < body.indexOf('window.location.href = whopUrl'), 'the guard comes after the navigation');
+  /* N1: the page cannot say one price and open another. When the server's answer is not the price on the button, NOTHING is chosen or opened: the quote is asked for again and the new price is said. */
+  const c = UPGRADE.slice(UPGRADE.indexOf('async function choosePlan('), UPGRADE.indexOf('try { sessionStorage.setItem(PICKED_PLAN_KEY'));
+  const mismatch = c.indexOf('if (j.usd !== quote[plan]?.usd) {');
+  assert.ok(mismatch > 0, 'the check "the server\'s price is the button\'s price" is gone');
+  const branch = c.slice(mismatch, c.indexOf('answer = {', mismatch));
+  assert.match(branch, /quote\.reload\(\);[\s\S]*setOfferAlert\(t\('UPGRADE_OFFER_PRICE_CHANGED'[\s\S]*return;/, 'a different price no longer reloads the quote, says the new price and stops');
+  for (const later of ['setChoice(answer)', 'setSelectedPlan(plan)', 'setPanelOpen(true)']) assert.ok(c.indexOf(later) > mismatch + branch.length - 1, `${later} happens before the price check`);
 });
 
 test('U5. the method panel: shows for the picked plan, offers Whop only when that plan has a link, and offers no card button (Polar is not live)', () => {
@@ -110,18 +110,12 @@ test('U5d. Escape closes the panel: the listener exists only while a plan is ope
 /* U5e was re-pinned for the plan-choices layout (#861, Danivy's recommendation; owner decision 2026-10-01 item 7).
    The Monthly button now carries a price badge like the two-weekly and annual ones, so there are THREE badges, and the
    three plan buttons share one shape (PLAN_BUTTON_SHAPE: equal width, equal minimum height). */
-test('U5e. the price badge never breaks inside itself: all three plan buttons use PRICE_BADGE (nowrap) and share PLAN_BUTTON_SHAPE', () => {
-  assert.match(UPGRADE, /const PRICE_BADGE: React\.CSSProperties = \{[^}]*whiteSpace: 'nowrap'[^}]*\};/, 'PRICE_BADGE is gone or no longer nowrap');
-  assert.equal((UPGRADE.match(/<span style=\{PRICE_BADGE\}>/g) ?? []).length, 3, 'the two-weekly, monthly and annual buttons do not all use PRICE_BADGE');
-  assert.equal(/<span style=\{\{ marginLeft: 8, fontSize: 'var\(--fs-caption\)'/.test(UPGRADE), false, 'an inline badge style that can wrap is back');
-  assert.equal((UPGRADE.match(/\.\.\.PRICE_BUTTON_LAYOUT/g) ?? []).length, 3, 'the three plan buttons no longer all use the shared row layout');
-  for (const plan of ['fortnightly', 'monthly', 'annual']) {
-    const at = UPGRADE.indexOf(`data-testid="checkout-cta-${plan}"`);
-    assert.ok(at >= 0, `CONTROL: the ${plan} plan button's test id is gone`);
-    const near = UPGRADE.slice(at, at + 900);
-    assert.match(near, /\.\.\.PLAN_BUTTON_SHAPE/, `the ${plan} plan button no longer uses PLAN_BUTTON_SHAPE (equal-width plan buttons)`);
-  }
-  assert.match(UPGRADE, /const PLAN_BUTTON_SHAPE: React\.CSSProperties = \{[^}]*width: '100%'[^}]*minHeight: 76[^}]*\};/, 'PLAN_BUTTON_SHAPE lost its equal width or minimum height');
+test('U5e. a price never breaks inside itself: the amount and its unit in a plan row stay on one line (owner rule since #861), and the held room is blank figure spaces', () => {
+  const css = read('app/globals.css');
+  const rule = css.match(/\.uo-amt\{[^}]*\}/)?.[0];
+  assert.ok(rule, 'CONTROL: the plan row amount rule is gone');
+  assert.match(rule!, /white-space:\s*nowrap/, 'the amount and its unit ("$19 a month") may split across two lines: .uo-amt has no white-space: nowrap');
+  assert.match(OFFER, /const HOLD = <span aria-hidden="true">\{'\\u2007\\u2007\\u2007\\u2007'\}<\/span>;/, 'the held room is not four blank figure spaces');
 });
 
 test('U6. no BoomFi-only copy is rendered: the weekly-billing note, the crypto networks line and the on-chain checkout note are gone (#1567 Phase 2)', () => {
@@ -131,15 +125,14 @@ test('U6. no BoomFi-only copy is rendered: the weekly-billing note, the crypto n
   assert.equal(/moonpay/i.test(UPGRADE), false, 'a MoonPay option is on the page');
 });
 
-test('U7. the panel is placed in the two buyable states and not in the coming-soon state', () => {
-  const both = UPGRADE.indexOf('CHECKOUT_CONFIGURED && CHECKOUT_ANNUAL_CONFIGURED ?');
-  const monthlyOnly = UPGRADE.indexOf(') : CHECKOUT_CONFIGURED ?');
-  const comingSoon = UPGRADE.indexOf(') : (', monthlyOnly + 1);
-  assert.ok(both > 0 && monthlyOnly > both && comingSoon > monthlyOnly, 'the three-state branching has moved - re-derive this test');
+test('U7. the checkout panel is placed ONCE, under the offer, only when something is being sold; the launching-soon block never carries it', () => {
   const uses = [...UPGRADE.matchAll(/\{methodPanel\}/g)].map((m) => m.index!);
-  assert.equal(uses.length, 2, `expected the panel in exactly the two buyable states, found ${uses.length}`);
-  assert.ok(uses[0] > both && uses[0] < monthlyOnly, 'first placement is not in the all-plans state');
-  assert.ok(uses[1] > monthlyOnly && uses[1] < comingSoon, 'second placement is not in the monthly-only state');
+  assert.equal(uses.length, 1, `expected the panel in exactly one place, found ${uses.length}`);
+  const offerAt = UPGRADE.indexOf('<UpgradeOffer'), soon = UPGRADE.indexOf('data-testid="upgrade-coming-soon"');
+  assert.ok(soon > 0 && offerAt > soon, 'CONTROL: the two branches moved');
+  assert.ok(uses[0] > offerAt, 'the panel is not under the offer');
+  assert.match(UPGRADE.slice(offerAt, uses[0] + 20), /\{!nothingToSell && methodPanel && </, 'the panel is no longer held back while nothing is to be sold (a Pro account, or a payment just made)');
+  assert.equal(UPGRADE.slice(soon, offerAt).includes('methodPanel'), false, 'the launching-soon block carries the checkout panel');
 });
 
 test('U8. coming BACK from the payment page: a page restored from the back/forward cache clears "redirecting", and only then', () => {
@@ -150,19 +143,17 @@ test('U8. coming BACK from the payment page: a page restored from the back/forwa
   assert.match(UPGRADE, /return \(\) => window\.removeEventListener\('pageshow', onPageShow\);/, 'the listener is never removed');
 });
 
-test('U9. neither "Instant access" nor "Cancel anytime" is shown under the plan buttons - the only way to pay can do neither yet', () => {
-  /* Owner's decisions 2026-09-30 (#861), and his standing copy rule: copy says
-     only what the product does today. "Instant access" - a crypto payment does
-     not unlock the account by itself until the webhook does. "Cancel anytime" - a
-     BoomFi subscriber cannot cancel from here yet. Each comes back the day that is
-     true, and this test is changed on purpose that day. */
-  assert.match(UPGRADE, /const TRUST_LABELS = \['UPGRADE_TRUST_SECURE_CHECKOUT'\] as const;/, 'the trust row\'s label list changed');
+test('U9. the page never says "Instant access" (a payment does not unlock the account by itself until it is recorded); the one trust line is the approved one', () => {
+  /* "Cancel anytime" is true since #3654 (cancel in the app exists for a Whop member, PM 25 Dec), so the old ban on it is gone and the approved line is pinned in upgradePlanChoices UP3. "Instant access" stays out. */
+  for (const [name, src] of [['the page', UPGRADE], ['the offer', OFFER]] as const) {
+    assert.equal(/instant access/i.test(src), false, `"Instant access" is in ${name}`);
+    assert.equal(/UPGRADE_TRUST_INSTANT_ACCESS/.test(src), false, `the instant-access label is used in ${name}`);
+  }
   for (const key of ['UPGRADE_TRUST_INSTANT_ACCESS', 'UPGRADE_TRUST_CANCEL_ANYTIME']) {
-    assert.equal(new RegExp(key).test(UPGRADE), false, `${key} is referenced in /upgrade's code again`);
     assert.ok((LABEL_KEYS as readonly string[]).includes(key), `${key} was deleted from LABEL_KEYS - production is additive-only; it should stay registered`);
   }
-  assert.equal((UPGRADE.match(/TRUST_LABELS\.map\(/g) ?? []).length, 2, 'the two buyable states no longer both render the shared trust row');
-  assert.equal(/UPGRADE_TRUST_[A-Z_]+'\s*[,\]]/.test(UPGRADE.replace(/const TRUST_LABELS = [^;]+;/, '')), false, 'a trust label is rendered from somewhere other than TRUST_LABELS');
+  assert.equal(labelDefaults.UPGRADE_OFFER_TRUST, 'Cancel anytime. Secure checkout.', 'the approved trust line changed');
+  assert.equal(UPGRADE.includes('TRUST_LABELS'), false, 'the old trust row is back');
 });
 
 test('L1. the panel labels are registered, have English defaults, and are rendered through t()', () => {

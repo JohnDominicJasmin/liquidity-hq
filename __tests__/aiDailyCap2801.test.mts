@@ -35,6 +35,8 @@ globalThis.fetch = (async (input: unknown, init: { method?: string; body?: unkno
   if (p.endsWith('/rpc/increment_global_ai_usage')) return respond(world.reserve);
   if (p.endsWith('/rpc/lhq_ai_spend_user_since')) return respond([{ cost: 0, null_search: 0, null_other: 0 }]);
   if (p.endsWith('/rpc/lhq_ai_spend_all_since')) return respond([{ cost: world.siteSpend, null_search: 0, null_other: 0 }]);
+  /* #3654: the free and trial month pool is a third read; in these cells it is empty (the pool's own rules are in aiSpendCap M1-M8) */
+  if (p.endsWith('/rpc/lhq_ai_spend_unpaid_since')) return respond([{ cost: 0, null_search: 0, null_other: 0 }]);
   if (p.endsWith('app_config')) {
     const key = url.searchParams.get('key');
     if (method !== 'GET') { if (body?.key === 'ai_cap_alert_state' || body?.[0]?.key === 'ai_cap_alert_state') world.state = (body.value ?? body[0].value) as Record<string, string>; return new Response(null, { status: 201 }); }
