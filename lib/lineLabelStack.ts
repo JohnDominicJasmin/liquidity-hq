@@ -23,7 +23,7 @@ export function stackLabelYs(ys: readonly number[], lo: number, hi: number, lh: 
   for (const b of blocks) for (let c = 0; c < b.cnt; c++) pos.push(b.sum / b.cnt + pos.length * lh);
   if ((n - 1) * lh > hi - lo) return pos.map((_, r) => lo + (r * (hi - lo)) / Math.max(1, n - 1));
   pos[n - 1] = Math.min(pos[n - 1], hi);
-  for (let r = n - 2; r >= 0; r--) pos[r] = Math.min(pos[r], pos[r + 1] - lh);
+  /* PLANT (run branch only): the push up from the foot removed, the old bug */
   pos[0] = Math.max(pos[0], lo);
   for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + lh);
   return pos;
