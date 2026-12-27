@@ -7,6 +7,8 @@ import { createHmac } from 'node:crypto';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, FIXTURES } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { KEY, LOCAL, LOCAL_ONLY_REASON, P, psql } from './_pay3583';
+import { holdPlacesLock } from './_placesLock';
+holdPlacesLock();   /* one writer of the shared rows (founding places, account B) at a time: see _placesLock.ts */
 
 const say = (s: string) => console.log(`[SET3654] ${s}`);
 const SECRET = 'ws_qa_practice_secret_not_real';
