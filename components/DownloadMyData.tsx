@@ -37,7 +37,7 @@ export default function DownloadMyData() {
     <div className="st-field" data-testid="download-my-data">
       <div className="st-field-label">{t('ACCOUNT_EXPORT_LABEL')}</div>
       <div className="st-desc" style={{ marginTop: 4, marginBottom: 8 }}>{t('ACCOUNT_EXPORT_HINT')}</div>
-      <button type="button" className="st-save-btn" disabled={busy} onClick={() => { void download(); }} style={{ marginTop: 0 }}>
+      <button type="button" className="st-plain-btn" disabled={busy} onClick={() => { void download(); }} style={{ marginTop: 0 }}>
         {t(busy ? 'ACCOUNT_EXPORT_WORKING' : 'ACCOUNT_EXPORT_BUTTON')}
       </button>
       {failed && <div className="st-desc" role="alert" style={{ marginTop: 8 }}>{t('ACCOUNT_EXPORT_ERROR')}</div>}

@@ -44,6 +44,7 @@ import { accountRatio } from '@/lib/accountRatioVenue';
 import { dateLocale } from '@/lib/dateLocale';
 import { useBackCloses } from '@/lib/useBackCloses';
 import { useMoreToRight } from '@/lib/useMoreToRight';
+import { poolReopensOn } from '@/lib/aiErrorText';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -573,7 +574,7 @@ export default function GrokChat() {
           setRateLimited(true);
           putBack(false);
           // F4: which limit was hit (the x-ai-reason header): a monthly cap is never worded as today's.
-          setError(res.headers.get('x-ai-reason') === 'pro_monthly' ? t('AI_CAP_PRO_MONTHLY') : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
+          setError(res.headers.get('x-ai-reason') === 'pro_monthly' ? t('AI_CAP_PRO_MONTHLY') : res.headers.get('x-ai-reason') === 'free_monthly' ? t('AI_CAP_FREE_MONTHLY', { date: poolReopensOn(locale) }) : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }

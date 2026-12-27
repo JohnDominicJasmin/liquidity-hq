@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { signInWallHref } from '../lib/signInWall.ts';
 import { parseCheckoutPlan } from '../lib/checkout.ts';
+import { parseBillingPeriod } from '../lib/checkoutPlan.ts';
 
 const read = (p: string) => readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const nextOf = (href: string) => new URL(href, 'http://x.test').searchParams.get('next');
@@ -48,13 +49,19 @@ test('S6. parseCheckoutPlan lets exactly the three plans through and nothing els
   for (const p of ['monthly', 'annual', 'fortnightly']) assert.equal(parseCheckoutPlan(p), p);
   for (const bad of ['', 'ANNUAL', 'Annual', ' annual', 'annual ', 'annual&x=1', 'annual#a', 'weekly', 'free', 'pro', '__proto__', 'constructor', '1', 'monthly;x', null, undefined]) assert.equal(parseCheckoutPlan(bad as never), null, JSON.stringify(bad));
 });
-test('S7. a signed-out plan choice travels through sign-up as next=/upgrade?plan=<plan>, and /upgrade chooses that plan ONCE, only for a signed-in account that can buy and only when that plan has a checkout', () => {
-  for (const plan of ['monthly', 'annual', 'fortnightly']) assert.equal(nextOf(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')), `/upgrade?plan=${plan}`, plan);
+test('S7. a signed-out plan choice travels through sign-up as next=/upgrade?plan=<plan>, and /upgrade chooses that plan ONCE, only for a signed-in account that can buy and only when the server\'s quote has a price for it', () => {
+  /* #3654: two plans are sold (monthly, yearly); the two-week plan is gone, so it must not survive the way back either. */
+  for (const plan of ['monthly', 'annual']) assert.equal(nextOf(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')), `/upgrade?plan=${plan}`, plan);
   const u = read('app/(main)/upgrade/page.tsx');
-  assert.ok(u.includes("const planFromLink = parseCheckoutPlan(searchParams.get('plan'));"), 'the plan is not allow-listed on the way back');
+  assert.ok(u.includes("const planFromLink = parsePeriod(searchParams.get('plan'));"), 'the plan is not allow-listed on the way back');
+  /* the page's allow-list line is exactly the two-plan rule, and the real function of the same rule (lib/checkoutPlan.ts) lets exactly those two through and nothing else */
+  assert.ok(u.includes("const parsePeriod = (raw: string | null | undefined): BillingPeriod | null => (raw === 'monthly' || raw === 'annual' ? raw : null);"), 'the allow-list line changed: it must let exactly monthly and annual through');
+  for (const ok of ['monthly', 'annual']) assert.equal(parseBillingPeriod(ok), ok, ok);
+  for (const bad of ['', 'ANNUAL', 'Annual', ' annual', 'annual ', 'annual&x=1', 'annual#a', 'fortnightly', 'weekly', 'free', 'pro', '__proto__', 'constructor', '1', 'monthly;x', null, undefined]) assert.equal(parseBillingPeriod(bad as never), null, JSON.stringify(bad));
   const at = u.indexOf('planPreselected.current || !planFromLink');
   assert.ok(at > 0, 'the preselect guard is gone');
   const guard = u.slice(at, u.indexOf(';', at));
-  for (const need of ['!planFromLink', '!user', '!purchaseReady', 'isPro', '!getWhopCheckoutUrl(planFromLink, null)']) assert.ok(guard.includes(need), `the preselect no longer waits for ${need}`);
+  for (const need of ['!planFromLink', '!user', '!purchaseReady', 'isPro', "quote.status !== 'ready'", '!quote[planFromLink]']) assert.ok(guard.includes(need), `the preselect no longer waits for ${need}`);
   assert.ok(u.indexOf('planPreselected.current = true;', at) > at && u.indexOf('planPreselected.current = true;', at) < u.indexOf('choosePlan(planFromLink);', at), 'the preselect does not mark itself done before choosing: it could choose twice');
 });
+

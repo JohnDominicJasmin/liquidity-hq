@@ -10,6 +10,7 @@ import {
 } from './checkout.ts';
 import { analyticsKey } from './analytics.ts';
 import { whopPlanTable } from './whopEntitlement.ts';
+import { newPlanLinkMatches } from './checkoutPlan.ts';
 
 /* Which integrations does THIS host actually have? (#282)
  *
@@ -93,6 +94,11 @@ export function configuredFlags(env: Record<string, string | undefined>): Config
     whopPlanMatchesLinkMonthly:     whopLinkMatchesPlan('monthly', env),
     whopPlanMatchesLinkAnnual:      whopLinkMatchesPlan('annual', env),
     whopPlanMatchesLinkFortnightly: whopLinkMatchesPlan('fortnightly', env),
+    /* #1630: the same check for the four new plans (server-only links WHOP_CHECKOUT_FOUNDING_/STANDARD_*, ids WHOP_PLAN_ID_FOUNDING_/STANDARD_*). */
+    whopPlanMatchesLinkFoundingMonthly: newPlanLinkMatches('founding', 'monthly', (id) => unlockPlanOf(id, env), env),
+    whopPlanMatchesLinkFoundingAnnual:  newPlanLinkMatches('founding', 'annual', (id) => unlockPlanOf(id, env), env),
+    whopPlanMatchesLinkStandardMonthly: newPlanLinkMatches('standard', 'monthly', (id) => unlockPlanOf(id, env), env),
+    whopPlanMatchesLinkStandardAnnual:  newPlanLinkMatches('standard', 'annual', (id) => unlockPlanOf(id, env), env),
     adminEmails: set(env.ADMIN_EMAILS),
 
     /* All three parts, because two out of three is a broken push setup that
@@ -126,6 +132,12 @@ export function configuredFlags(env: Record<string, string | undefined>): Config
        non-prod host false is the desired state, not a gap. */
     cronSecret: set(env.CRON_SECRET),
   };
+}
+
+/** The plan the payment unlock grants for a Whop plan id, or null. */
+function unlockPlanOf(whopPlanId: string, env: Record<string, string | undefined>): string | null {
+  const table = whopPlanTable(env);
+  return Object.prototype.hasOwnProperty.call(table, whopPlanId) ? table[whopPlanId].plan : null;
 }
 
 /** True when the plan's Whop checkout link names a plan id that the unlock's table (WHOP_PLAN_ID_*) maps to that same plan. */

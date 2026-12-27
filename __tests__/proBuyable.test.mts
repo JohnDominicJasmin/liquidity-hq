@@ -173,7 +173,10 @@ test('S1. UpgradeGateModal and FullPageUpgradeGate read no payment setting and a
 });
 
 test('S2. /upgrade asks isProBuyable() (Whop); the trial-ending email no longer asks it and always carries the Keep Pro link (#3128)', () => {
-  assert.match(stripComments(read(appPath('app/upgrade/page.tsx'))), /const CHECKOUT_CONFIGURED = isProBuyable\(\);/);
+  /* #3654: /upgrade no longer reads the public payment switch: the SERVER says which plan opens (askCheckoutPlan), and nothing is for sale only after it answered that none is. */
+  const page = stripComments(read(appPath('app/upgrade/page.tsx')));
+  assert.equal(/isProBuyable|CHECKOUT_CONFIGURED/.test(page), false, '/upgrade reads the public payment switch again: the server must own what is for sale');
+  assert.match(page, /askCheckoutPlan\(plan, /, '/upgrade no longer asks the server which plan opens');
   const email = stripComments(read('lib/email.ts'));
   assert.equal(/isProBuyable|checkoutLive/.test(email), false, 'the email reads the payment switch again: the "not on sale" branch is back');
   /* the Keep Pro line is the label EMAIL_TRIAL_KEEP with the app's own /upgrade link (the wording is #3128's B38); unconditional: no branch around it */

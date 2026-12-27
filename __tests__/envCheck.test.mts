@@ -43,6 +43,7 @@ test('startup environment check', async (t) => {
       NEXT_PUBLIC_SUPABASE_URL: `https://${PROD_REF}.supabase.co`,
       NEXT_PUBLIC_SENTRY_DSN: 'https://key@glitchtip/1',
       CRON_SECRET: 'secret',
+      PRICING_EXCLUDED_ACCOUNT_IDS: 'placeholder-one,placeholder-two',   /* #3654: production carries the test and owner accounts that must not take a founding place (a placeholder here, never a real id) */
     })), []);
   });
 
@@ -106,6 +107,7 @@ test('startup environment check', async (t) => {
       const f = checkEnv(base({
         NEXT_PUBLIC_APP_ENV: 'prod', NEXT_PUBLIC_APP_URL: url,
         NEXT_PUBLIC_SUPABASE_URL: `https://${PROD_REF}.supabase.co`,
+        PRICING_EXCLUDED_ACCOUNT_IDS: 'placeholder',
       }));
       assert.deepEqual(f, [], `${url} should be clean`);
     }
@@ -188,4 +190,16 @@ test('startup environment check', async (t) => {
     assert.doesNotThrow(() => reportEnv([{ level: 'warn', key: 'K', message: 'm' }]));
     assert.throws(() => reportEnv([{ level: 'fatal', key: 'K', message: 'm' }]));
   });
+});
+
+/* #3654 (the price release): the founding places are counted on the server and test and owner accounts are left out by PRICING_EXCLUDED_ACCOUNT_IDS. THE RULE: on PRODUCTION an empty or missing list is ONE warning (a test or owner account that buys Pro would take one of the 50 founding places), the message names the variable and prints no account id; anywhere else nothing is said; a filled list says nothing. */
+test('the founding places list on production: filled is quiet, empty or missing or blank is one warning that prints no id, other environments are quiet', () => {
+  const prod = (over: Record<string, string | undefined>) => checkEnv(base({ NEXT_PUBLIC_APP_ENV: 'prod', NEXT_PUBLIC_APP_URL: 'https://liquidity-hq.com', NEXT_PUBLIC_SUPABASE_URL: `https://${PROD_REF}.supabase.co`, NEXT_PUBLIC_SENTRY_DSN: 'https://key@glitchtip/1', CRON_SECRET: 'secret', ...over }));
+  assert.deepEqual(prod({ PRICING_EXCLUDED_ACCOUNT_IDS: 'placeholder' }), [], 'a filled list: nothing');
+  for (const empty of [undefined, '', '   ']) {
+    const f = prod({ PRICING_EXCLUDED_ACCOUNT_IDS: empty });
+    assert.deepEqual(keys(f), ['PRICING_EXCLUDED_ACCOUNT_IDS'], JSON.stringify(empty) + ': exactly one finding, about that variable'); assert.equal(f[0].level, 'warn', 'a warning, not a stop');
+    assert.doesNotMatch(f[0].message, /[0-9a-f]{8}-[0-9a-f]{4}|@/i, 'no account id or address in the message');
+  }
+  assert.deepEqual(checkEnv(base({ PRICING_EXCLUDED_ACCOUNT_IDS: undefined })), [], 'a non-production environment says nothing');
 });
