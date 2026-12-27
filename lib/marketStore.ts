@@ -205,6 +205,8 @@ export type MarketStore = {
   /* Deribit options */
   btcPcRatio: number | null;
   btcMaxPain: number | null;
+  /** Row 223: the expiry max pain is worked out for (ms, 08:00 UTC): the nearest holding 10%+ of the open interest, else the largest. */
+  btcMaxPainExpiry?: number | null;
   /* Stablecoin supply */
   stablecoinSupply: number | null;   // $B
   stablecoinPrev: number | null;     // $B previous reading
@@ -281,6 +283,7 @@ export const defaultStore: MarketStore = {
   ethEtfFlowDays: null,
   btcPcRatio: null,
   btcMaxPain: null,
+  btcMaxPainExpiry: null,
   stablecoinSupply: null,
   stablecoinPrev: null,
   stablecoinChg7d: null,

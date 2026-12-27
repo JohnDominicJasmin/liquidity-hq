@@ -1127,9 +1127,11 @@ export default function MarketProvider(
         Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
 
       // Gamma = N'(d1) / (S × σ × √T)
-      // Minimum T of 1 day avoids 0/0 → NaN for options expiring today/imminently
+      /* Row 224: an option with under a day left is counted with T held at one day (it used to return 0 and drop out, though those
+         options carry the most gamma near the money). The floor still keeps 0/0 out of the maths; an expired one is skipped by the caller. */
       const bsGamma = (S: number, K: number, T: number, sigma: number): number => {
-        if (T < 1 / 365 || sigma <= 0 || S <= 0 || K <= 0) return 0;
+        if (!(T > 0) || sigma <= 0 || S <= 0 || K <= 0) return 0;
+        T = Math.max(T, 1 / 365);
         const sqrtT = Math.sqrt(T);
         const d1 = (Math.log(S / K) + 0.5 * sigma * sigma * T) / (sigma * sqrtT);
         const g = normalPDF(d1) / (S * sigma * sqrtT);
@@ -1150,9 +1152,10 @@ export default function MarketProvider(
         return Date.UTC(2000 + Number(m[3]), MON[m[2]], Number(m[1]), 8, 0, 0, 0); // 08:00 UTC expiry
       };
 
-      const callsOI: Record<number, number> = {};
-      const putsOI:  Record<number, number> = {};
       let totalCallOI = 0, totalPutOI = 0;
+      /* Row 223: max pain is a price AT ONE EXPIRY. Pooling every expiry's open interest gave a strike no single settlement would use.
+         Per readable, unexpired expiry: its calls, its puts and its open interest. */
+      const byExpiry = new Map<number, { calls: Record<number, number>; puts: Record<number, number>; oi: number }>();
 
       // GEX accumulators keyed by strike
       const gexByStrike: Record<number, number> = {};
@@ -1167,8 +1170,15 @@ export default function MarketProvider(
         const oi = open_interest || 0;
 
         /* ── P/C ratio OI tracking ── */
-        if (type === 'C') { callsOI[strike] = (callsOI[strike] ?? 0) + oi; totalCallOI += oi; }
-        if (type === 'P') { putsOI[strike]  = (putsOI[strike]  ?? 0) + oi; totalPutOI  += oi; }
+        if (type === 'C') totalCallOI += oi;
+        if (type === 'P') totalPutOI  += oi;
+        const exp = expiryMs(parts[1]);
+        if (Number.isFinite(exp) && exp > now && oi > 0 && (type === 'C' || type === 'P')) {
+          const e = byExpiry.get(exp) ?? { calls: {}, puts: {}, oi: 0 };
+          const side = type === 'C' ? e.calls : e.puts;
+          side[strike] = (side[strike] ?? 0) + oi; e.oi += oi;
+          byExpiry.set(exp, e);
+        }
 
         /* ── GEX calculation ── */
         if (oi <= 0) return;
@@ -1195,20 +1205,27 @@ export default function MarketProvider(
       /* ── P/C Ratio ── */
       const pcRatio = totalCallOI > 0 ? totalPutOI / totalCallOI : null;
 
-      /* ── Max Pain ── */
-      const allStrikes = Array.from(
-        new Set([...Object.keys(callsOI), ...Object.keys(putsOI)].map(Number))
-      ).sort((a, b) => a - b);
-
+      /* ── Max Pain (row 223, PM 2026-12-26): the NEAREST expiry holding at least 10% of the open interest, else the largest one. No
+         readable expiry, no number: an option whose expiry code cannot be read is never guessed into one. ── */
+      const expiries = [...byExpiry.entries()].sort((a, b) => a[0] - b[0]);
+      const expiryOiTotal = expiries.reduce((a, [, e]) => a + e.oi, 0);
+      const chosen = expiryOiTotal > 0
+        ? (expiries.find(([, e]) => e.oi >= expiryOiTotal * 0.10) ?? expiries.reduce((best, cur) => (cur[1].oi > best[1].oi ? cur : best)))
+        : null;
       let minPain = Infinity, maxPain: number | null = null;
-      allStrikes.forEach(testPrice => {
-        let pain = 0;
-        allStrikes.forEach(k => {
-          pain += (callsOI[k] ?? 0) * Math.max(0, testPrice - k);
-          pain += (putsOI[k] ?? 0) * Math.max(0, k - testPrice);
+      if (chosen) {
+        const { calls, puts } = chosen[1];
+        const strikes = Array.from(new Set([...Object.keys(calls), ...Object.keys(puts)].map(Number))).sort((a, b) => a - b);
+        strikes.forEach(testPrice => {
+          let pain = 0;
+          strikes.forEach(k => {
+            pain += (calls[k] ?? 0) * Math.max(0, testPrice - k);
+            pain += (puts[k] ?? 0) * Math.max(0, k - testPrice);
+          });
+          if (pain < minPain) { minPain = pain; maxPain = testPrice; }
         });
-        if (pain < minPain) { minPain = pain; maxPain = testPrice; }
-      });
+      }
+      const maxPainExpiry = maxPain != null && chosen ? chosen[0] : null;
 
       /* ── GEX summary ── */
       const hasGexData = Object.keys(gexByStrike).length > 0;
@@ -1256,6 +1273,7 @@ export default function MarketProvider(
         ...s,
         btcPcRatio: pcRatio,
         btcMaxPain: maxPain,
+        btcMaxPainExpiry: maxPainExpiry,
         btcNetGex,                         // proper null only when no data
         btcGexFlip: btcGexFlip ?? null,
         btcGexLevels,
