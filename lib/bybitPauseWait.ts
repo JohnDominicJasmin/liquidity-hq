@@ -43,6 +43,19 @@ export function holdOnlyForPause<E>(err: E): E {
   return err;
 }
 
+/** For a run that has its own budget and no visitor attached (the batch fan-out, lib/bybitFanout.ts): when the guard is in its short Bybit pause, waits
+ *  until it ends (plus jitter) and returns true, but only if that end still leaves `minLeftMs` before `deadline`; otherwise false at once, and the run goes
+ *  ahead as before. Its callers run inside the cache's single flight, so the visitors asking for the same entry share this one wait and one read. */
+export async function waitForBybitPauseWithin(deadline: number, minLeftMs: number, random: () => number = Math.random): Promise<boolean> {
+  const now = Date.now();
+  const c = exchangeCoolingDown('bybit', now);
+  if (!c || c.until - now > BYBIT_PAUSE_WAIT_MAX_MS) return false;
+  const until = c.until + JITTER_MIN_MS + Math.floor(random() * JITTER_SPAN_MS);
+  if (until + minLeftMs > deadline) return false;
+  await new Promise<void>((r) => setTimeout(r, until - now));
+  return true;
+}
+
 /** Wraps a fetcher so its refusals from a short Bybit pause are held only until the pause ends. */
 export function withPauseHold<T>(fetcher: () => Promise<T>): () => Promise<T> {
   return async () => {
