@@ -18,6 +18,7 @@ import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
 import { closedCloses, pctReturns, pearson, btcAltAverage, weakestPairs } from '@/lib/correlationMath';
 import { useKeptChoice } from '@/lib/useKeptChoice';
+import { useMoreToRight } from '@/lib/useMoreToRight';
 
 const RANGES = [
   { key: '24h', label: '24h', interval: '1h',  limit: 25  },
@@ -161,6 +162,8 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
 
 export default function CorrelationTerminal() {
   const { t }                   = useLabels();
+  /* Row 233: the matrix's right-edge fade shows only while more columns are off to the right. */
+  const [gridRef, gridMore]     = useMoreToRight<HTMLDivElement>();
   const [rets, setRets]         = useState<Partial<Record<CoinId, number[]>>>({});
   // V10 (navigation plan): the search, category or range picked stays when the visitor comes back (lib/useKeptChoice.ts).
   const [rangeKey, setRangeKey] = useKeptChoice<RangeKey>('corr-range', '7d', RANGES.map(r => r.key));
@@ -313,8 +316,8 @@ export default function CorrelationTerminal() {
               <Tip width={260} text={t('CORRELATION_MATRIX_TIP')}>{t('CORRELATION_MATRIX_LABEL')}</Tip>
               {/* ONE short line (#1185, rule 25): the scale line that sat here repeated the legend under the grid; the tip above still gives the +1 / -1 scale. */}
             </div>
-            <div className="corr-grid-outer">
-            <div className="corr-grid-wrap" role="region" tabIndex={0} aria-label={t('CORRELATION_MATRIX_LABEL')}>
+            <div className={`corr-grid-outer${gridMore ? ' more' : ''}`}>
+            <div className="corr-grid-wrap" ref={gridRef} role="region" tabIndex={0} aria-label={t('CORRELATION_MATRIX_LABEL')}>
               <div
                 className="corr-grid"
                 style={{ gridTemplateColumns: `40px repeat(${COINS.length}, 1fr)`, minWidth: 40 + COINS.length * 34 }}
