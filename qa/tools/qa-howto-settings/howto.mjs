@@ -134,7 +134,7 @@ async function j1510b(browser) {
   const chip = p1.locator('button', { hasText: /^4h$/ }).first(); await chip.scrollIntoViewIfNeeded().catch(() => {}); await chip.click();
   const gotErr = await waitToast(p1, "Couldn't save", 25_000); const errAtNode = Date.now();
   const p2 = await ctx.newPage(); await p2.goto(B.base + '/settings', { waitUntil: 'load', timeout: 120_000 }); await settle(p2); await p2.waitForTimeout(1500);
-  const so = p2.locator('button.st-signout-btn'); await so.scrollIntoViewIfNeeded().catch(() => {}); await so.click();
+  const so = (await p2.locator('[data-testid="sign-out"]').count()) > 0 ? p2.locator('[data-testid="sign-out"]') : p2.locator('button.st-signout-btn').first(); if (/delete|удал|삭제|删除|حذف/i.test((await so.innerText().catch(() => '')) || '')) throw new Error('the sign-out lookup found a Delete button: refusing to press it'); await so.scrollIntoViewIfNeeded().catch(() => {}); await so.click();
   await p2.waitForURL(/\/login/, { timeout: 15_000 }).catch(() => {});
   await p1.bringToFront(); await p1.waitForTimeout(2000);
   const p1State = await p1.evaluate((k) => ({ url: location.pathname, tokenInStorage: !!localStorage.getItem(k), emailShown: document.body.innerText.includes('qa-synthetic@example.invalid'), toast: document.querySelector('.st-save-toast')?.textContent ?? null }), KEY);
@@ -335,7 +335,7 @@ async function j1516b5(browser, variant) {
   let signOut = null;
   if (variant === 'full') {
     await p2.goto(B.base + '/settings', { waitUntil: 'load', timeout: 120_000 }); await settle(p2); await p2.waitForTimeout(1000);
-    const so = p2.locator('button.st-signout-btn'); await so.scrollIntoViewIfNeeded().catch(() => {}); await so.click();
+    const so = (await p2.locator('[data-testid="sign-out"]').count()) > 0 ? p2.locator('[data-testid="sign-out"]') : p2.locator('button.st-signout-btn').first(); if (/delete|удал|삭제|删除|حذف/i.test((await so.innerText().catch(() => '')) || '')) throw new Error('the sign-out lookup found a Delete button: refusing to press it'); await so.scrollIntoViewIfNeeded().catch(() => {}); await so.click();
     await p2.waitForURL(/\/login/, { timeout: 15_000 }).catch(() => {}); await p2.waitForTimeout(1500);
     signOut = { p2Url: p2.url().replace(B.base, ''), p1Url: await p1.evaluate(() => location.pathname), p1Tg: await p1.evaluate(TG) };
   } else { await p2.goto(B.base + '/about', { waitUntil: 'load', timeout: 120_000 }).catch(() => {}); await p2.waitForTimeout(1000); }
