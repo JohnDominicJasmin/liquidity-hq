@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS, type StrategyCondition } from '@/lib/useEMAStrategy';
 import { CoinId, useMarket } from '@/lib/marketStore';
-import { currencyPrefix } from '@/lib/coins';
+import { arenaPriceUnit, currencyPrefix } from '@/lib/coins';
 import { ROUND_TRIP_COST_PCT, TAKER_FEE_PCT, SLIPPAGE_PCT } from '@/lib/backtestEngine';
 import { SkeletonBar } from '@/components/Skeleton';
 import { activatable } from '@/lib/activatable';
@@ -180,7 +180,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   /* THE ENTRY ONLY WHILE THE PRICE IS IN THE ZONE (row 241 C3, PM 2026-12-28). The setup is judged on the last closed candle; the live price usually leaves the
      zone between the 9 and 20 EMA before the next close. The Entry goes once the live price is more than 0.1 ATR outside the zone, and comes back only when the
      price is back inside it, so it does not flicker at the edge. No timer: the page and a reload agree. */
-  const livePx = coin ? (store.coins[coin]?.price ?? null) : null;
+  /* The store's price is per token; the ribbon's EMAs are in the Arena's unit (x1000 for 1000PEPE and its kin, lib/coins.ts arenaPriceUnit), as on the page. */
+  const livePx = coin && store.coins[coin]?.price != null ? store.coins[coin]!.price * arenaPriceUnit(coin) : null;
   const zoneLo = signal.ema9_4h != null && signal.ema20_4h != null ? Math.min(signal.ema9_4h, signal.ema20_4h) : null;
   const zoneHi = signal.ema9_4h != null && signal.ema20_4h != null ? Math.max(signal.ema9_4h, signal.ema20_4h) : null;
   const entryShownNext = !isSetup || livePx == null || zoneLo == null || zoneHi == null ? true
