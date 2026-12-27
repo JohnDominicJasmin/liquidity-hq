@@ -1,7 +1,7 @@
 /* The sweep's rule for a refused market read (PM, 27 Dec): qa/e2e/_upstreamBlip.ts. A 502 or 503 on /api/market/klines or /api/proxy passes only when the same read answered 200 later on the page, or as the one allowed unanswered refusal per page; every other refusal, and a 502 on any other route, is a finding. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeMarketRefusals, readKey } from '../qa/e2e/_upstreamBlip.ts';
+import { judgeMarketRefusals, readKey, loadTouchedBybitWindow } from '../qa/e2e/_upstreamBlip.ts';
 
 const K = (extra = '') => `/api/market/klines?source=bybit&symbol=BTCUSDT&interval=15&limit=121${extra}`;
 
@@ -40,4 +40,15 @@ test('U7. the market proxy counts like klines; a 200 and other statuses (404, 50
 test('U8. readKey drops only time values and sorts the rest', () => {
   assert.equal(readKey('/api/market/klines?b=2&a=1&end=5&startTime=3&_=9'), '/api/market/klines?a=1&b=2');
   assert.notEqual(readKey(K()), readKey(K().replace('interval=15', 'interval=60')));
+});
+test('U9. a load that overlaps the 75 seconds after :00, :15, :30 or :45 UTC is reloaded once; a load outside them is not', () => {
+  const at = (hh: number, mm: number, ss: number) => Date.UTC(2026, 11, 27, hh, mm, ss);
+  assert.equal(loadTouchedBybitWindow(at(11, 0, 20), at(11, 0, 36)), true, 'the live load of 27 Dec: 11:00:20 to 11:00:36');
+  assert.equal(loadTouchedBybitWindow(at(10, 59, 50), at(11, 0, 10)), true, 'a load that spans the boundary');
+  assert.equal(loadTouchedBybitWindow(at(11, 14, 55), at(11, 15, 12)), true, 'the :15 boundary');
+  assert.equal(loadTouchedBybitWindow(at(11, 37, 0), at(11, 37, 20)), false, 'in the middle of a quarter');
+  assert.equal(loadTouchedBybitWindow(at(11, 2, 0), at(11, 2, 20)), false, 'two minutes after the boundary');
+  assert.equal(loadTouchedBybitWindow(at(11, 44, 30), at(11, 44, 50)), false, 'half a minute before :45');
+  assert.equal(loadTouchedBybitWindow(at(11, 46, 20), at(11, 46, 40)), false, 'starts 80 s after :45: outside the 75 s');
+  assert.equal(loadTouchedBybitWindow(at(11, 46, 10), at(11, 46, 40)), true, 'starts 70 s after :45: still inside');
 });

@@ -27,3 +27,11 @@ export function judgeMarketRefusals(reads: readonly MarketRead[]): { accepted: s
   });
   return { accepted, findings };
 }
+
+/** Bybit refuses the server in the seconds after :00, :15, :30 and :45 UTC (its known refusal at the full and quarter hour; PM, 27 Dec). A page load that overlaps the 75 seconds after such a boundary, and shows refusals, is loaded once more after 30 s; only what is still refused then is a finding. */
+export const BYBIT_WINDOW_MS = 75_000;
+export function loadTouchedBybitWindow(startMs: number, endMs: number): boolean {
+  const QUARTER = 900_000; const firstBoundary = Math.floor(startMs / QUARTER) * QUARTER;   // the boundary at or before the start (its window may still be running)
+  for (let b = firstBoundary; b <= endMs; b += QUARTER) if (startMs <= b + BYBIT_WINDOW_MS && endMs >= b) return true;
+  return false;
+}

@@ -21,7 +21,7 @@
 import { outletNames, isOutletLine } from './_outletLine';
 import { consoleLeftOver } from './_sweepConsole';
 import { expect, type Browser, type BrowserContext, type Page, type APIRequestContext } from '@playwright/test';
-import { judgeMarketRefusals, type MarketRead } from './_upstreamBlip';
+import { judgeMarketRefusals, loadTouchedBybitWindow, type MarketRead } from './_upstreamBlip';
 
 /** The sweep runs only where it is meant to: against a deployed site (E2E_BASE_URL), in the local-database workflow (its name is in GITHUB_WORKFLOW), or when asked (SWEEP_RUN=1). In the default suite every sweep file skips. */
 export const SWEEP_ON = !!process.env.E2E_BASE_URL || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.SWEEP_RUN === '1';
@@ -93,8 +93,19 @@ export async function measure(page: Page, lang: string): Promise<Measured> {
   }, lang);
 }
 
+/** ONE LOAD OF A PAGE, and what refusals of the market routes it saw (PM, 27 Dec: Bybit refuses the server in the seconds after :00, :15, :30 and :45, so a load that fell into that window and shows refusals is loaded once more after 30 s) */
 async function sweepPage(page: Page, request: APIRequestContext, path: string, ctx: { who: string; lang: string }): Promise<string[]> {
-  lastFailedResponses = [];
+  const first = await sweepPageOnce(page, request, path, ctx);
+  if (first.refused.length && loadTouchedBybitWindow(first.t0, first.t1)) {
+    console.log(`[SWEEP] ${ctx.who} ${path}: the first load (${new Date(first.t0).toISOString().slice(11, 19)} to ${new Date(first.t1).toISOString().slice(11, 19)}Z) fell into the seconds after a quarter hour and shows refusals; first load: ${first.refused.join(" | ")}${first.found.length ? ` ; its other findings: ${first.found.join(" ; ")}` : ""}. Loading once more after 30 s.`);
+    await page.waitForTimeout(30_000);
+    return (await sweepPageOnce(page, request, path, ctx)).found;
+  }
+  return first.found;
+}
+
+async function sweepPageOnce(page: Page, request: APIRequestContext, path: string, ctx: { who: string; lang: string }): Promise<{ found: string[]; refused: string[]; t0: number; t1: number }> {
+  lastFailedResponses = []; const t0 = Date.now(); let refused: string[] = [];
   const found: string[] = []; const consoleErr: string[] = []; const failed: string[] = []; const o = origin();
   const onCon = (m: { type(): string; text(): string }) => { if (m.type() === 'error') consoleErr.push(m.text().slice(0, 120)); };
   const onErr = (e: Error) => consoleErr.push(`PAGEERROR ${String(e.message).slice(0, 120)}`);
@@ -115,7 +126,7 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     lastFailedResponses = [...new Set([...failed, ...foreign])].slice(0, 8);
     /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
     /* an exchange refusing ONE market read is an upstream refusal the app covers with its later try (#3635); a refusal is accepted only when the same read answered 200 later on this page, or as the one allowed unanswered refusal per page (qa/e2e/_upstreamBlip.ts, unit-tested); the rest stays a finding. The accepted ones are printed. */
-    const blip = judgeMarketRefusals(reads); if (blip.accepted.length) console.log(`[SWEEP] ${ctx.who} ${path}: accepted upstream refusals: ${blip.accepted.join(" | ")}`);
+    const blip = judgeMarketRefusals(reads); refused = [...blip.accepted, ...blip.findings]; if (blip.accepted.length) console.log(`[SWEEP] ${ctx.who} ${path}: accepted upstream refusals: ${blip.accepted.join(" | ")}`);
     const isMarketRefusal = (f: string) => /^(502|503) \/api\/(market\/klines|proxy)(\?|$)/.test(f);
     const unexpected = [...failed.filter((f) => !expectedOnRunner(f) && !isMarketRefusal(f)), ...blip.findings]; const explained = failed.length - failed.filter((f) => !expectedOnRunner(f) && !isMarketRefusal(f)).length - blip.findings.length;
     const consoleLeft = consoleLeftOver(consoleErr, { path, runnerLocalBuild: RUNNER, foreign, explainedFailures: explained });   // the rule and its two exceptions live in _sweepConsole.ts (unit-tested)
@@ -137,7 +148,7 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     if (broken.length) found.push(`links that do not answer: ${broken.slice(0, 3).join(', ')}`);
   } catch (e) { found.push(`the visit failed: ${String((e as Error).message).slice(0, 120)}`); }
   finally { page.off('console', onCon); page.off('pageerror', onErr); page.off('requestfailed', onFail); page.off('response', onResp); }
-  return found;
+  return { found, refused, t0, t1: Date.now() };
 }
 
 /** a learn term's address, found on the /learn page itself */
