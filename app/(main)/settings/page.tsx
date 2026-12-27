@@ -684,9 +684,13 @@ export default function SettingsPage() {
 
         <DownloadMyData />
 
+        {/* THE FIVE ACCOUNT AND SUBSCRIPTION BUTTONS ARE PLAIN (owner, 27 Dec): one neutral style, no yellow and no red, same size, place and
+            corners as before (.st-plain-btn; the old colour classes are kept for the buttons elsewhere that still use them). Where the old class gave a
+            10 px top margin, the margin is now written here so nothing moves. */}
         <button
-          className="st-signout-btn"
+          className="st-plain-btn"
           disabled={signingOut}
+          style={{ marginTop: 10 }}
           onClick={async () => {
             if (signingOut) return;
             setSigningOut(true);
@@ -713,19 +717,19 @@ export default function SettingsPage() {
         <div style={{ marginTop: 12 }}>
           {signOutAllError && <div className="login-error" role="alert" data-testid="login-error">{signOutAllError}</div>}
           {!confirmAll ? (
-            <button type="button" className="st-signout-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44 }} onClick={() => setConfirmAll(true)}>
+            <button type="button" className="st-plain-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44, marginTop: 10 }} onClick={() => setConfirmAll(true)}>
               {t('SETTINGS_SIGN_OUT_ALL_BUTTON')}
             </button>
           ) : (
             <div role="group" aria-label={t('SETTINGS_SIGN_OUT_ALL_BUTTON')} data-testid="sign-out-all-confirm">
               <div className="st-desc" style={{ marginBottom: 8 }}>{t('SETTINGS_SIGN_OUT_ALL_CONFIRM')}</div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button type="button" className="st-save-btn" disabled={signingOut} onClick={() => setConfirmAll(false)}>{t('SETTINGS_SIGN_OUT_ALL_CANCEL')}</button>
+                <button type="button" className="st-plain-btn" disabled={signingOut} onClick={() => setConfirmAll(false)}>{t('SETTINGS_SIGN_OUT_ALL_CANCEL')}</button>
                 <button
                   type="button"
-                  className="st-signout-btn"
+                  className="st-plain-btn"
                   disabled={signingOut}
-                  style={{ minHeight: 44 }}
+                  style={{ minHeight: 44, marginTop: 10 }}
                   onClick={async () => {
                     if (signingOut) return;
                     setSigningOut(true);
@@ -788,7 +792,7 @@ export default function SettingsPage() {
                     {t('SETTINGS_SUB_PAID_UNTIL', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
-                <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>
+                <a className="st-plain-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>
                   {t('SETTINGS_SUB_MANAGE_ON_WHOP')}
                 </a>
                 <div className="st-desc" style={{ marginTop: 6 }}>{t('SETTINGS_SUB_CANCEL_KEEPS_ACCESS')}</div>

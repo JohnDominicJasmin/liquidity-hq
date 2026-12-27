@@ -81,10 +81,10 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
         {testMode && <div className="st-desc" style={{ marginTop: 4, marginBottom: 0 }}>{TEST_MODE_NOTE}</div>}
         {!stopped && (
           <>
-            <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="st-save-btn" aria-label={t('PAYMENT_FAILED_LINK_LABEL')} style={{ marginTop: 8, display: 'inline-block' }}>
+            <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="st-plain-btn" aria-label={t('PAYMENT_FAILED_LINK_LABEL')} style={{ marginTop: 8, display: 'inline-block' }}>
               {t('PAYMENT_FAILED_LINK')}
             </a>
-            <button type="button" className="st-signout-btn" disabled={busy} onClick={() => { setFailed(false); setAsking(true); }} style={{ marginTop: 8 }}>
+            <button type="button" className="st-plain-btn" disabled={busy} onClick={() => { setFailed(false); setAsking(true); }} style={{ marginTop: 8 }}>
               {t('SETTINGS_SUB_CANCEL_BUTTON')}
             </button>
           </>
@@ -118,11 +118,11 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
       {!cancelled && isMonthlyPlan(plan) && !paid && <SwitchToYearly untilDate={untilDate} />}
 
       {cancelled ? (
-        <button type="button" className="st-save-btn" disabled={busy} onClick={() => { void send(true); }} style={{ marginTop: 8 }}>
+        <button type="button" className="st-plain-btn" disabled={busy} onClick={() => { void send(true); }} style={{ marginTop: 8 }}>
           {t('SETTINGS_SUB_RESUME')}
         </button>
       ) : (
-        <button type="button" className="st-signout-btn" disabled={busy} onClick={() => { setFailed(false); setAsking(true); }}>
+        <button type="button" className="st-plain-btn" disabled={busy} onClick={() => { setFailed(false); setAsking(true); }} style={{ marginTop: 10 }}>
           {t('SETTINGS_SUB_CANCEL_BUTTON')}
         </button>
       )}

@@ -47,7 +47,7 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
   const returnUrl = `${window.location.origin}/settings?checkout=yearly`;
   return (
     <>
-      <button type="button" className="st-save-btn" style={{ marginTop: 8 }} onClick={() => { setOpen(true); void ask(); }}>{t('SWITCH_YEARLY_BUTTON')}</button>
+      <button type="button" className="st-plain-btn" style={{ marginTop: 8 }} onClick={() => { setOpen(true); void ask(); }}>{t('SWITCH_YEARLY_BUTTON')}</button>
       {/* Step 1: Keep monthly is the safe choice (left, first focus), Continue to payment the primary action (not destructive, so not red). Step 2 is the checkout in the same sheet.
           Continue waits for the server's yearly price, so the sentence above it always names the price that will be charged. */}
       <DialogShell open={open} title={t('SWITCH_YEARLY_TITLE')} tone="primary" hideActions={step === 'pay' || !ready}

@@ -4500,6 +4500,19 @@ body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bot
 }
 .st-signout-btn:hover { background: rgba(248,113,113,0.18); }
 
+/* PLAIN SETTINGS BUTTON (owner, 27 Dec): the Account card's Download my data, Sign out and Sign out of all devices and the Subscription card's
+   Switch to yearly, Cancel subscription and the buttons that take their place (confirm steps, Resume, the payment link). One neutral style, no
+   yellow and no red, from the theme's own tokens, so light mode works too. Same size and corners as .st-save-btn / .st-signout-btn; their top
+   margin is written on the element. The two old classes stay as they were for the buttons elsewhere that use them. */
+.st-plain-btn {
+  min-height: 44px; padding: 8px 16px; border-radius: 8px;
+  background: transparent; border: 1px solid var(--bdr2);
+  color: var(--txt); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
+}
+.st-plain-btn:hover { background: var(--bg3); }
+.st-plain-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-plain-btn:disabled { color: var(--txt3); cursor: not-allowed; }
+
 /* Telegram status */
 .st-tg-status { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); color: var(--txt); font-weight: 600; }
 .st-tg-dot    { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
