@@ -1388,6 +1388,7 @@ jobs:
           # The payment proof (whop-2962-proof) signs practice webhooks with this secret and reads the mail the stand-in sender (qa/server-intercept.mjs) would have sent; without the
           # stand-in the spec used to see "0 mails" and read like a product fault. It now stops with the missing premise named.
           QA_MAIL_STANDIN: '1'
+          BREVO_API_KEY: qa-standin-key-not-real
           BREVO_SENDER_EMAIL: qa-sender@example.test
           WHOP_WEBHOOK_SECRET: ws_qa_practice_secret_not_real
           WHOP_PLAN_ID_MONTHLY: plan_QA_MONTHLY

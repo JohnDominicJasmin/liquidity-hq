@@ -36,6 +36,7 @@ test('142y and 142ae: signed practice webhooks, a stood-in mail sender, once and
   /* THE PREMISE, NAMED: the practice webhook is signed with the runner's practice secret and the mail goes to the stand-in sender; a runner without them used to give "0 mails" and read like a product fault. */
   expect(process.env.QA_MAIL_STANDIN, 'premise: the runner build must be started with QA_MAIL_STANDIN=1 (ci.yml / local-db-e2e.yml set it)').toBe('1');
   expect(process.env.WHOP_WEBHOOK_SECRET, 'premise: the runner build must hold the practice webhook secret').toBe(SECRET);
+  expect(process.env.BREVO_API_KEY, 'premise: the runner build must hold a mail key (the stand-in answers instead of Brevo only when a key is set)').toBeTruthy();
   const ids = { payY: `pay_QA_142y_${stamp}`, memY: `mem_QA_142y_${stamp}`, payA1: `pay_QA_142ae_1_${stamp}`, payA2: `pay_QA_142ae_2_${stamp}`, memA: `mem_QA_142ae_${stamp}` };
   const t0 = Date.now() - 1000;
   const send = async (body: string, id: string) => { const r = await request.post('/api/whop/webhook', { headers: headers(body, id), data: body }); return { status: r.status(), json: (await r.json().catch(() => ({}))) as Record<string, unknown> }; };
