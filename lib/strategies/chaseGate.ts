@@ -1,5 +1,5 @@
 import type { LabelKey } from '../labelKeys.ts';
-import { CHASE_LIMIT_ATR, chaseMoveAtr } from '../chaseGuard.ts';
+import { CHASE_LIMIT_ATR, chaseMoveAtr, isLateMove } from '../chaseGuard.ts';
 import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 
 /* NO CHASED SIGNAL, FOR EVERY STRATEGY (owner via PM, 2026-12-26; the check is lib/chaseGuard.ts). Wrapped around each detector in the registry
@@ -35,7 +35,8 @@ export function chaseChecked(def: Pick<StrategyDef, 'id'>, r: StrategyResult, ca
     while (i >= 0 && candles[i].time > ts) i--;
     if (i < 0 || candles[i].time !== ts) return false;
     const move = chaseMoveAtr(candles, i, dir);
-    return move != null && move > strategyChaseLimit(def.id);
+    /* Row 239: a late call (lib/chaseGuard.ts isLateMove) is skipped the same way and says the same thing. */
+    return (move != null && move > strategyChaseLimit(def.id)) || isLateMove(candles, i, dir);
   };
   /* A CALL THAT "ENDED" WAS A CALL (VWAP reclaim's "Buy ended", which names its signal candle in `endedAt`): when that call was a skipped one, the reader never
      saw it, so the plain wait reason stands instead. */

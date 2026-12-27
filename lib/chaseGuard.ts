@@ -28,9 +28,33 @@ export function chaseMoveAtr(candles: readonly OHLCV[], i: number, dir: 'long' |
   return (dir === 'long' ? close - ext : ext - close) / a;
 }
 
-/** True when the signal at `i` is chased: the move into it is more than `limitAtr` ATR. */
+/* A LATE SIGNAL, SKIPPED THE SAME WAY (row 239, PM 2026-12-28). The 12-candle rule above misses a
+   move that ran for longer: a Buy that closes at the very top of a long climb. LATE is a Buy whose close is in the top LATE_OUTER of the last LATE_WINDOW
+   candles' range AND at least LATE_RUN_ATR ATR(14) above that range's low (a Sell mirrors it), the ATR taken at the candle just before those candles, so the
+   run cannot inflate its own yardstick. It applies on every time frame, like the 12-candle rule. One number decides it: LATE_RUN_ATR. Too little history
+   to measure: the signal is kept. */
+export const LATE_WINDOW = 50;
+export const LATE_OUTER = 0.1;
+export const LATE_RUN_ATR = 4;
+
+/** True when the signal at `i` closes at the far end of a long run (row 239). Reads only the signal candle and the candles before it. */
+export function isLateMove(candles: readonly OHLCV[], i: number, dir: 'long' | 'short', atr?: readonly number[]): boolean {
+  const start = i - LATE_WINDOW + 1, atrAt = start - 1;
+  if (i < 0 || i >= candles.length || atrAt < CHASE_ATR_PERIOD) return false;
+  const a = (atr ?? atrArr(candles.slice(0, atrAt + 1) as OHLCV[], CHASE_ATR_PERIOD))[atrAt];
+  if (!(a > 0)) return false;
+  let hi = -Infinity, lo = Infinity;
+  for (let j = start; j <= i; j++) { hi = Math.max(hi, candles[j].high); lo = Math.min(lo, candles[j].low); }
+  const range = hi - lo, close = candles[i].close;
+  if (!(range > 0) || !Number.isFinite(close)) return false;
+  return dir === 'long'
+    ? close >= hi - LATE_OUTER * range && (close - lo) / a >= LATE_RUN_ATR
+    : close <= lo + LATE_OUTER * range && (hi - close) / a >= LATE_RUN_ATR;
+}
+
+/** True when the signal at `i` is chased: the move into it is more than `limitAtr` ATR over the last 12 candles, or it is late (isLateMove). */
 export function isChased(candles: readonly OHLCV[], i: number, dir: 'long' | 'short', limitAtr: number, atr?: readonly number[]): boolean {
   if (!Number.isFinite(limitAtr)) return false;
   const m = chaseMoveAtr(candles, i, dir, atr);
-  return m != null && m > limitAtr;
+  return (m != null && m > limitAtr) || isLateMove(candles, i, dir, atr);
 }
