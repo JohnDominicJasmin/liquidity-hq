@@ -1230,7 +1230,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const loadGenRef     = useRef(0);
   /* A LONE LIVE CANDLE ON A FAILED FIRST LOAD (PM, 2026-11-20, QA's failing-text-2731 C2): the websocket handlers below called `callback(bar)` on every frame with no regard for the history, so when every kline request failed the chart still drew the one live bar next to the "Couldn't load price history" line. A live frame is now used only once the history of THIS load generation has been delivered (deliveredGenRef === loadGenRef; before that the frame is dropped, the next one a second later is used), and never over an empty chart whose history failed (historyFailedRef, kept in step with the failure state by markHistoryFailed). A refresh that fails but keeps the last good candles is unchanged (the chart still has bars); a legitimately empty history (nothing failed) still lets the first live frame start the chart. */
   const historyFailedRef = useRef(false);
-  const markHistoryFailed = (v: boolean) => { historyFailedRef.current = v; setHistoryFailed(v); if (v) setLoadingTf(null); };   // the failure line and "Loading…" are never shown together
+  const markHistoryFailed = (v: boolean) => { historyFailedRef.current = v; setHistoryFailed(v); };
   /* The "couldn't load" line below is on screen: tell us (lib/shownErrors.ts). */
   useEffect(() => { if (historyFailed) reportShownError('chart', 'CHART_HISTORY_FAILED', { coin: coin.toLowerCase() }); }, [historyFailed, coin]);
   const liveFrameAllowed = (): boolean =>
@@ -4986,7 +4986,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         }} />
         {/* While a new timeframe loads the chart still holds the previous one's candles (klinecharts keeps the list until the load calls back),
             so say which timeframe is loading. Text only, theme tokens, no layout change; gone the moment the load lands or fails (#1572). */}
-        {loadingTf && (
+        {/* Never beside the failure line (#3668, PM): while a failure is shown, "Loading…" is not. */}
+        {loadingTf && !historyFailed && (
           <div
             role="status"
             aria-live="polite"
