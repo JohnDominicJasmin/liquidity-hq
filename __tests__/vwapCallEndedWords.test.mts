@@ -35,7 +35,9 @@ const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url)
 const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
 const BUY_ENDED = 'Buy ended: price closed back below VWAP.';
 const SELL_ENDED = 'Sell ended: price closed back above VWAP.';
-const GENERIC = 'No fresh VWAP cross. Needs 1h or finer, 6+ candles into the UTC day.';
+/* #3671 (row 241): the default wait sentence says only what applies. "Needs 1h or finer" is gone (the strategy is offered on every time frame it works on); "Needs 6+ candles into the UTC day" shows only in the first candles of the day (params.earlyDay). */
+const GENERIC = 'No fresh VWAP cross.';
+const EARLY = 'No fresh VWAP cross. Needs 6+ candles into the UTC day.';
 
 type Bar = { time: number; open: number; high: number; low: number; close: number; volume: number };
 const TF = 900_000, DAY = 86_400_000, DAY0 = Date.UTC(2026, 11, 24, 0, 0, 0), DAY1 = DAY0 + DAY;
@@ -66,7 +68,7 @@ const BUY_L = levelOf(BUY_DAY), SELL_L = levelOf(SELL_DAY);
 const words = (r: Result) => ({ verdict: r.verdict, text: card(r), endedBuy: r.params.endedBuy === true, endedSell: r.params.endedSell === true });
 const isBuyEnded = (r: Result) => { const w = words(r); assert.equal(w.verdict, 'wait'); assert.equal(w.text, BUY_ENDED); assert.ok(w.endedBuy && !w.endedSell); };
 const isSellEnded = (r: Result) => { const w = words(r); assert.equal(w.verdict, 'wait'); assert.equal(w.text, SELL_ENDED); assert.ok(w.endedSell && !w.endedBuy); };
-const isGeneric = (r: Result, why = '') => { const w = words(r); assert.equal(w.verdict, 'wait', why); assert.equal(w.text, GENERIC, `${why}: words where there should be none`); assert.ok(!w.endedBuy && !w.endedSell, why); };
+const isGeneric = (r: Result, why = '', early = false) => { const w = words(r); assert.equal(w.verdict, 'wait', why); assert.equal(w.text, early ? EARLY : GENERIC, `${why}: words where there should be none (${early ? 'the early-day sentence' : 'the default sentence'})`); assert.ok(!w.endedBuy && !w.endedSell, why); assert.equal(r.params.earlyDay === true, early, `${why}: earlyDay only in the first candles of the day`); };
 
 test('W1. BUY ended: the next candle closes below the call\'s level: WAIT with "Buy ended: price closed back below VWAP.", the line still drawn, no marker, no level', () => {
   const r = runDays(day0([...BUY_DAY, 100]));
@@ -113,7 +115,7 @@ test('W4. a newer call replaces them; the most recent signal decides; a newer ca
 test('W5. no call before, no words: no signal, short runs, the first six candles, a close under that is not a signal', () => {
   isGeneric(runDays(day0([100, 99, 101, 98, 102, 97, 103, 96, 104, 95])), 'a day that crosses without a run of three');
   isGeneric(runDays(day0([100, 101, 102, 103, 104, 105, 106, 107])), 'a day above the VWAP all day');
-  isGeneric(runDays(day0([110, 108, 106, 104, 103])), 'the first five candles');
+  isGeneric(runDays(day0([110, 108, 106, 104, 103])), 'the first five candles', true);
   /* the first six candles: the strategy waits for its sixth candle; whatever the candles did, no words */
   isGeneric(runDays(day0([110, 108, 106, 104, 103, 102])), 'six candles, no reclaim yet');
   /* a close below the VWAP after only two closes above is no signal, so nothing to end */
@@ -135,7 +137,7 @@ test('W7. the UTC day ends them: the next day shows no words, whatever ended the
   const evening = [...BUY_DAY, ...Array.from({ length: 80 }, () => 100)];
   isBuyEnded(runDays(day0(evening)));
   const next = (closes: number[]) => detectVwapReclaim([...prev, ...day0(evening), ...dayOf(DAY1, closes)], ctx);
-  for (const n of [1, 3, 5, 6, 7, 9]) isGeneric(next(Array.from({ length: n }, (_, i) => 100 + (i % 2))), `next day, ${n} candles`);
+  for (const n of [1, 3, 5, 6, 7, 9]) isGeneric(next(Array.from({ length: n }, (_, i) => 100 + (i % 2))), `next day, ${n} candles`, n < 6);
   /* the next day's own ended call says its own words */
   const own = [110, 108, 106, 104, 103, 102, 125, 100];
   isBuyEnded(next(own)); isSellEnded(detectVwapReclaim([...prev, ...day0(evening), ...dayOf(DAY1, [110, 112, 114, 116, 117, 118, 95, 130])], ctx));
@@ -187,6 +189,21 @@ test('X1. card = AI read = replay: at every candle of seven sequences the senten
     }
   }
   assert.ok(seenWords >= 20, `CONTROL: the sequences showed the words only ${seenWords} times`);
+});
+
+test('W10. the early-day variant shows only while the session has fewer than 6 closed candles (STRAT_VWAP_WAIT_EARLY); from the sixth candle the default sentence stays (#3671 row 241)', () => {
+  for (let n = 1; n <= 12; n++) {
+    const r = runDays(day0(Array.from({ length: n }, (_, i) => 100 + (i % 2)))); assert.equal(r.verdict, 'wait', `${n} candles`);
+    assert.equal(r.params.earlyDay === true, n < 6, `${n} candles: earlyDay is true exactly below 6 candles`); assert.equal(words(r).text, n < 6 ? EARLY : GENERIC, `${n} candles`);
+  }
+  assert.equal(VWAP_RECLAIM.reasonKeyFor!(runDays(day0([100, 101])) as never), 'STRAT_VWAP_WAIT_EARLY'); assert.equal(VWAP_RECLAIM.reasonKeyFor!(runDays(day0([100, 101, 100, 101, 100, 101, 100])) as never), null, 'past six candles the key is the default (none)');
+  /* an ended call is never replaced by the early-day words */
+  isBuyEnded(runDays(day0([...BUY_DAY, 100])));
+});
+test('X2b. the early-day words exist: key registered, English default as written, five locales for PROD and DEV in migration 20261228b; the default wait sentence no longer names the time frame', () => {
+  assert.ok(read('lib/labelKeys.ts').includes("'STRAT_VWAP_WAIT_EARLY'"), 'not registered'); assert.equal(EN.STRAT_VWAP_WAIT_EARLY, EARLY); assert.equal(EN.STRAT_VWAP_WAIT, GENERIC, 'the default wait sentence');
+  const sql = read('supabase/migrations/20261228b_labels_arena_calls.sql'); const prod = sql.slice(sql.indexOf('===== PROD ====='), sql.indexOf('===== DEV =====')), dev = sql.slice(sql.indexOf('===== DEV ====='));
+  for (const k of ['STRAT_VWAP_WAIT_EARLY', 'STRAT_VWAP_WAIT']) for (const [name, block] of [['PROD', prod], ['DEV', dev]] as const) for (const loc of ['en', 'ko', 'zh', 'ru', 'ar']) assert.ok(new RegExp(`\\('${k}','${loc}','[^']+'\\)`).test(block), `${name}: ${k} has no ${loc} row`);
 });
 
 test('X2. the words exist: both keys in labelKeys, the English defaults and the critical split, with the PM\'s sentences', () => {

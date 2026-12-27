@@ -51,18 +51,29 @@ function moveRef(c: OHLCV[], k: number, dir: 'long' | 'short'): number | null {
   let ext = dir === 'long' ? Infinity : -Infinity; for (let j = k - 11; j <= k; j++) ext = dir === 'long' ? Math.min(ext, c[j].low) : Math.max(ext, c[j].high);
   return (dir === 'long' ? c[k].close - ext : ext - c[k].close) / a;
 }
+/** #3671 (row 239), from its words, written here and not by calling the app: LATE = the close sits in the outer tenth of the range of the last 50 candles (the signal candle and the 49 before it) AND at least 4 ATR(14) from that range's other end; the ATR is taken at the candle just before those 50; too little history to take it: kept. */
+function lateRef(c: OHLCV[], k: number, dir: 'long' | 'short'): boolean {
+  const atrAt = k - 50; if (atrAt < 14) return false;
+  const tr: number[] = []; for (let i = 0; i <= atrAt; i++) tr.push(i === 0 ? c[0].high - c[0].low : Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)));
+  let a = 0; for (let i = 0; i < 14; i++) a += tr[i]; a /= 14; for (let i = 14; i <= atrAt; i++) a = (a * 13 + tr[i]) / 14;
+  let hi = -Infinity, lo = Infinity; for (let j = k - 49; j <= k; j++) { hi = Math.max(hi, c[j].high); lo = Math.min(lo, c[j].low); }
+  const range = hi - lo; if (!(range > 0) || !(a > 0)) return false;
+  return dir === 'long' ? c[k].close >= hi - 0.1 * range && (c[k].close - lo) / a >= 4 : c[k].close <= lo + 0.1 * range && (hi - c[k].close) / a >= 4;
+}
 const keyOf = (s: { dir: string; timestamp: number; index: number; pending: boolean }) => `${s.dir}:${s.timestamp}:${s.index}:${s.pending}`;
 
-test('C1. the ribbon: marks with the rule = old marks minus the chased ones, on 5m, 15m, 1h and 4h', () => {
+/* #3671: "chased" now also means LATE (the far end of a long run, lateRef). The old marks (4th argument Infinity) carry neither rule. */
+test('C1. the ribbon: marks with the rule = old marks minus the chased ones (12-candle rule or late), on 5m, 15m, 1h and 4h', () => {
   assert.equal(CHASE_LIMIT_ATR, 3); for (const tf of Object.keys(TF_MS)) assert.equal(ribbonChaseLimit(tf), 3, `the ribbon's limit on ${tf}`);
-  const seen = { chased: 0, kept: 0, perTf: {} as Record<string, number> };
+  const seen = { chased: 0, kept: 0, lateOnly: 0, perTf: {} as Record<string, number> };
   for (const tf of Object.keys(TF_MS)) {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const c = series(seed * 97 + tf.length, TF_MS[tf]);
       const old = detectEMASignals(c, tf, undefined, Infinity); const now = detectEMASignals(c, tf);
       for (const dir of ['long', 'short'] as const) {
         const o = dir === 'long' ? old.signalLongs : old.signalShorts; const n = dir === 'long' ? now.signalLongs : now.signalShorts;
-        const expected = o.filter((s) => { const m = moveRef(c, s.index, dir); return !(m != null && m > 3); });
+        const expected = o.filter((s) => { const m = moveRef(c, s.index, dir); return !(m != null && m > 3) && !lateRef(c, s.index, dir); });
+        seen.lateOnly += o.filter((s) => { const m = moveRef(c, s.index, dir); return !(m != null && m > 3) && lateRef(c, s.index, dir); }).length;
         seen.chased += o.length - expected.length; seen.kept += expected.length; seen.perTf[tf] = (seen.perTf[tf] ?? 0) + (o.length - expected.length);
         assert.deepEqual(n.map(keyOf), expected.map(keyOf), `${tf} seed ${seed} ${dir}: the marks are not the old marks minus the chased ones`);
         assert.deepEqual(n, expected, `${tf} seed ${seed} ${dir}: a kept mark changed (levels, fill, pending)`);
@@ -70,6 +81,7 @@ test('C1. the ribbon: marks with the rule = old marks minus the chased ones, on 
     }
   }
   assert.ok(seen.kept > 20, `CONTROL: the series hold kept marks (${seen.kept})`);
+  assert.ok(seen.lateOnly >= 1, `CONTROL (#3671): the series hold at least one mark that only the late rule drops (${seen.lateOnly}), or the late half of this cell proves nothing`);
   for (const tf of Object.keys(TF_MS)) assert.ok((seen.perTf[tf] ?? 0) > 0, `CONTROL: the ${tf} series hold at least one chased signal, or the cell proves nothing`);
 });
 

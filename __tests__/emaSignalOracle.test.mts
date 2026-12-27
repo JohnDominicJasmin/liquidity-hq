@@ -136,7 +136,7 @@ test('M3. the EMA smoothing factor 2 / (N + 1) is computed in exactly the five f
 
 /* ── the BUY/SELL signal ───────────────────────────────────────────────── */
 
-type Sig = { dir: 'long' | 'short'; armIndex: number; index: number; sl: number; tp: number; chased: boolean };
+type Sig = { dir: 'long' | 'short'; armIndex: number; index: number; sl: number; tp: number; chased: boolean; late: boolean };
 
 /** ATR(14) AT candle `at` (Wilder: the first value is the mean of the first 14 true ranges, then (previous * 13 + TR) / 14); null while fewer than 14 candles are behind it. Written here, not taken from the app. */
 function oracleAtr(c: OHLCV[], at: number): number | null {
@@ -151,6 +151,14 @@ function oracleChased(c: OHLCV[], k: number, dir: 'long' | 'short'): boolean {
   const a = oracleAtr(c, k - 12); if (a == null || !(a > 0)) return false;
   let ext = dir === 'long' ? Infinity : -Infinity; for (let j = k - 11; j <= k; j++) ext = dir === 'long' ? Math.min(ext, c[j].low) : Math.max(ext, c[j].high);
   return (dir === 'long' ? c[k].close - ext : ext - c[k].close) / a > 3;
+}
+
+/** #3671 (row 239, PM 2026-12-28), from its words: a signal is LATE when its close sits in the outer tenth of the range of the last 50 candles (the signal candle and the 49 before it) AND at least 4 ATR(14) from that range's other end; the ATR is the one taken at the candle just BEFORE those 50, so the run cannot inflate its own yardstick; too little history to take it: kept. A Sell mirrors a Buy. Only the signal candle and earlier candles are read. */
+function oracleLate(c: OHLCV[], k: number, dir: 'long' | 'short'): boolean {
+  const start = k - 49; const a = oracleAtr(c, start - 1); if (a == null || !(a > 0)) return false;
+  let hi = -Infinity, lo = Infinity; for (let j = start; j <= k; j++) { hi = Math.max(hi, c[j].high); lo = Math.min(lo, c[j].low); }
+  const range = hi - lo; if (!(range > 0)) return false;
+  return dir === 'long' ? c[k].close >= hi - 0.1 * range && (c[k].close - lo) / a >= 4 : c[k].close <= lo + 0.1 * range && (hi - c[k].close) / a >= 4;
 }
 
 /** The DEFAULT-mode rule, written from lib/strategyCore.ts's prose (see the header), on the oracle EMA. */
@@ -175,7 +183,7 @@ function oracleSignals(c: OHLCV[]): Sig[] {
         if (Number.isNaN(e50[k])) continue;
         if ((up ? cl[k] > e50[k] : cl[k] < e50[k]) && slopeOK(k, dir)) {
           const sl = up ? e50[k] * 0.995 : e50[k] * 1.005;
-          out.push({ dir, armIndex: i, index: k, sl, tp: cl[k] + (cl[k] - sl) * 2, chased: oracleChased(c, k, dir) });
+          out.push({ dir, armIndex: i, index: k, sl, tp: cl[k] + (cl[k] - sl) * 2, chased: oracleChased(c, k, dir) || oracleLate(c, k, dir), late: oracleLate(c, k, dir) });
           last = dir;
           break;
         }
@@ -186,13 +194,13 @@ function oracleSignals(c: OHLCV[]): Sig[] {
 }
 
 test('S1. detectEMASignals (DEFAULT mode) gives exactly the oracle\'s signals on 40 random series: same candles, direction, stop and target', () => {
-  let total = 0, skipped = 0;
+  let total = 0, skipped = 0, lateCount = 0;
   for (let s = 1; s <= 40; s++) {
     const c = candles(300, 1000 + s);
     const { signalLongs, signalShorts } = detectEMASignals(c, '1h', DEFAULT_FILTER_PARAMS);
     const got = [...signalLongs, ...signalShorts].sort((a, b) => a.armIndex - b.armIndex || a.index - b.index);
     const given = oracleSignals(c).sort((a, b) => a.armIndex - b.armIndex || a.index - b.index);
-    const want = given.filter((s) => !s.chased); skipped += given.length - want.length;
+    const want = given.filter((s) => !s.chased); skipped += given.length - want.length; lateCount += given.filter((g) => g.late).length;
     assert.equal(got.length, want.length, `seed ${1000 + s}: ${got.length} signals, the rule gives ${want.length}`);
     want.forEach((w, j) => {
       const g = got[j];
@@ -205,6 +213,7 @@ test('S1. detectEMASignals (DEFAULT mode) gives exactly the oracle\'s signals on
   }
   assert.ok(total >= 40, `only ${total} signals drawn over 40 series: the generator no longer exercises the rule`);
   assert.ok(skipped >= 3, `CONTROL: only ${skipped} chased signals (${total} drawn) over 40 series: the skip rule is not exercised`);
+  assert.ok(lateCount >= 1, `CONTROL (#3671): only ${lateCount} late signals over 40 series: the late rule is not exercised here`);
 });
 
 test('S2. one signal: the alert cron, the alert preview, the chart hook and the backtest all call detectEMASignals', () => {

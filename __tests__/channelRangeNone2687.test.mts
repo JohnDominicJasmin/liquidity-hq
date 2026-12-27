@@ -30,10 +30,25 @@ test('N2. range bounce: a straight ramp has no range and SAYS so; a real range k
   const r = detectRangeBounce(slopeFx('rising', 0), ctx); assert.equal(r.params.none, undefined, 'a band that exists is not "none"'); assert.ok(typeof r.params.low === 'number' && typeof r.params.high === 'number', 'the range edges are carried by the call');
   const short = detectRangeBounce(ramp(RB_MIN - 1), ctx); assert.equal(short.params.none, undefined); assert.equal(short.overlay, undefined);
 });
-test('N3. the reason key is set only for the none case, on the real definitions', () => {
-  assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(90), ctx) as never), 'STRAT_CHANNEL_WAIT_NONE'); assert.equal(RANGE.reasonKeyFor!(detectRangeBounce(ramp(90), ctx) as never), 'STRAT_RANGE_WAIT_NONE');
+/* #3671 (row 241): on 1h and slower a chart with no channel answers with the LONGER text (STRAT_CHANNEL_WAIT_NONE_SLOW, "Channels are rare on 1h and slower charts"); on 30m and faster the short one stays. The context above is 4h, so the none case reads the longer key. */
+test('N3. the reason key is set only for the none case, on the real definitions (4h: the longer text)', () => {
+  assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(90), ctx) as never), 'STRAT_CHANNEL_WAIT_NONE_SLOW'); assert.equal(RANGE.reasonKeyFor!(detectRangeBounce(ramp(90), ctx) as never), 'STRAT_RANGE_WAIT_NONE');
   assert.equal(CHANNEL.reasonKeyFor!(detectChannel(slopeFx('rising', 0.01), ctx) as never), null, 'a drawn channel has no reason line'); assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(CH_MIN - 1), ctx) as never), null);
   assert.equal(RANGE.reasonKeyFor!(detectRangeBounce(ramp(RB_MIN - 1), ctx) as never), null);
+});
+test('N3b. the longer text is chosen by the time frame, on the real definitions: 1h and slower longer, 30m and faster short; a drawn channel and too few candles have none at any time frame', () => {
+  const at = (tfMs: number) => ({ coin: 'BTC', tf: String(tfMs), tfMs }) as never; const H = 3_600_000, M = 60_000;
+  for (const [ms, key] of [[M, 'STRAT_CHANNEL_WAIT_NONE'], [5 * M, 'STRAT_CHANNEL_WAIT_NONE'], [15 * M, 'STRAT_CHANNEL_WAIT_NONE'], [30 * M, 'STRAT_CHANNEL_WAIT_NONE'], [H, 'STRAT_CHANNEL_WAIT_NONE_SLOW'], [4 * H, 'STRAT_CHANNEL_WAIT_NONE_SLOW'], [24 * H, 'STRAT_CHANNEL_WAIT_NONE_SLOW']] as const) {
+    const r = detectChannel(ramp(90), at(ms)); assert.equal(r.params.none, true, `${ms}: no channel`); assert.equal(r.params.slowTf, ms >= H ? true : undefined, `${ms}: slowTf only at 1h or more`); assert.equal(CHANNEL.reasonKeyFor!(r as never), key, `${ms}`);
+    assert.equal(CHANNEL.reasonKeyFor!(detectChannel(slopeFx('rising', 0.01), at(ms)) as never), null, `${ms}: a drawn channel has no reason line`); assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(CH_MIN - 1), at(ms)) as never), null, `${ms}: too few candles has none`);
+  }
+  assert.equal(RANGE.reasonKeyFor!(detectRangeBounce(ramp(90), at(4 * H)) as never), 'STRAT_RANGE_WAIT_NONE', 'range bounce has one text at every time frame');
+});
+test('N5b. the longer channel text: registered, English as written, five locales for PROD and DEV in migration 20261228b', () => {
+  const defaults = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>; const keys = readFileSync(new URL('../lib/labelKeys.ts', import.meta.url), 'utf8'); const sql = readFileSync(new URL('../supabase/migrations/20261228b_labels_arena_calls.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const k = 'STRAT_CHANNEL_WAIT_NONE_SLOW'; assert.ok(keys.includes(`'${k}'`), 'not registered'); assert.equal(defaults[k], 'No channel found on the last candles. Channels are rare on 1h and slower charts.');
+  const prod = sql.slice(sql.indexOf('===== PROD ====='), sql.indexOf('===== DEV =====')), dev = sql.slice(sql.indexOf('===== DEV ====='));
+  for (const [name, block] of [['PROD', prod], ['DEV', dev]] as const) { for (const loc of ['en', 'ko', 'zh', 'ru', 'ar']) assert.ok(new RegExp(`\\('${k}','${loc}','[^']+'\\)`).test(block), `${name}: no ${loc} row`); assert.ok(block.includes(`('${k}','en','${defaults[k]}')`), `${name}: the English row is not the default`); }
 });
 test('N4. NY open breakout and session sweep are greyed at 1m ("5m or higher"); their other limits and the other strategies are untouched', () => {
   const min = { reasonKey: 'STRAT_NA_TF_MIN', vars: { tf: '5m' } }; const u = (id: string, ms: number) => strategyUnavailable(id, 'btc', ms);

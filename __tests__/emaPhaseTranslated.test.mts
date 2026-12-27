@@ -35,12 +35,15 @@ test('E2. the selected-indicator downgrade phases in useEMAStrategy each map to 
   for (const p of phases) assert.equal(render(p), p, `no translation (or a different English default) for: ${p}`);
   assert.equal(render('No clear setup'), 'No clear setup'); assert.equal(render('Loading…'), 'Loading…');
 });
-test('E3. an unknown phase falls back to null (English as written); the counter-trend flag is split off and translated on its own', () => {
+/* #3671 (row 241 C3): the engine writes "In Value Zone at the last close - ..." (the setup is judged on the last closed candle; the live price may already have left the zone). The old sentence without "at the last close" is no longer written, so it is an unknown phase now. */
+test('E3. an unknown phase falls back to null (English as written); the counter-trend flag is split off and translated on its own; the value-zone sentence is the one the engine writes now', () => {
   assert.equal(phaseI18n('A sentence the engine gained later'), null);
-  const c = phaseI18n('In Value Zone - price pulled back to 20 EMA - counter-trend vs the daily 200 SMA');
+  const c = phaseI18n('In Value Zone at the last close - price pulled back to 20 EMA - counter-trend vs the daily 200 SMA');
   assert.deepEqual([c?.key, c?.counterSuffix], ['EMA_PHASE_VALUE_ZONE_LONG', true]);
+  const sh = phaseI18n('In Value Zone at the last close - price bounced to 20 EMA'); assert.deepEqual([sh?.key, sh?.counterSuffix], ['EMA_PHASE_VALUE_ZONE_SHORT', false], 'the Sell twin');
   const d = phaseI18n('Daily above 200 SMA but 4h ribbon not bullish'); assert.deepEqual([d?.key, d?.params], ['EMA_PHASE_DAILY_ABOVE_RIBBON_NOT_BULL', { tf: '4h' }]);
-  assert.equal(phaseI18n('In Value Zone - price pulled back to 20 EMA x'), null, 'a near-match must not translate (exact-match only)');
+  assert.equal(phaseI18n('In Value Zone at the last close - price pulled back to 20 EMA x'), null, 'a near-match must not translate (exact-match only)');
+  assert.equal(phaseI18n('In Value Zone - price pulled back to 20 EMA'), null, 'the old sentence (before "at the last close") is not written any more: unknown, shown as written');
 });
 test('E4. the counter-trend row detail keys equal the engine sentence for above/below x long/short, and the card shows detailKey only on the warning row', () => {
   const src = read('lib/useEMAStrategy.ts');
