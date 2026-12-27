@@ -1616,7 +1616,7 @@ body.ticker-on { --ticker-h: var(--ticker-bar-h); }
   position: absolute; top: 0; right: 0; bottom: 0; width: 28px;
   pointer-events: none;
   background: linear-gradient(to right, transparent, var(--fade-to, var(--page-bg)));
-  opacity: 0; transition: opacity .15s ease;
+  transition: opacity .15s ease; /* PLANT (run branch only): the fade always shown */
 }
 .hscroll-fade-outer.more .hscroll-fade { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .hscroll-fade { transition: none; } }
