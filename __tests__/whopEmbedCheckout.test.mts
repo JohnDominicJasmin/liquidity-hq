@@ -17,6 +17,7 @@ import { register } from 'node:module';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appPath } from './_appPath.mts';
+import { checkoutChoiceFor } from '../lib/checkoutPlan.ts';
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').split(/\r?\n/).join('\n');
 const stripTsComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -144,29 +145,34 @@ test('P1. both Whop packages are pinned to one exact version, the same one', () 
 function keyProblems(pageSrc: string, embedSrc: string, ids: Record<string, string | undefined>): string[] {
   const bad: string[] = [];
   const set = new Set(Object.values(ids));
-  if (set.size !== 3 || [...set].some((x) => !x)) bad.push('the three plans do not each have their own embed plan id: ' + JSON.stringify(ids));
+  if (set.size !== 4 || [...set].some((x) => !x)) bad.push('the four plans on sale (founding and standard, monthly and yearly) do not each have their own embed plan id: ' + JSON.stringify(ids));
   if (!/<WhopCheckoutEmbed key=\{embed\.planId\} planId=\{embed\.planId\} /.test(pageSrc)) bad.push('the embed is not keyed by the plan id it is given (a second pick would keep the first plan)');
-  if (!/const embed = selectedPlan \? getWhopEmbed\(selectedPlan\) : null;/.test(pageSrc)) bad.push('the embed no longer follows the selected plan');
+  if (!/const embed = choice && selectedPlan \? \{ planId: choice\.whopPlanId, environment: choice\.environment \} : null;/.test(pageSrc)) bad.push('the embed no longer follows the plan the SERVER chose (choice.whopPlanId)');
   if ((pageSrc.match(/<WhopCheckoutEmbed /g) ?? []).length !== 1) bad.push('more than one place mounts the embed');
   if (!/data-testid="whop-checkout-embed" data-plan-id=\{planId\}/.test(embedSrc)) bad.push('the embed does not publish the plan id it was given (data-plan-id)');
   if (!/<Checkout\s+plan=\{planId\}/.test(embedSrc)) bad.push('the plan id shown is not the plan id passed to Whop');
   return bad;
 }
 
-test('K1. #3413 the embed is keyed by the selected plan, each plan has its own id, and the id shown is the id sent to Whop', async () => {
-  const c = await loadCheckout();
-  const ids = { monthly: c.getWhopEmbed('monthly')?.planId, annual: c.getWhopEmbed('annual')?.planId, fortnightly: c.getWhopEmbed('fortnightly')?.planId };
+test('K1. #3413 (#3654) the embed is keyed by the plan the SERVER chose, each of the four plans on sale has its own id, and the id shown is the id sent to Whop', () => {
+  /* the four configured links, each with its own plan id; the founding places open (founding) or not (standard) */
+  const env = { WHOP_CHECKOUT_FOUNDING_MONTHLY: 'https://whop.example.test/checkout/plan_QaFoundM1', WHOP_CHECKOUT_FOUNDING_ANNUAL: 'https://whop.example.test/checkout/plan_QaFoundA1', WHOP_CHECKOUT_STANDARD_MONTHLY: 'https://whop.example.test/checkout/plan_QaStdM1', WHOP_CHECKOUT_STANDARD_ANNUAL: 'https://whop.example.test/checkout/plan_QaStdA1' };
+  const open = { tier: 'founding' as const, seatsLeft: 10, foundingOpen: true }, full = { tier: 'standard' as const, seatsLeft: 0, foundingOpen: false };
+  const pick = (period: 'monthly' | 'annual', q: typeof open | typeof full) => checkoutChoiceFor(period, q, env)?.whopPlanId;
+  const ids = { foundingMonthly: pick('monthly', open), foundingAnnual: pick('annual', open), standardMonthly: pick('monthly', full), standardAnnual: pick('annual', full) };
+  assert.deepEqual(ids, { foundingMonthly: 'plan_QaFoundM1', foundingAnnual: 'plan_QaFoundA1', standardMonthly: 'plan_QaStdM1', standardAnnual: 'plan_QaStdA1' }, 'a plan opens another plan\'s id');
   const page = read('app/(main)/upgrade/page.tsx'), embed = read('components/WhopCheckoutEmbed.tsx');
   assert.deepEqual(keyProblems(page, embed, ids), []);
   const mut = (src: string, from: string, to: string) => { const o = src.replace(from, () => to); assert.notEqual(o, src, 'mutation did not apply: ' + from); return o; };
   const cases: Array<[string, string, string, Record<string, string | undefined>]> = [
     ['key removed', mut(page, '<WhopCheckoutEmbed key={embed.planId} ', '<WhopCheckoutEmbed '), embed, ids],
     ['key is a constant', mut(page, 'key={embed.planId}', 'key="embed"'), embed, ids],
-    ['embed ignores the selected plan', mut(page, 'const embed = selectedPlan ? getWhopEmbed(selectedPlan) : null;', "const embed = getWhopEmbed('monthly');"), embed, ids],
+    ['embed ignores the server\'s choice', mut(page, 'const embed = choice && selectedPlan ? { planId: choice.whopPlanId', "const embed = choice && selectedPlan ? { planId: 'plan_x'"), embed, ids],
     ['a second mount without the key', mut(page, '<WhopCheckoutEmbed key={embed.planId}', '<WhopCheckoutEmbed planId={embed.planId} /><WhopCheckoutEmbed key={embed.planId}'), embed, ids],
     ['data-plan-id dropped', page, mut(embed, 'data-plan-id={planId}', ''), ids],
     ['Whop gets another plan', page, mut(embed, '<Checkout\n          plan={planId}', '<Checkout\n          plan={"plan_x"}'), ids],
-    ['two plans share an id', page, embed, { ...ids, annual: ids.monthly }],
+    ['two plans share an id', page, embed, { ...ids, standardAnnual: ids.standardMonthly }],
   ];
   for (const [name, p, e, i] of cases) assert.notDeepEqual(keyProblems(p, e, i), [], 'NOT caught: ' + name);
 });
+

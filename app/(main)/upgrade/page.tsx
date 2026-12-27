@@ -3,7 +3,11 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
-import { WHOP_MANAGE_URL, getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
+import { WHOP_MANAGE_URL, askCheckoutPlan, hostedCheckoutUrlFor } from '@/lib/checkout';
+import UpgradeOffer from '@/components/UpgradeOffer';
+import PlanCompareTable from '@/components/PlanCompareTable';
+import { usePriceQuote } from '@/lib/usePriceQuote';
+import { usd, type BillingPeriod, type PlanId } from '@/lib/pricing';
 import { signInWallHref } from '@/lib/signInWall';
 import LoadingState from '@/components/LoadingState';
 import { PaymentReceived } from '@/components/StateArt';
@@ -12,9 +16,7 @@ import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
 import { reportShownError } from '@/lib/shownErrors';
 import { getAuthToken } from '@/lib/supabase';
-import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
-import { IconCheck, IconCross } from '@/components/icons';
 import { currentBackMark, useBackCloses } from '@/lib/useBackCloses';
 import { PICKED_PLAN_KEY } from '@/lib/userDraft';
 
@@ -23,57 +25,14 @@ const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
 /** Stands in for the address while the sentence label is split around it, so the address can be rendered bold. */
 const EMAIL_TOKEN = '\u0000EMAIL\u0000';
 
-/* #1567 Phase 2: a plan is buyable when it has a Whop checkout URL (owner, 2026-10-17: Whop only, no MoonPay and no BoomFi button).
-   Lemon Squeezy rejected the store and the BoomFi buttons are gone from this page. With no URL set - prod today - the page shows
-   "Pro payments launching soon" and zero buttons. Setting the URLs does NOT unlock a paying account: that waits for a real recorded
-   Whop payload, so the URLs stay unset on prod until then. */
-// isProBuyable is "the Whop monthly URL is set", the same answer /api/version reports as proBuyable.
-const CHECKOUT_CONFIGURED = isProBuyable();
-const CHECKOUT_ANNUAL_CONFIGURED = isWhopCheckoutConfiguredAnnual();
-// #1400: the two-weekly plan is additive, like annual - it renders only where the
-// monthly link is set too, and never substitutes for it.
-const CHECKOUT_FORTNIGHTLY_CONFIGURED = isWhopCheckoutConfiguredFortnightly();
-
-/* The row under the plan buttons. "Instant access" (UPGRADE_TRUST_INSTANT_ACCESS)
-   is left out, owner's decision 2026-09-30 (#861): a Whop payment does not
-   unlock the account by itself (the unlock waits for a real recorded payload, #1567), so the line
-   would be untrue for the only way there is to pay. It comes back when a payment
-   method that unlocks automatically exists. The label key stays.
-   "Cancel anytime" (UPGRADE_TRUST_CANCEL_ANYTIME) is left out for the same
-   reason, owner's decision 2026-09-30 (#861): a Whop subscriber cannot cancel
-   from here yet, and copy says only what the product does today. It comes back
-   when that cancel exists. The label key stays. */
-const TRUST_LABELS = ['UPGRADE_TRUST_SECURE_CHECKOUT'] as const;
-
-/* The renewal sentence next to the pay button, with the price and period of the plan that is chosen (each plan renews until cancelled; the price is the plan card's own label). */
-const RENEWAL_NOTE = { monthly: 'UPGRADE_RENEWAL_NOTE_MONTHLY', annual: 'UPGRADE_RENEWAL_NOTE_ANNUAL', fortnightly: 'UPGRADE_RENEWAL_NOTE_FORTNIGHTLY' } as const;
-const RENEWAL_PRICE = { monthly: 'UPGRADE_PRICE_MONTHLY', annual: 'UPGRADE_PRICE_ANNUAL', fortnightly: 'UPGRADE_PRICE_FORTNIGHTLY' } as const;
-
-// Both plan lists now live in lib/planFeatures.ts (FREE_PLAN_FEATURES /
-// PRO_PLAN_FEATURES), shared with the landing page so the two surfaces can't
-// drift again (#1152). The gate-sync notes and the reasons certain rows are
-// deliberately absent (backtest, priority support) moved there with the lists.
-// Numbers still come from lib/limits.ts.
-
-/* The price badge inside the two-weekly and annual buttons (#861, owner
-   2026-09-30: "fix it"). At 390 wide the badge used to break in the middle,
-   "$20" on one line and "/2 weeks" on the next. Now it never breaks: the button
-   lays out as a wrapping row, so on a narrow screen the badge drops whole onto
-   its own line, centred under the label, and on a wide one it sits beside it. */
-const PRICE_BADGE: React.CSSProperties = { fontSize: 'var(--fs-caption)', fontWeight: 600, whiteSpace: 'nowrap' };
-const PRICE_BUTTON_LAYOUT: React.CSSProperties = { display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 8, rowGap: 6 };
-
-/* The three billing buttons share one shape (Danivy's recommendation, #861): the same width, the same
-   height, the label on the left and the badge on the right, so the three prices can be compared at a
-   glance. Only the recommended one (monthly) is filled; the other two are outlined. */
-const PLAN_BUTTON_SHAPE: React.CSSProperties = { width: '100%', minHeight: 76, boxSizing: 'border-box', flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start', justifyContent: 'center', rowGap: 6, textAlign: 'left', position: 'relative' };
-/* One look for all three, and a SELECTED state that is the same for each (owner, 2026-10-06: "selecting these 3
-   items must have border design like this"). Unselected: a plain 1px subtle border. Selected: the accent border at
-   2px (1px + an inset 1px, so nothing shifts) over a light accent fill. The Recommended tag marks monthly; it does
-   not fill it. outlineOffset keeps the keyboard focus ring clear of the border, so the ring never reads as "selected". */
-const PLAN_BUTTON_OUTLINED: React.CSSProperties = { color: 'var(--txt)', background: 'transparent', border: '1px solid var(--bdr3)', outlineOffset: 4 };
-const PLAN_BUTTON_SELECTED: React.CSSProperties = { color: 'var(--txt)', background: 'var(--accent-bg)', border: '1px solid var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent)', outlineOffset: 4 };
-const BILLING_CHOICES_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440 };
+/* #1630: WHAT CAN BE BOUGHT, AND AT WHAT PRICE, COMES FROM THE SERVER. The four new plans' checkout links are server-only settings, so the page
+   asks /api/pricing for the prices (lib/usePriceQuote.ts) and /api/checkout/plan for the plan to open when the button is pressed (N1: if that
+   answer has another price than the button, nothing opens and the button shows the new price). No plan is sold every two weeks any more. */
+const parsePeriod = (raw: string | null | undefined): BillingPeriod | null => (raw === 'monthly' || raw === 'annual' ? raw : null);
+/** The renewal sentence next to the pay form, with the price of the plan that is opening (PM, 2026-12-23: read before paying). */
+const RENEWAL_NOTE = { monthly: 'UPGRADE_RENEWAL_NOTE_MONTHLY', annual: 'UPGRADE_RENEWAL_NOTE_ANNUAL' } as const;
+/** The plan the server chose for this checkout: its Whop plan and the price it opens at. */
+interface CheckoutChoice { plan: PlanId; period: BillingPeriod; usd: number; whopPlanId: string; environment: 'production' | 'sandbox' }
 
 
 export default function UpgradePage() {
@@ -169,7 +128,7 @@ export default function UpgradePage() {
      "Redirecting to checkout…". Holding the plan lets only the clicked button
      change label while all three still disable, so a second plan cannot be
      clicked mid-navigation. */
-  const [redirecting, setRedirecting] = useState<null | CheckoutPlan>(null);
+  const [redirecting, setRedirecting] = useState<null | BillingPeriod>(null);
   const isRedirecting = redirecting !== null;
   const redirectingRef = useRef(false);
   redirectingRef.current = isRedirecting;
@@ -177,7 +136,13 @@ export default function UpgradePage() {
      plan, and a panel then asks HOW to pay. One payment method exists today, and
      the panel still shows, so the page does not change shape for the buyer on
      the day a second method is added. */
-  const [selectedPlan, setSelectedPlan] = useState<null | CheckoutPlan>(null);
+  const [selectedPlan, setSelectedPlan] = useState<null | BillingPeriod>(null);
+  /* #1630: the row picked on the page (yearly or monthly), the price the server quotes for each, and the plan the server chose for the open checkout. */
+  const [period, setPeriod] = useState<BillingPeriod>('monthly');
+  const quote = usePriceQuote();
+  const [choice, setChoice] = useState<CheckoutChoice | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [offerAlert, setOfferAlert] = useState<string | null>(null);
   /* V2 (navigation plan, 2026-12-25): the checkout panel being OPEN is its own state, apart from the plan picked. Back (or the X, or Escape) closes the panel and the
      picked plan stays; the pick is also kept for this tab, so coming back from the refund policy finds it picked. */
   const [panelOpen, setPanelOpen] = useState(false);
@@ -214,19 +179,13 @@ export default function UpgradePage() {
      "You're on Pro", is gated on `isPro`, which comes from the entitlement read and not from the URL. */
   /** A visitor who came back from a checkout, by either route. Suppresses the silent bounce. */
   const fromCheckout = arrivedFromPurchase || returnStatus !== null;
-  const planChoiceStyle = (plan: CheckoutPlan): React.CSSProperties => (selectedPlan === plan ? PLAN_BUTTON_SELECTED : PLAN_BUTTON_OUTLINED);
   /** The plan button that opened the panel, so closing it can return focus there. */
   const panelOpener = useRef<HTMLElement | null>(null);
   /* "Upgrade to Pro" on the Pro card reveals the billing choices (Danivy's flow, #861). It only shows
      them: nothing is chosen, charged or navigated until a plan button is pressed. */
-  const [plansOpen, setPlansOpen] = useState(false);
-  const billingChoicesRef = useRef<HTMLDivElement | null>(null);
   const { t, locale } = useLabels();
   /* A trial account is on Pro features, not on Free: the Free card must not call Free its plan, and the Pro card says so with the end date in the visitor's own clock and language. The buy buttons stay, so they can pay before the trial ends. */
   const trialEnds = isTrial && trialEndsAt ? new Date(trialEndsAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  useEffect(() => {
-    if (plansOpen) billingChoicesRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
-  }, [plansOpen]);
 
   useEffect(() => {
     if (loading) return;
@@ -272,10 +231,33 @@ export default function UpgradePage() {
   /* Step 1. An account is still required before paying: the payment is matched
      to it afterwards by the account id bound to the link, so a payer with no
      account has nothing to unlock. */
-  function choosePlan(plan: CheckoutPlan) {
-    /* The plan the visitor chose travels through the sign-up and the setup, and is chosen again on the way back (?plan=, one of the three, preselected below). */
+  async function choosePlan(plan: BillingPeriod) {
+    /* The plan the visitor chose travels through the sign-up and the setup, and is chosen again on the way back (?plan=, preselected below). */
     if (!user) { router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
     if (document.activeElement instanceof HTMLElement) panelOpener.current = document.activeElement;
+    setOfferAlert(null);
+    setAsking(true);
+    /* #1630 N1: the server says which plan opens and at what price. If that is not the price on the button, nothing opens: the button shows the
+       new price and the person presses it again. A 401 sends them to sign in again; anything else says try again. */
+    let answer: CheckoutChoice | null = null;
+    {
+      const a = await askCheckoutPlan(plan, (await getAuthToken().catch(() => null)) ?? null);
+      if (a.kind === 'sign-in') { setAsking(false); router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
+      const j = a.kind === 'ok' ? a.choice : null;
+      if (j) {
+        if (j.usd !== quote[plan]?.usd) {
+          // U6 (PM): ask for the whole quote again, so both rows, the button and the first-50 line move together.
+          quote.reload();
+          setOfferAlert(t('UPGRADE_OFFER_PRICE_CHANGED', { price: usd(j.usd) }));
+          setAsking(false);
+          return;
+        }
+        answer = { plan: j.plan as PlanId, period: j.period, usd: j.usd, whopPlanId: j.whopPlanId, environment: j.environment };
+      }
+    }
+    setAsking(false);
+    if (!answer) { setOfferAlert(t('UPGRADE_OFFER_TRY_AGAIN')); return; }
+    setChoice(answer);
     setEmbedFailed(false);
     setBannersDismissed(true);
     setSelectedPlan(plan);
@@ -303,10 +285,19 @@ export default function UpgradePage() {
   /* N1 (PM's review of #3590): `panelOpen` alone. With `&& !isRedirecting` the hook's cleanup ran when Pay started its navigation and took its own Back step a moment
      later, which a browser may treat as cancelling the way to the checkout. While redirecting, closePanel does nothing. */
   useBackCloses(panelOpen, closePanel, 'upgrade-checkout');   // V2: Back closes only the checkout
+  /* U4 (PM): the checkout opens under the whole top part, below the chart on a phone. When it opens the page scrolls to it and the focus moves to
+     its title, so a press never looks like nothing happened. No smooth scroll for a reader who asked for reduced motion. */
+  const panelAnchor = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!panelOpen) return;
+    const id = requestAnimationFrame(() => {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      panelAnchor.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      document.getElementById('checkout-method-title')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [panelOpen]);
 
-  const handleCheckout = () => choosePlan('monthly');
-  const handleCheckoutAnnual = () => choosePlan('annual');
-  const handleCheckoutFortnightly = () => choosePlan('fortnightly');
 
   /* Coming back from the embedded checkout (#1606): Whop adds `payment` and `status` to the return URL. Anything other than the three documented values is
      ignored. The query is deliberately NOT stripped afterwards: history.replaceState here makes Next's router re-render the route and this state is lost
@@ -353,9 +344,9 @@ export default function UpgradePage() {
   /* Step 2. The link is read for the plan that was picked, never another one. */
   /* #1606: the signed-in account's email goes to Whop filled and locked, so the payment is matched to THIS account. Signed out: no email, the plain link. */
   const accountEmail = user?.email ?? null;
-  const whopUrl = selectedPlan ? getWhopCheckoutUrl(selectedPlan, accountEmail) : null;
-  /* The embedded checkout needs the plan's `plan_` id and whether it is the Whop sandbox, both read from the configured link. null = show the link. */
-  const embed = selectedPlan ? getWhopEmbed(selectedPlan) : null;
+  const whopUrl = choice && selectedPlan ? hostedCheckoutUrlFor(choice, accountEmail) : null;
+  /* The embedded checkout opens the plan the server chose (#1630), never one read from the page. */
+  const embed = choice && selectedPlan ? { planId: choice.whopPlanId, environment: choice.environment } : null;
   /* #1630 item 37, 142y: the signed account binding Whop records against the payment (lib/whopAccountBinding.ts), asked for once when a signed-in buyer opens the checkout. undefined = still asking,
      null = none (the payment is then matched by the typed email, as before). The embed waits for the answer because Whop takes metadata at create only; a slow or failed answer is `null` after 5 s. */
   const [binding, setBinding] = useState<Record<string, string> | null | undefined>(undefined);
@@ -399,16 +390,15 @@ export default function UpgradePage() {
      offered a purchase they already made costs a refund and a support thread. */
   const purchaseReady = !loading && !(user && entitlementsLoading);
   /* A PLAN CHOSEN BEFORE SIGNING UP IS CHOSEN AGAIN ON THE WAY BACK (PM 2026-12-11, conversion): ?plan= is allow-listed (lib/checkout.ts parseCheckoutPlan), acts once, and only for an account that can buy. */
-  const planFromLink = parseCheckoutPlan(searchParams.get('plan'));
+  const planFromLink = parsePeriod(searchParams.get('plan'));
   const planPreselected = useRef(false);
   useEffect(() => {
-    if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || !getWhopCheckoutUrl(planFromLink, null)) return;
+    if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || quote.status !== 'ready' || !quote[planFromLink]) return;
     planPreselected.current = true;
-    /* The plan buttons and the checkout panel are only drawn once the Get Pro button has opened them (`plansOpen`). Choosing the plan alone left the panel out of the page, so a visitor sent back from sign-in saw no checkout. */
-    setPlansOpen(true);
-    choosePlan(planFromLink);
+    setPeriod(planFromLink);
+    void choosePlan(planFromLink);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planFromLink, user?.id, purchaseReady, isPro]);
+  }, [planFromLink, user?.id, purchaseReady, isPro, quote.status]);
   /* V2: a plan picked earlier in this tab is picked again on return (the panel stays closed); a ?plan= link above wins. */
   const pickRestored = useRef(false);
   useEffect(() => {
@@ -416,12 +406,11 @@ export default function UpgradePage() {
     pickRestored.current = true;
     let kept: string | null = null;
     try { kept = sessionStorage.getItem(PICKED_PLAN_KEY); } catch { /* storage blocked */ }
-    const plan = parseCheckoutPlan(kept);
-    if (plan && getWhopCheckoutUrl(plan, null)) {
-      setPlansOpen(true);
-      setSelectedPlan(plan);
-      /* N4: back on the checkout's own history step (from the refund policy): the checkout opens again, so Back closes it and a further Back leaves. */
-      if (currentBackMark() === 'lhq-back-upgrade-checkout') setPanelOpen(true);
+    const plan = parsePeriod(kept);
+    if (plan) {
+      setPeriod(plan);
+      /* N4: back on the checkout's own history step (from the refund policy): the checkout opens again (asked of the server once more), so Back closes it and a further Back leaves. */
+      if (currentBackMark() === 'lhq-back-upgrade-checkout') void choosePlan(plan);
     }
   }, [queryRead, planFromLink, user, purchaseReady, isPro]);
   /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
@@ -431,25 +420,6 @@ export default function UpgradePage() {
   const nothingToSell = isPro || returnStatus === 'succeeded';
   const paidSignedOut = returnStatus === 'succeeded' && !loading && !user;
 
-
-  /* One button per plan, styled like the monthly one. Shown wherever its link is
-     set (the price and period are labels, so a price change is a row, not a
-     deploy). */
-  const fortnightlyButton = CHECKOUT_FORTNIGHTLY_CONFIGURED && (
-    <button
-      data-testid="checkout-cta-fortnightly"
-      onClick={handleCheckoutFortnightly}
-      disabled={isRedirecting}
-      aria-pressed={selectedPlan === 'fortnightly'}
-      style={{ fontSize: 'var(--fs-data)', fontWeight: 700, padding: '14px 20px', borderRadius: 12, cursor: isRedirecting ? 'default' : 'pointer', opacity: redirecting === 'fortnightly' ? 0.7 : 1, transition: 'transform 0.15s', ...PRICE_BUTTON_LAYOUT, ...PLAN_BUTTON_SHAPE, ...planChoiceStyle('fortnightly') }}
-      onMouseEnter={e => { if (!isRedirecting) (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-1px)'; }}
-      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)'; }}
-    >
-      {redirecting === 'fortnightly' ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : (
-        <><span>{t('UPGRADE_FORTNIGHTLY_CHECKOUT_BUTTON_CTA')}</span><span style={PRICE_BADGE}>{t('UPGRADE_PRICE_FORTNIGHTLY')}{t('UPGRADE_PRICE_SUFFIX_FORTNIGHTLY')}</span></>
-      )}
-    </button>
-  );
 
   const embedded = !!(embed && accountEmail && !embedFailed);
   const embedPhone = embedded && narrow;
@@ -477,7 +447,7 @@ export default function UpgradePage() {
         ✕
       </button>
       {/* Side padding keeps a long title clear of the X. */}
-      <div id="checkout-method-title" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', padding: '0 40px', textAlign: 'center' }}>
+      <div id="checkout-method-title" tabIndex={-1} style={{ outline: 'none',  fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', padding: '0 40px', textAlign: 'center' }}>
         {t('UPGRADE_WHOP_PANEL_TITLE')}
       </div>
       {/* One method, so the panel is the same height for every plan: the notes below are constant (the BoomFi-only "billed weekly" note and
@@ -499,7 +469,7 @@ export default function UpgradePage() {
       )}
       {/* BEFORE THE PAY FORM, in the normal text colour: what the buyer signs up to is read before paying (PM, 2026-12-23). The price and period are the chosen plan's own labels. */}
       <p data-testid="checkout-method-renewal-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
-        {t(RENEWAL_NOTE[selectedPlan], { price: t(RENEWAL_PRICE[selectedPlan]) })}
+        {t(RENEWAL_NOTE[selectedPlan], { price: usd(choice ? choice.usd : (quote[selectedPlan]?.usd ?? 0)) })}
       </p>
       {embed && accountEmail && !embedFailed ? (
         <>
@@ -645,7 +615,7 @@ export default function UpgradePage() {
       )}
 
       {/* Page body */}
-      <div style={{ maxWidth: 860, margin: '0 auto', padding: '56px 24px 80px' }}>
+      <div style={{ maxWidth: 1080, margin: '0 auto', padding: 'clamp(28px, 5vw, 56px) clamp(20px, 3vw, 32px) clamp(40px, 6vw, 72px)' }}>
 
         {/* #1606: where Whop sent the buyer back from the embedded checkout. Says only what is known: the payment arrived (Pro follows from the webhook),
             or it did not go through. It never says "you are Pro" from the URL: once the ACCOUNT reads Pro, the banner below takes over (142ba). */}
@@ -733,190 +703,11 @@ export default function UpgradePage() {
         {/* A Pro account sees the confirmation above and nothing to buy: no hero, plan cards or prices (page 3 review, #3020). */}
         {!isPro && (
           <>
-        {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: 48 }}>
-          <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, margin: '0 0 14px', lineHeight: 1.1 }}>
-            {t('UPGRADE_HERO_TITLE2')}
-          </h1>
-          {/* The owner's quote (2026-11-17): one small italic muted line under the headline, nothing else around it changed. */}
-          <p style={{ fontSize: 'var(--fs-caption)', fontStyle: 'italic', color: 'var(--txt3)', margin: '0 0 12px', lineHeight: 1.5 }}>{t('UPGRADE_HERO_QUOTE')}</p>
-          <p style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', margin: 0, lineHeight: 1.65, maxWidth: 440, marginInline: 'auto' }}>
-            {t('UPGRADE_HERO_SUBTITLE2')}
-          </p>
-        </div>
-
-        {/* Plan cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 36 }}>
-
-          {/* Free card */}
-          <div style={{ borderRadius: 16, padding: '24px 28px', background: 'var(--bg3)' }}>
-            {/* #1309 item 22: "Current plan" is only true for a signed-in visitor on Free; a signed-out visitor has no plan, so the
-                caption is left empty (a non-breaking space, so the cards keep their height). */}
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{user && !isPro && !trialEnds ? t('UPGRADE_FREE_CARD_EYEBROW') : ' '}</div>
-            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_FREE_CARD_NAME')}</div>
-            <div style={{ fontSize: '2rem', fontWeight: 900, marginBottom: 20 }}>$0<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {FREE_PLAN_FEATURES.map(({ id, labelKey, vars, included }) => (
-                /* #1152: excluded rows (no Telegram/price alerts) now render here
-                   too, as the landing page already did - so an upgrade screen
-                   finally states what Free does NOT include, muted with a ✗. */
-                <li key={id} style={{ fontSize: 'var(--fs-label)', color: included ? 'var(--txt2)' : 'var(--txt3)', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                  {included ? (
-                    /* #705: var(--green), not #22c55e. That literal is Tailwind's green-500 and
-    is in NEITHER palette - not the current design's --green (#4ade80 dark,
-    #046B4E light) nor terminal's (#3fb950 / #14702c) - so it tracked no theme
-    and measured 1.88:1 on terminal light's --bg1. Dark passed at 7.4, which is
-    why it survived: the failure only existed in the theme nobody defaulted to.
-    --green is declared in all four scopes, so this is one token everywhere.
-    Measured, ground stated:
-
-        terminal light  --green #14702c on --bg1 #ebe9e6   5.12   was 1.88
-        terminal dark   --green #3fb950 on --bg1 #141517   7.19   was 8.29
-        current light   --green #046B4E on #E8EAED         5.41   was 1.89
-        current dark    --green #4ade80 on #06070a        11.56   was 8.84
-
-    THE CURRENT DESIGN'S LIGHT THEME WAS ALSO FAILING, at 1.89. #705 measured
-    terminal only, so that half was never counted - the literal tracked no
-    theme, and both light themes land it on a light ground. Dark passed in both
-    designs, which is why seven checkmarks sat at under 2:1 without anyone
-    noticing. */
-                    <IconCheck style={{ color: 'var(--green)', marginTop: 3 }} />
-                  ) : (
-                    <IconCross style={{ color: 'var(--txt4)', marginTop: 3 }} label={t('UPGRADE_FEATURE_NOT_INCLUDED')} />
-                  )}
-                  {/* The ✗ is aria-hidden, so a screen reader heard an excluded row as if it were included (PM UI audit, #1185): the exclusion is said in words, visually hidden. */}
-                  {!included && <span className="sr-only">{t('UPGRADE_FREE_NOT_INCLUDED_SR')}{' '}</span>}
-                  {t(labelKey, vars)}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Pro card */}
-          <div style={{ borderRadius: 16, padding: '24px 28px', background: 'var(--accent-bg)', position: 'relative' }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>{trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : t(isPro ? 'UPGRADE_FREE_CARD_EYEBROW' : 'UPGRADE_PRO_CARD_BADGE')}</div>
-            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_PRO_CARD_NAME')}</div>
-            <div style={{ fontSize: '2rem', fontWeight: 900, marginBottom: 20 }}>{t('UPGRADE_PRICE_MONTHLY')}<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {PRO_PLAN_FEATURES.map(({ id, labelKey, vars }) => (
-                <li key={id} style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                  <IconCheck style={{ color: 'var(--accent)', marginTop: 3 }} /> {t(labelKey, vars)}
-                </li>
-              ))}
-            </ul>
-            {/* Danivy's flow (#861): the cards first, the billing choices on request. Only where there is
-                something to buy: in the "launching soon" state this is not rendered, so that page keeps
-                zero buttons. It reveals, it does not navigate or charge. */}
-            {/* NO CHECKOUT CONTROL UNTIL THE PLAN IS KNOWN (#1185 B3, QA run 43570726437): while auth or the entitlement read is outstanding this slot is a quiet placeholder, not a disabled "Upgrade to Pro" button, so a Pro account never sees an offer it already holds before the redirect fires. Signed-out visitors get the button as soon as auth settles. */}
-            {!nothingToSell && <>
-            {CHECKOUT_CONFIGURED && !purchaseReady && (
-              <div data-testid="upgrade-plans-pending" role="status" aria-busy="true" style={{ width: '100%', minHeight: 48, marginTop: 20, borderRadius: 12, background: 'var(--bg3)', opacity: 0.5 }}>
-                <span className="sr-only">{t('UPGRADE_LOADING')}</span>
-              </div>
-            )}
-            {CHECKOUT_CONFIGURED && purchaseReady && (
-              <button
-                type="button"
-                data-testid="upgrade-reveal-plans"
-                aria-expanded={plansOpen}
-                aria-controls="billing-choices"
-                onClick={() => setPlansOpen(true)}
-                /* #1740: also disabled until `purchaseReady` - see its declaration. The plan buttons
-                   themselves need no gate: `plansOpen` starts false, so they are never in the server
-                   render and never appear before a deliberate click. This reveal IS that click, which
-                   makes it the one place where "do we know who is asking yet?" has to be answered.
-                   Keeps #1309 item 12 closed - a Pro account mid-entitlement-read cannot open the
-                   billing choices, so it cannot be offered a purchase it has already made. */
-                disabled={plansOpen || !purchaseReady}
-                style={{ width: '100%', minHeight: 48, marginTop: 20, fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--on-accent)', background: 'var(--accent-solid)', padding: '12px 20px', borderRadius: 12, border: 'none', cursor: (plansOpen || !purchaseReady) ? 'default' : 'pointer', opacity: (plansOpen || !purchaseReady) ? 0.6 : 1 }}
-              >
-                {t('UPGRADE_GATE_CTA')}
-              </button>
-            )}
-            </>}
-          </div>
-        </div>
-
-        {/* CTA */}
-        <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-          {CHECKOUT_CONFIGURED && CHECKOUT_ANNUAL_CONFIGURED ? (
-            /* State 1: both plans available — show monthly + annual side by side */
-            !nothingToSell && plansOpen && <>
-              <div id="billing-choices" ref={billingChoicesRef} style={BILLING_CHOICES_COLUMN}>
-                {fortnightlyButton}
-                <button
-                  data-testid="checkout-cta-monthly"
-                  onClick={handleCheckout}
-                  disabled={isRedirecting}
-                  aria-pressed={selectedPlan === 'monthly'}
-                  style={{ fontSize: 'var(--fs-data)', fontWeight: 700, padding: '14px 20px', borderRadius: 12, cursor: isRedirecting ? 'default' : 'pointer', opacity: redirecting === 'monthly' ? 0.7 : 1, transition: 'opacity .15s, transform .15s', transform: 'translateY(0)', ...PRICE_BUTTON_LAYOUT, ...PLAN_BUTTON_SHAPE, ...planChoiceStyle('monthly') }}
-                  onMouseEnter={e => { if (!isRedirecting) (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-1px)'; }}
-                  onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)'; }}
-                >
-                  {redirecting === 'monthly' ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : (
-                    <><span>{t('UPGRADE_MONTHLY_CHECKOUT_BUTTON_CTA')}</span><span style={PRICE_BADGE}>{t('UPGRADE_PRICE_MONTHLY')}{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></>
-                  )}
-                </button>
-                <button
-                  data-testid="checkout-cta-annual"
-                  onClick={handleCheckoutAnnual}
-                  disabled={isRedirecting}
-                  aria-pressed={selectedPlan === 'annual'}
-                  style={{ fontSize: 'var(--fs-data)', fontWeight: 700, padding: '14px 20px', borderRadius: 12, cursor: isRedirecting ? 'default' : 'pointer', opacity: redirecting === 'annual' ? 0.7 : 1, transition: 'opacity .15s, transform .15s', transform: 'translateY(0)', position: 'relative', ...PRICE_BUTTON_LAYOUT, ...PLAN_BUTTON_SHAPE, ...planChoiceStyle('annual') }}
-                  onMouseEnter={e => { if (!isRedirecting) (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-1px)'; }}
-                  onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)'; }}
-                >
-                  {redirecting === 'annual' ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : (
-                    <><span>{t('UPGRADE_ANNUAL_CHECKOUT_BUTTON_CTA2')}</span><span style={PRICE_BADGE}>{t('UPGRADE_PRICE_ANNUAL')}{t('UPGRADE_PRICE_SUFFIX_ANNUAL')}, {t('UPGRADE_ANNUAL_SAVE_BADGE')}</span></>
-                  )}
-                </button>
-              </div>
-              {methodPanel}
-              <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', justifyContent: 'center' }}>
-                {/* No UPGRADE_TRUST_BILLED_ANNUALLY here (#1423): this row sits under all
-                    three plans, but monthly and fortnightly are not billed annually, so a
-                    shared "Billed annually" told two of three buyers the wrong cadence on
-                    the page where they pick it. The monthly-only state below already omits
-                    it; this now matches. */}
-                {TRUST_LABELS.map(label => (
-                  <span key={label} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <IconCheck size={12} style={{ color: 'var(--green)' }} /> {t(label)}
-                  </span>
-                ))}
-              </div>
-              {purchaseTerms}
-            </>
-          ) : CHECKOUT_CONFIGURED ? (
-            /* State 2: monthly only — pixel-identical to today unless the two-weekly link is also set */
-            !nothingToSell && plansOpen && <>
-              <div id="billing-choices" ref={billingChoicesRef} style={BILLING_CHOICES_COLUMN}>
-              {fortnightlyButton}
-              <button
-                data-testid="checkout-cta-monthly"
-                onClick={handleCheckout}
-                disabled={isRedirecting}
-                aria-pressed={selectedPlan === 'monthly'}
-                style={{ fontSize: 'var(--fs-data)', fontWeight: 700, padding: '14px 20px', borderRadius: 12, cursor: isRedirecting ? 'default' : 'pointer', opacity: redirecting === 'monthly' ? 0.7 : 1, transition: 'opacity .15s, transform .15s', transform: 'translateY(0)', display: 'inline-flex', ...PLAN_BUTTON_SHAPE, minHeight: 52, alignItems: 'center', justifyContent: 'center', ...planChoiceStyle('monthly') }}
-                onMouseEnter={e => { if (!isRedirecting) (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-1px)'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)'; }}
-              >
-                {redirecting === 'monthly' ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : t('UPGRADE_CHECKOUT_BUTTON_CTA2')}
-              </button>
-              </div>
-              {methodPanel}
-              <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', justifyContent: 'center' }}>
-                {TRUST_LABELS.map(label => (
-                  <span key={label} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <IconCheck size={12} style={{ color: 'var(--green)' }} /> {t(label)}
-                  </span>
-                ))}
-              </div>
-              {purchaseTerms}
-            </>
-          ) : (
-            /* State 3: neither configured — existing coming-soon block */
-            <div style={{ borderRadius: 14, padding: '28px 36px', background: 'var(--accent-bg)', maxWidth: 400, width: '100%' }}>
-              
+        {/* #1630: the approved design (owner's yes on the picture, 25 Dec 2026). Prices from the server's quote; the checkout from the server's choice. */}
+        <div className="uo-wrap">
+          {quote.status === 'ready' && !quote.monthly && !quote.annual ? (
+            /* Nothing can be bought on this environment: the launching-soon block, zero buttons. */
+            <div style={{ borderRadius: 14, padding: '28px 36px', background: 'var(--accent-bg)', maxWidth: 400, width: '100%', margin: '0 auto' }} data-testid="upgrade-coming-soon">
               <div style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt)', marginBottom: 8 }}>
                 {t('UPGRADE_COMING_SOON_TITLE')}
               </div>
@@ -931,23 +722,35 @@ export default function UpgradePage() {
                   {t('UPGRADE_COMING_SOON_SIGNED_OUT_POST')}</>
                 )}
               </p>
-              {/* inline-flex + minHeight, not padding: this is a standalone
-                  link rather than one inside a sentence, so WCAG 2.2 SC 2.5.8's
-                  inline exception does not cover it and it needs the real 44px (page 3 review).
-                  Measured 81x15 before. */}
-              <Link
-                href="/arena"
-                style={{
-                  fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'underline',
-                  display: 'inline-flex', alignItems: 'center', minHeight: 44,
-                }}
-              >
+              <Link href="/arena" style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
                 {t('UPGRADE_BACK_TO_ARENA_LINK')}
               </Link>
             </div>
+          ) : (
+            <>
+              <UpgradeOffer
+                quote={quote}
+                period={period}
+                onPeriod={(p) => {
+                  setPeriod(p);
+                  setOfferAlert(null);
+                  // U3 (PM): another row closes an open checkout, so no checkout stays under a button with another price.
+                  if (panelOpen && p !== selectedPlan) { closePanel(); setChoice(null); }
+                }}
+                onBuy={() => { void choosePlan(period); }}
+                /* NO CHECKOUT UNTIL THE PLAN IS KNOWN (#1185 B3, #1740): a Pro account mid-read is never offered a purchase; nothing is sold while a payment it just made is being recorded. */
+                canBuy={purchaseReady && !nothingToSell && quote.status === 'ready' && !!quote[period]}
+                busyLabel={asking ? t('UPGRADE_LOADING') : redirecting ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : null}
+                alert={offerAlert}
+                trialLine={trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
+              />
+              {!nothingToSell && methodPanel && <div ref={panelAnchor} style={{ display: 'flex', justifyContent: 'center', marginTop: 28, scrollMarginTop: 72 }}>{methodPanel}</div>}
+              {!nothingToSell && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24 }}>{purchaseTerms}</div>}
+              <PlanCompareTable />
+              <p className="uo-quote">{t('UPGRADE_HERO_QUOTE')}</p>
+            </>
           )}
         </div>
-
           </>
         )}
       </div>

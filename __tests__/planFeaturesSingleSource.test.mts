@@ -32,6 +32,8 @@ import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES, type PlanFeature } from '../lib/
 import { en, ko, zh, ar, type LandingDict } from '../lib/i18n/dictionaries.ts';
 import { interpolate } from '../lib/labels.ts';
 import { AI_LIMITS } from '../lib/limits.ts';
+import { PLAN_COMPARE } from '../lib/planCompare.ts';
+import { ACTIVE_ALERT_CAP } from '../lib/ownRowLimits.ts';
 import { LABEL_KEYS } from '../lib/labelKeys.ts';
 import { appPath } from './_appPath.mts';
 
@@ -156,13 +158,21 @@ test('P0b. \'telegram\' exists as an id in BOTH plans with opposite included fla
 /* ══ The two consuming components: both must render FROM the shared lists, not a re-hardcoded local one -
    the entire point of #1152 is that a parallel hardcoded array can't quietly reappear in either file. ══ */
 
-test('P6. app/upgrade/page.tsx renders FREE_PLAN_FEATURES and PRO_PLAN_FEATURES (imported), not local re-hardcoded lists', () => {
+test('P6. app/upgrade/page.tsx shows the Free vs Pro table (the shared component), and every number in it IS the limit the product enforces, not a number typed into the page', () => {
+  /* #3654: the Free and Pro cards were replaced by the Free vs Pro table. Rule: the table cannot promise a limit the product does not have. */
   const source = stripComments(read(appPath('app/upgrade/page.tsx')));
-  assert.match(source, /import\s*\{[^}]*\bFREE_PLAN_FEATURES\b[^}]*\bPRO_PLAN_FEATURES\b[^}]*\}\s*from\s*['"]@\/lib\/planFeatures['"]/, 'FREE_PLAN_FEATURES and PRO_PLAN_FEATURES are not both imported from @/lib/planFeatures');
-  assert.match(source, /FREE_PLAN_FEATURES\.map\(/, 'FREE_PLAN_FEATURES is not mapped over in the render');
-  assert.match(source, /PRO_PLAN_FEATURES\.map\(/, 'PRO_PLAN_FEATURES is not mapped over in the render');
-  assert.doesNotMatch(source, /const\s+FREE_FEATURES\s*[:=]/, 'a local FREE_FEATURES array is back - the single-source point of #1152 is defeated');
-  assert.doesNotMatch(source, /const\s+PRO_FEATURES\s*[:=]/, 'a local PRO_FEATURES array is back - the single-source point of #1152 is defeated');
+  assert.match(source, /import PlanCompareTable from '@\/components\/PlanCompareTable';/, 'the page does not import the shared table');
+  assert.equal((source.match(/<PlanCompareTable \/>/g) ?? []).length, 1, 'the table is not rendered exactly once');
+  assert.doesNotMatch(source, /FREE_PLAN_FEATURES|PRO_PLAN_FEATURES|const\s+(FREE|PRO)_FEATURES\s*[:=]/, 'the old Free and Pro cards, or a local list, are back');
+  const table = stripComments(read('components/PlanCompareTable.tsx'));
+  assert.match(table, /import \{ PLAN_COMPARE, type CompareCell \} from '@\/lib\/planCompare';/, 'the table does not read its rows from lib/planCompare.ts');
+  const cell = (group: string, row: string, plan: 'free' | 'pro') => PLAN_COMPARE.find((g) => g.id === group)!.rows.find((r) => r.id === row)![plan];
+  for (const row of ['quick', 'deep', 'chat', 'search'] as const) {
+    assert.deepEqual(cell('ai', row, 'free'), { kind: 'number', n: AI_LIMITS.free[row] }, `the Free ${row} number is not the enforced limit`);
+    assert.deepEqual(cell('ai', row, 'pro'), { kind: 'number', n: AI_LIMITS.pro[row] }, `the Pro ${row} number is not the enforced limit`);
+  }
+  assert.deepEqual(cell('alerts', 'priceAlerts', 'pro'), { kind: 'number', n: ACTIVE_ALERT_CAP }, 'the price-alert number is not the enforced cap');
+  assert.equal(PLAN_COMPARE.flatMap((g) => g.rows).length >= 10, true, 'CONTROL: the table lost rows');
 });
 
 test('P7. components/LandingTerminal.tsx renders FREE_PLAN_FEATURES and PRO_PLAN_FEATURES (imported) for row set/order/flags, with dict text interpolated through the real interpolate()', () => {

@@ -160,8 +160,38 @@ export async function sendAdminAddedEmail(args: AdminAddedArgs): Promise<boolean
   }
 }
 
+/* #1630 N4: sent when a founding place is taken at or past the 50th, to the operations recipients. `hidden` says whether the server hid the two
+   founding plans on Whop itself; when it could not, the person reading this hides them by hand. Nobody who paid is refused either way. */
+export async function sendFoundingPlacesAlertEmail(args: { taken: number; seats: number; hidden: boolean }): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const from = process.env.BREVO_SENDER_EMAIL;
+  const to = spikeAlertRecipients();
+  if (!apiKey || !from || to.length === 0) return false;
+  const what = args.hidden
+    ? 'The server hid the two founding plans on Whop. The site sells the standard price; founding members can still switch between monthly and yearly.'
+    : 'The server could NOT hide the two founding plans on Whop. Hide both founding plans in Whop now (do not set their stock to 0: founding members still switch on them); the site already sells the standard price.';
+  const html = `
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">Founding places full</h2>
+      <p style="margin:0 0 12px">Founding places taken: ${args.taken} of ${args.seats}.</p>
+      <p style="margin:0 0 12px">${what}</p>
+      <p style="margin:0 0 12px">Everyone who paid keeps their price and has Pro.</p>
+    </div>`;
+  try {
+    const res = await brevoFetch({
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: { name: `${APP_NAME} Ops`, email: from }, to: to.map(email => ({ email })), subject: `${APP_NAME}: founding places full`, htmlContent: html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /* Sent by lib/aiCapAlert the first time a day that a site-wide AI cap refuses calls. Same owner recipient list as the other operations notices. */
-export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global' | 'fuse'; day: string }): Promise<boolean> {
+export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global' | 'fuse' | 'free_monthly'; day: string }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   const to = spikeAlertRecipients();
@@ -171,6 +201,7 @@ export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global'
     global_free: 'Free and trial AI calls reached their share of the daily call cap. Free and trial calls are now refused; Pro calls continue.',
     global: 'The daily AI call cap is reached. All AI calls are now refused.',
     fuse: 'The daily AI spend fuse tripped. Free and trial AI calls are now refused; Pro calls continue under their own limits.',
+    free_monthly: 'Free and trial accounts reached this month\'s AI limit ($100 together). Their AI calls are refused until the 1st (UTC); paying members continue.',
   }[args.kind];
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">

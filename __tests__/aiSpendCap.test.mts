@@ -195,7 +195,7 @@ type FnSpec = { params: string[]; columns: string[] };
 function parseFunctions(sql: string): Record<string, FnSpec> {
   const out: Record<string, FnSpec> = {};
   const names = (list: string) => list.split(',').map((s) => s.trim().split(/\s+/)[0]).filter(Boolean);
-  for (const m of sql.matchAll(/create or replace function\s+(\w+)\s*\(([^)]*)\)\s*returns table\s*\(([^)]*)\)/gi)) {
+  for (const m of sql.matchAll(/create or replace function\s+(?:public\.)?(\w+)\s*\(([^)]*)\)\s*returns table\s*\(([^)]*)\)/gi)) {
     out[m[1]] = { params: names(m[2]), columns: names(m[3]) };
   }
   return out;
@@ -203,6 +203,11 @@ function parseFunctions(sql: string): Record<string, FnSpec> {
 const SQL_FUNCTIONS = parseFunctions(activeSql);
 const USER_FN = 'lhq_ai_spend_user_since';
 const ALL_FN = 'lhq_ai_spend_all_since';
+/* #3654 (the price release, #1630 / #3599): the MONTHLY POOL for free and trial accounts together is a third read, lhq_ai_spend_unpaid_since(p_since). Its name, parameter and result columns are read out of its migration, as for the other two. */
+const POOL_FN = 'lhq_ai_spend_unpaid_since';
+const POOL_MIGRATION = 'supabase/migrations/20261227d_ai_free_monthly_pool.sql';
+const poolSql = read(POOL_MIGRATION).split(/\r?\n/).filter((l) => !l.trim().startsWith('--')).join('\n');
+Object.assign(SQL_FUNCTIONS, parseFunctions(poolSql));
 
 /* ── the stand-in world ─────────────────────────────────────────────────────────────────── */
 
@@ -234,9 +239,11 @@ function reset() {
 }
 
 /** A JS mirror of the migration's SELECT. Column NAMES come from the migration; the order is its select list. */
+/** THE RULE OF THE POOL, written from the owner's words (25 Dec: "Limit AI to $100 a month for free and trial users. Paying members are never stopped."), not from the SQL: the pool counts what free and trial accounts spent; what a paying member spent never counts, and a call with no account (a scheduled job) never counts. In this world the paying members are listed here. */
+const PAYING_ACCOUNTS = new Set<string>([/* PRO, set below */]);
 function runAggregate(fn: string, args: Record<string, unknown>) {
   const since = Date.parse(String(args.p_since));
-  const rows = world.ledger.filter((r) => Date.parse(r.created_at) >= since && (fn === ALL_FN || r.user_id === args.p_user));
+  const rows = world.ledger.filter((r) => Date.parse(r.created_at) >= since && (fn === ALL_FN || (fn === POOL_FN ? r.user_id !== null && !PAYING_ACCOUNTS.has(r.user_id) : r.user_id === args.p_user)));
   const known = rows.filter((r) => r.cost_usd !== null);
   const unknown = rows.filter((r) => r.cost_usd === null);
   const [cCost, cSearch, cOther] = SQL_FUNCTIONS[fn].columns;
@@ -295,6 +302,7 @@ const PRO = '00000000-0000-4000-8000-0000000000a1';
 const FREE = '00000000-0000-4000-8000-0000000000b2';
 const TRIAL = '00000000-0000-4000-8000-0000000000c3';
 const OTHER = '00000000-0000-4000-8000-0000000000d4';
+PAYING_ACCOUNTS.add(PRO);
 
 const NOW = Date.UTC(2026, 8, 27, 12, 0, 0);                  // 2026-09-27T12:00:00Z
 const DAY_START = '2026-09-27T00:00:00.000Z';
@@ -432,9 +440,11 @@ test('Q1. a Pro decision asks for exactly two per-user sums: this month and toda
 test('Q2. a free decision asks for its own day first, then the whole site\'s day; the fuse call names no user', async () => {
   await decide('free', FREE, rows(1, FREE, 0.125, TODAY));
   const sent = spendCalls();
-  assert.deepEqual(sent.map((c) => c.path), [`/rest/v1/rpc/${USER_FN}`, `/rest/v1/rpc/${ALL_FN}`]);
+  /* #3654: after the day and the fuse, a third read: the month's pool for free and trial together (it names no user and starts at the first of the month, UTC) */
+  assert.deepEqual(sent.map((c) => c.path), [`/rest/v1/rpc/${USER_FN}`, `/rest/v1/rpc/${ALL_FN}`, `/rest/v1/rpc/${POOL_FN}`]);
   assert.deepEqual(sent[0].body, { p_user: FREE, p_since: DAY_START });
   assert.deepEqual(sent[1].body, { p_since: DAY_START });
+  assert.deepEqual(sent[2].body, { p_since: MONTH_START });
 });
 
 test('Q3. an account already over its own daily cap is stopped without reading the fuse', async () => {
@@ -455,7 +465,9 @@ test('Q5. no decision reads the ledger row by row: a plain select is capped at 1
 });
 
 test('Q6. the function names, parameters and result columns TypeScript relies on are exactly the ones the migration creates', () => {
-  assert.deepEqual(Object.keys(SQL_FUNCTIONS).sort(), [ALL_FN, USER_FN].sort());
+  /* #3654: the third read is the pool; the DEV copy of the function is in the same migration file and is held to the same shape below */
+  assert.deepEqual(Object.keys(SQL_FUNCTIONS).filter((k) => !k.startsWith('lhq_dev_')).sort(), [ALL_FN, POOL_FN, USER_FN].sort());
+  assert.deepEqual(SQL_FUNCTIONS[POOL_FN], { params: ['p_since'], columns: ['cost', 'null_search', 'null_other'] });
   assert.deepEqual(SQL_FUNCTIONS[USER_FN], { params: ['p_user', 'p_since'], columns: ['cost', 'null_search', 'null_other'] });
   assert.deepEqual(SQL_FUNCTIONS[ALL_FN], { params: ['p_since'], columns: ['cost', 'null_search', 'null_other'] });
 });
@@ -851,4 +863,53 @@ test('M9. the table and columns the SQL reads are the ones the ledger migration 
   for (const col of ['user_id', 'call_type', 'cost_usd', 'created_at']) assert.match(create, new RegExp(`\\b${col}\\b`), `the ledger has no ${col} column`);
   assert.match(create, /cost_usd\s+numeric,/, 'cost_usd is no longer nullable numeric, so the NULL counting means something else');
   assert.match(create, /call_type\s+text\s+not null/, 'call_type may now be NULL; the "distinct from" branch becomes load-bearing');
+});
+
+
+/* ══ M: THE MONTHLY POOL (#3654: $100 of AI cost a calendar month, UTC, for free and trial accounts together) ═══════════════════════════════════
+ * Written from the owner's rule: free and trial share one pool of $100 a month; only what they spend counts (a paying member's spend never does, a scheduled job's neither);
+ * at $100 the next free or trial call is refused before anything is spent; a paying member is never stopped by it; it starts again on the 1st at 00:00 UTC;
+ * a pool that cannot be read refuses free and trial (our fault, answered "unavailable") and does not stop Pro. Rows are placed on EARLIER days so the daily cap and the site fuse never decide. */
+const poolRows = (usd: number, uid: string | null, at = EARLIER): LedgerRow[] => rows(1, uid, usd, at);
+
+test('M1. free: the pool at exactly $100 refuses the next call, one step under allows it (free and trial add up together)', async () => {
+  assert.deepEqual(await decide('free', FREE, [...poolRows(60, OTHER), ...poolRows(40, TRIAL)]), verdict('free_monthly'), 'exactly $100 between two other accounts');
+  assert.deepEqual(await decide('free', FREE, [...poolRows(60, OTHER), ...poolRows(39.875, TRIAL)]), verdict(null), '$99.875 is one step under');
+  assert.deepEqual(await decide('trial', TRIAL, [...poolRows(100, OTHER)]), verdict('free_monthly'), 'a trial account is refused too');
+});
+
+test('M2. the pool is shared: what ANOTHER free account spent counts against this one', async () => {
+  assert.deepEqual(await decide('free', FREE, poolRows(100, OTHER)), verdict('free_monthly'));
+  assert.deepEqual(await decide('free', FREE, poolRows(50, OTHER)), verdict(null));
+});
+
+test('M3. a paying member\'s spend never counts toward the pool: a huge Pro month does not switch a free account off', async () => {
+  assert.deepEqual(await decide('free', FREE, [...poolRows(10, PRO), ...poolRows(500, PRO), ...poolRows(5, FREE)]), verdict(null));
+});
+
+test('M4. a paying member is never stopped by the pool: Pro with free spend far over $100 is allowed and never reads it', async () => {
+  const v = await decide('pro', PRO, poolRows(250, OTHER));
+  assert.deepEqual(v, verdict(null)); assert.ok(spendCalls().every((c) => !c.path.endsWith(POOL_FN)), 'a Pro decision read the free pool');
+});
+
+test('M5. the month starts again on the 1st at 00:00 UTC: a row one millisecond before it does not count, a row at exactly midnight does', async () => {
+  assert.deepEqual(await decide('free', FREE, poolRows(100, OTHER, LAST_MONTH_LATE)), verdict(null), 'the last millisecond of the old month');
+  assert.deepEqual(await decide('free', FREE, poolRows(100, OTHER, '2026-09-01T00:00:00.000Z')), verdict('free_monthly'), 'the first millisecond of the month');
+});
+
+test('M6. a call with no account (a scheduled job) never counts toward the pool', async () => {
+  assert.deepEqual(await decide('free', FREE, poolRows(500, null)), verdict(null));
+});
+
+test('M7. a pool that cannot be read refuses free and trial as unavailable (our fault) and does not stop Pro', async () => {
+  for (const tier of ['free', 'trial'] as const) {
+    reset(); world.ledger = []; world.fault = (fn) => (fn === POOL_FN ? 'error' : null);
+    assert.deepEqual(await spendCapBlock(tier, FREE, NOW), { blocked: true, reason: 'ledger_unreadable' }, tier + ': refused as unreadable, not as "limit reached"');
+  }
+  reset(); world.ledger = []; world.fault = (fn) => (fn === POOL_FN ? 'error' : null);
+  assert.deepEqual(await spendCapBlock('pro', PRO, NOW), verdict(null), 'Pro does not read the pool');
+});
+
+test('M8. the pool is the last gate: an account over its own day is refused for the day, not the month, even when the pool is also full', async () => {
+  assert.deepEqual(await decide('free', FREE, [...rows(1, FREE, 0.30, TODAY), ...poolRows(100, OTHER)]), verdict('free_daily'));
 });
