@@ -46,6 +46,15 @@ on:
       audit_theme:
         description: 'public-site-audit: dark or light (empty = both)'
         default: ''
+      supabase_url:
+        description: 'READ-ONLY deployed-site runs only: the public Supabase URL of the site under test, for the one spec that derives the browser session key from it (upgrade-expired-session). Empty = the local stack.'
+        default: ''
+      cvd_cases:
+        description: 'LOCAL BUILD ONLY (base_url empty): JSON {SYMBOL:{pct,net}} shaping the last 4 closed 15-minute candles of a symbol on the runner build (qa/syntheticMarket.mjs QA_CVD_CASES). Empty = nothing changes.'
+        default: ''
+      storage:
+        description: 'LOCAL BUILD ONLY (base_url empty): "true" starts the local storage service and sets a practice cron secret and backup bucket name on the runner build (the backup-verify-3534 spec). Empty: nothing changes.'
+        default: ''
       ai_standin:
         description: 'LOCAL BUILD ONLY (base_url empty): answer api.x.ai from memory (qa/aiStandin.mjs) so the real /api/grok route runs with no AI spend; true or empty. With a base_url the run stops.'
         default: ''
@@ -81,8 +90,10 @@ jobs:
           version: 3.7.0
       - name: Start the local Supabase stack
         if: inputs.base_url == ''
+        env:
+          STORAGE_ON: ${{ inputs.storage }}
         run: |
-          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api
+          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor$([ "$STORAGE_ON" = "true" ] || echo ,storage-api)
           supabase status --workdir qa/localdb -o env > status.env
           grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' status.env | sed 's/"//g' > status.clean
           while IFS='=' read -r k v; do
@@ -136,7 +147,17 @@ jobs:
           QA_AI_STANDIN: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && '1' || '' }}
           GROK_API_KEY: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && 'standin' || '' }}
           QA_INTERCEPT_UPSTREAM: ${{ inputs.base_url == '' && '1' || '' }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
+          QA_MAIL_STANDIN: ${{ inputs.base_url == '' && '1' || '' }}
+          BREVO_API_KEY: ${{ inputs.base_url == '' && 'qa-standin-key-not-real' || '' }}
+          BREVO_SENDER_EMAIL: ${{ inputs.base_url == '' && 'qa-sender@example.test' || '' }}
+          WHOP_WEBHOOK_SECRET: ${{ inputs.base_url == '' && 'ws_qa_practice_secret_not_real' || '' }}
+          WHOP_PLAN_ID_MONTHLY: ${{ inputs.base_url == '' && 'plan_QA_MONTHLY' || '' }}
+          WHOP_PLAN_ID_ANNUAL: ${{ inputs.base_url == '' && 'plan_QA_ANNUAL' || '' }}
+          WHOP_PLAN_ID_FORTNIGHTLY: ${{ inputs.base_url == '' && 'plan_QA_FORTNIGHTLY' || '' }}
+          QA_CVD_CASES: ${{ inputs.base_url == '' && inputs.cvd_cases || '' }}
+          CRON_SECRET: ${{ inputs.base_url == '' && inputs.storage == 'true' && 'qa-cron-secret-not-real' || '' }}
+          BACKUP_BUCKET: ${{ inputs.base_url == '' && inputs.storage == 'true' && 'qa-backups-3534' || '' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.base_url != '' && inputs.supabase_url || env.LOCAL_API_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
           E2E_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
