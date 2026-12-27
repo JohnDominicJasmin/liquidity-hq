@@ -1,4 +1,4 @@
-/* #3673 (row 222): the names of a strategy's lines (EMA 20 / 50 / 100 / 200) at the chart's right edge on one height. SAME CANDLES on dev and on the PR head (a fixed series served through the klines route: 440 flat candles, then a 5 % rally,
+/* #3673 (row 222): the names of a strategy's lines (EMA 20 / 50 / 100 / 200) at the chart's right edge on one height. SAME CANDLES on dev and on the PR head (a fixed series served through the klines route: 440 flat candles, then a 1.2 % rally,
  * so the slow EMAs sit bunched near the chart's foot and the fast ones near the price: the case of the PR text). The strategy EMA stack is picked; every drawn text is recorded with its glyph box (the same recorder as the matrix) and the EMA names are
  * checked against each other; the picture of the chart goes into the report. 390 and 1280, dark and light. Prints "[EMANAMES] ...". On the PR head (lib/lineLabelStack.ts exists) no two names overlap; on dev the overlap is printed (it is the control: the
  * fixture must show the bug). Local stack only; dispatch-only. */
@@ -14,12 +14,12 @@ test.describe.configure({ retries: 0, timeout: 300_000 });
 const say = (s: string) => console.log(`[EMANAMES] ${s}`);
 const AFTER = existsSync('lib/lineLabelStack.ts');
 const TF = 3_600_000; const periodStart = () => Math.floor(Date.now() / TF) * TF;
-/** 500 hourly candles ending at the current hour: 440 flat ones with a small fixed wobble around 60,000, then 60 candles of a steady 5 % rise */
+/** 500 hourly candles ending at the current hour: 460 flat ones with a small fixed wobble around 60,000, then 40 candles of a steady 1.2 % rise (the EMAs stay inside the visible price range, the slow three bunched just above the low, near the chart's foot) */
 function series(): Array<[number, string, string, string, string, string, number]> {
   const out: Array<[number, string, string, string, string, string, number]> = []; const end = periodStart(); let price = 60_000;
   for (let i = 0; i < 500; i++) {
     const t = end - (499 - i) * TF; const open = price;
-    const close = i < 440 ? 60_000 * (1 + 0.0012 * Math.sin(i * 0.7) + 0.0006 * Math.sin(i * 0.23)) : price * 1.0008;
+    const close = i < 460 ? 60_000 * (1 + 0.0004 * Math.sin(i * 0.7) + 0.0002 * Math.sin(i * 0.23)) : price * 1.0003;
     const hi = Math.max(open, close) * 1.0004, lo = Math.min(open, close) * 0.9996; price = close;
     out.push([t, open.toFixed(2), hi.toFixed(2), lo.toFixed(2), close.toFixed(2), '100', t + TF - 1]);
   }
