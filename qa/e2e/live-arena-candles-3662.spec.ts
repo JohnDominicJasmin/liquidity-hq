@@ -45,15 +45,17 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) {
   });
 }
 
-/* CONTROL (planted fault): with every klines read blocked in the browser the same measure must FAIL its own conditions (no klines answer with rows, fewer than 20 candle columns), so the check can tell a chart that draws from one that does not. Client-side only: nothing is changed on the site. */
+/* CONTROL (planted fault): with every klines read blocked in the browser the same measure must FAIL its own conditions (no klines answer with rows, fewer than 20 candle columns), so the check can tell a chart that draws from one that does not. Client-side only: nothing is changed on the site, and the site's own error report and the error tracker are blocked as well. */
 test('CONTROL LIVE3662: with the klines reads blocked the chart does not paint candles', async ({ browser }, ti) => {
   test.skip(ti.project.name !== 'desktop', 'sets its own viewport'); test.setTimeout(180_000);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   const page = await ctx.newPage(); await page.route(/\/api\/market\/(klines|kline-batch)/, (r) => r.abort()); await page.route(/\/api\/proxy/, (r) => r.abort());
+  /* A PLANTED FAULT MUST NEVER LOOK LIKE A VISITOR'S ERROR IN THE SITE'S NUMBERS (PM, 27 Dec): the site's own error report (/api/shown-error) and the error tracker are blocked in this browser too; the blocked attempts are counted so the log shows the report was tried and stopped here. */
+  let blockedReports = 0; await page.route((u) => /\/api\/shown-error/.test(u.pathname) || /sentry|ingest\./i.test(u.hostname) || /\/monitoring(\/|$)/.test(u.pathname), (r) => { blockedReports++; return r.abort(); });
   try {
     await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(15_000);
     const painted = await page.evaluate(() => { let best = 0; for (const cv of Array.from(document.querySelectorAll('canvas')) as HTMLCanvasElement[]) { if (cv.width < 200 || cv.height < 100) continue; try { const ctx2 = cv.getContext('2d'); if (!ctx2) continue; const h = Math.floor(cv.height * 0.8); const data = ctx2.getImageData(0, 0, cv.width, h).data; const cols = new Set<number>(); for (let y = 0; y < h; y += 2) for (let x = 0; x < cv.width; x++) { const i = (y * cv.width + x) * 4; const r = data[i], g = data[i + 1], b = data[i + 2]; const green = g > 140 && r < 110 && b < 140, red = r > 200 && g < 120 && b < 130; if (green || red) cols.add(Math.floor(x / (window.devicePixelRatio || 1))); } best = Math.max(best, cols.size); } catch { /* tainted */ } } return best; });
-    console.log(`[LIVE3662] CONTROL: with the klines reads blocked the chart painted ${painted} candle columns`); expect(painted, 'a chart with no data paints fewer than 20 candle columns').toBeLessThan(20);
+    console.log(`[LIVE3662] CONTROL: with the klines reads blocked the chart painted ${painted} candle columns; error reports (the site's own and the tracker) tried and blocked here: ${blockedReports}`); expect(painted, 'a chart with no data paints fewer than 20 candle columns').toBeLessThan(20);
   } finally { await ctx.close().catch(() => {}); }
 });
