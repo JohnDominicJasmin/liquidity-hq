@@ -108,7 +108,7 @@ test('L8. an infinite limit turns it off; with a limit it is chased; every strat
 });
 
 /* ───────────── row 240: no call with its stop on its entry ───────────── */
-const call = (dir: 'long' | 'short', i: number, params: Record<string, unknown>): StrategyResult => ({ verdict: dir === 'long' ? 'buy' : 'sell', signalTimestamp: T0 + i * TF, signalDir: dir, params, overlay: { levels: [{ price: 100, role: 'confirm', fromTs: 0, labelKey: 'STRAT_OV_ENTRY' as never }, { price: 98, role: 'invalid', fromTs: 0, labelKey: 'STRAT_OV_STOP' as never }, { price: 104, role: 'confirm', fromTs: 0, labelKey: 'STRAT_OV_TARGET' as never }, { price: 95, role: 'watch', fromTs: 0, labelKey: 'STRAT_OV_CHANNEL_BOTTOM' as never }], zones: [], lines: [], marker: { ts: T0 + i * TF, dir } } as never });
+const call = (dir: 'long' | 'short', i: number, params: Record<string, number | boolean>): StrategyResult => ({ verdict: dir === 'long' ? 'buy' : 'sell', signalTimestamp: T0 + i * TF, signalDir: dir, params, overlay: { levels: [{ price: 100, role: 'confirm', fromTs: 0, labelKey: 'STRAT_OV_ENTRY' as never }, { price: 98, role: 'invalid', fromTs: 0, labelKey: 'STRAT_OV_STOP' as never }, { price: 104, role: 'confirm', fromTs: 0, labelKey: 'STRAT_OV_TARGET' as never }, { price: 95, role: 'watch', fromTs: 0, labelKey: 'STRAT_OV_CHANNEL_BOTTOM' as never }], zones: [], lines: [], marker: { ts: T0 + i * TF, dir } } as never });
 
 test('G1. a Buy whose stop sits at or past its entry is a wait with its own reason; one tick below the entry is a call; the Sell mirrors it', () => {
   const c = flat(60);                                        // the signal candle 40 closes at 100
@@ -132,7 +132,7 @@ test('G2. the order and the edges: a chased call keeps its own reason; no stop i
   const chased = flat(60); chased[35] = bar(35, 100, 101, 90, 100);                // a 5 ATR run into candle 40
   const r = chaseChecked({ id: 'ema_stack' }, call('long', 40, { stop: 100 }), chased); assert.equal(r.params.chased, true, 'chased first'); assert.equal(r.params.stopAtEntry, undefined);
   const def = withChaseGuard({ id: 'ema_stack', detect: () => call('long', 40, { stop: 100 }), reasonKeyFor: () => null } as unknown as StrategyDef); assert.equal(def.reasonKeyFor?.(def.detect(chased, {} as never)), 'STRAT_WAIT_CHASED');
-  const c = flat(60); assert.equal(chaseChecked({ id: 'ema_stack' }, call('long', 40, { x: 1 }), c).verdict, 'buy', 'no stop given: nothing to compare'); assert.equal(chaseChecked({ id: 'ema_stack' }, call('long', 40, { stop: 'abc' }), c).verdict, 'buy', 'a stop that is not a number is not compared'); assert.equal(chaseChecked({ id: 'ema_stack' }, call('long', 40, { stop: Number.NaN }), c).verdict, 'buy');
+  const c = flat(60); assert.equal(chaseChecked({ id: 'ema_stack' }, call('long', 40, { x: 1 }), c).verdict, 'buy', 'no stop given: nothing to compare'); assert.equal(chaseChecked({ id: 'ema_stack' }, call('long', 40, { stop: 'abc' } as never), c).verdict, 'buy', 'a stop that is not a number is not compared'); assert.equal(chaseChecked({ id: 'ema_stack' }, call('long', 40, { stop: Number.NaN }), c).verdict, 'buy');
   assert.equal(chaseChecked({ id: 'ema_stack' }, call('long', 90, { stop: 100 }), c).verdict, 'buy', 'a signal candle that is not among the candles: no entry to compare, the call stays');
   assert.equal(chaseChecked({ id: 'ema_stack' }, { verdict: 'wait', signalTimestamp: null, signalDir: null, params: { stop: 100 } } as StrategyResult, c).verdict, 'wait');
 });
