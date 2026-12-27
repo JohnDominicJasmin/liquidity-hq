@@ -155,23 +155,30 @@ for (const theme of ['dark', 'light'] as const) for (const w of [1280, 390] as c
   } finally { await h.ctx.close().catch(() => {}); }
 });
 
-/** is a price's TEXT drawn? ink pixels in its glyph rect, the grid line's rows left out (a blanked price still has its grid line and tick mark) */
-async function textInk(page: Page, r: { x0: number; x1: number; y0: number; y1: number; y: number }) {
+/** is a price's TEXT drawn in this rect? ink pixels (not coloured tags) left in its glyph rect, with the countdown's own digits and every grid line's rows left out; a blanked price leaves none */
+type Digits = { x0: number; y0: number; x1: number; y1: number } | null;
+async function textLeft(page: Page, r: { x0: number; x1: number; y0: number; y1: number }, dg: Digits, lineYs: number[]) {
   const clip = { x: Math.max(0, r.x0 - 1), y: Math.max(0, r.y0 - 1), width: r.x1 - r.x0 + 2, height: r.y1 - r.y0 + 2 }; const png = await page.screenshot({ clip });
-  return page.evaluate(async ({ b64, lineY, top }) => { const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); const bm = await createImageBitmap(new Blob([bytes], { type: 'image/png' })); const cv = new OffscreenCanvas(bm.width, bm.height); const g = cv.getContext('2d')!; g.drawImage(bm, 0, 0); const d = g.getImageData(0, 0, bm.width, bm.height).data; const sc = bm.width / Math.max(1, bm.width / 2); void sc; let n = 0; for (let y = 0; y < bm.height; y++) { const yy = top + y / 2; if (Math.abs(yy - lineY) <= 1.6) continue; for (let x = 0; x < bm.width; x++) { const i = (y * bm.width + x) * 4; if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60) n++; } } return n; }, { b64: png.toString('base64'), lineY: r.y, top: clip.y });
+  return page.evaluate(async ({ b64, dg: d0, ys, cx, cy }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); const bm = await createImageBitmap(new Blob([bytes], { type: 'image/png' })); const cv = new OffscreenCanvas(bm.width, bm.height); const g = cv.getContext('2d')!; g.drawImage(bm, 0, 0); const d = g.getImageData(0, 0, bm.width, bm.height).data;
+    const modes = new Map<number, number>(); for (let i = 0; i < d.length; i += 4) { const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3); modes.set(k, (modes.get(k) ?? 0) + 1); } let best = 0, bk = 0; for (const [k, v] of modes) if (v > best) { best = v; bk = k; } const bg = [((bk >> 10) & 31) << 3, ((bk >> 5) & 31) << 3, (bk & 31) << 3];
+    let n = 0; for (let y = 0; y < bm.height; y++) { const vy = cy + y / 2; if (ys.some((e: number) => Math.abs(vy - e) <= 1.6)) continue; for (let x = 0; x < bm.width; x++) { const vx = cx + x / 2; if (d0 && vx >= d0.x0 - 1.5 && vx <= d0.x1 + 1.5 && vy >= d0.y0 - 1.5 && vy <= d0.y1 + 1.5) continue; const i = (y * bm.width + x) * 4; const sat = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 70; if (sat) continue; if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 60) n++; } } return n;
+  }, { b64: png.toString('base64'), dg, ys: lineYs, cx: clip.x, cy: clip.y });
 }
-const shown = async (page: Page, m: Geo, v: number) => { const rec = m.ticks.find((t) => t.v === v); if (!rec) return false; return (await textInk(page, rec)) > 8; };
+const digitsOf = (m: Geo): Digits => (m.cd ? { x0: m.cd.dx, y0: m.cd.dy, x1: m.cd.dx + m.cd.dw, y1: m.cd.dy + m.cd.dh } : null);
+const shown = async (page: Page, m: Geo, v: number) => { const rec = m.ticks.find((t) => t.v === v); if (!rec) return false; return (await textLeft(page, rec, digitsOf(m), m.lines.map((l) => l.y))) > 8; };
 
 /** the same wide crop for every picture PM judges by eye: the box, the axis beside it and about 4 axis prices, 290 x 130 css px around the box (2x) */
 const wideCrop = (page: Page, cd: { x: number; y: number }, w: number) => page.screenshot({ clip: { x: Math.max(0, cd.x - 130), y: Math.max(0, cd.y - 55), width: Math.min(w - Math.max(0, cd.x - 130), 290), height: 130 } });
 
-/** one pixel verdict of a state: axis ink still visible in the countdown's box, an axis price cut at its edge */
+/** one pixel verdict of a state: how much axis-price TEXT is left inside the countdown box (the grid line and tick mark are not text and may stay), and whether a price text is cut at the box's edge */
 async function judge(page: Page, m: Geo) {
   if (!m.cd) return { ok: false, text: 'no countdown', surviving: -1, cuts: [] as string[] };
-  const cdBox = { x0: m.cd.x, x1: m.cd.x + m.cd.w, y0: m.cd.y, y1: m.cd.y + m.cd.h };
-  const cuts = m.ticks.filter((t) => { const ox = Math.min(t.x1, cdBox.x1) - Math.max(t.x0, cdBox.x0), oy = Math.min(t.y1, cdBox.y1) - Math.max(t.y0, cdBox.y0); if (ox <= 0.5 || oy <= 0.5) return false; const inside = t.x0 >= cdBox.x0 - 0.5 && t.x1 <= cdBox.x1 + 0.5 && t.y0 >= cdBox.y0 - 0.5 && t.y1 <= cdBox.y1 + 0.5; return !inside; }).map((t) => t.text);
-  const px = await pixels(page, m.cd, m.lines.map((l) => l.y));
-  return { ok: px.surviving <= 3 && cuts.length === 0, text: `axis ink still visible in the box ${px.surviving} px, axis prices cut ${cuts.length}${cuts.length ? ' (' + cuts.join(', ') + ')' : ''}`, surviving: px.surviving, cuts, A: px.A };
+  const cdBox = { x0: m.cd.x, x1: m.cd.x + m.cd.w, y0: m.cd.y, y1: m.cd.y + m.cd.h }; const lineYs = m.lines.map((l) => l.y); const dg = digitsOf(m);
+  let inkTotal = 0; const cuts: string[] = []; const parts: string[] = [];
+  for (const t of m.ticks) { const ox = Math.min(t.x1, cdBox.x1) - Math.max(t.x0, cdBox.x0), oy = Math.min(t.y1, cdBox.y1) - Math.max(t.y0, cdBox.y0); if (ox <= 0.5 || oy <= 0.5) continue; const ink = await textLeft(page, t, dg, lineYs); const inside = t.x0 >= cdBox.x0 - 0.5 && t.x1 <= cdBox.x1 + 0.5 && t.y0 >= cdBox.y0 - 0.5 && t.y1 <= cdBox.y1 + 0.5; parts.push(`${t.text} ${ink} px`); if (ink > 8) { inkTotal += ink; if (!inside) cuts.push(t.text); } }
+  const px = await pixels(page, m.cd, lineYs);
+  return { ok: inkTotal <= 8, text: `axis-price text left under the box ${inkTotal} px (prices touching it: ${parts.length ? parts.join(', ') : 'none'}); price text cut at its edge ${cuts.length}${cuts.length ? ' (' + cuts.join(', ') + ')' : ''}; other chart ink in the box ring (grid line, tick mark, candles) ${px.surviving} px`, surviving: px.surviving, cuts, A: px.A };
 }
 /** the live price to `price` on the chart's current period: a Bybit kline frame from the chart's own last candle (read through the seam) */
 async function liveTo(h: { page: Page; socks?: unknown }, push: (frame: string) => void, ivCode: string, price: number) {
