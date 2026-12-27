@@ -153,6 +153,16 @@ function rememberFailure(key: string, error: unknown): void {
   }
 }
 
+/** True when `cached(key, ttlMs, f, { failTtlMs })` would really call its fetcher now: no fresh entry, no held failure, no call already in flight
+ *  for the key. Reads only. Lets a route charge a caller for an upstream read only when one really leaves (row 204). */
+export function cachedWouldFetch(key: string, ttlMs: number, failTtlMs = 0): boolean {
+  const hit = store.get(key);
+  if (hit && Date.now() - hit.ts < ttlMs) return false;
+  const fail = failTtlMs > 0 ? failures.get(key) : undefined;
+  if (fail && Date.now() - fail.ts < failTtlMs) return false;
+  return !inflight.has(key);
+}
+
 export interface CachedOptions {
   /** Hold a failure this long and rethrow it without calling the fetcher.
    *  Omitted or 0: a failure is not held, and the next caller retries. */

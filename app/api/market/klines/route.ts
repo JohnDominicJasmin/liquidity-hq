@@ -40,7 +40,7 @@
  * probe can both tell "no candles" from "refused".
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { cached, cachedPeek } from '@/lib/apiCache';
+import { cached, cachedPeek, cachedWouldFetch } from '@/lib/apiCache';
 import { keptBybitCandles } from '@/lib/keptCandles';
 import { intervalToMs, closedCandleKey, CLOSE_SKEW_MS } from '@/lib/candles';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
@@ -56,7 +56,7 @@ import {
 import { OKX_BARS, OKX_MAX_LIMIT, okxBarToMs, okxCandlesParams, okxCandlesToBareArray, okxPageCount, mergeOkxPages } from '@/lib/okx';
 import { shouldFailToBybit, canFailoverForRequest, bybitIntervalFor } from '@/lib/klinesFailover';
 import { polledCacheControl } from '@/lib/cacheHeaders';
-import { exchangeFetch } from '@/lib/exchangeGuard';
+import { exchangeFetch, hlWeightOf } from '@/lib/exchangeGuard';
 import { HttpStatusError } from '@/lib/pool';
 
 /* `okx` added for #1651. Its dialect, its response quirks and the five silent ways it returns the
@@ -246,6 +246,25 @@ const KLINES_FAIL_TTL_MS = 30_000;
 
 /** #1649: range requests per minute per IP; ours is the 429, before any upstream call. */
 const KLINES_RANGE_PER_MIN = 30;
+/* ROW 204: EACH VISITOR'S SHARE OF HYPERLIQUID'S WEIGHT. A Hyperliquid candle read that misses the cache costs weight from one budget shared by everyone
+   (lib/exchangeGuard.ts: 200 a minute for candles), so each IP may spend at most HL_IP_WEIGHT_PER_MIN of it a minute, charged only when the read
+   really goes out (a cached answer costs nothing), and no window may ask for more than HL_MAX_CANDLES candles (a chart never needs more). */
+const HL_IP_WEIGHT_PER_MIN = 50;
+const HL_MAX_CANDLES = 1500;
+const hlIpSpent = new Map<string, Array<{ t: number; w: number }>>();
+function chargeHlWeight(ip: string, w: number, now = Date.now()): boolean {
+  if (hlIpSpent.size > 5000) hlIpSpent.clear();   // bounded: a lost entry only lets one IP spend its minute again
+  const list = (hlIpSpent.get(ip) ?? []).filter((x) => now - x.t < 60_000);
+  const used = list.reduce((a, x) => a + x.w, 0);
+  if (used + w > HL_IP_WEIGHT_PER_MIN) { hlIpSpent.set(ip, list); return false; }
+  list.push({ t: now, w }); hlIpSpent.set(ip, list);
+  return true;
+}
+/** Gives back the newest charge of `w` for this IP (a read the guard refused never left). */
+function refundHlWeight(ip: string, w: number): void {
+  const list = hlIpSpent.get(ip); if (!list) return;
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].w === w) { list.splice(i, 1); return; }
+}
 const RANGE_HISTORY_TTL_MS = 6 * 60 * 60_000;
 
 /** How long a range answer is kept: 6 h once the window ended before the current candle opened (history cannot change), otherwise the
@@ -613,12 +632,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const endTime = end ? Number(end) : Date.now();
-    const startTime = start ? Number(start) : endTime - (limit + 2) * ms;
+    /* The window and body worked out once, before the cache (row 204), so the cap, the visitor's charge and the request are the same window. */
+    const hlBody = hlWindowBody;
+    if (hlBody == null) throw new Error(`hyperliquid: no ms for interval ${interval}`);
     const r = await exchangeFetch(HL_INFO_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(hlCandleSnapshotBody(symbol, interval, startTime, endTime)),
+      body: hlBody,
       cache: 'no-store',
     });
     const text = await r.text();
@@ -677,12 +697,38 @@ export async function GET(req: NextRequest) {
 
   /* Declared above the try so the refusal path below can read the same key (row 208). */
   const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}`;
+  const rangeKey = `klines:range:${source}:${symbol}:${interval}:${limit}:${start ?? ''}:${end ?? ''}`;
+  /* ROW 204: A VISITOR'S HYPERLIQUID SHARE IS CHARGED BEFORE THE SHARED CACHE, never inside it. Inside the fetcher one visitor's refusal became the cached
+     answer for that key, for everyone, for the failure hold. So: a range wider than HL_MAX_CANDLES is refused here (a plain limit is checked by the route
+     already, see ONE WINDOW below); a read that the cache, a held failure or a call already in flight answers costs nothing; otherwise the visitor's share is charged now, and a 429 goes to this visitor only. The
+     charge is handed back below when the guard itself refuses the read (it never left). */
+  let hlCharge: { ip: string; w: number } | null = null;
+  /* ONE WINDOW (row 204): worked out here exactly as the fetcher used to (end, or now; start, or limit + 2 candles before the end), and used for the
+     cap, the charge and the request body. The cap applies when start is given (start only runs to now, so it can be any length); without start the
+     window is the route's own limit + 2 and its limit cap already holds. An end before the start is refused. The weight comes from hlWeightOf on
+     the very body that is sent, so the charge and the guard can never count it differently. */
+  let hlWindowBody: string | null = null;
+  if (source === 'hyperliquid') {
+    const hms = hlIntervalToMs(interval);
+    if (hms != null) {
+      const endTime = end ? Number(end) : Date.now();
+      const startTime = start ? Number(start) : endTime - (limit + 2) * hms;
+      if (endTime <= startTime) return NextResponse.json({ error: 'end must be after start' }, { status: 400 });
+      if (start && Math.ceil((endTime - startTime) / hms) > HL_MAX_CANDLES) return NextResponse.json({ error: `Window over ${HL_MAX_CANDLES} candles` }, { status: 400 });
+      hlWindowBody = JSON.stringify(hlCandleSnapshotBody(symbol, interval, startTime, endTime));
+      if (cachedWouldFetch(isRange ? rangeKey : readKeyFor(key), isRange ? rangeTtl(interval, end) : ttl, KLINES_FAIL_TTL_MS)) {
+        const w = hlWeightOf(hlWindowBody);
+        if (!chargeHlWeight(ip, w)) return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+        hlCharge = { ip, w };
+      }
+    }
+  }
   try {
     const raw = isRange
       /* The range path gets the Hyperliquid fetcher too, unlike OKX's - `candleSnapshot` takes
          `startTime`/`endTime` natively, so a range is its NATURAL shape rather than a paged
          special case. `fetchUpstream` would build a URL this venue does not answer. */
-      ? await cached(`klines:range:${source}:${symbol}:${interval}:${limit}:${start ?? ''}:${end ?? ''}`,
+      ? await cached(rangeKey,
         rangeTtl(interval, end),
         source === 'hyperliquid' ? fetchHlCandles : fetchUpstream,
         { failTtlMs: KLINES_FAIL_TTL_MS })
@@ -720,6 +766,8 @@ export async function GET(req: NextRequest) {
     });
   } catch (e) {
     const status = (e as Error & { status?: number }).status;
+    /* Row 204: the Hyperliquid read never left (the guard's weight budget, waiting cap or cooling down, or the route's own refusal of the coin or interval): the visitor's share is given back. */
+    if (hlCharge && /^hyperliquid: (weight budget spent|too many requests waiting for weight|cooling down|refusing|no ms for interval)/.test((e as Error).message ?? '')) refundHlWeight(hlCharge.ip, hlCharge.w);
 
     /* #1077: try Bybit before giving up. Only for a Binance source with a
      * fixed limit (never a range request - PM/DevOps's rule: a paginated

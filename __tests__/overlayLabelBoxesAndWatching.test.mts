@@ -6,6 +6,7 @@
  *   B5  the Market Read stops asking whether it is a good time to trade: the five keys say "how many signals agree"; no English default still says "best setup", "before you place a trade" or "good time to trade"; the Watching key has an English default and is registered
  * Migration rows (ko/zh/ru/ar, PROD = DEV) are covered by labelMigrationsHeld. WHAT IT CANNOT PROVE: how the boxes look on the canvas (klinecharts text-figure options: the PR says CI-only so far), light theme, 390 px, or overlap in a real chart: the browser cells. */
 import test from 'node:test';
+import { stepClearOfTags } from '../lib/lineLabelPlacement.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
@@ -48,21 +49,32 @@ test('B2b. close labels are pushed at least GAP apart inside the pane: from the 
   /* 16 labels fit the 300 px pane at 15 px (about 19 do); beyond that no rule can keep them apart and inside */
   const crowd = ys(Array.from({ length: 16 }, (_, i) => 100 + i)).items; for (const q of crowd) assert.ok(q.y >= 10 && q.y <= 296, `a label left the pane: ${q.y}`);
 });
-/* B2c (#3474, owner via PM: "every label is drawn"): the REAL tag step (clearOfSrTags) and the REAL keep-apart pass run together, in the order the chart runs them. Dev's reproduction: lines at 100 / 132 / 148 px with S/R tags at 135 and 160 used to end on 97, 127, 127 (two labels on one place, one hidden). */
-test('B2c. after the S/R tag step the keep-apart pass has the last word: every label inside the pane, every pair at least GAP apart', async () => {
+/* B2c (#3474, owner via PM: "every label is drawn"), RE-ANCHORED #3660 (PM 2026-12-27: the label stacks stay as they were; only the tag step changed): the REAL keep-apart pass runs first, fed the natural places exactly as the chart feeds it, and then the REAL tag step (lib/lineLabelPlacement.ts stepClearOfTags) on the stack the pass left, with the tags as boxes in the chart's right column. Dev's reproduction: lines at 100 / 132 / 148 px with S/R tags at 135 and 160 used to end on 97, 127, 127 (two labels on one place, one hidden). A label a tag moved is clear of every tag and every other label by 2 px; every label is inside the pane; no two labels share a place. */
+test('B2c. keep-apart pass, then the tag step: every label inside the pane, no label hides another, a moved label is clear of tags and labels', async () => {
   const { stripTypeScriptTypes } = (await import('node:module')) as unknown as { stripTypeScriptTypes: (source: string) => string };
-  const fnA = chart.indexOf('function clearOfSrTags('); const fnZ = chart.indexOf('\n}\n', fnA) + 3; assert.ok(fnA > 0 && fnZ > fnA, 'CONTROL: clearOfSrTags was not found');
   const px = chart.match(/const SR_TAG_APART_PX = (\d+);/); assert.ok(px, 'CONTROL: SR_TAG_APART_PX was not found');
   const a = chart.indexOf('items.sort((a, b) => a.y - b.y || a.k - b.k);'); const z = chart.indexOf('const mine = items.find(q => q.k === rank);', a); const g0 = chart.lastIndexOf('const GAP = ', a); const decl = chart.slice(g0, chart.indexOf(';', g0) + 1);
-  const feedLine = chart.split('\n').find((l) => l.includes('items.push(') && l.includes('clearOfSrTags(oy - 3'))!; assert.ok(feedLine, 'CONTROL: the feeding line was not found');
-  const run = new Function('oys', 'tagC', 'paneH', `const BOX_HALF_H = 5;\nconst SR_TAG_APART_PX = ${px![1]};\n${stripTypeScriptTypes(chart.slice(fnA, fnZ))}\n${decl}\nconst items = [];\noys.forEach((oy, k) => { ${feedLine.trim().replace('items.push({ k, y: clearOfSrTags(oy - 3, -BOX_HALF_H, tagC, LO, HI) });', 'items.push({ k, y: clearOfSrTags(oy - 3, -BOX_HALF_H, tagC, LO, HI) });')} });\n${chart.slice(a, z)}\nreturn { ys: items.slice().sort((p, q) => p.k - q.k).map((q) => q.y), GAP, LO, HI };`) as (oys: number[], tagC: number[], paneH: number) => { ys: number[]; GAP: number; LO: number; HI: number };
-  const r = run([100, 132, 148], [135, 160], 300);
-  const sorted = [...r.ys].sort((p, q) => p - q);
-  for (const y of r.ys) assert.ok(y >= r.LO && y <= r.HI, `a label left the pane: ${y}`);
-  for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i] - sorted[i - 1] >= r.GAP, `two labels are ${sorted[i] - sorted[i - 1]} px apart (need ${r.GAP}): ${r.ys}`);
-  assert.equal(new Set(r.ys).size, 3, 'three different places: no label hides another');
-  const free = run([100, 132, 148], [], 300).ys; for (let i = 1; i < free.length; i++) assert.ok(Math.abs(free[i] - free[i - 1]) >= r.GAP, `no tags: ${free}`);
-  for (const [oys, tags] of [[[60, 70, 80, 90], [75, 85]], [[250, 255, 260], [258]], [[20, 24], [22]], [[120, 150], [135, 150]]] as const) { const y = run([...oys], [...tags], 300); const s = [...y.ys].sort((p, q) => p - q); for (const v of y.ys) assert.ok(v >= y.LO && v <= y.HI, `outside the pane: ${y.ys} for ${oys}/${tags}`); for (let i = 1; i < s.length; i++) assert.ok(s[i] - s[i - 1] >= y.GAP, `too close: ${y.ys} for ${oys}/${tags}`); }
+  const feedLine = chart.split('\n').find((l) => l.includes('items.push(') && l.includes('oy - 3'))!; assert.ok(feedLine && !feedLine.includes('clearOfSrTags'), 'CONTROL: the feeding line was not found, or it goes through the old tag step');
+  const pass = new Function('oys', 'paneH', `${decl}\nconst items = [];\noys.forEach((oy, k) => { ${feedLine.trim()} });\n${stripTypeScriptTypes(chart.slice(a, z))}\nreturn { items: items.map((q) => ({ k: q.k, y: q.y, oy: q.oy })), GAP, LO, HI };`) as (oys: number[], paneH: number) => { items: Array<{ k: number; y: number; oy: number }>; GAP: number; LO: number; HI: number };
+  const LH = 16, PX = Number(px![1]); const near = (p: { x: number; y: number; w: number; h: number }, q: { x: number; y: number; w: number; h: number }, g: number) => p.x < q.x + q.w + g && q.x < p.x + p.w + g && p.y < q.y + q.h + g && q.y < p.y + p.h + g;
+  const both = (oys: number[], tagC: number[], paneH: number) => {
+    const r = pass(oys, paneH); const tags = tagC.map((c) => ({ x: 230, y: c - 8, w: 60, h: LH }));
+    const stack = r.items.map((q) => ({ x: 200, cy: q.y - (LH / 2 - 1), w: 80, h: LH, touched: tagC.some((tc) => Math.abs(q.oy - 3 - 5 - tc) < PX) || tagC.some((tc) => Math.abs(q.y - 5 - tc) < PX), lineY: () => q.oy, minX: 1 }));
+    const out = stepClearOfTags(stack, tags, paneH); const boxes = out.map((o) => ({ x: o.x, y: o.cy - LH / 2, w: 80, h: LH }));
+    return { r, tags, out, boxes, paneH };
+  };
+  const check = (label: string, v: ReturnType<typeof both>) => {
+    v.out.forEach((o, i) => {
+      assert.ok(v.boxes[i].y >= 0 && v.boxes[i].y + LH <= v.paneH, `${label}: a label left the pane (${o.cy})`);
+      if (o.moved === 'kept' || o.moved === 'stuck') return;
+      for (const t of v.tags) assert.ok(!near(v.boxes[i], t, 2), `${label}: a moved label (${o.moved}) is within 2 px of a tag`);
+      v.boxes.forEach((b, j) => { if (j !== i) assert.ok(!near(v.boxes[i], b, 2), `${label}: a moved label (${o.moved}) is within 2 px of label ${j}`); });
+    });
+    assert.equal(new Set(v.out.map((o) => `${o.x},${Math.round(o.cy)}`)).size, v.out.length, `${label}: two labels share one place`);
+  };
+  check('Dev reproduction', both([100, 132, 148], [135, 160], 300));
+  assert.equal(both([100, 132, 148], [], 300).out.every((o) => o.moved === 'kept'), true, 'no tags: every label stays where the pass put it');
+  for (const [oys, tags] of [[[60, 70, 80, 90], [75, 85]], [[250, 255, 260], [258]], [[20, 24], [22]], [[120, 150], [135, 150]]] as const) check(`${oys}/${tags}`, both([...oys], [...tags], 300));
 });
 test('B3. role colours: accent for watch/confirm, amber for wrong-if, neutral for reference', () => {
   assert.ok(chart.includes("resolveCssColor(role === 'invalid' ? 'var(--amber)' : role === 'ref' ? 'var(--txt2)' : 'var(--accent)')"), 'the role-to-colour mapping changed');
