@@ -21,6 +21,7 @@
 import { outletNames, isOutletLine } from './_outletLine';
 import { consoleLeftOver } from './_sweepConsole';
 import { expect, type Browser, type BrowserContext, type Page, type APIRequestContext } from '@playwright/test';
+import { judgeMarketRefusals, type MarketRead } from './_upstreamBlip';
 
 /** The sweep runs only where it is meant to: against a deployed site (E2E_BASE_URL), in the local-database workflow (its name is in GITHUB_WORKFLOW), or when asked (SWEEP_RUN=1). In the default suite every sweep file skips. */
 export const SWEEP_ON = !!process.env.E2E_BASE_URL || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.SWEEP_RUN === '1';
@@ -99,7 +100,8 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
   const onErr = (e: Error) => consoleErr.push(`PAGEERROR ${String(e.message).slice(0, 120)}`);
   const onFail = (r: { url(): string; failure(): { errorText: string } | null }) => { const u = r.url(); if (u.startsWith(o) && !/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) failed.push(`${r.failure()?.errorText ?? 'failed'} ${u.slice(o.length, o.length + 80)}`); };
   const foreign: string[] = [];   // failed requests to OTHER hosts: named in the finding, so an unexplained console error says which request it was
-  const onResp = (r: { status(): number; url(): string }) => { if (r.status() < 400) return; if (r.url().startsWith(o)) failed.push(`${r.status()} ${r.url().slice(o.length, o.length + 80)}`); else foreign.push(`${r.status()} ${r.url().slice(0, 90)}`); };
+  const reads: MarketRead[] = [];   // every answer of the two market routes, in order, with the full address: the judge of a refusal needs the later answers too
+  const onResp = (r: { status(): number; url(): string }) => { if (r.url().startsWith(o)) { const t = r.url().slice(o.length); if (/^\/api\/(market\/klines|proxy)(\?|$)/.test(t)) reads.push({ status: r.status(), target: t }); } if (r.status() < 400) return; if (r.url().startsWith(o)) failed.push(`${r.status()} ${r.url().slice(o.length, o.length + 80)}`); else foreign.push(`${r.status()} ${r.url().slice(0, 90)}`); };
   const expectedOnRunner = (f: string) => RUNNER && RUNNER_EXPECTED.some((re) => re.test(f));
   page.on('console', onCon); page.on('pageerror', onErr); page.on('requestfailed', onFail); page.on('response', onResp);
   try {
@@ -112,9 +114,10 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     const m = await measure(page, ctx.lang);
     lastFailedResponses = [...new Set([...failed, ...foreign])].slice(0, 8);
     /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
-    /* an exchange refusing a market read (502 or 503 on klines or the market proxy) is an upstream refusal the app covers with its later try (#3635): named, not a finding of the site */
-    const UPSTREAM_BLIP = /^(502|503) \/api\/(market\/klines|proxy)\?/;
-    const unexpected = failed.filter((f) => !expectedOnRunner(f) && !UPSTREAM_BLIP.test(f)); const explained = failed.length - unexpected.length;
+    /* an exchange refusing ONE market read is an upstream refusal the app covers with its later try (#3635); a refusal is accepted only when the same read answered 200 later on this page, or as the one allowed unanswered refusal per page (qa/e2e/_upstreamBlip.ts, unit-tested); the rest stays a finding. The accepted ones are printed. */
+    const blip = judgeMarketRefusals(reads); if (blip.accepted.length) console.log(`[SWEEP] ${ctx.who} ${path}: accepted upstream refusals: ${blip.accepted.join(" | ")}`);
+    const isMarketRefusal = (f: string) => /^(502|503) \/api\/(market\/klines|proxy)(\?|$)/.test(f);
+    const unexpected = [...failed.filter((f) => !expectedOnRunner(f) && !isMarketRefusal(f)), ...blip.findings]; const explained = failed.length - failed.filter((f) => !expectedOnRunner(f) && !isMarketRefusal(f)).length - blip.findings.length;
     const consoleLeft = consoleLeftOver(consoleErr, { path, runnerLocalBuild: RUNNER, foreign, explainedFailures: explained });   // the rule and its two exceptions live in _sweepConsole.ts (unit-tested)
     if (consoleLeft.length) found.push(`console: ${[...new Set(consoleLeft)].slice(0, 2).join(' | ')}${foreign.length ? ` (failed requests to other hosts: ${[...new Set(foreign)].slice(0, 3).join(' | ')})` : ''}`);
     if (unexpected.length) found.push(`failed own requests: ${[...new Set(unexpected)].slice(0, 3).join(' | ')}`);
