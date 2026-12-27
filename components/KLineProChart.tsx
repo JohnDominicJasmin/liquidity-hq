@@ -610,9 +610,11 @@ function groundTextStyle() {
 
 /* ROW 229, THE CANDLE COUNTDOWN AND THE PRICE AXIS. klinecharts puts each of its widgets (the price axis included) in a div at z-index 1
    inside .klc-canvas, so the axis is painted over the countdown, and the price tag, the S/R tags and the crosshair label stay on top of it
-   (they must: the box is wider than the axis). So an axis tick whose text touches the box is LEFT OUT while they touch: then nothing of the
-   axis lies under the box and no cut figure shows at its edges. COUNTDOWN_TICK_HALF is half the 10 px tick text, rounded up. The box keeps
-   the place and the paint order it had. */
+   (they must: the box is wider than the axis). So an axis tick whose text touches the box keeps its place but has its TEXT blanked while
+   they touch: then no axis figure lies under the box and none is cut at its edges, while the tick's grid line and its short mark on the axis
+   stay (klinecharts draws both from the same ticks), so no line across the chart comes and goes with the price. The text is formatted by
+   klinecharts BEFORE createTicks and drawn as given, so a blank stays blank (never "0" or "NaN"). COUNTDOWN_TICK_HALF is half the 10 px tick
+   text, rounded up. The box keeps the place and the paint order it had. */
 const COUNTDOWN_BELOW = 11;       // the box's top, under the price tag
 const COUNTDOWN_FAB_ROOM = 90;    // the box stays out of the bottom 90 px: the AI button's corner
 const COUNTDOWN_BOX_H = 22;       // the box's height before it is measured (12 px x 1.5 + 3 px padding + 1 px border)
@@ -1043,7 +1045,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const [countdown,    setCountdown]   = useState('-');
   const [priceLabelY,  setPriceLabelY] = useState<number | null>(null);
   const countdownBoxRef  = useRef<HTMLDivElement>(null);
-  /* Row 229: the band the countdown box covers; the ticks the axis built last, before any was left out; and which of them are left out now. */
+  /* Row 229: the band the countdown box covers; the ticks the axis built last, before any text was blanked; and whose text is blank now. */
   const countdownBandRef = useRef<{ top: number; bottom: number } | null>(null);
   const axisTicksRef     = useRef<ReadonlyArray<{ coord: number; value: unknown }> | null>(null);
   const leftOutKeyRef    = useRef<string | null>(null);
@@ -1286,19 +1288,19 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     };
   }, [chartReady]);
 
-  /* ROW 229: the price axis leaves out a tick whose text touches the countdown box (see COUNTDOWN_TICK_HALF). The filter sits on the
+  /* ROW 229: the price axis blanks the text of a tick that touches the countdown box (see COUNTDOWN_TICK_HALF). The filter sits on the
      axis's createTicks, so every tick build klinecharts makes itself (zoom, scroll, new data, a coin or timeframe, a theme) runs it and
-     records which ticks it left out. klinecharts builds ticks only when the axis range changes, so when the BOX moves this effect works out
+     records which ticks it blanked. klinecharts builds ticks only when the axis range changes, so when the BOX moves this effect works out
      which ticks touch the new band, and forces a rebuild (forceBuildYAxisTick, the flag klinecharts sets when a pane is dragged; the width
-     is not measured again, so the axis does not shift) ONLY when that set differs from the one left out: a price that moves without
+     is not measured again, so the axis does not shift) ONLY when that set differs from the one blanked: a price that moves without
      touching a new tick, or leaving one, costs no layout. The count of those rebuilds is on the box, data-axis-rebuilds, for QA. */
-  const keepTicksClearRef = useRef((p: { defaultTicks: Array<{ coord: number; value: unknown }> }) => {
+  const keepTicksClearRef = useRef((p: { defaultTicks: Array<{ coord: number; value: unknown; text: string }> }) => {
     axisTicksRef.current = p.defaultTicks;
     const b = countdownBandRef.current;
     const key = touchingTickKey(p.defaultTicks, b);
     leftOutKeyRef.current = key;
     if (!b || !key) return p.defaultTicks;
-    return p.defaultTicks.filter(t => t.coord + COUNTDOWN_TICK_HALF < b.top || t.coord - COUNTDOWN_TICK_HALF > b.bottom);
+    return p.defaultTicks.map(t => (t.coord + COUNTDOWN_TICK_HALF < b.top || t.coord - COUNTDOWN_TICK_HALF > b.bottom ? t : { ...t, text: '' }));
   });
   const axisRebuildsRef = useRef(0);
   useEffect(() => {
@@ -1319,7 +1321,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
       (chart as any).layout?.({ update: true, buildYAxisTick: true, forceBuildYAxisTick: true });
       axisRebuildsRef.current += 1;
       if (countdownBoxRef.current) countdownBoxRef.current.dataset.axisRebuilds = String(axisRebuildsRef.current);
-    } catch { /* the axis keeps every tick: the released look */ }
+    } catch { /* the axis keeps every tick's text: the released look */ }
   }, [chartReady, priceLabelY]);
 
   // ── Theme sync - apply LIGHT/TERMINAL_DARK styles when the theme
@@ -5134,7 +5136,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             /* THEME TOKENS, NOT A FIXED DARK CHIP (PM: the countdown read 1.21:1 in the LIGHT theme). --txt2 / --bdr follow the theme.
                ROW 229: an OPAQUE ground in the axis's own colour (--bg, the .klc-wrap background the price axis is painted on). It was --bg1 at 92%.
                The axis is painted above this box (see COUNTDOWN_TICK_HALF), so the ground alone hid nothing: an axis tick whose text touches the
-               box is left out while they touch. Place, size, paint order and text colour are unchanged; the top is countdownTop()'s sum. */
+               box has its text blanked while they touch (its grid line stays). Place, size, paint order and text colour are unchanged; the top is countdownTop()'s sum. */
             background: 'var(--bg)',
             border: '1px solid var(--bdr)',
             borderTop: 'none',
