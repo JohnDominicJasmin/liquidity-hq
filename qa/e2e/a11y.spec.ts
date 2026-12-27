@@ -132,6 +132,8 @@ test.describe('accessibility', () => {
           if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity < 0.1) return [];
           const w = Math.round(r.width), h = Math.round(r.height);
           if (w >= 24 && h >= 24) return [];
+          /* A VISUALLY HIDDEN RADIO OR CHECKBOX IS NOT ITSELF THE TARGET: the label row that carries it is (27 Dec, #3654: the two plan rows of /upgrade hold sr-only radios; the rows are 56 px high). Only an input whose label is itself at least 24 x 24 is passed over. */
+          if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) { const lab = el.closest('label') ?? (el.id ? document.querySelector(`label[for="${el.id}"]`) : null); if (lab) { const lr = lab.getBoundingClientRect(); if (lr.width >= 24 && lr.height >= 24) return []; } }
           const cls = typeof el.className === 'string'
             ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
           return [`${el.tagName.toLowerCase()}${cls} ${w}x${h} "${(el.textContent || '').trim().slice(0, 24)}"`];
