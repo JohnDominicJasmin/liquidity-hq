@@ -1042,7 +1042,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
      in its retries (or waiting out Bybit's short pause on the server) showed an empty chart with no sign at all. Cleared where every load ends (getBars),
      and after 90 s at the latest, like the switch's own. */
   useEffect(() => {
-    if (!chartReady || (chartRef.current?.getDataList().length ?? 0) > 0) return;
+    /* Never beside the failure line: a load that has already failed says so, and loading is not claimed over it. */
+    if (!chartReady || historyFailedRef.current || (chartRef.current?.getDataList().length ?? 0) > 0) return;
     setLoadingTf(prev => prev ?? tf);
     const cap = setTimeout(() => setLoadingTf(null), 90_000);
     return () => clearTimeout(cap);
@@ -1229,7 +1230,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const loadGenRef     = useRef(0);
   /* A LONE LIVE CANDLE ON A FAILED FIRST LOAD (PM, 2026-11-20, QA's failing-text-2731 C2): the websocket handlers below called `callback(bar)` on every frame with no regard for the history, so when every kline request failed the chart still drew the one live bar next to the "Couldn't load price history" line. A live frame is now used only once the history of THIS load generation has been delivered (deliveredGenRef === loadGenRef; before that the frame is dropped, the next one a second later is used), and never over an empty chart whose history failed (historyFailedRef, kept in step with the failure state by markHistoryFailed). A refresh that fails but keeps the last good candles is unchanged (the chart still has bars); a legitimately empty history (nothing failed) still lets the first live frame start the chart. */
   const historyFailedRef = useRef(false);
-  const markHistoryFailed = (v: boolean) => { historyFailedRef.current = v; setHistoryFailed(v); };
+  const markHistoryFailed = (v: boolean) => { historyFailedRef.current = v; setHistoryFailed(v); if (v) setLoadingTf(null); };   // the failure line and "Loading…" are never shown together
   /* The "couldn't load" line below is on screen: tell us (lib/shownErrors.ts). */
   useEffect(() => { if (historyFailed) reportShownError('chart', 'CHART_HISTORY_FAILED', { coin: coin.toLowerCase() }); }, [historyFailed, coin]);
   const liveFrameAllowed = (): boolean =>
@@ -3801,6 +3802,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     callBoxIds.current.forEach(id => chart.removeOverlay({ id }));
     callBoxIds.current = [];
     if (!strategyCall || strategyBoxName == null) return;
+    /* Row 232, as for the strategy's lines: no position box on a chart without candles (it is drawn when they arrive: barsTick). */
+    if (chart.getDataList().length === 0) return;
     const px = currencyPrefix(coinRef.current);
     const entry = strategyCall.entry, stop = strategyCall.stop, target = strategyCall.target != null ? strategyCall.target : null;
     const pct = (v: number) => { const x = (v - entry) / entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
