@@ -4,14 +4,14 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The new prices (#1630): the new /upgrade page (UPGRADE_OFFER_*, UPGRADE_CMP_*), the member's price in Settings (SETTINGS_SUB_PRICE_*), and the switch-to-yearly sentence that names the price (SWITCH_YEARLY_PAY_BODY*, five languages: the running site reads the old SWITCH_YEARLY_BODY keys until the deploy). en, ko, zh, ru (and ar for the two new keys); ko, zh, ru and ar are AI-drafted. Upserts only.
 -- en, ko, zh, ru, ar; upserts only. md5 of each value:
---   UPGRADE_OFFER_TITLE en 6e014cc579178edc9a580ceee5c8df97
---   UPGRADE_OFFER_TITLE ko a75b1adc9f9723a1c19575307fc5fb7b
---   UPGRADE_OFFER_TITLE zh 5ee658476f2449e8c294961e4f0a30de
---   UPGRADE_OFFER_TITLE ru 648ed2857f84a95b02f6033e53083691
---   UPGRADE_OFFER_SUB en 44e51498ca4f1731f82c38d101c0ad90
---   UPGRADE_OFFER_SUB ko 744adc3d464fe9026d0ad579d84d11c3
---   UPGRADE_OFFER_SUB zh 04994d80250f60715fa013104bded653
---   UPGRADE_OFFER_SUB ru eb45c430126f48c0765a134f62d52820
+--   UPGRADE_OFFER_TITLE en db0ead11ba45d93f0fe6d1f804f3399a
+--   UPGRADE_OFFER_TITLE ko 47f99e9df6f098f433ebfbb0fee9bd5d
+--   UPGRADE_OFFER_TITLE zh f3b49b75844377efca059863024b38db
+--   UPGRADE_OFFER_TITLE ru 4b15bbf87c4269011cef95a2a4539305
+--   UPGRADE_OFFER_SUB en dc5a30f09cbdc89f4d8b870a47435a20
+--   UPGRADE_OFFER_SUB ko 7126eadba0591516a98fac1bb0186917
+--   UPGRADE_OFFER_SUB zh eb930930cb1ff739af87e83337bae0b4
+--   UPGRADE_OFFER_SUB ru dc80103b94edfb1ab58696614fb81660
 --   UPGRADE_OFFER_YEARLY en cf5ea7953dc47105e0eb179dbefaaf46
 --   UPGRADE_OFFER_YEARLY ko 427ea7dc752b52fc0721af2fadf42dcf
 --   UPGRADE_OFFER_YEARLY zh 1c94852c5d4c76c6431c06efd62ba3ff
@@ -76,6 +76,58 @@
 --   UPGRADE_OFFER_CHART_ALT ko bc809b97e440f5e356f9ec1211567a8f
 --   UPGRADE_OFFER_CHART_ALT zh 23526e4424c527f4a47647a142f0ec6d
 --   UPGRADE_OFFER_CHART_ALT ru 619c4ead3b871f8e8c6a1f138a72c50d
+--   UPGRADE_OFFER_PLANS_LEGEND en ee0d8fda371736eacf8ceefb5f54ec9f
+--   UPGRADE_OFFER_PLANS_LEGEND ko 7293626988dcd350239c0586f7236d2b
+--   UPGRADE_OFFER_PLANS_LEGEND zh e33d5dcba7e106e6a7cb154238aa1125
+--   UPGRADE_OFFER_PLANS_LEGEND ru a19adf08dc6284c60b7eb8a0c0f22f77
+--   UPGRADE_DEMO_BUSY en 97c2f2951877046e426ff426bd14a75b
+--   UPGRADE_DEMO_BUSY ko dc5397c75a1193515933da05bcec29ef
+--   UPGRADE_DEMO_BUSY zh 0073bf8c92de66456c6c15fa3f34005a
+--   UPGRADE_DEMO_BUSY ru 6f4f404aef42914378d05e6e0deeedc2
+--   UPGRADE_DEMO_DONE en 002f1ab0ccf9c283a50b6bc295993896
+--   UPGRADE_DEMO_DONE ko 1e2b068a1a41b2c54462a93ff1670a28
+--   UPGRADE_DEMO_DONE zh 0b0d0075d8427710936f5a8bf9002152
+--   UPGRADE_DEMO_DONE ru af355be4eee430d696d1b890a95571a5
+--   UPGRADE_DEMO_TREND en 349d789f5d11f630c282f547b568d08d
+--   UPGRADE_DEMO_TREND ko 63cc5f6e466f8891b19b50bf90c79c08
+--   UPGRADE_DEMO_TREND zh 009051c58408fceb5387d28e1b7570c7
+--   UPGRADE_DEMO_TREND ru ecabd61205086299c29ce36cc1267356
+--   UPGRADE_DEMO_TREND_VALUE en 049b9b7bd2ddbb8847d2dae6bda5ee9a
+--   UPGRADE_DEMO_TREND_VALUE ko b78ccf96db5beb6e9817e479c4e96888
+--   UPGRADE_DEMO_TREND_VALUE zh 3c70143aef984c45f9f2403aa3b42e28
+--   UPGRADE_DEMO_TREND_VALUE ru cb725a451517fe036c79e767ff514846
+--   UPGRADE_DEMO_RESISTANCE en 9db444f7a3b8ba8f817647de53b7a6fe
+--   UPGRADE_DEMO_RESISTANCE ko 39f5f331041d7454fd539e2008fd74ef
+--   UPGRADE_DEMO_RESISTANCE zh dcde90677a1e2dc213593315be8789c0
+--   UPGRADE_DEMO_RESISTANCE ru 33c84e5d570042950dab9cbaf2822301
+--   UPGRADE_DEMO_RESISTANCE_VALUE en f398d58ab9a491d3f0844642f5177d69
+--   UPGRADE_DEMO_RESISTANCE_VALUE ko 7c0968330c096f125b974fa14ba83282
+--   UPGRADE_DEMO_RESISTANCE_VALUE zh 16f3e2a2151032bf6664446a64225ecc
+--   UPGRADE_DEMO_RESISTANCE_VALUE ru 1ba6585f722d57f4062fc1770491fe4a
+--   UPGRADE_DEMO_SUPPORT en db5eb84117d06047c97c9a0191b5fffe
+--   UPGRADE_DEMO_SUPPORT ko ffe445064ef097bbb4816a5a83c21dd3
+--   UPGRADE_DEMO_SUPPORT zh 7e0c94158182f2aedb7cf80782e08af8
+--   UPGRADE_DEMO_SUPPORT ru 662448730e42616d253de473ba48fc61
+--   UPGRADE_DEMO_SUPPORT_VALUE en 26f9cb6b44150abd0e178f12c704171f
+--   UPGRADE_DEMO_SUPPORT_VALUE ko e7133c803544d1a240f9d493da11d300
+--   UPGRADE_DEMO_SUPPORT_VALUE zh fc442169b8ff6cc0d19a04d7e92faf9e
+--   UPGRADE_DEMO_SUPPORT_VALUE ru 5d8c5c12f6ed08ec31ea8b7c96dede96
+--   UPGRADE_DEMO_NEEDS en 94d6125d7990d426d35f2eeed0dbec5d
+--   UPGRADE_DEMO_NEEDS ko 4c934bf65073a68779a9ec3f558f1dd8
+--   UPGRADE_DEMO_NEEDS zh df16ffceb35f392f98c59737bc6f0e63
+--   UPGRADE_DEMO_NEEDS ru f5b06bf4efbd9b0953f60a46bc82a695
+--   UPGRADE_DEMO_NEEDS_VALUE en ae2f17f15eac88c55ed3b691846b2d6b
+--   UPGRADE_DEMO_NEEDS_VALUE ko d4b1f08345e76cc25a7cd1cdcdffdbb4
+--   UPGRADE_DEMO_NEEDS_VALUE zh aff9f2534756ddfef7ed77868cc509bd
+--   UPGRADE_DEMO_NEEDS_VALUE ru 6455f6caed630d2d1ca015dcfac179a0
+--   UPGRADE_DEMO_CAPTION en ec3d1faabe09b67d57db143b1d26a8dc
+--   UPGRADE_DEMO_CAPTION ko 334d970caf3467535583976b07694ea2
+--   UPGRADE_DEMO_CAPTION zh ff7ff155ae76af716fb14a3defe593de
+--   UPGRADE_DEMO_CAPTION ru fb2eb0774573276cb37aa0ba189e47a5
+--   UPGRADE_DEMO_AGAIN en 0a1303b1f0a5c7d57fd0b7d8e8dad356
+--   UPGRADE_DEMO_AGAIN ko 639c43a460ec3b52eb848341ba122cbd
+--   UPGRADE_DEMO_AGAIN zh 7e02b14e3f1596143d5faa5bedc6dc75
+--   UPGRADE_DEMO_AGAIN ru e0143ea0119c214c6a0f30ccdd277ba0
 --   UPGRADE_CMP_HEAD en 788215738840f3dd44cc910ee70d8e75
 --   UPGRADE_CMP_HEAD ko 3344789499bce520e60b65a696ad6983
 --   UPGRADE_CMP_HEAD zh 4a3e40a2ec0596f3bffa51e831a34905
@@ -200,14 +252,14 @@
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
-  ('UPGRADE_OFFER_TITLE','en','Get Pro'),
-  ('UPGRADE_OFFER_TITLE','ko','Pro 시작하기'),
-  ('UPGRADE_OFFER_TITLE','zh','升级 Pro'),
-  ('UPGRADE_OFFER_TITLE','ru','Получить Pro'),
-  ('UPGRADE_OFFER_SUB','en','Faster timeframes, every signal and more AI in one plan'),
-  ('UPGRADE_OFFER_SUB','ko','더 빠른 타임프레임, 모든 신호, 더 많은 AI를 하나의 플랜으로'),
-  ('UPGRADE_OFFER_SUB','zh','更快的时间周期、全部信号和更多 AI,尽在一个方案'),
-  ('UPGRADE_OFFER_SUB','ru','Быстрые таймфреймы, все сигналы и больше AI в одном плане'),
+  ('UPGRADE_OFFER_TITLE','en','AI-assisted trading'),
+  ('UPGRADE_OFFER_TITLE','ko','AI 보조 트레이딩'),
+  ('UPGRADE_OFFER_TITLE','zh','AI 辅助交易'),
+  ('UPGRADE_OFFER_TITLE','ru','Трейдинг с помощью AI'),
+  ('UPGRADE_OFFER_SUB','en','AI reads the chart for you. You decide every trade.'),
+  ('UPGRADE_OFFER_SUB','ko','AI가 차트를 대신 읽어 드립니다. 모든 거래는 직접 결정합니다.'),
+  ('UPGRADE_OFFER_SUB','zh','AI 为你解读图表，每笔交易由你决定。'),
+  ('UPGRADE_OFFER_SUB','ru','AI читает график за вас. Каждую сделку решаете вы.'),
   ('UPGRADE_OFFER_YEARLY','en','Yearly'),
   ('UPGRADE_OFFER_YEARLY','ko','연간'),
   ('UPGRADE_OFFER_YEARLY','zh','按年'),
@@ -272,6 +324,58 @@ insert into lhq_labels (key, locale, value) values
   ('UPGRADE_OFFER_CHART_ALT','ko','추세선과 가격 레벨이 표시된 Arena의 비트코인 차트'),
   ('UPGRADE_OFFER_CHART_ALT','zh','Arena 中带趋势线和价格水平的比特币图表'),
   ('UPGRADE_OFFER_CHART_ALT','ru','График биткоина из Arena с линиями тренда и ценовыми уровнями'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','en','Choose your plan'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','ko','플랜 선택'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','zh','选择你的方案'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','ru','Выберите план'),
+  ('UPGRADE_DEMO_BUSY','en','AI is reading the chart'),
+  ('UPGRADE_DEMO_BUSY','ko','AI가 차트를 읽는 중'),
+  ('UPGRADE_DEMO_BUSY','zh','AI 正在解读图表'),
+  ('UPGRADE_DEMO_BUSY','ru','AI читает график'),
+  ('UPGRADE_DEMO_DONE','en','AI read: Wait'),
+  ('UPGRADE_DEMO_DONE','ko','AI 판단: 대기'),
+  ('UPGRADE_DEMO_DONE','zh','AI 解读：观望'),
+  ('UPGRADE_DEMO_DONE','ru','Вывод AI: Ждать'),
+  ('UPGRADE_DEMO_TREND','en','Trend'),
+  ('UPGRADE_DEMO_TREND','ko','추세'),
+  ('UPGRADE_DEMO_TREND','zh','趋势'),
+  ('UPGRADE_DEMO_TREND','ru','Тренд'),
+  ('UPGRADE_DEMO_TREND_VALUE','en','Price is above {n} of {m} trend lines'),
+  ('UPGRADE_DEMO_TREND_VALUE','ko','가격이 추세선 {m}개 중 {n}개 위에 있음'),
+  ('UPGRADE_DEMO_TREND_VALUE','zh','价格高于 {m} 条趋势线中的 {n} 条'),
+  ('UPGRADE_DEMO_TREND_VALUE','ru','Цена выше {n} из {m} линий тренда'),
+  ('UPGRADE_DEMO_RESISTANCE','en','Resistance'),
+  ('UPGRADE_DEMO_RESISTANCE','ko','저항'),
+  ('UPGRADE_DEMO_RESISTANCE','zh','阻力'),
+  ('UPGRADE_DEMO_RESISTANCE','ru','Сопротивление'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','en','Price is inside {low} to {high}'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','ko','가격이 {low}~{high} 구간 안에 있음'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','zh','价格位于 {low} 至 {high} 区间内'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','ru','Цена внутри зоны от {low} до {high}'),
+  ('UPGRADE_DEMO_SUPPORT','en','Support'),
+  ('UPGRADE_DEMO_SUPPORT','ko','지지'),
+  ('UPGRADE_DEMO_SUPPORT','zh','支撑'),
+  ('UPGRADE_DEMO_SUPPORT','ru','Поддержка'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','en','{low} to {high}'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','ko','{low}~{high}'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','zh','{low} 至 {high}'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','ru','от {low} до {high}'),
+  ('UPGRADE_DEMO_NEEDS','en','Needs'),
+  ('UPGRADE_DEMO_NEEDS','ko','필요 조건'),
+  ('UPGRADE_DEMO_NEEDS','zh','需要'),
+  ('UPGRADE_DEMO_NEEDS','ru','Нужно'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','en','A 1h close above {price}'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','ko','1시간봉 종가가 {price} 위'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','zh','1 小时收盘价高于 {price}'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','ru','Закрытие 1h выше {price}'),
+  ('UPGRADE_DEMO_CAPTION','en','Example on a real Bitcoin 1h chart, {date}'),
+  ('UPGRADE_DEMO_CAPTION','ko','실제 비트코인 1시간 차트 예시, {date}'),
+  ('UPGRADE_DEMO_CAPTION','zh','真实比特币 1 小时图表示例，{date}'),
+  ('UPGRADE_DEMO_CAPTION','ru','Пример на реальном графике биткоина 1h, {date}'),
+  ('UPGRADE_DEMO_AGAIN','en','Play again'),
+  ('UPGRADE_DEMO_AGAIN','ko','다시 재생'),
+  ('UPGRADE_DEMO_AGAIN','zh','再播放一次'),
+  ('UPGRADE_DEMO_AGAIN','ru','Воспроизвести снова'),
   ('UPGRADE_CMP_HEAD','en','What you get'),
   ('UPGRADE_CMP_HEAD','ko','포함 내용'),
   ('UPGRADE_CMP_HEAD','zh','包含内容'),
@@ -397,14 +501,14 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
-  ('UPGRADE_OFFER_TITLE','en','Get Pro'),
-  ('UPGRADE_OFFER_TITLE','ko','Pro 시작하기'),
-  ('UPGRADE_OFFER_TITLE','zh','升级 Pro'),
-  ('UPGRADE_OFFER_TITLE','ru','Получить Pro'),
-  ('UPGRADE_OFFER_SUB','en','Faster timeframes, every signal and more AI in one plan'),
-  ('UPGRADE_OFFER_SUB','ko','더 빠른 타임프레임, 모든 신호, 더 많은 AI를 하나의 플랜으로'),
-  ('UPGRADE_OFFER_SUB','zh','更快的时间周期、全部信号和更多 AI,尽在一个方案'),
-  ('UPGRADE_OFFER_SUB','ru','Быстрые таймфреймы, все сигналы и больше AI в одном плане'),
+  ('UPGRADE_OFFER_TITLE','en','AI-assisted trading'),
+  ('UPGRADE_OFFER_TITLE','ko','AI 보조 트레이딩'),
+  ('UPGRADE_OFFER_TITLE','zh','AI 辅助交易'),
+  ('UPGRADE_OFFER_TITLE','ru','Трейдинг с помощью AI'),
+  ('UPGRADE_OFFER_SUB','en','AI reads the chart for you. You decide every trade.'),
+  ('UPGRADE_OFFER_SUB','ko','AI가 차트를 대신 읽어 드립니다. 모든 거래는 직접 결정합니다.'),
+  ('UPGRADE_OFFER_SUB','zh','AI 为你解读图表，每笔交易由你决定。'),
+  ('UPGRADE_OFFER_SUB','ru','AI читает график за вас. Каждую сделку решаете вы.'),
   ('UPGRADE_OFFER_YEARLY','en','Yearly'),
   ('UPGRADE_OFFER_YEARLY','ko','연간'),
   ('UPGRADE_OFFER_YEARLY','zh','按年'),
@@ -469,6 +573,58 @@ insert into lhq_dev_labels (key, locale, value) values
   ('UPGRADE_OFFER_CHART_ALT','ko','추세선과 가격 레벨이 표시된 Arena의 비트코인 차트'),
   ('UPGRADE_OFFER_CHART_ALT','zh','Arena 中带趋势线和价格水平的比特币图表'),
   ('UPGRADE_OFFER_CHART_ALT','ru','График биткоина из Arena с линиями тренда и ценовыми уровнями'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','en','Choose your plan'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','ko','플랜 선택'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','zh','选择你的方案'),
+  ('UPGRADE_OFFER_PLANS_LEGEND','ru','Выберите план'),
+  ('UPGRADE_DEMO_BUSY','en','AI is reading the chart'),
+  ('UPGRADE_DEMO_BUSY','ko','AI가 차트를 읽는 중'),
+  ('UPGRADE_DEMO_BUSY','zh','AI 正在解读图表'),
+  ('UPGRADE_DEMO_BUSY','ru','AI читает график'),
+  ('UPGRADE_DEMO_DONE','en','AI read: Wait'),
+  ('UPGRADE_DEMO_DONE','ko','AI 판단: 대기'),
+  ('UPGRADE_DEMO_DONE','zh','AI 解读：观望'),
+  ('UPGRADE_DEMO_DONE','ru','Вывод AI: Ждать'),
+  ('UPGRADE_DEMO_TREND','en','Trend'),
+  ('UPGRADE_DEMO_TREND','ko','추세'),
+  ('UPGRADE_DEMO_TREND','zh','趋势'),
+  ('UPGRADE_DEMO_TREND','ru','Тренд'),
+  ('UPGRADE_DEMO_TREND_VALUE','en','Price is above {n} of {m} trend lines'),
+  ('UPGRADE_DEMO_TREND_VALUE','ko','가격이 추세선 {m}개 중 {n}개 위에 있음'),
+  ('UPGRADE_DEMO_TREND_VALUE','zh','价格高于 {m} 条趋势线中的 {n} 条'),
+  ('UPGRADE_DEMO_TREND_VALUE','ru','Цена выше {n} из {m} линий тренда'),
+  ('UPGRADE_DEMO_RESISTANCE','en','Resistance'),
+  ('UPGRADE_DEMO_RESISTANCE','ko','저항'),
+  ('UPGRADE_DEMO_RESISTANCE','zh','阻力'),
+  ('UPGRADE_DEMO_RESISTANCE','ru','Сопротивление'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','en','Price is inside {low} to {high}'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','ko','가격이 {low}~{high} 구간 안에 있음'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','zh','价格位于 {low} 至 {high} 区间内'),
+  ('UPGRADE_DEMO_RESISTANCE_VALUE','ru','Цена внутри зоны от {low} до {high}'),
+  ('UPGRADE_DEMO_SUPPORT','en','Support'),
+  ('UPGRADE_DEMO_SUPPORT','ko','지지'),
+  ('UPGRADE_DEMO_SUPPORT','zh','支撑'),
+  ('UPGRADE_DEMO_SUPPORT','ru','Поддержка'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','en','{low} to {high}'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','ko','{low}~{high}'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','zh','{low} 至 {high}'),
+  ('UPGRADE_DEMO_SUPPORT_VALUE','ru','от {low} до {high}'),
+  ('UPGRADE_DEMO_NEEDS','en','Needs'),
+  ('UPGRADE_DEMO_NEEDS','ko','필요 조건'),
+  ('UPGRADE_DEMO_NEEDS','zh','需要'),
+  ('UPGRADE_DEMO_NEEDS','ru','Нужно'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','en','A 1h close above {price}'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','ko','1시간봉 종가가 {price} 위'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','zh','1 小时收盘价高于 {price}'),
+  ('UPGRADE_DEMO_NEEDS_VALUE','ru','Закрытие 1h выше {price}'),
+  ('UPGRADE_DEMO_CAPTION','en','Example on a real Bitcoin 1h chart, {date}'),
+  ('UPGRADE_DEMO_CAPTION','ko','실제 비트코인 1시간 차트 예시, {date}'),
+  ('UPGRADE_DEMO_CAPTION','zh','真实比特币 1 小时图表示例，{date}'),
+  ('UPGRADE_DEMO_CAPTION','ru','Пример на реальном графике биткоина 1h, {date}'),
+  ('UPGRADE_DEMO_AGAIN','en','Play again'),
+  ('UPGRADE_DEMO_AGAIN','ko','다시 재생'),
+  ('UPGRADE_DEMO_AGAIN','zh','再播放一次'),
+  ('UPGRADE_DEMO_AGAIN','ru','Воспроизвести снова'),
   ('UPGRADE_CMP_HEAD','en','What you get'),
   ('UPGRADE_CMP_HEAD','ko','포함 내용'),
   ('UPGRADE_CMP_HEAD','zh','包含内容'),

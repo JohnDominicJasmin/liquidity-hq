@@ -11042,6 +11042,53 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
 .uo-alert{font-size:.9375rem;line-height:1.5;color:var(--txt);margin:12px 0 0}
 .uo-trust{font-size:.8125rem;color:var(--txt3);margin:12px 0 0}
 .uo-shot img{display:block;width:100%;height:auto}
+/* THE EXAMPLE READ OVER THE CHART (owner, 27 Dec; components/UpgradeOffer.tsx ChartDemo). The picture shows its top 1120 x 650 and is painted at
+   once, never hidden or clipped: a plain cover in the page's background colour lies over it and slides away to the right, so the chart seems to draw
+   itself while the page's largest paint is not held back. Everything plays ONCE, by CSS, from the first paint, and ends in the finished read (also
+   with no JavaScript at all). With reduced motion there is no cover and the finished read stands at once. The script only puts it back to the start
+   (.wait) while it is mostly off screen, and lets it play when 40% is visible; "Play again" restarts it. Only opacity, transform and the trend line's
+   dash offset move, and the panel's room is kept from the first paint, so nothing on the page moves. */
+.uo-demo{--uo-ease:cubic-bezier(.23,1,.32,1);--uo-move:cubic-bezier(.77,0,.175,1)}
+.uo-pic{position:relative;aspect-ratio:1120/650;overflow:hidden}
+.uo-pic img,.uo-pic svg{position:absolute;left:0;top:0;width:100%;height:auto;display:block}
+.uo-cover{display:none;position:absolute;inset:0;background:var(--bg);pointer-events:none}
+.uo-read{background:var(--bg3);padding:16px 18px 18px;min-height:206px}
+.uo-state{position:relative;height:30px;margin:0 0 10px;font-size:1.1875rem;font-weight:700;color:var(--txt)}
+.uo-state span{position:absolute;inset:0}
+.uo-busy{opacity:0}
+.uo-read dl{margin:0;display:grid;gap:7px}
+.uo-read dl div{display:grid;grid-template-columns:104px 1fr;gap:12px}
+.uo-read dt{color:var(--txt3)}
+.uo-read dd{margin:0;color:var(--txt);font-variant-numeric:tabular-nums}
+.uo-under{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:.8125rem;color:var(--txt3);margin-top:4px}
+.uo-again{font:inherit;white-space:nowrap;font-size:.875rem;color:var(--txt);background:none;border:0;min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.uo-again:active{transform:scale(.97)}
+.uo-again:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.uo-trend{stroke-dasharray:1;stroke-dashoffset:0}
+@media (prefers-reduced-motion:no-preference){
+ .uo-cover{display:block;transform:translateX(100%);animation:uo-wipe 1500ms var(--uo-move) both}
+ .uo-read{animation:uo-up 420ms 1300ms var(--uo-ease) both}
+ .uo-busy{animation:uo-hold 3400ms 1300ms linear both}
+ .uo-done{animation:uo-up 420ms 4700ms var(--uo-ease) both}
+ .uo-r1{animation:uo-up 380ms 1900ms var(--uo-ease) both}
+ .uo-r2{animation:uo-up 380ms 2700ms var(--uo-ease) both}
+ .uo-r3{animation:uo-up 380ms 3500ms var(--uo-ease) both}
+ .uo-r4{animation:uo-up 380ms 4760ms var(--uo-ease) both}
+ .uo-trend{animation:uo-trace 900ms 1800ms var(--uo-move) both}
+ .uo-z1{animation:uo-lit 420ms 2700ms var(--uo-ease) both}
+ .uo-z2{animation:uo-lit 420ms 3500ms var(--uo-ease) both}
+ .uo-need{animation:uo-lit 420ms 4760ms var(--uo-ease) both}
+ /* Held at the start while it waits to be seen (the script sets .wait; removing it starts every animation again from the top). */
+ .uo-demo.wait :is(.uo-cover,.uo-read,.uo-busy,.uo-done,.uo-r,.uo-trend,.uo-hl){animation:none}
+ .uo-demo.wait .uo-cover{transform:none}
+ .uo-demo.wait :is(.uo-read,.uo-done,.uo-r,.uo-hl){opacity:0}
+ .uo-demo.wait .uo-trend{stroke-dashoffset:1}
+}
+@keyframes uo-wipe{from{transform:translateX(0)}to{transform:translateX(100%)}}
+@keyframes uo-up{from{opacity:0;transform:translateY(8px)}}
+@keyframes uo-hold{0%{opacity:0}6%,94%{opacity:1}100%{opacity:0}}
+@keyframes uo-trace{from{stroke-dashoffset:1}}
+@keyframes uo-lit{from{opacity:0}}
 .uo-cmp{margin-top:72px}
 .uo-cmp table{width:100%;border-collapse:collapse;font-size:1rem}
 .uo-cmp th,.uo-cmp td{text-align:left;font-weight:400;padding:11px 0;vertical-align:middle}
@@ -11059,6 +11106,7 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
  .uo-top{grid-template-columns:minmax(0,1fr);gap:32px}
  .uo-plans{margin:22px 0 12px}
  .uo-shot{margin:0 -20px}
+ .uo-under{padding:0 20px}
  .uo-cmp{margin-top:32px}
  .uo-cmp table{font-size:.9375rem}
  .uo-cmp th,.uo-cmp td{padding:9px 0}
@@ -11080,4 +11128,5 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
  .uo-cmp th,.uo-cmp td{overflow-wrap:break-word;hyphens:auto}
  .uo-cmp thead th{font-size:.9375rem}
  .uo-cmp thead .f,.uo-cmp thead .p{white-space:nowrap}
+ .uo-read dl div{grid-template-columns:84px 1fr}
 }
