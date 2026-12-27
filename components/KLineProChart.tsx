@@ -608,6 +608,26 @@ function groundTextStyle() {
   return { backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X };
 }
 
+/* ROW 229, THE CANDLE COUNTDOWN AND THE PRICE AXIS. klinecharts puts each of its widgets (the price axis included) in a div at z-index 1
+   inside .klc-canvas, which makes no stacking context, so the axis canvas was painted OVER the countdown (z-index auto) and an opaque
+   ground behind the countdown could hide nothing. The countdown now sits at z-index 2 (above the axis, under .klc-topleft's 3 and the pane
+   separator's 20). And because any box edge cuts a figure that straddles it, an axis tick whose text touches the box is left out while they
+   touch (COUNTDOWN_TICK_HALF: half the 10 px tick text, rounded up), so no cut figure shows at its edges. */
+const COUNTDOWN_BELOW = 11;       // the box's top, under the price tag (the tag is 11 px text + 4 + 4 padding, so it ends about 10 px under the price)
+const COUNTDOWN_TAG_HALF = 10;    // half the price tag's height
+const COUNTDOWN_FAB_ROOM = 90;    // the box stays out of the bottom 90 px: the AI button's corner
+const COUNTDOWN_BOX_H = 22;       // the box's height before it is measured (12 px x 1.5 + 3 px padding + 1 px border)
+const COUNTDOWN_TICK_HALF = 6;
+
+/** The countdown's top, in the candle pane's pixels: under the price tag, unless that would put it in the bottom COUNTDOWN_FAB_ROOM; then
+ *  as low as that room allows, and above the tag where that low place would lie on the tag (the box is above the axis now, so it would hide it). */
+function countdownTop(priceY: number, paneH: number, boxH: number): number {
+  const below = priceY + COUNTDOWN_BELOW;
+  const cap = paneH - COUNTDOWN_FAB_ROOM;
+  if (below <= cap) return below;
+  return Math.min(cap, priceY - COUNTDOWN_TAG_HALF - 1 - boxH);
+}
+
 /* Same fix, applied to the styles klinecharts paints itself rather than to our
    own overlays. `var(--accent-2)` reaches the canvas twice - the default
    overlay line (the palettes above) and the RSI indicator - and both were
@@ -1021,6 +1041,9 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const [themeInk,     setThemeInk]    = useState<'dark' | 'light'>('dark');
   const [countdown,    setCountdown]   = useState('-');
   const [priceLabelY,  setPriceLabelY] = useState<number | null>(null);
+  const [countdownTopPx, setCountdownTopPx] = useState<number | null>(null);    // row 229: set with the band below, from countdownTop()
+  const countdownBoxRef  = useRef<HTMLDivElement>(null);
+  const countdownBandRef = useRef<{ top: number; bottom: number } | null>(null);   // row 229: the axis leaves out a tick that touches this band
   const lastCloseRef   = useRef<number>(0);
   /* Newest bar timestamp the live stream has delivered. The backfill on
      reconnect (#313) fetches everything after it - without this there is no way
@@ -1259,6 +1282,33 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
       clearInterval(poll);
     };
   }, [chartReady]);
+
+  /* ROW 229: the price axis leaves out a tick whose text touches the countdown box (see COUNTDOWN_TICK_HALF). klinecharts builds the
+     ticks again only when the axis range changes, so when the box moves the ticks are rebuilt here (forceBuildYAxisTick, the same flag
+     klinecharts sets when a pane is dragged); the width is not measured again, so the axis does not shift. */
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chartReady || !chart) return;
+    const boxH = countdownBoxRef.current?.offsetHeight || COUNTDOWN_BOX_H;
+    const paneH = containerRef.current?.clientHeight ?? 400;
+    const top = priceLabelY === null ? null : countdownTop(priceLabelY, paneH, boxH);
+    setCountdownTopPx(top);
+    const band = top === null ? null : { top, bottom: top + boxH };
+    const prev = countdownBandRef.current;
+    if (prev?.top === band?.top && prev?.bottom === band?.bottom) return;
+    countdownBandRef.current = band;
+    const keepClear = ({ defaultTicks }: { defaultTicks: Array<{ coord: number }> }) => {
+      const b = countdownBandRef.current;
+      return b ? defaultTicks.filter(t => t.coord + COUNTDOWN_TICK_HALF < b.top || t.coord - COUNTDOWN_TICK_HALF > b.bottom) : defaultTicks;
+    };
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const axes: Array<{ createTicks?: unknown }> = (chart as any).getDrawPaneById?.('candle_pane')?.getYAxisComponents?.() ?? [];
+      for (const axis of axes) axis.createTicks = keepClear;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (chart as any).layout?.({ update: true, buildYAxisTick: true, forceBuildYAxisTick: true });
+    } catch { /* the axis keeps its ticks; the box still covers them */ }
+  }, [chartReady, priceLabelY]);
 
   // ── Theme sync - apply LIGHT/TERMINAL_DARK styles when the theme
   //    changes. #598 D1 follow-up: this used to run once at
@@ -5064,15 +5114,16 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             too - whenever price trades in the lower part of the visible range, the
             unclamped badge would drift into and overlap the FAB. */}
         {priceLabelY !== null && (
-          <div style={{
+          <div ref={countdownBoxRef} data-testid="chart-candle-countdown" style={{
             position: 'absolute',
             right: 0,
-            top: Math.min(priceLabelY + 11, (containerRef.current?.clientHeight ?? 400) - 90),
-            pointerEvents: 'none',
+            top: countdownTopPx ?? priceLabelY + COUNTDOWN_BELOW,
+            zIndex: 2,              // row 229: above the price axis canvas (klinecharts' widgets are z-index 1), see COUNTDOWN_TICK_HALF
+            pointerEvents: 'none',  // the axis under it still drags
             /* THEME TOKENS, NOT A FIXED DARK CHIP (PM: the countdown read 1.21:1 in the LIGHT theme). --txt2 / --bdr follow the theme.
-               ROW 229: an OPAQUE ground in the axis's own colour (--bg, the .klc-wrap background the price axis is painted on). It was --bg1 at 92%,
-               so an axis price 11 to 24 px under the current price showed through and neither could be read. Now the tick behind it is hidden
-               while they overlap; place, size and text colour are unchanged. */
+               ROW 229: an OPAQUE ground in the axis's own colour (--bg, the .klc-wrap background the price axis is painted on). It was --bg1 at 92%.
+               The ground alone hid nothing, because the axis was painted above the box; now the box is above the axis and a tick that touches
+               it is left out. Place, size and text colour are unchanged (only where the low place would lie on the price tag does it go above the tag). */
             background: 'var(--bg)',
             border: '1px solid var(--bdr)',
             borderTop: 'none',
