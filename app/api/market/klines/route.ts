@@ -58,6 +58,7 @@ import { shouldFailToBybit, canFailoverForRequest, bybitIntervalFor } from '@/li
 import { polledCacheControl } from '@/lib/cacheHeaders';
 import { exchangeFetch, hlWeightOf } from '@/lib/exchangeGuard';
 import { HttpStatusError } from '@/lib/pool';
+import { waitOutBybitPause, withPauseHold } from '@/lib/bybitPauseWait';
 
 /* `okx` added for #1651. Its dialect, its response quirks and the five silent ways it returns the
    wrong window are all in `lib/okx.ts` rather than here - this route holds the plumbing, that
@@ -346,6 +347,11 @@ function sliceToLimit(source: Source, body: unknown, n: number): unknown {
 }
 
 export async function GET(req: NextRequest) {
+  return handle(req, false);
+}
+
+/* `waited`: this request already waited out one short Bybit pause (row 232) and is reading once more; it never waits a second time. */
+async function handle(req: NextRequest, waited: boolean) {
   const t0 = Date.now(); // for the Deep-path 502 line (lib/deep502Log.ts)
   /* 1200/min, not the 120 this shipped with.
    *
@@ -522,6 +528,9 @@ export async function GET(req: NextRequest) {
        distinct cache keys (`closedTag`), so one can never be served to the other's caller. */
     return body;
   };
+
+  /* ROW 232: a Bybit refusal from the guard's short pause is held only until the pause ends (lib/bybitPauseWait.ts), not KLINES_FAIL_TTL_MS. */
+  const heldUpstream = source === 'bybit' ? withPauseHold(fetchUpstream) : fetchUpstream;
 
   /* OKX, PAGED AND NORMALISED BEFORE THE CACHE SEES IT. Separate from fetchUpstream above rather
      than a branch inside it, because it is a different number of requests, not a different body
@@ -730,11 +739,11 @@ export async function GET(req: NextRequest) {
          special case. `fetchUpstream` would build a URL this venue does not answer. */
       ? await cached(rangeKey,
         rangeTtl(interval, end),
-        source === 'hyperliquid' ? fetchHlCandles : fetchUpstream,
+        source === 'hyperliquid' ? fetchHlCandles : heldUpstream,
         { failTtlMs: KLINES_FAIL_TTL_MS })
       : await cached(
         readKeyFor(key), ttl,
-        source === 'okx' ? fetchOkxPaged : source === 'hyperliquid' ? fetchHlCandles : fetchUpstream,
+        source === 'okx' ? fetchOkxPaged : source === 'hyperliquid' ? fetchHlCandles : heldUpstream,
         { failTtlMs: KLINES_FAIL_TTL_MS },
       );
     /* Slice AFTER the cache read, using the caller's own limit. The cache holds
@@ -839,7 +848,7 @@ export async function GET(req: NextRequest) {
           // Same failure hold too (#1404): an empty list is a rejection
           // (above), so it is held as a failure for KLINES_FAIL_TTL_MS and
           // then retried - never stored as candles.
-          const rawFallback = await cached(fallbackKey, ttlFor(interval), fallbackFetch,
+          const rawFallback = await cached(fallbackKey, ttlFor(interval), withPauseHold(fallbackFetch),
             { failTtlMs: KLINES_FAIL_TTL_MS });
           const fbShape = bybitKlinesToBinanceShape(rawFallback, bybitPriceFactor(coin), limitRaw + 1);
           // The same rule as the main path (R2): a closed caller never gets the venue's forming bar from the fallback either.
@@ -887,6 +896,13 @@ export async function GET(req: NextRequest) {
         });
       }
     }
+
+    /* ROW 232: THE GUARD'S SHORT BYBIT PAUSE IS WAITED OUT, THEN ONE MORE READ. Reached when no honest last-good answer exists (just after a candle
+       closed, the one above would carry a candle without its final close). Only a latest-N live read (a range walk and a closed=1 reader keep the
+       refusal, as above), only once per request, only while the pause has at most a few seconds left, and not when too many already wait or the
+       visitor has gone (lib/bybitPauseWait.ts). The second read goes through the same cache, so waiters for one key share it; if Bybit pauses again,
+       its answer is the refusal below. */
+    if (!waited && source === 'bybit' && !isRange && !closedOnly && await waitOutBybitPause(e, req.signal)) return handle(req, true);
 
     logDeep502({ route: '/api/market/klines', kind: 'klines-upstream', upstream: source, upstreamStatus: typeof status === 'number' ? status : null, coin: symbol, ms: Date.now() - t0 });
     /* 502 with the upstream status attached: "refused" must be distinguishable

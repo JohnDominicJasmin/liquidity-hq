@@ -18,6 +18,7 @@ import { exchangeFetch } from '@/lib/exchangeGuard';
 import { trimBybitTickersToOurs, trimDeribitBook, trimLlamaStables, trimPremiumIndex, trimToRequestedSymbols } from '@/lib/payloadTrim';
 import { COIN_UNIVERSE } from '@/lib/coinUniverse.generated';
 import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS } from '@/lib/coins';
+import { waitOutBybitPause } from '@/lib/bybitPauseWait';
 
 // Google Trends' 7-day bitcoin score barely moves hour to hour, and the
 // unofficial endpoint blocks aggressively under repeated hits - cache long.
@@ -348,6 +349,15 @@ const PASSTHROUGH: Record<string, PassEntry> = {
                        params: ['includePrices'], ttlMs: 900_000, serveStaleMs: 24 * 60 * 60_000, trim: trimLlamaStables },
 };
 
+/* ROW 232: the passthrough types whose only upstream is Bybit (no fallback to another exchange). Worked out from the table itself, so a type added
+   later is classified by the same rule. */
+const isBybitHost = (url: string): boolean => {
+  try { const h = new URL(url).hostname; return h === 'bybit.com' || h.endsWith('.bybit.com'); } catch { return false; }
+};
+const BYBIT_ONLY_TYPES: ReadonlySet<string> = new Set(
+  Object.entries(PASSTHROUGH).filter(([, e]) => isBybitHost(e.url) && !e.bybitFallback).map(([name]) => name),
+);
+
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
   /* 600/min, not 20. The old figure suited a route four callers used a handful
@@ -612,9 +622,20 @@ export async function GET(req: NextRequest) {
           );
         }
         const cacheKey = `proxy:${type}:${u.search}`;
-        const result = cacheable
+        const read = async () => cacheable
           ? (entry.swrMs ? await cachedRefresh(cacheKey, entry.ttlMs, entry.swrMs, go) : await cached(cacheKey, entry.ttlMs, go))
           : await go();
+        /* ROW 232: A READ ONLY BYBIT CAN SERVE WAITS OUT THE GUARD'S SHORT BYBIT PAUSE, then reads once more (lib/bybitPauseWait.ts, the same rule
+           as the klines route). Only for a type whose upstream is Bybit and that has no other source; every caller of those types gives a request
+           15 s or more (or no limit). A type with a Bybit fallback, and every Binance or other type, is unchanged. This route holds no failure, so
+           nothing else needs shortening. If Bybit pauses again, the second read's refusal goes to the catch below as before. */
+        let result: { json: string; viaFallback: boolean };
+        try {
+          result = await read();
+        } catch (e) {
+          if (!(BYBIT_ONLY_TYPES.has(String(type)) && await waitOutBybitPause(e, req.signal))) throw e;
+          result = await read();
+        }
         /* An answer served past its TTL while a refresh runs keeps its TRUE age: the body is the one fetched then, and the headers say so. */
         const heldAt = cacheable && entry.swrMs ? cachedAt(cacheKey) : null;
         const servedStale = heldAt !== null && Date.now() - heldAt >= entry.ttlMs;
