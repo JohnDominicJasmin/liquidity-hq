@@ -172,18 +172,21 @@
 --   UPGRADE_CMP_BOTH ko 5a75f4609d39636a18c481d6f3d7b7b2
 --   UPGRADE_CMP_BOTH zh 00de9b6455441fd320c9dc79cc0a4dfc
 --   UPGRADE_CMP_BOTH ru 89473832d4a537ddb82f5350ea725e95
---   SETTINGS_SUB_PRICE_MONTHLY en cfbffd226818cd8682b6748639a7f30a
---   SETTINGS_SUB_PRICE_MONTHLY ko 2d7d915192a4539b53f9f000b3a49412
---   SETTINGS_SUB_PRICE_MONTHLY zh 5b98941eb16508994ffa24ac9062d98f
---   SETTINGS_SUB_PRICE_MONTHLY ru 9521263363e10d38cf390a669a79448c
---   SETTINGS_SUB_PRICE_YEARLY en 923a08d2684646e76b603fa246cb45c3
---   SETTINGS_SUB_PRICE_YEARLY ko aac406784f2751a9490e7fac8ab246e7
---   SETTINGS_SUB_PRICE_YEARLY zh 07345afa944113aac94b4addccdb75f8
---   SETTINGS_SUB_PRICE_YEARLY ru c93182f4730f0cee53afac88629577bb
---   SETTINGS_SUB_PRICE_FORTNIGHTLY en 2116538a4b42a7f915e24a12dc380d24
---   SETTINGS_SUB_PRICE_FORTNIGHTLY ko 15dc222099d5dd9a617a5c77a6e26f76
---   SETTINGS_SUB_PRICE_FORTNIGHTLY zh 19d3ca11dd6d4b35402be8f3ba2ba0c8
---   SETTINGS_SUB_PRICE_FORTNIGHTLY ru a3daa3a1d0d9208fd7a6559f3885fbbc
+--   SETTINGS_SUB_PRICE_MONTHLY en 39f6ba88d1ffe0c7e5648eadb2e2e601
+--   SETTINGS_SUB_PRICE_MONTHLY ko 25ea45550657b40b1963aaf9ec39f198
+--   SETTINGS_SUB_PRICE_MONTHLY zh bf4b7d7ad0c5f18045cd15ae8f3fee9b
+--   SETTINGS_SUB_PRICE_MONTHLY ru 7414c4cf60d76594c7558c297a79bff9
+--   SETTINGS_SUB_PRICE_MONTHLY ar fe9f83a6fe58214710b902d68c848295
+--   SETTINGS_SUB_PRICE_YEARLY en ae7f524d94018b78723d5cf5a2249dc1
+--   SETTINGS_SUB_PRICE_YEARLY ko 38220cfcd5c4520904b3b835f813776b
+--   SETTINGS_SUB_PRICE_YEARLY zh 9610c319c3826b10493ee2207bfb4bf5
+--   SETTINGS_SUB_PRICE_YEARLY ru 097df592fe606587bbdf64eaa51026bb
+--   SETTINGS_SUB_PRICE_YEARLY ar 9e31638be336b086b17f2b01a65d6fa2
+--   SETTINGS_SUB_PRICE_FORTNIGHTLY en 88b24542f4636a6479713f9fa25f97cf
+--   SETTINGS_SUB_PRICE_FORTNIGHTLY ko a9849456df7d7c2d63502aaa69017c2a
+--   SETTINGS_SUB_PRICE_FORTNIGHTLY zh 06f28f988a061ca9bb1ec4d5230aaccd
+--   SETTINGS_SUB_PRICE_FORTNIGHTLY ru 0f3bcbcee46b703d54c1abdd411bdf89
+--   SETTINGS_SUB_PRICE_FORTNIGHTLY ar 293d131eae490ba54091b6a41fc30d82
 --   SWITCH_YEARLY_PAY_BODY ar 34acecb41d9d5caf107bd2513fd89ee8
 --   SWITCH_YEARLY_PAY_BODY en 7dadd115b2e8df8546c65510295dad8d
 --   SWITCH_YEARLY_PAY_BODY ko 04d20d69a4f6e433b0aaf286110f1784
@@ -365,18 +368,21 @@ insert into lhq_labels (key, locale, value) values
   ('UPGRADE_CMP_BOTH','ko','두 플랜 모두 대시보드, 시장 브리핑, 뉴스, 스퀴즈 점수를 포함합니다.'),
   ('UPGRADE_CMP_BOTH','zh','两个方案都包含仪表盘、市场简报、新闻和挤压评分。'),
   ('UPGRADE_CMP_BOTH','ru','Оба плана включают дашборд, рыночный брифинг, новости и оценки сквизов.'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','en','Your price: {price} a month'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','ko','내 가격: 월 {price}'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','zh','您的价格:每月 {price}'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','ru','Ваша цена: {price} в месяц'),
-  ('SETTINGS_SUB_PRICE_YEARLY','en','Your price: {price} a year'),
-  ('SETTINGS_SUB_PRICE_YEARLY','ko','내 가격: 연 {price}'),
-  ('SETTINGS_SUB_PRICE_YEARLY','zh','您的价格:每年 {price}'),
-  ('SETTINGS_SUB_PRICE_YEARLY','ru','Ваша цена: {price} в год'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Your price: {price} every two weeks'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','내 가격: 2주마다 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','您的价格:每两周 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','en','Plan price: {price} a month'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','ko','플랜 가격: 월 {price}'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','zh','方案价格:每月 {price}'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','ru','Цена плана: {price} в месяц'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','ar','سعر الخطة: {price} شهريًا'),
+  ('SETTINGS_SUB_PRICE_YEARLY','en','Plan price: {price} a year'),
+  ('SETTINGS_SUB_PRICE_YEARLY','ko','플랜 가격: 연 {price}'),
+  ('SETTINGS_SUB_PRICE_YEARLY','zh','方案价格:每年 {price}'),
+  ('SETTINGS_SUB_PRICE_YEARLY','ru','Цена плана: {price} в год'),
+  ('SETTINGS_SUB_PRICE_YEARLY','ar','سعر الخطة: {price} سنويًا'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Plan price: {price} every two weeks'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','플랜 가격: 2주마다 {price}'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','方案价格:每两周 {price}'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Цена плана: {price} каждые две недели'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ar','سعر الخطة: {price} كل أسبوعين'),
   ('SWITCH_YEARLY_PAY_BODY','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
   ('SWITCH_YEARLY_PAY_BODY','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
   ('SWITCH_YEARLY_PAY_BODY','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
@@ -559,18 +565,21 @@ insert into lhq_dev_labels (key, locale, value) values
   ('UPGRADE_CMP_BOTH','ko','두 플랜 모두 대시보드, 시장 브리핑, 뉴스, 스퀴즈 점수를 포함합니다.'),
   ('UPGRADE_CMP_BOTH','zh','两个方案都包含仪表盘、市场简报、新闻和挤压评分。'),
   ('UPGRADE_CMP_BOTH','ru','Оба плана включают дашборд, рыночный брифинг, новости и оценки сквизов.'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','en','Your price: {price} a month'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','ko','내 가격: 월 {price}'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','zh','您的价格:每月 {price}'),
-  ('SETTINGS_SUB_PRICE_MONTHLY','ru','Ваша цена: {price} в месяц'),
-  ('SETTINGS_SUB_PRICE_YEARLY','en','Your price: {price} a year'),
-  ('SETTINGS_SUB_PRICE_YEARLY','ko','내 가격: 연 {price}'),
-  ('SETTINGS_SUB_PRICE_YEARLY','zh','您的价格:每年 {price}'),
-  ('SETTINGS_SUB_PRICE_YEARLY','ru','Ваша цена: {price} в год'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Your price: {price} every two weeks'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','내 가격: 2주마다 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','您的价格:每两周 {price}'),
-  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Ваша цена: {price} каждые две недели'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','en','Plan price: {price} a month'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','ko','플랜 가격: 월 {price}'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','zh','方案价格:每月 {price}'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','ru','Цена плана: {price} в месяц'),
+  ('SETTINGS_SUB_PRICE_MONTHLY','ar','سعر الخطة: {price} شهريًا'),
+  ('SETTINGS_SUB_PRICE_YEARLY','en','Plan price: {price} a year'),
+  ('SETTINGS_SUB_PRICE_YEARLY','ko','플랜 가격: 연 {price}'),
+  ('SETTINGS_SUB_PRICE_YEARLY','zh','方案价格:每年 {price}'),
+  ('SETTINGS_SUB_PRICE_YEARLY','ru','Цена плана: {price} в год'),
+  ('SETTINGS_SUB_PRICE_YEARLY','ar','سعر الخطة: {price} سنويًا'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','en','Plan price: {price} every two weeks'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ko','플랜 가격: 2주마다 {price}'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','zh','方案价格:每两周 {price}'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ru','Цена плана: {price} каждые две недели'),
+  ('SETTINGS_SUB_PRICE_FORTNIGHTLY','ar','سعر الخطة: {price} كل أسبوعين'),
   ('SWITCH_YEARLY_PAY_BODY','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
   ('SWITCH_YEARLY_PAY_BODY','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
   ('SWITCH_YEARLY_PAY_BODY','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
