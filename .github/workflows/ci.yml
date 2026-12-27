@@ -969,7 +969,10 @@ jobs:
       - name: Start the local Supabase stack
         if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
         run: |
-          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api
+          # THE PORTS OF THE LOCAL STACK (54320-54329) LIE INSIDE THE RANGE LINUX GIVES TO OUTGOING CONNECTIONS (32768-60999): a connection opened earlier in the job can hold 54322 and the database container then cannot start
+          # ("address already in use"; runs 52121070951 and 52140987914 lost a whole shard to it). Reserve the ports first, and try the start once more if it still fails.
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api || { echo '::warning::supabase start failed; stopping the stack and trying once more'; supabase stop --workdir qa/localdb --no-backup || true; sleep 10; supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api; }
           supabase status --workdir qa/localdb -o env > status.env
           grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' status.env | sed 's/"//g' > status.clean
           while IFS='=' read -r k v; do
@@ -1372,6 +1375,28 @@ jobs:
           NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY: https://whop.example.com/checkout/ci-fake-monthly-not-a-real-store
           # PLAN-SHAPED ON PURPOSE (#3583 D5, PM 2026-12-25): components/SwitchToYearly.tsx and the upgrade embed read the plan id from a `/plan_...` path (getWhopEmbed); a link without it hides the yearly button and the embed in every test. Nothing is sent to Whop: qa/e2e/whop-no-outbound.spec.ts counts any request to a Whop host.
           NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/plan_CIFAKEannual0001
+
+          # ── THE FOUR SERVER-SIDE LINKS AND THE PRACTICE WEBHOOK (27 Dec, #3654) ──
+          # The /upgrade page asks the server which plan a press opens (lib/checkoutPlan.ts reads WHOP_CHECKOUT_{FOUNDING,STANDARD}_{MONTHLY,ANNUAL}); with none of them set nothing can be
+          # bought and the page says so. The two NEXT_PUBLIC links above are not enough: the 27 Dec run of this workflow failed 13 cells for exactly that (a missing setting, not a product fault).
+          # Fake https links shaped like a Whop plan (a `/plan_...` path), never contacted: every checkout spec intercepts the navigation.
+          WHOP_CHECKOUT_FOUNDING_MONTHLY: https://whop.example.com/checkout/plan_QAFOUNDM01
+          WHOP_PLAN_ID_FOUNDING_MONTHLY: plan_QAFOUNDM01
+          WHOP_CHECKOUT_FOUNDING_ANNUAL: https://whop.example.com/checkout/plan_QAFOUNDA01
+          WHOP_PLAN_ID_FOUNDING_ANNUAL: plan_QAFOUNDA01
+          WHOP_CHECKOUT_STANDARD_MONTHLY: https://whop.example.com/checkout/plan_QASTANDM01
+          WHOP_PLAN_ID_STANDARD_MONTHLY: plan_QASTANDM01
+          WHOP_CHECKOUT_STANDARD_ANNUAL: https://whop.example.com/checkout/plan_QASTANDA01
+          WHOP_PLAN_ID_STANDARD_ANNUAL: plan_QASTANDA01
+          # The payment proof (whop-2962-proof) signs practice webhooks with this secret and reads the mail the stand-in sender (qa/server-intercept.mjs) would have sent; without the
+          # stand-in the spec used to see "0 mails" and read like a product fault. It now stops with the missing premise named.
+          QA_MAIL_STANDIN: '1'
+          BREVO_API_KEY: qa-standin-key-not-real
+          BREVO_SENDER_EMAIL: qa-sender@example.test
+          WHOP_WEBHOOK_SECRET: ws_qa_practice_secret_not_real
+          WHOP_PLAN_ID_MONTHLY: plan_QA_MONTHLY
+          WHOP_PLAN_ID_ANNUAL: plan_QA_ANNUAL
+          WHOP_PLAN_ID_FORTNIGHTLY: plan_QA_FORTNIGHTLY
 
           # `NEXT_PUBLIC_WHOP_CHECKOUT_FORTNIGHTLY` IS DELIBERATELY NOT SET HERE, and that is a
           # choice to look at rather than an omission. It leaves the E2E build in a state no real
