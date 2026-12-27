@@ -2319,7 +2319,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               const up = end.y < 0;
               return [
                 ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
-                { type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: up ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${up ? '↑' : '↓'}`, align: 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(ink) },
+                { type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: up ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${up ? '↑' : '↓'}`, align: 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
               ];
             }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
