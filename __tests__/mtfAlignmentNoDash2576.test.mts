@@ -107,6 +107,22 @@ test('D5. the verdict is over the timeframes that have a reading: 3 of 3 bullish
     'three visible rows all Bullish, yet the card verdict is: ' + verdict(h).join(','));
 });
 
+test('D7. (#3671 row 241) the verdict needs a majority AND none against: a majority with one timeframe the other way reads Conflicting, a majority with the rest neutral reads Bullish/Bearish, one bull and one bear is Conflicting', () => {
+  const v = (rsi: Record<string, number | null | undefined>) => verdict(render(rsi)).filter((x) => x.includes('VERDICT'));
+  const three = (a: number, b: number, c: number) => ({ rsi5m: null, rsi14: null, rsi1h: a, rsi4h: b, rsiDaily: c, rsiWeekly: null, rsiMonthly: null });
+  assert.deepEqual(v(three(70, 70, 30)), ['MULTI_TF_ALIGNMENT_VERDICT_CONFLICTING'], 'two bull and one bear: a majority with one against');
+  assert.deepEqual(v(three(30, 30, 70)), ['MULTI_TF_ALIGNMENT_VERDICT_CONFLICTING'], 'the mirror');
+  assert.deepEqual(v(three(70, 70, 50)), ['MULTI_TF_ALIGNMENT_VERDICT_BULLISH'], 'two bull, one neutral: nobody against');
+  assert.deepEqual(v(three(30, 30, 50)), ['MULTI_TF_ALIGNMENT_VERDICT_BEARISH'], 'two bear, one neutral');
+  assert.deepEqual(v(three(70, 70, 70)), ['MULTI_TF_ALIGNMENT_VERDICT_BULLISH'], 'three of three');
+  assert.deepEqual(v(three(70, 30, 50)), ['MULTI_TF_ALIGNMENT_VERDICT_CONFLICTING'], 'one bull and one bear');
+  assert.deepEqual(v(three(50, 50, 50)), ['MULTI_TF_ALIGNMENT_VERDICT_MIXED'], 'all neutral stays Mixed');
+  assert.deepEqual(v({ ...ALL, rsi5m: 70, rsi14: 70, rsi1h: 70, rsi4h: 70, rsiDaily: 30, rsiWeekly: 30, rsiMonthly: 30 }), ['MULTI_TF_ALIGNMENT_VERDICT_CONFLICTING'], 'seven timeframes, 4 bull and 3 bear');
+  assert.deepEqual(v({ ...ALL, rsi5m: 70, rsi14: 70, rsi1h: 70, rsi4h: 70, rsiDaily: 70, rsiWeekly: 70, rsiMonthly: 30 }), ['MULTI_TF_ALIGNMENT_VERDICT_CONFLICTING'], 'six bull and one bear: one against is enough');
+  assert.deepEqual(v({ ...ALL, rsi5m: 70, rsi14: 70, rsi1h: 70, rsi4h: 70, rsiDaily: 50, rsiWeekly: 50, rsiMonthly: 50 }), ['MULTI_TF_ALIGNMENT_VERDICT_BULLISH'], 'four bull and three neutral');
+  /* the Confluence card's RSI row and this panel use the same rule: 70, 70, 30 is neutral there too (lib/confluence.ts multiTfRsiFactor) */
+});
+
 test('D6. a non-finite value is not a reading for the verdict (NaN must not count as Neutral)', () => {
   const h = render({ rsi5m: null, rsi14: null, rsi1h: NaN, rsi4h: NaN, rsiDaily: null, rsiWeekly: null, rsiMonthly: null });
   assert.deepEqual(rows(h), []);
