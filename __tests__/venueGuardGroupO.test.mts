@@ -93,9 +93,17 @@ test('O4. 30 requests a minute from one address to coinbase-price, macro, forex/
 });
 
 /* ───────────── O5 ───────────── */
-test('O5. the divergence window is not mixed across order flow sources', () => {
+test('O5. the CVD window is never mixed across order flow sources: the browser no longer sums trades; the reading comes from one venue\'s candles and a mixed or Bybit window is unknown', async () => {
+  /* RE-WRITTEN for #3657 (row 225, CVD is one rule). The old cell pinned that the BROWSER's five-snapshot window of the last 200 trades was not filled from Binance and the Bybit fallback at once. That window is gone: MarketProvider no longer works out a CVD from trades. The same guarantee now sits in the rule: one read is the candles of ONE exchange (Binance futures 15-minute candles, which carry the taker split), and a window in which any row lacks the split (Bybit's rows have none) is UNKNOWN, never a number made from the rows that have it. */
   const src = read('components/MarketProvider.tsx');
-  const sweep = src.slice(src.indexOf("/api/market/agg-trades?limit=200&shape=summary"), src.indexOf('// ── HYPE via Bybit recent-trade'));
-  assert.ok(sweep.includes('cvdSnapsRef.current[coin]'), 'CONTROL: the sweep was not found');
-  assert.ok(/viaFallback|via_fallback|\bsource\b/.test(sweep), 'the sweep never reads which source answered (viaFallback), so snapshots of Binance and of the Bybit fallback sit in one 5-snapshot window');
+  assert.ok(!src.includes('cvdSnapsRef'), 'the browser still keeps a window of CVD snapshots');
+  assert.ok(!/cvdDivergence\s*[:=][^;\n]*(agg-trades|recent-trade|cvdSnaps)/.test(src), 'the browser still works a CVD divergence out of trades');
+  const { takerWindow, cvdReadings } = await import('../lib/cvdRule.ts');
+  const binance = (n: number) => Array.from({ length: n }, (_, i) => [i * 900_000, i === 0 ? '100' : '101', '0', '0', '101', '0', 0, '100', 0, '0', '40']);   // Binance-shaped: quote volume [7] and taker buy quote [10]
+  const bybit = (n: number) => Array.from({ length: n }, (_, i) => [String(i * 900_000), '101', '101', '101', '101', '1', '100']);    // Bybit-shaped: no taker split
+  assert.notEqual(takerWindow(binance(5), 4), null, 'CONTROL: a Binance window is a reading'); assert.equal(takerWindow(binance(4), 4), null, 'the newest row is the forming one and is not part of the window: 4 rows hold only 3 closed candles');
+  assert.equal(takerWindow(bybit(5), 4), null, 'a Bybit window has no taker split: unknown, not zero');
+  const mixed = [...bybit(1), ...binance(4)];
+  assert.equal(takerWindow(mixed, 4), null, 'a window in which one row came from the fallback is unknown, not summed from the rows that have the split');
+  assert.deepEqual(cvdReadings(bybit(49)), { cvd: null, cvdDivergence: null, sellers12h: null }, 'a Bybit-fallback read gives no CVD at all');
 });
