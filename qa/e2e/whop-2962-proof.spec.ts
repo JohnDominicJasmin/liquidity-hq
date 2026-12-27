@@ -14,6 +14,8 @@ const say = (s: string) => console.log(`[W2962] ${s}`);
 const SECRET = 'ws_qa_practice_secret_not_real';
 const PLAN_MONTHLY = 'plan_QA_MONTHLY';
 const MAIL_LOG = process.env.QA_MAIL_LOG || 'qa/.mail-log.jsonl';
+/* A SKIP ON A PAYMENT TEST MUST BE SEEN (PM, 27 Dec): the ::warning:: line shows in the run summary of the workflow, so a run that skipped this proof cannot read as a run that passed it. */
+if (!AUTH_READY || !LOCAL || !KEY) console.log(`::warning title=payment test skipped::whop-2962-proof did not run: ${!AUTH_READY ? AUTH_SKIP_REASON : LOCAL_ONLY_REASON}`);
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!LOCAL || !KEY, LOCAL_ONLY_REASON);
 test.describe.configure({ retries: 0, timeout: 600_000 });
@@ -31,6 +33,9 @@ function event(type: 'payment.succeeded' | 'payment.failed', o: { id: string; pa
 function headers(body: string, id: string) { const ts = String(Math.floor(Date.now() / 1000)); const sig = 'v1,' + createHmac('sha256', Buffer.from(SECRET, 'utf8')).update(`${id}.${ts}.${body}`).digest('base64'); return { 'webhook-id': id, 'webhook-timestamp': ts, 'webhook-signature': sig, 'content-type': 'application/json' }; }
 
 test('142y and 142ae: signed practice webhooks, a stood-in mail sender, once and not twice, and the banner', async ({ browser, request }) => {
+  /* THE PREMISE, NAMED: the practice webhook is signed with the runner's practice secret and the mail goes to the stand-in sender; a runner without them used to give "0 mails" and read like a product fault. */
+  expect(process.env.QA_MAIL_STANDIN, 'premise: the runner build must be started with QA_MAIL_STANDIN=1 (ci.yml / local-db-e2e.yml set it)').toBe('1');
+  expect(process.env.WHOP_WEBHOOK_SECRET, 'premise: the runner build must hold the practice webhook secret').toBe(SECRET);
   const ids = { payY: `pay_QA_142y_${stamp}`, memY: `mem_QA_142y_${stamp}`, payA1: `pay_QA_142ae_1_${stamp}`, payA2: `pay_QA_142ae_2_${stamp}`, memA: `mem_QA_142ae_${stamp}` };
   const t0 = Date.now() - 1000;
   const send = async (body: string, id: string) => { const r = await request.post('/api/whop/webhook', { headers: headers(body, id), data: body }); return { status: r.status(), json: (await r.json().catch(() => ({}))) as Record<string, unknown> }; };

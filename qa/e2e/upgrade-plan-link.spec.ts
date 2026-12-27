@@ -12,7 +12,8 @@ test.describe('plan link opens the checkout (#3422)', () => {
   test.describe.configure({ timeout: 240_000 });
 
   const panel = (page: Page) => page.getByTestId('checkout-method-panel');
-  const reveal = (page: Page) => page.getByTestId('upgrade-reveal-plans');
+  /* 27 Dec (#3654): the reveal ("Get Pro", then the plan list) is gone; /upgrade shows the two plan rows and one buy button (disabled until the account and the prices are known). `reveal` now names that button. */
+  const reveal = (page: Page) => page.getByTestId('upgrade-buy');
 
   for (const plan of ['annual', 'monthly'] as const) {  // fortnightly has no link on the runner build
     test(`U1 signed in (Free): /upgrade?plan=${plan} opens that plan's checkout without a click`, async ({ browser }) => {
@@ -22,13 +23,13 @@ test.describe('plan link opens the checkout (#3422)', () => {
         await page.goto(`/upgrade?plan=${plan}`, { waitUntil: 'load', timeout: 90_000 });
         await expect(panel(page)).toBeVisible({ timeout: 60_000 });
         await expect(panel(page)).toHaveAttribute('data-plan', plan);
-        await expect(page.locator('#billing-choices')).toBeVisible();
+        await expect(page.locator(`input[name="upgrade-period"][value="${plan}"]`), 'the plan of the link is the one picked on the page').toBeChecked();
         expect(page.url(), 'stays on /upgrade').toMatch(/\/upgrade\?plan=/);
       } finally { await ctx.close(); }
     });
   }
 
-  test('U2 signed in (Free), no ?plan=: Get Pro first, nothing open', async ({ browser }) => {
+  test('U2 signed in (Free), no ?plan=: the buy button first, nothing open', async ({ browser }) => {
     const ctx = await signedInContext(browser, 'b', { viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     try {
@@ -36,7 +37,6 @@ test.describe('plan link opens the checkout (#3422)', () => {
       await expect(reveal(page)).toBeEnabled({ timeout: 60_000 });
       await page.waitForTimeout(3000);
       expect(await panel(page).count(), 'no checkout panel before a pick').toBe(0);
-      expect(await page.locator('#billing-choices').count(), 'no plan list before Get Pro').toBe(0);
     } finally { await ctx.close(); }
   });
 
@@ -49,7 +49,6 @@ test.describe('plan link opens the checkout (#3422)', () => {
         await expect(reveal(page)).toBeEnabled({ timeout: 60_000 });
         await page.waitForTimeout(3000);
         expect(await panel(page).count(), 'a plan that is not one of the three opens nothing').toBe(0);
-        expect(await page.locator('#billing-choices').count()).toBe(0);
       } finally { await ctx.close(); }
     });
   }
@@ -73,8 +72,8 @@ test.describe('plan link opens the checkout (#3422)', () => {
       try {
         await page.goto('/upgrade', { waitUntil: 'load', timeout: 90_000 });
         await expect(reveal(page)).toBeEnabled({ timeout: 60_000 });
+        await page.getByTestId('upgrade-plan-annual').click();   /* the Yearly row, then the one buy button: signed out it goes to sign-in with the plan kept in the address */
         await reveal(page).click();
-        await page.getByTestId('checkout-cta-annual').click();
         await page.waitForURL(/\/login/, { timeout: 30_000 });
         expect(page.url()).toContain('next=%2Fupgrade%3Fplan%3Dannual');
         const toPassword = page.getByRole('button', { name: /use password instead/i });
