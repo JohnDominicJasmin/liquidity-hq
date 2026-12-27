@@ -52,6 +52,9 @@ on:
       cvd_cases:
         description: 'LOCAL BUILD ONLY (base_url empty): JSON {SYMBOL:{pct,net}} shaping the last 4 closed 15-minute candles of a symbol on the runner build (qa/syntheticMarket.mjs QA_CVD_CASES). Empty = nothing changes.'
         default: ''
+      no_links:
+        description: 'LOCAL BUILD ONLY (base_url empty): "true" starts the runner build with NO server-side Whop plan links and no API key, the state of a service whose settings were missed (the upgrade-no-links-3667 spec). Empty: the fake links are set.'
+        default: ''
       storage:
         description: 'LOCAL BUILD ONLY (base_url empty): "true" starts the local storage service and sets a practice cron secret and backup bucket name on the runner build (the backup-verify-3534 spec). Empty: nothing changes.'
         default: ''
@@ -93,7 +96,10 @@ jobs:
         env:
           STORAGE_ON: ${{ inputs.storage }}
         run: |
-          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor$([ "$STORAGE_ON" = "true" ] || echo ,storage-api)
+          # THE PORTS OF THE LOCAL STACK (54320-54329) LIE INSIDE THE RANGE LINUX GIVES TO OUTGOING CONNECTIONS (32768-60999): a connection opened earlier in the job can hold 54322 and the database container then cannot start
+          # ("address already in use"; runs 52121070951 and 52140987914 lost a whole shard to it). Reserve the ports first, and try the start once more if it still fails.
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor$([ "$STORAGE_ON" = "true" ] || echo ,storage-api) || { echo '::warning::supabase start failed; stopping the stack and trying once more'; supabase stop --workdir qa/localdb --no-backup || true; sleep 10; supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor$([ "$STORAGE_ON" = "true" ] || echo ,storage-api); }
           supabase status --workdir qa/localdb -o env > status.env
           grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' status.env | sed 's/"//g' > status.clean
           while IFS='=' read -r k v; do
@@ -154,6 +160,16 @@ jobs:
           WHOP_PLAN_ID_MONTHLY: ${{ inputs.base_url == '' && 'plan_QA_MONTHLY' || '' }}
           WHOP_PLAN_ID_ANNUAL: ${{ inputs.base_url == '' && 'plan_QA_ANNUAL' || '' }}
           WHOP_PLAN_ID_FORTNIGHTLY: ${{ inputs.base_url == '' && 'plan_QA_FORTNIGHTLY' || '' }}
+          WHOP_API_KEY: ${{ inputs.base_url == '' && inputs.no_links != 'true' && 'qa-whop-api-key-not-real' || '' }}
+          WHOP_CHECKOUT_FOUNDING_MONTHLY: ${{ inputs.base_url == '' && inputs.no_links != 'true' && 'https://whop.example.com/checkout/plan_QAFOUNDM01' || '' }}
+          WHOP_PLAN_ID_FOUNDING_MONTHLY: ${{ inputs.base_url == '' && 'plan_QAFOUNDM01' || '' }}
+          WHOP_CHECKOUT_FOUNDING_ANNUAL: ${{ inputs.base_url == '' && inputs.no_links != 'true' && 'https://whop.example.com/checkout/plan_QAFOUNDA01' || '' }}
+          WHOP_PLAN_ID_FOUNDING_ANNUAL: ${{ inputs.base_url == '' && 'plan_QAFOUNDA01' || '' }}
+          WHOP_CHECKOUT_STANDARD_MONTHLY: ${{ inputs.base_url == '' && inputs.no_links != 'true' && 'https://whop.example.com/checkout/plan_QASTANDM01' || '' }}
+          WHOP_PLAN_ID_STANDARD_MONTHLY: ${{ inputs.base_url == '' && 'plan_QASTANDM01' || '' }}
+          WHOP_CHECKOUT_STANDARD_ANNUAL: ${{ inputs.base_url == '' && inputs.no_links != 'true' && 'https://whop.example.com/checkout/plan_QASTANDA01' || '' }}
+          WHOP_PLAN_ID_STANDARD_ANNUAL: ${{ inputs.base_url == '' && 'plan_QASTANDA01' || '' }}
+          QA_NO_LINKS: ${{ inputs.base_url == '' && inputs.no_links == 'true' && '1' || '' }}
           QA_CVD_CASES: ${{ inputs.base_url == '' && inputs.cvd_cases || '' }}
           CRON_SECRET: ${{ inputs.base_url == '' && inputs.storage == 'true' && 'qa-cron-secret-not-real' || '' }}
           BACKUP_BUCKET: ${{ inputs.base_url == '' && inputs.storage == 'true' && 'qa-backups-3534' || '' }}
