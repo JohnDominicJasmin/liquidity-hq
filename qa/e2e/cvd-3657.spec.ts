@@ -15,6 +15,17 @@ const say = (s: string) => console.log(`[CVD3657] ${s}`);
 const INIT = (lang: string) => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', lang); } catch { /* private */ } };
 const SYM: Record<string, string> = { btc: 'BTCUSDT', eth: 'ETHUSDT', pepe: '1000PEPEUSDT' };
 type Page = import('@playwright/test').Page;
+function readBody(price: number) {
+  return { usage: { quick_used: 1, quick_limit: 50, deep_used: 0, deep_limit: 20 }, result: { signal: 'BULLISH', confidence: 62, entryLow: null, entryHigh: null, tp: null, sl: null, levels: [], fixedLevels: { below: Math.round(price * 0.99), above: Math.round(price * 1.01) }, chartAnalysis: 'fixture analysis', patterns: [], reasoning: 'fixture reasoning', catalysts: [], waitFor: 'fixture', bias: 'NEUTRAL', raidSetup: null, raidTarget: null, raidTrigger: null, analyzedAt: Date.now(), tf: '1h', session: 'fixture', priceAtAnalysis: price } };
+}
+/** the AI is a stand-in (a fixed read), so the Arena card that carries the flow chips (av-fchip) is drawn; the chips themselves are computed by the page from its own data */
+async function quickRead(page: Page) {
+  await page.route('**/api/grok**', async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ usage: { quick_used: 0, quick_limit: 50, deep_used: 0, deep_limit: 20 } }) }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(readBody(65_000)) })));
+}
+async function chips(page: Page) {
+  await page.locator('button.arena-quick-btn').first().click({ timeout: 10_000 }).catch(() => undefined); await page.waitForSelector('.av-fchip', { timeout: 25_000 }).catch(() => undefined); await page.waitForTimeout(1_500);
+  return page.evaluate(() => [...document.querySelectorAll('.av-fchip')].map((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return { text: ((e as HTMLElement).innerText || '').replace(/\s+/g, ' ').trim(), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), cut: (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 }; }));
+}
 
 const cvdTexts = (page: Page) => page.evaluate(() => {
   const out: Array<{ text: string; parent: string; x: number; y: number; w: number; h: number }> = []; const RE = /\bCVD\b|net flow|net buying|net selling|smart (buyers|sellers)/i;
@@ -34,7 +45,7 @@ function byHand(rows: Array<Array<string | number>>, now: number) {
 }
 for (const w of [1280, 390] as const) for (const coin of ['btc', 'eth', 'pepe'] as const) test(`CVD ${coin} ${w}: candles to chip`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: w < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(INIT, 'en');
-  const page = await ctx.newPage(); await installPaidAiFence(page);
+  const page = await ctx.newPage(); await installPaidAiFence(page); await quickRead(page);
   try {
     say(`CVD ${coin} ${w}: runner cases ${process.env.QA_CVD_CASES || '(none: the stand-in default candles)'}`);
     await gotoSignedIn(page, `/arena?coin=${coin}&tf=1h`); await page.waitForTimeout(14_000);
@@ -45,6 +56,8 @@ for (const w of [1280, 390] as const) for (const coin of ['btc', 'eth', 'pepe'] 
     const snap = await page.request.get('/api/market/snapshot').then((r) => r.json()).catch(() => null) as { klines?: Record<string, Record<string, unknown>> } | null;
     const mine = snap?.klines ? (snap.klines[coin] ?? snap.klines[coin.toUpperCase()] ?? snap.klines[SYM[coin]] ?? snap.klines[SYM[coin].replace(/^1000/, '')]) : null;
     say(`CVD ${coin} ${w}: the site's own snapshot read: ${mine ? JSON.stringify(Object.fromEntries(Object.entries(mine).filter(([k]) => /cvd|sellers|taker/i.test(k)))) : `no entry (keys ${JSON.stringify(Object.keys(snap?.klines ?? {}).slice(0, 8))})`}`);
+    const fc = await chips(page); const cvdChip = fc.find((c) => /CVD/i.test(c.text)); say(`CVD ${coin} ${w}: flow chips on the read card: ${JSON.stringify(fc.map((c) => c.text))}; the Whale CVD chip: ${cvdChip ? JSON.stringify(cvdChip) : 'NOT FOUND'}`);
+    if (cvdChip) { const card = page.locator('.arena-signal-card').first(); const cs = await card.screenshot().catch(() => null); if (cs) await test.info().attach(`cvd-${coin}-${w}-card`, { body: cs, contentType: 'image/png' }); await page.evaluate((y) => window.scrollTo(0, y), Math.max(0, cvdChip.y - 200)); await page.waitForTimeout(400); const cl = await page.screenshot({ clip: { x: 0, y: 0, width: w, height: Math.min(900, w < 500 ? 844 : 900) } }).catch(() => null); if (cl) await test.info().attach(`cvd-${coin}-${w}-chip-view`, { body: cl, contentType: 'image/png' }); }
     const texts = await cvdTexts(page); say(`CVD ${coin} ${w}: ${texts.length} texts name CVD`); for (const t of texts.slice(0, 6)) say(`CVD ${coin} ${w}:   "${t.text}" in "${t.parent}" at ${t.x},${t.y} ${t.w}x${t.h}`);
     const full = await page.screenshot({ fullPage: false }).catch(() => null); if (full) await test.info().attach(`cvd-${coin}-${w}-page`, { body: full, contentType: 'image/png' });
     const first = texts.find((t) => t.y > 0 && t.y < (w < 500 ? 800 : 880)); if (first) { const clip = { x: 0, y: Math.max(0, first.y - 70), width: w, height: 170 }; const shot = await page.screenshot({ clip }).catch(() => null); if (shot) await test.info().attach(`cvd-${coin}-${w}-chip`, { body: shot, contentType: 'image/png' }); }
