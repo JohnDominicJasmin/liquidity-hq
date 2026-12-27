@@ -2,6 +2,7 @@
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { eventName } from '@/lib/eventName';
 import { useEffect, useState } from 'react';
+import { wakeWhenOverdue } from '@/lib/candleWake';
 import Link from 'next/link';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
@@ -81,8 +82,11 @@ export default function EconCalendarWidget() {
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /* When the next read is due (the row 216 helper, lib/candleWake.ts): a timer frozen by a sleep is woken once that time is 15 s past. */
+    let dueAt: number | null = null;
     let failures = 0;
     const load = () => {
+      dueAt = null;
       getAuthToken().then(token => fetch('/api/econ-calendar', {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         signal: deadlineSignal(20_000),
@@ -94,18 +98,20 @@ export default function EconCalendarWidget() {
           if (!cal) throw new Error('no calendar');
           failures = 0;
           setEvents(cal.events); setLoadedAt(Date.now()); setError(false);
-          timer = setTimeout(load, REFRESH_MS);
+          timer = setTimeout(load, REFRESH_MS); dueAt = Date.now() + REFRESH_MS;
         })
         .catch(() => {
           if (cancelled) return;
           failures += 1;
           reportShownError('calendar', 'CALENDAR_LOAD_FAILED');
           setError(true);
-          timer = setTimeout(load, Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS));
+          const wait = Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+          timer = setTimeout(load, wait); dueAt = Date.now() + wait;
         });
     };
     load();
-    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+    const offWake = wakeWhenOverdue(() => dueAt, () => { if (cancelled || document.hidden) return; if (timer) clearTimeout(timer); load(); });
+    return () => { cancelled = true; if (timer) clearTimeout(timer); offWake(); };
   }, []);
 
   /* Own read first; the shared calendar when this one has nothing yet. */
