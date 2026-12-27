@@ -2,6 +2,8 @@
 // useEMAStrategy hook and the backtest engine so the two can never diverge.
 // No React, no fetch - just math over a candle array.
 
+import { isChased, ribbonChaseLimit } from './chaseGuard.ts';
+
 export interface OHLCV { time: number; open: number; high: number; low: number; close: number; volume: number }
 
 /* ── Math helpers ─────────────────────────────────────────────────────────── */
@@ -418,6 +420,8 @@ export function detectEMASignals(
   candles:      OHLCV[],
   tf:           string,
   filterParams: SignalFilterParams = DEFAULT_FILTER_PARAMS,
+  /** NO CHASED SIGNAL (lib/chaseGuard.ts): a Buy after a run of more than this many ATR from the 12-candle low is not given (a Sell the mirror). Infinity turns it off. */
+  chaseLimitAtr: number = ribbonChaseLimit(tf),
 ): DetectedSignals {
   const { spreadMinPct, atrMult, persistBoost } = filterParams;
   const cl     = candles.map(c => c.close);
@@ -506,8 +510,11 @@ export function detectEMASignals(
         if (candles[k].close > e50k + atrBuf && slopeOK(k, 'long') && spreadOK(k)) {
           const hold = holdsBeyond50(k, 'long');
           if (hold === 'confirmed' || hold === 'pending') {
-            signalLongs.push(mkSignal(k, i, 'long', hold === 'pending'));
+            /* A CHASED SIGNAL COUNTS AS GIVEN AND IS ONLY HIDDEN (lib/chaseGuard.ts; PM 2026-12-26, option A): `lastDir` moves on and the loop stops, exactly
+               as if it had been drawn, so every other mark stands where it stood. Nothing is created, moved or removed but the chased one; two marks of one
+               direction can then stand in a row, honestly showing the skipped one between them. */
             lastDir = 'long';
+            if (!isChased(candles, k, 'long', chaseLimitAtr, atr14)) signalLongs.push(mkSignal(k, i, 'long', hold === 'pending'));
             break;
           }
           // hold === 'rejected': candle broke EMA50 before PERSIST - keep scanning for next confirm
@@ -525,8 +532,11 @@ export function detectEMASignals(
         if (candles[k].close < e50k - atrBuf && slopeOK(k, 'short') && spreadOK(k)) {
           const hold = holdsBeyond50(k, 'short');
           if (hold === 'confirmed' || hold === 'pending') {
-            signalShorts.push(mkSignal(k, i, 'short', hold === 'pending'));
+            /* A CHASED SIGNAL COUNTS AS GIVEN AND IS ONLY HIDDEN (lib/chaseGuard.ts; PM 2026-12-26, option A): `lastDir` moves on and the loop stops, exactly
+               as if it had been drawn, so every other mark stands where it stood. Nothing is created, moved or removed but the chased one; two marks of one
+               direction can then stand in a row, honestly showing the skipped one between them. */
             lastDir = 'short';
+            if (!isChased(candles, k, 'short', chaseLimitAtr, atr14)) signalShorts.push(mkSignal(k, i, 'short', hold === 'pending'));
             break;
           }
           // hold === 'rejected': candle broke EMA50 before PERSIST - keep scanning for next confirm

@@ -7,8 +7,9 @@ import { T } from '@/lib/tables';
 import { isDeadChatReason } from '@/lib/telegramDeadChat';
 import { formatAlertTally } from '@/lib/alertTally';
 import { isOutcomeTracked, persistAlertFires } from '@/lib/alertOutcomes';
-import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS, COIN_LABELS, COINS, OKX_SYMS, symbolDenominationFactor } from '@/lib/coins';
+import { BINANCE_SYMS, BYBIT_SYMS, COIN_LABELS, COINS, OKX_SYMS, symbolDenominationFactor } from '@/lib/coins';
 import { computeDistributionScore, DistributionInputs } from '@/lib/distribution';
+import { takerWindow, hourDivergence, sellersIntoStrength, CVD_HOUR_CANDLES, SELLERS_WINDOW_CANDLES } from '@/lib/cvdRule';
 import { bootstrapReadings, trendBetween } from '@/lib/oiTrendWindow';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { checkCronAuth } from '@/lib/cronAuth';
@@ -168,6 +169,10 @@ interface SignalEntry {
   /* Runs once a message carrying this entry was DELIVERED to at least one chat (owner sweep 2026-11-18). The BUY/SELL dedup used to be
      recorded before the send, so a failed send lost the signal for good. */
   onSent?: () => void;
+  /* OWED PER CHAT (PM, next release): an entry without a cooldown (EMA, market structure) is marked seen once ONE chat received it, so a chat whose send
+     failed never got that Buy or Sell. `key` names the signal; the chats that surely did not receive it are kept in the owed ledger until `until` (the
+     signal's own age limit). `only` set: this run sends the entry to those chats alone, because everyone else already has it. */
+  owed?: { key: string; until: number; only?: ReadonlySet<string> };
   /* A cooldown kept PER RECIPIENT (owner sweep 2026-11-18). RSI and squeeze used one shared key per coin: the user with the loosest
      threshold set it off and everyone else was silenced for 4 h, even when the reading later crossed their own stricter level. */
   cooldown?: { key: string; ms: number };
@@ -513,12 +518,14 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
 type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] };
 
 /** tg's answer: the counts, and which chats the message reached, so a caller can start a cooldown only for them (the last bug-list row, PM 2026-12-25). */
-type TgResult = SendResult & { delivered: string[] };
+type TgResult = SendResult & { delivered: string[]; notReceived: string[] };
 async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {   // it also carries `delivered` (TgResult)
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
-  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [] } as TgResult; }
-  const result: TgResult = { sent: 0, failed: 0, paused: false, delivered: [] };
+  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [], notReceived: [] } as TgResult; }
+  /* `notReceived`: chats that SURELY did not get it (Telegram refused, or every attempt failed before the request left). A timeout or a reset mid-request may
+     have been delivered, so it is in neither list: owing it again could send it twice (failedBeforeSend). */
+  const result: TgResult = { sent: 0, failed: 0, paused: false, delivered: [], notReceived: [] };
 
   const ids = Array.isArray(chatId) ? chatId : [chatId];
   // One rendered body per distinct timezone and language among these recipients.
@@ -561,7 +568,7 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
       try {
         const res = await sendWithRetry(token, id, body, markup);
         if (res.ok) { sendTally.ok++; result.sent++; result.delivered.push(id); return; }
-        sendTally.failed++; result.failed++;
+        sendTally.failed++; result.failed++; result.notReceived.push(id);
         // description is Telegram's own reason ("chat not found", "bot was
         // blocked by the user") and is what makes the /ops entry actionable.
         const why = await res.json().then(
@@ -572,12 +579,15 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
         if ((res.status === 403 || res.status === 400) && isDeadChatReason(why)) deadChats.add(id);
       } catch (e) {
         sendTally.failed++; result.failed++;
+        if (failedBeforeSend(e)) result.notReceived.push(id);
         sendTally.reasons.add(healthError(e));
       }
     });
   }));
   /* A CHAT THAT CAN NEVER RECEIVE AGAIN IS UNLINKED (C1). It used to stay linked: Alerts said "connected" and every cron run kept failing the same send. Now the link is cleared (user_settings.telegram_chat_id = null),
      so the Settings status reads not connected and the person can link again; the reason still goes to the send tally. Best effort: a failure here is reported and never aborts the run. */
+  /* PM's review of #3618: a chat lib/telegramDeadChat.ts treats as gone (blocked bot, chat not found) is unlinked below and never owed a message. */
+  if (deadChats.size > 0) result.notReceived = result.notReceived.filter(id => !deadChats.has(id));
   if (deadChats.size > 0) {
     for (const c of deadChats) noteChatRevoked(c);   // a chat that can never receive is not re-linked by an Undo (#3622)
     try {
@@ -631,7 +641,8 @@ async function flushSignals(
     for (const r of recipients) {
       const eligible = entries.filter(e =>
         isEligibleFor(mutedByUser, r.userId, e) && passesThreshold(e, thresholdsByUser.get(r.userId))
-        && !(e.cooldown && onCooldown(`${e.cooldown.key}:${r.userId}`, e.cooldown.ms)));
+        && !(e.cooldown && onCooldown(`${e.cooldown.key}:${r.userId}`, e.cooldown.ms))
+        && (!e.owed?.only || e.owed.only.has(r.chatId)));
       for (const e of eligible) eligibleEntries.add(e);
       if (eligible.length === 0) continue;
       /* the filter mode is part of an entry's identity (PM's review, 2026-12-25): a default and an Anti-Chop entry with the same rule and side carry different prices, so their recipients never share one message */
@@ -650,10 +661,16 @@ async function flushSignals(
     await Promise.all([...groups.values()].map(async ({ entries: elig, chatIds, userIds }) => {
       /* The cooldown starts only for the people whose chat received the message: a chat whose send failed gets the next alert (chatIds and userIds are pushed together). */
       const reachedUsers = (r: SendResult) => userIds.filter((_, i) => ((r as Partial<TgResult>).delivered ?? []).includes(chatIds[i]));
+      /* The owed ledger: a chat that received it owes nothing more; a chat that surely did not is owed it until the signal's age limit. */
+      const settleOwed = (r: SendResult) => {
+        const t = r as Partial<TgResult>;
+        for (const e of elig) if (e.owed) { clearOwed(e.owed.key, t.delivered ?? []); addOwed(e.owed.key, t.notReceived ?? [], e.owed.until); }
+      };
       if (elig.length === 1) {
         // Single signal - send as-is
         const r = await tg(token, chatIds, elig[0].body, typeMuteKeyboard([elig[0].ruleKey]));
         if (r.sent > 0) { elig[0].onSent?.(); startCooldowns(elig, reachedUsers(r)); }
+        settleOwed(r);
         return;
       }
 
@@ -669,6 +686,7 @@ async function flushSignals(
         typeMuteKeyboard(elig.map(e => e.ruleKey)),
       );
       if (r.sent > 0) { for (const e of elig) e.onSent?.(); startCooldowns(elig, reachedUsers(r)); }
+      settleOwed(r);
     }));
   }));
 
@@ -820,10 +838,27 @@ const runCounters = { bybitKlineCalls: 0, candleCacheHits: 0 };
 /* One request per coin per pass for Bybit's 5-minute open-interest series: checkOISpike and checkDistribution asked for the same URL
    (same symbol, intervalTime=5min, limit=13) independently. Cleared with the counters at the start of every pass. */
 const bybitOi5mThisPass = new Map<string, Promise<{ result?: { list?: Array<Record<string, unknown>> } } | null>>();
+/* Row 225: ONE read per coin per pass of the Binance futures 15-minute candles both CVD readings take (lib/cvdRule.ts): the hourly
+   divergence (checkCVD) and the 12-hour "sellers into strength" (checkDistribution). The same candles and the same rule as the site's
+   snapshot, so the alert and the chip cannot disagree. 49 rows: the 48 closed ones of the 12-hour window, and the forming one. */
+const futures15mThisPass = new Map<string, Promise<unknown[][] | null>>();
+function futures15m(sym: string): Promise<unknown[][] | null> {
+  let p = futures15mThisPass.get(sym);
+  if (!p) {
+    p = exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=15m&limit=${SELLERS_WINDOW_CANDLES + 1}`,
+      { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
+      .then(async r => (r.ok ? (await r.json()) as unknown[][] : null))
+      .then(rows => (Array.isArray(rows) ? rows : null))
+      .catch(() => null);
+    futures15mThisPass.set(sym, p);
+  }
+  return p;
+}
 function resetRunCounters(): void {
   runCounters.bybitKlineCalls = 0;
   runCounters.candleCacheHits = 0;
   bybitOi5mThisPass.clear();
+  futures15mThisPass.clear();
   passBybit.refused = {}; passBybit.retried = 0; passBybit.rescued = 0; passBybit.fallbackOkx = 0; passBybit.sleptMs = 0;
 }
 
@@ -1313,17 +1348,21 @@ async function checkNews(
       const key = `news_${item.id}`;
       /* ONE HEADLINE, ONE ALERT (PM's review, 2026-12-25): the per-headline cooldown was 5 minutes in the New York session while a run reads a 10-minute window every 5 minutes, so a headline
          could go out twice. A headline id waits at least an hour. */
-      if (onCooldown(key, Math.max(CD.news, 60 * 60_000))) continue;
+      /* Already sent: only the chats that surely did not receive it are still owed it (the headline is read again while it is in the 10-minute window). */
+      const newsOwedTo = onCooldown(key, Math.max(CD.news, 60 * 60_000)) ? owedChats(`news:${item.id}`) : undefined;
+      if (newsOwedTo === null) continue;
       /* ONE RULE FOR "BREAKING" (path 11, PM 2026-12-12): the same lib/classify.ts isBreaking the News page's Breaking tab uses: a market-moving headline (the ticker's keyword list) that is at most an hour old. A red headline
          without a market word no longer goes out as a Breaking Alert; it stays on the News page. */
       if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;
       const emoji    = type === 'red' ? '🚨' : '📊';
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
-      const to = type === 'red' ? chatId : macroChatId;
+      const to = (type === 'red' ? chatId : macroChatId).filter(c => !newsOwedTo || newsOwedTo.has(c));
       if (to.length === 0) continue;
       const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      { const t = newsRes as Partial<TgResult>; clearOwed(`news:${item.id}`, t.delivered ?? []); addOwed(`news:${item.id}`, t.notReceived ?? [], item.datetime * 1000 + 60 * 60_000); }
       if (newsRes.sent === 0) continue;   // marked only when it reached someone (PM's review, 2026-12-25)
-      markSent(key); fired.push(`news: ${item.headline.slice(0, 50)}`);
+      if (!newsOwedTo) markSent(key);
+      fired.push(`news: ${item.headline.slice(0, 50)}`);
     }
   } catch { /* skip */ }
   return fired;
@@ -1430,64 +1469,23 @@ async function checkOISpike(stamp: string, prices: Record<string, number>, queue
 /* ════════════════════════════════════════
    7. CVD DIVERGENCE
    ════════════════════════════════════════ */
-interface TakerVolItem { buyVol: string; sellVol: string; timestamp: number }
-
 async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCounts): Promise<string[]> {
   const fired: string[] = [];
-  /* SKIP A COIN SPOT CANNOT ANSWER FOR, INSTEAD OF ASKING AND COUNTING A SKIP.
-   *
-   * This check needs BOTH legs, and the first is Binance SPOT klines while `BINANCE_PERP` is just
-   * an alias for `BINANCE_SYMS` - a FUTURES map built from `fapi/v1/exchangeInfo`. `SPXUSDT` is on
-   * futures and not on spot, so that leg was a guaranteed 400 and `noteSkip` fired for SPX on every
-   * single run of the cron.
-   *
-   * Two reasons that is worth a line rather than leaving it to fail:
-   *
-   *   1. `skipCounts` exists to report TRANSIENT upstream trouble (#1270). A permanently impossible
-   *      request inflates it every run, which makes the number less useful for the thing it is for -
-   *      a real Binance outage now has to be spotted against a non-zero floor.
-   *   2. It spends a request and 7s of timeout budget on an answer that cannot exist.
-   *
-   * SPX genuinely has no CVD under this definition, because the spot klines leg has no source. That
-   * is a gap, not a fix - recorded here and on the PR rather than papered over with the futures
-   * klines, which would change what the number MEANS for one coin out of 46. */
-  const cvdCoins = Object.entries(BINANCE_PERP)
-    .filter(([coin]) => BINANCE_SPOT_SYMS[coin] !== undefined);
-  await runBatched(cvdCoins.map(([coin, sym]) => async () => {
+  /* ROW 225: THE SITE'S RULE, FROM THE SAME CANDLES (lib/cvdRule.ts). This paired Binance SPOT hourly candles (the last hourly close to
+     the price now, so five minutes of price at :05) with FUTURES taker volume over the last twelve 5-minute periods: two venues and two
+     different windows. Now both legs are the last 4 CLOSED 15-minute futures candles, the hour the site's CVD chip shows, so every
+     futures coin has one (SPX included, which spot never listed). One request per coin per pass, shared with checkDistribution. */
+  await runBatched(Object.entries(BINANCE_PERP).map(([coin, sym]) => async () => {
     try {
-      const [kRes, tvRes] = await Promise.allSettled([
-        exchangeFetch(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=1h&limit=2`, { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
-        // #1266: was /futures/data/takerBuySellVol - that's the COIN-M (dapi)
-        // path, which 404s on fapi (USD-M) for every symbol, every time.
-        // Confirmed live: this was a 100% failure, not intermittent - CVD
-        // never actually ran. /futures/data/takerlongshortRatio is the
-        // correct USD-M path, verified live to return the same buyVol/
-        // sellVol/timestamp shape TakerVolItem already expects below.
-        exchangeFetch(`https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=${sym}&period=5m&limit=12`, { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
-      ]);
-      // One skip per coin if either leg failed, not one per endpoint - both
-      // legs feed the SAME check for this coin, so counting each separately
-      // would double-count a single skipped CVD check as two.
-      if (kRes.status !== 'fulfilled' || !kRes.value.ok || tvRes.status !== 'fulfilled' || !tvRes.value.ok) {
-        noteSkip(skipCounts, 'binance');
-        return;
-      }
-
-      const klines  = await kRes.value.json() as Array<unknown[]>;
-      const tvData  = await tvRes.value.json() as TakerVolItem[];
-      if (klines.length < 2 || tvData.length < 6) return;
-
-      const prevClose      = parseFloat(klines[0][4] as string);
-      const currClose      = parseFloat(klines[1][4] as string);
-      const priceChangePct = (currClose - prevClose) / prevClose * 100;
-
-      let totalBuy = 0, totalSell = 0;
-      for (const item of tvData) { totalBuy += parseFloat(item.buyVol); totalSell += parseFloat(item.sellVol); }
-      const netCVD = totalBuy - totalSell;
+      const rows = await futures15m(sym);
+      if (!rows) { noteSkip(skipCounts, 'binance'); return; }
+      const hour = takerWindow(rows, CVD_HOUR_CANDLES);
+      if (!hour) return;
+      const div = hourDivergence(hour);
+      const priceChangePct = hour.pricePct;
       const label  = LABELS[coin];
-      const THRESH = 1.5;
 
-      if (priceChangePct > THRESH && netCVD < 0 && !onCooldown(`cvd_bear_${coin}`, CD.cvd)) {
+      if (div === 'bearish' && !onCooldown(`cvd_bear_${coin}`, CD.cvd)) {
         queue.push({
           coin, dir: 'short', ruleKey: 'cvd', name: `${label} bearish CVD divergence`,
           title: `Bearish CVD Divergence`,
@@ -1495,7 +1493,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
         });
         markSent(`cvd_bear_${coin}`); fired.push(`${label} bearish CVD divergence`);
       }
-      if (priceChangePct < -THRESH && netCVD > 0 && !onCooldown(`cvd_bull_${coin}`, CD.cvd)) {
+      if (div === 'bullish' && !onCooldown(`cvd_bull_${coin}`, CD.cvd)) {
         queue.push({
           coin, dir: 'long', ruleKey: 'cvd', name: `${label} bullish CVD divergence`,
           title: `Bullish CVD Divergence`,
@@ -2076,7 +2074,7 @@ async function checkSqueezeAlerts(
    Server-side twin of the Dashboard's Distribution Tracker. Scoring lives in
    lib/distribution.ts (shared with the client) - this function only derives
    the inputs from Binance futures data: 1h klines carry taker-buy volume
-   (field 9) for the sell-flow + CVD proxy, topLongShortPositionRatio gives
+   (field 9) for the sell-flow, the 15-minute ones (lib/cvdRule.ts) for sellers into strength, topLongShortPositionRatio gives
    whale positioning, funding from
    frMap. The OI trend is the one exception: it comes from BYBIT, through the
    same bootstrapReadings + trendBetween the dashboard uses, so the two cannot
@@ -2136,13 +2134,11 @@ async function checkDistribution(
         const tb5 = tbVols.slice(-5).reduce((a, b) => a + b, 0);
         const takerBuyRatio = v5 > 0 ? tb5 / v5 : null;
 
-        // CVD proxy over the last 12h: delta = taker buys − taker sells.
-        // Bearish divergence = price up over the window while net delta is selling.
-        const v12  = vols.slice(-12).reduce((a, b) => a + b, 0);
-        const tb12 = tbVols.slice(-12).reduce((a, b) => a + b, 0);
-        const base12 = closes[closes.length - 13];
-        const px12Pct = base12 > 0 ? (price - base12) / base12 * 100 : 0;
-        const cvdDivergence: 'bearish' | null = (px12Pct >= 1 && (2 * tb12 - v12) < 0) ? 'bearish' : null;
+        /* Sellers into strength over the last closed 12 hours (row 225): the site's distribution input, the same rule from the same
+           15-minute candles (lib/cvdRule.ts). It read the hourly candles here (13 back to the forming one) and the site the hourly
+           CVD divergence instead; null when the candles did not come, so the score counts it as missing rather than as "not seen". */
+        const half = takerWindow(await futures15m(sym), SELLERS_WINDOW_CANDLES);
+        const sellers12h = half ? sellersIntoStrength(half) : null;
 
         /* OI trend vs price: ONE SOURCE, ONE WINDOW and ONE CODE PATH with the dashboard (#1617 the rule, #1696 the source).
            bootstrapReadings takes Bybit's newest OI point and the one exactly 60 minutes before it, pairs each with the open of the
@@ -2174,7 +2170,7 @@ async function checkDistribution(
 
         const res = computeDistributionScore({
           change24hPct,
-          cvdDivergence,
+          sellers12h,
           takerBuyRatio,
           oiTrend,
           whaleLongRatio,
@@ -2302,13 +2298,20 @@ async function checkEMASignal(
         // while the same one is still current. Each filter mode dedups
         // independently since they can hold different "current" signals.
         const dedupKey = `${coin}_${tf}_${mode.dedupSuffix}`;
-        if (emaSignalLastTs.get(dedupKey) === latest.timestamp) continue;
+        const owedKey = `ema:${dedupKey}:${latest.timestamp}`;
+        /* Seen, so everyone it reached has it; a chat that surely did not receive it is still owed it while the signal is inside its age limit. */
+        const owedTo = emaSignalLastTs.get(dedupKey) === latest.timestamp ? owedChats(owedKey) : null;
+        if (emaSignalLastTs.get(dedupKey) === latest.timestamp && !owedTo) continue;
+        /* NEVER AN OLDER SIGNAL AFTER A NEWER ONE (PM 2026-12-26): when the newest signal, already sent, is hidden later (the chase rule at this deploy, or a
+           move right at its limit whose ATR shifts a little with the window), the newest left is an OLDER one. It is not news; it is not sent. */
+        const seenTs = emaSignalLastTs.get(dedupKey);
+        if (seenTs != null && latest.timestamp < seenTs) continue;
         /* AN OLD SIGNAL IS NOT NEWS (owner sweep 2026-11-18): switching a timeframe on sent whatever signal its chart last had, days old,
            with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent.
            ITS AGE COUNTS FROM THE CANDLE THAT CONFIRMED IT (PM's review, 2026-12-25), not from the EMA9/20 cross (latest.timestamp, the armIndex): a confirmation two or more candles after the
            cross was marked seen and never sent, and with Anti-Chop (a 2 to 8 candle hold) nothing could ever be sent. The dedup key stays latest.timestamp, so a signal already marked seen stays seen. */
         const confirmedAt = candles[latest.fillIndex]?.time ?? latest.timestamp;
-        if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); continue; }
+        if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); clearOwedKey(owedKey); continue; }
         const markSeen = () => emaSignalLastTs.set(dedupKey, latest.timestamp);
 
         const label   = LABELS[coin];
@@ -2327,7 +2330,10 @@ async function checkEMASignal(
           // rsi/squeeze's canonicalHit excluding personal-threshold-only hits.
           canonicalHit: !mode.antiChopMode,
           onSent: markSeen,
-          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
+          owed: { key: owedKey, until: confirmedAt + 3 * (TF_MS[tf] ?? 0), ...(owedTo ? { only: owedTo } : {}) },
+          /* Per SIGNAL, not per direction (no chased signal, PM 2026-12-26): a skipped Buy can leave two Sells in a row, and the second is a new signal that
+             must be pushed; the same signal is still pushed once. */
+          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}_${latest.timestamp}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
           body:
             `${latest.dir === 'long' ? '🟢' : '🔴'} <b>${label}/USDT ${dirWord} (${tfLabel})</b>\n\n` +
             `Entry: <b>$${fmtP(latest.entryPrice)}</b>\n` +
@@ -2582,7 +2588,9 @@ async function checkStructureSignal(
       // re-fires only on a genuinely new break, never every tick while the
       // same one is still the latest.
       const dedupKey = `${coin}_${tf}`;
-      if (structureLastTs.get(dedupKey) === latest.timestamp) return;
+      const owedKey = `structure:${dedupKey}:${latest.timestamp}`;
+      const owedTo = structureLastTs.get(dedupKey) === latest.timestamp ? owedChats(owedKey) : null;   // seen: only the chats still owed it
+      if (structureLastTs.get(dedupKey) === latest.timestamp && !owedTo) return;
       // Recorded only once a message carrying it was delivered (onSent below), not before the send (owner sweep 2026-11-18).
       const markSeen = () => structureLastTs.set(dedupKey, latest.timestamp);
 
@@ -2604,6 +2612,7 @@ async function checkStructureSignal(
         // into it would make both numbers meaningless.
         canonicalHit: false,
         onSent: markSeen,
+        owed: { key: owedKey, until: latest.timestamp + barMs * (STRUCTURE_MAX_AGE_BARS + 2), ...(owedTo ? { only: owedTo } : {}) },
         pushKey: { key: `structure_${coin}_${tf}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
         body:
           `${isBull ? '🔵' : '🟣'} <b>${label}/USDT ${shortKind} ${isBull ? 'UP' : 'DOWN'} (${tfLabel})</b>\n\n` +
@@ -2643,6 +2652,63 @@ async function persistStructureDedup(): Promise<void> {
       { onConflict: 'key' },
     );
   } catch { /* best-effort - a missed persist just re-derives next run */ }
+}
+
+/* ── Owed per chat (app_config 'telegram_owed') ──────────────────────────────
+   A signal or headline marked done once ONE chat received it (EMA and structure seen marks, news) used to be lost for every chat whose send
+   failed. The ledger keeps, per signal, the chats that SURELY did not receive it (TgResult.notReceived) until the signal's own age limit; the next
+   run sends it to those chats alone, and a delivery takes the chat off. Kept in app_config like the seen marks, so a restart keeps it. */
+/* `chats` maps each owed chat to the failed attempts so far. A chat that refuses every time is not retried every 5 minutes until the age limit (three days on a
+   1d signal): after OWED_MAX_ATTEMPTS failures it is dropped (PM's review of #3618). */
+const OWED_MAX_ATTEMPTS = 6;
+const owedLedger = new Map<string, { chats: Map<string, number>; until: number }>();
+function owedChats(key: string): ReadonlySet<string> | null {
+  const o = owedLedger.get(key);
+  if (!o || o.until <= Date.now() || o.chats.size === 0) return null;
+  return new Set(o.chats.keys());
+}
+function addOwed(key: string, chats: readonly string[], until: number): void {
+  if (chats.length === 0 || !(until > Date.now())) return;
+  const o = owedLedger.get(key) ?? { chats: new Map<string, number>(), until };
+  for (const c of chats) {
+    const n = (o.chats.get(c) ?? 0) + 1;
+    if (n >= OWED_MAX_ATTEMPTS) o.chats.delete(c); else o.chats.set(c, n);   // the first send plus 5 owed retries, then it stops
+  }
+  o.until = Math.max(o.until, until);
+  if (o.chats.size === 0) owedLedger.delete(key); else owedLedger.set(key, o);
+}
+function clearOwed(key: string, chats: readonly string[]): void {
+  const o = owedLedger.get(key);
+  if (!o) return;
+  for (const c of chats) o.chats.delete(c);
+  if (o.chats.size === 0) owedLedger.delete(key);
+}
+function clearOwedKey(key: string): void { owedLedger.delete(key); }
+
+let owedHydrated = false;
+async function hydrateOwed(): Promise<void> {
+  if (owedHydrated) return;
+  owedHydrated = true;
+  try {
+    const { data } = await getSupabaseAdmin().from(T.app_config).select('value').eq('key', 'telegram_owed').maybeSingle();
+    const saved = data?.value as Record<string, { chats?: unknown; until?: unknown }> | undefined;
+    if (saved) for (const [k, v] of Object.entries(saved)) {
+      const until = Number(v?.until);
+      const chats = new Map<string, number>();
+      if (v?.chats && typeof v.chats === 'object' && !Array.isArray(v.chats)) {
+        for (const [c, n] of Object.entries(v.chats as Record<string, unknown>)) { const a = Number(n); if (Number.isFinite(a) && a > 0 && a < OWED_MAX_ATTEMPTS) chats.set(c, a); }
+      }
+      if (until > Date.now() && chats.size) owedLedger.set(k, { chats, until });
+    }
+  } catch { /* fail open: a lost ledger means an owed message is not re-sent, never sent twice */ }
+}
+async function persistOwed(): Promise<void> {
+  try {
+    const now = Date.now();
+    const value: Record<string, { chats: Record<string, number>; until: number }> = {};
+    for (const [k, o] of owedLedger) if (o.until > now && o.chats.size) value[k] = { chats: Object.fromEntries(o.chats), until: o.until };
+    await getSupabaseAdmin().from(T.app_config).upsert({ key: 'telegram_owed', value }, { onConflict: 'key' });
+  } catch { /* best effort, like the seen marks */ }
 }
 
 /* ── EMA signal dedup persistence (app_config) ──────────────────────────────
@@ -2897,6 +2963,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // Same restart problem, same DB-backed fix - a fresh process must not treat
   // an existing structure break as brand new and re-announce it.
   await hydrateStructureDedup();
+  await hydrateOwed();   // the chats still owed a signal or a headline (owedLedger)
   // #1278: unlike the two above, a failed read here aborts the WHOLE run -
   // see hydrateAlertCooldown's own comment for why this ledger gets the
   // stricter rule. Every check below reads onCooldown, so this must resolve
@@ -3068,6 +3135,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
      cooldown record above: the flush is what marks a delivered signal seen, so saving before it stored the previous run's marks. */
   await persistEMASignalDedup();
   await persistStructureDedup();
+  await persistOwed();
 
   // Web Push - fire-and-forget, never let it block or throw
   // The push marks are written after the persist above, so the record is saved once more when push has finished (PM's review of #3581): a restart in between kept no mark.

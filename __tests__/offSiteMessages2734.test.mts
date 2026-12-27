@@ -19,6 +19,7 @@
  * WHAT THIS CANNOT PROVE: a real Telegram send, the real feeds, or the macro cron's own GET loop (only its message builder is cut out). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { takerWindow, sellersIntoStrength, hourDivergence } from '../lib/cvdRule.ts';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as nodeModule from 'node:module';
@@ -150,12 +151,23 @@ test('S5. a long/short read of exactly 0 % long is ONE signalling input: no aler
 function klines(): unknown[][] {
   return Array.from({ length: 26 }, (_, i) => { const vol = i === 25 ? 200 : 100; return [0, 0, 0, 0, i === 25 ? '103' : '100', String(vol), 0, 0, 0, String(vol * 0.35)]; });
 }
-async function distBody(opts: { bySym: boolean; score?: { score: number; scoreableMax: number; reasons: string[] } }): Promise<string | undefined> {
+/* #3657 (row 225, CVD is one rule): the distribution alert reads "sellers into strength" from the last 48 CLOSED 15-minute futures candles of the coin (49 rows: the forming one is left out): price up 1 % or more from the first open to the last close while the takers sold on balance (taker buy quote [10] against the quote volume [7]). The world below serves those rows for the 15-minute URL, written from that rule:
+ *   'strength'  +3 % over the window, takers net selling: sellers12h TRUE (25 points)
+ *   'flat'      +0.5 % over the window, takers net selling: READ and not seen (false: nothing scored, the 25 points still reachable)
+ *   'unknown'   no 15-minute rows came back (or a row without a taker split): UNKNOWN is not false: nothing scored and the 25 points are not reachable */
+type Flow = 'strength' | 'flat' | 'unknown';
+function rows15(flow: Flow): unknown[][] | null {
+  if (flow === 'unknown') return null;
+  const lastClose = flow === 'strength' ? 103 : 100.5;
+  return Array.from({ length: 49 }, (_, i) => { const first = i === 0, closedLast = i === 47; return [i * 900_000, first ? '100' : '101', '104', '99', closedLast ? String(lastClose) : '101', '1', (i + 1) * 900_000 - 1, '100', 1, '0.35', '35']; });
+}
+async function distBody(opts: { bySym: boolean; flow?: Flow; score?: { score: number; scoreableMax: number; reasons: string[] } }): Promise<string | undefined> {
   const queue: Array<{ body: string }> = [];
   const json = (v: unknown) => ({ ok: true, json: async () => v });
-  const fn = build<(stamp: string, fr: unknown, queue: unknown[], muted: Set<string>, skip: unknown) => Promise<string[]>>(ALERT, 'checkDistribution', ['runBatched', 'CD'], {
+  const fn = build<(stamp: string, fr: unknown, queue: unknown[], muted: Set<string>, skip: unknown) => Promise<string[]>>(ALERT, 'checkDistribution', ['runBatched', 'CD', 'futures15mThisPass', 'futures15m'], {
+    takerWindow, sellersIntoStrength, SELLERS_WINDOW_CANDLES: 48,   /* the rule's window: 48 closed 15-minute candles */
     COINS: ['btc'], BINANCE_PERP: { btc: 'BTCUSDT' }, BYBIT_SYMS: opts.bySym ? { btc: 'BTCUSDT' } : {}, LABELS: { btc: 'BTC' },
-    exchangeFetch: async (url: string) => url.includes('/fapi/v1/klines') ? json(klines()) : url.includes('topLongShortPositionRatio') ? json([{ longAccount: '0.40' }]) : json({ result: { list: [] } }),
+    exchangeFetch: async (url: string) => url.includes('interval=15m') ? (rows15(opts.flow ?? 'strength') ? json(rows15(opts.flow ?? 'strength')) : { ok: false, json: async () => null }) : url.includes('/fapi/v1/klines') ? json(klines()) : url.includes('topLongShortPositionRatio') ? json([{ longAccount: '0.40' }]) : json({ result: { list: [] } }),
     fetchBybitOi5m: async () => ({ result: { list: [] } }), noteSkip: () => {}, bootstrapReadings: () => [1, 2], trendBetween: () => 'weak_down',   /* RE-ANCHORED for #3253: weak_up scores nothing now; weak_down (both falling) is the 8-point OI reading */ runCounters: { bybitKlineCalls: 0, candleCacheHits: 0 }, /* #2938: the check counts its candle read */
     computeDistributionScore: opts.score ? () => ({ label: 'Distribution', inputsPresent: 8, inputsTotal: 8, ...opts.score }) : computeDistributionScore, onCooldown: () => false, markSent: () => {},
   });
@@ -219,7 +231,7 @@ test('A5. a language with no labels (not read, null, or another language only) g
 async function newsRun(items: Array<Record<string, unknown>>): Promise<{ sent: string[]; fired: string[]; now: number }> {
   const sent: string[] = []; const now = Math.floor(Date.now() / 1000);
   const fn = build<(token: string, recipients: unknown[], muted: Map<string, Set<string>>, stamp: string) => Promise<string[]>>(ALERT, 'checkNews', ['escapeHtml', 'isMutedFor', 'recipientChatIds', 'alertAtToken', 'CD'], {
-    tgKeep, classifyNews, isBreaking, onCooldown: () => false, markSent: () => {}, FINNHUB_KEY: 'k',
+    tgKeep, classifyNews, isBreaking, onCooldown: () => false, markSent: () => {}, owedChats: () => null, addOwed: () => {}, clearOwed: () => {}, clearOwedKey: () => {}, FINNHUB_KEY: 'k',   /* RE-ANCHORED for #3648 (row 187): the four owed-chat helpers; none is owed in this run */
     fetch: async (url: string) => url.includes('category=crypto') ? { ok: true, json: async () => items.map((i) => ({ datetime: now, ...i })) } : { ok: false, json: async () => [] },
     tg: async (_t: string, _to: unknown, text: string) => { sent.push(localizeTelegram(text, 'en', null)); return { sent: 1 }; },   // what the real tg() does to an English message: the tgKeep markers are removed before the send
   });
@@ -290,3 +302,27 @@ test('W4. both venues in one run: each queues its own at-threshold trade and not
   const { queue, fired } = await whaleRun({ bybit: [bb('x'), HYPE_AT], binance: [bn('x'), FET_AT] });
   assert.equal(queue.length, 2); assert.deepEqual(fired, ['HYPE whale BUY $500K', 'FET whale BUY $250K']);
 });
+
+/* THE THREE STATES OF THE 12-HOUR READING through the real scorer (#3657): true scores and is listed; READ AND NOT SEEN scores nothing but its points stay reachable; UNKNOWN scores nothing and its points are NOT reachable (a missing read is not a "no"). */
+test('T4. sellers into strength: seen is listed with its 25 points; read-and-not-seen and unknown are not listed; the scorer keeps the 25 reachable for the first and not for the second', async () => {
+  const seen = (await distBody({ bySym: false, flow: 'strength' }))!; assert.ok(seen, 'CONTROL: seen: an alert was queued'); assert.ok(seen.includes('• Sellers into strength'), seen); assert.ok(seen.includes('Score: <b>80/100</b>') && seen.includes('worth 80 of 100'), seen);
+  for (const flow of ['flat', 'unknown'] as const) { const body = await distBody({ bySym: false, flow }); assert.ok(body === undefined || !body.includes('Sellers into strength'), flow + ': "Sellers into strength" is listed although it was ' + (flow === 'flat' ? 'read and not seen' : 'not read') + ': ' + body); }
+  /* the three states of the input through the real scorer, from the PR's rule: true scores 25, false = read and not seen (0, the points stay reachable), null = unknown (0, the points are not reachable) */
+  const base = { change24hPct: 3, takerBuyRatio: 0.35, takerBasis: 'candles', oiTrend: null, whaleLongRatio: 0.40, fundingRatePct: 0.05, volRatio: 2, priceBelowVwap: null };
+  const one = (s: boolean | null) => computeDistributionScore({ ...base, sellers12h: s } as never)!;
+  const yes = one(true), no = one(false), unk = one(null);
+  assert.equal(yes.score - no.score, 25, 'seen is worth 25 points'); assert.equal(no.score, unk.score, 'read-and-not-seen and unknown both score nothing'); assert.equal(no.scoreableMax - unk.scoreableMax, 25, 'the 25 points are reachable when the reading was made and not when it was not'); assert.equal(yes.scoreableMax, no.scoreableMax); assert.equal(no.inputsPresent - unk.inputsPresent, 1, 'unknown is one input fewer');
+});
+
+/* THE RULE ITSELF, worked out here from its words (not the app's functions): last 4 / 48 closed 15-minute candles (the newest row is forming and is left out), price from the first open to the last close, net taker volume = taker buys minus taker sells in quote currency (taker buy quote [10] against quote volume [7]); 1.5 % for the hour, 1 % for twelve hours; a row without a taker split or too few rows is unknown. */
+test('T5. the rule: windows, thresholds, boundaries and unknown, against the app\'s functions', () => {
+  const mk = (n: number, o: { open?: number; close?: number; buy?: number; quote?: number; forming?: number[] }): unknown[][] => { const rows = Array.from({ length: n }, (_, i) => [0, i === 0 ? String(o.open ?? 100) : '100', '0', '0', i === n - 2 ? String(o.close ?? 100) : '100', '0', 0, String(o.quote ?? 100), 0, '0', String(o.buy ?? 50)]); rows[n - 1] = o.forming ?? [0, '100', '0', '0', '999', '0', 0, '1', 0, '0', '1']; return rows; };
+  const expectNet = (n: number, buy: number, quote: number) => n * (2 * buy - quote);
+  const w4 = takerWindow(mk(5, { close: 101.6, buy: 40, quote: 100 }), 4)!; assert.equal(w4.net, expectNet(4, 40, 100)); assert.ok(Math.abs(w4.pricePct - 1.6) < 1e-9, 'the forming row (close 999) is left out'); assert.equal(sellersIntoStrength(w4), true); assert.equal(hourDivergenceRule(w4), 'bearish'); assert.equal(hourDivergence(w4), 'bearish', 'the app reads the same hour divergence as the rule written here');
+  const edge = takerWindow(mk(5, { close: 101.4, buy: 40, quote: 100 }), 4)!; assert.equal(hourDivergenceRule(edge), null, '1.4 % is under the hour threshold'); assert.equal(hourDivergence(edge), null, 'the app: 1.4 % is not an hour divergence'); assert.equal(sellersIntoStrength(edge), true, 'but over the 1 % of the 12-hour reading');
+  const under = takerWindow(mk(49, { close: 100.9, buy: 40, quote: 100 }), 48)!; assert.equal(sellersIntoStrength(under), false, '0.9 % over twelve hours is not strength'); assert.equal(sellersIntoStrength(takerWindow(mk(49, { close: 101.1, buy: 40, quote: 100 }), 48)!), true, '1.1 % counts');
+  assert.equal(sellersIntoStrength(takerWindow(mk(49, { close: 103, buy: 50, quote: 100 }), 48)!), false, 'price up while takers are flat on balance (net 0): not sellers');
+  assert.equal(takerWindow(mk(4, {}), 4), null, 'too few rows (the forming one is not a window row)'); assert.equal(takerWindow(mk(5, {}).map((r, i) => (i === 2 ? [0, '100', '0', '0', '100', '0', 0, '100'] : r)), 4), null, 'a row without a taker split: unknown, never zero');
+  const bull = takerWindow(mk(5, { close: 98.4, buy: 60, quote: 100 }), 4)!; assert.equal(hourDivergenceRule(bull), 'bullish'); assert.equal(hourDivergence(bull), 'bullish', 'the app: price down 1.6 % with net buying is bullish');
+});
+const hourDivergenceRule = (w: { net: number; pricePct: number }) => (w.pricePct >= 1.5 && w.net < 0 ? 'bearish' : w.pricePct <= -1.5 && w.net > 0 ? 'bullish' : null);

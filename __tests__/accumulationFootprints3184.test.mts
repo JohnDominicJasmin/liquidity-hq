@@ -15,7 +15,10 @@ const SRC = readFileSync(new URL('../components/AccumulationTracker.tsx', import
 const a = SRC.indexOf('function scoreCoin('); assert.ok(a > 0, 'CONTROL: scoreCoin not found');
 const fn = SRC.slice(a, SRC.indexOf('\n}\n', a) + 3);
 type Row = { score: number; footprints: number; reasons: string[]; inputsPresent: number; inputsTotal: number } | null;
-const score = new Function('fundingBandOf', `return (${stripTypeScriptTypes(fn)});`)(fundingBandOf) as (id: string, d: Record<string, unknown> | undefined) => Row;
+/* #3657 (CVD is one rule): the sliced scoreCoin asks cvdSourceExists(coin). It is given here the rule as the PR states it, written out, NOT the app's function: only a coin with a Binance symbol can have a CVD, so exactly pepe, bonk and xau have none. T5 holds the app's own function to the same rule. */
+const NO_CVD = ['pepe', 'bonk', 'xau'];
+const cvdSourceExistsRule = (id: string) => !NO_CVD.includes(id);
+const score = new Function('fundingBandOf', 'cvdSourceExists', `return (${stripTypeScriptTypes(fn)});`)(fundingBandOf, cvdSourceExistsRule) as (id: string, d: Record<string, unknown> | undefined) => Row;
 const row = (d: Record<string, unknown>) => score('btc', { price: 100, change: 0.4, ...d });
 
 test('T1. the worked example: one footprint is not listed, a second makes it listed', () => {
@@ -49,4 +52,15 @@ test('T4. listing needs score 45+ AND two footprints; the inputs count is by dat
   const full = row({ cvd: 5, takerBuyRatio: 0.5, oi: 1000, fundingRate: 0.0001, bnWhaleLongRatio: 0.5, volRatio: 1 })!;
   assert.equal(full.inputsTotal, 7); assert.equal(full.inputsPresent, 7, 'every input arrived, with no divergence and no OI trend: the row must not read partial');
   assert.equal(row({})!.inputsPresent, 1, 'only the price change arrived');
+});
+
+test('T5. a coin with no CVD source leaves CVD out of the input count (not counted missing); a Binance coin whose read is unknown still counts it missing; the app\'s cvdSourceExists is the written rule', async () => {
+  const { cvdSourceExists } = await import('../lib/cvdRule.ts');
+  const { COINS } = await import('../lib/coins.ts'); const registered = COINS as unknown as string[];
+  assert.ok(registered.length > 40 && NO_CVD.every((id) => registered.includes(id)), 'CONTROL: the registry holds the coins of the rule');
+  for (const id of registered) assert.equal(cvdSourceExists(id), cvdSourceExistsRule(id), `cvdSourceExists(${id}) is not the written rule (false for exactly pepe, bonk and xau, true for every other coin of the registry)`);
+  const all = { change: 0.4, cvd: 5, takerBuyRatio: 0.5, oi: 1000, fundingRate: 0.0001, bnWhaleLongRatio: 0.5, volRatio: 1 };
+  for (const id of NO_CVD) { const r = score(id, { price: 100, ...all })!; assert.equal(r.inputsTotal, 6, `${id}: CVD is not one of its inputs`); assert.equal(r.inputsPresent, 6, `${id}: every input it has arrived, so the row is not partial`); }
+  const b = score('btc', { price: 100, ...all })!; assert.equal(b.inputsTotal, 7);
+  const unknown = score('btc', { price: 100, ...all, cvd: undefined })!; assert.equal(unknown.inputsTotal, 7, 'a Binance coin keeps CVD among its inputs'); assert.equal(unknown.inputsPresent, 6, 'its CVD was not read: that is MISSING, the row is partial');
 });

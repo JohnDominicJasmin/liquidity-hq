@@ -5,6 +5,7 @@ import { getAuthToken } from './supabase.ts';
 import { nextResetLocalTime } from './resetTime.ts';
 import { wilderRsiSeries } from './rsi.ts';
 import { priceText } from './numberFormat.ts';
+import { stopTooClose } from './strategies/shared.ts';
 import type { ArenaStrategyRead, StrategyReading } from './arenaStrategyRead.ts';
 
 export interface GrokUsageInfo {
@@ -486,7 +487,7 @@ export function buildPrompt(ctx: GrokContext): string {
     `RSI (14, 1h):  ${ctx.rsi1h}`,
     `RSI (14, 4h):  ${ctx.rsi4h}`,
     `RSI (14, 1D):  ${ctx.rsiDaily}`,
-    `CVD (last 200 trades):  ${ctx.cvd}`,
+    `CVD (1h):  ${ctx.cvd}`,
     `CVD Divergence:  ${ctx.cvdDivergence}`,
     `Absorption Detector (15M):  ${ctx.absorptionScore}`,
     '(Absorption = high volume + small candle bodies → big player absorbing orders. ACCUM = buyers absorbing sells, price should fall but holds → hidden accumulation. DISTRIB = sellers absorbing buys, price should rise but stalls → hidden distribution. Strong + CVD confirm + 1H confirm = high conviction.)',
@@ -1702,6 +1703,8 @@ export function strategyReadBlock(read: ArenaStrategyRead): string {
     if (s.status === 'none') return `${s.name}: NO READING (${s.why}). Do not guess its call.`;
     const lv = [s.entry != null ? `entry ${priceText(s.entry)}` : '', s.stop != null ? `stop ${priceText(s.stop)}` : '', s.target != null ? `target ${priceText(s.target)}` : ''].filter(Boolean);
     const age = s.barsAgo == null ? '' : s.barsAgo === 0 ? ' Signal on the latest closed candle.' : ` Signal ${s.barsAgo} closed candle${s.barsAgo === 1 ? '' : 's'} ago.`;
+    /* Row 219: with the stop this close, trading costs take a third of the risk or more, so the app shows no trade levels for this call. The model is told so, and told not to make them up. */
+    if (stopTooClose(s.entry, s.stop)) return `${s.name}: ${s.verdict}. Reason: ${s.reason} No trade levels for this call: its stop is too close to the price to cover trading costs. Do not give an entry, stop or target for this call.${age}`;
     return `${s.name}: ${s.verdict}. Reason: ${s.reason}${lv.length ? ` Levels: ${lv.join(', ')}.` : ''}${age}`;
   };
   const rules = 'These are rule-based signals computed by the app from closed candles on this timeframe: signals, not predictions, and not advice.';

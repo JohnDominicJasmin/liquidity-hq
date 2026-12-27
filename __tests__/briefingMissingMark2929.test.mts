@@ -11,7 +11,9 @@ const from = src.indexOf('function buildBriefingContext(');
 const to = src.indexOf("return lines.join('\\n');\n}", from);
 assert.ok(from >= 0 && to > from, 'CONTROL: the builder was not found');
 const code = strip(src.slice(from, to) + "return lines.join('\\n');\n}");
-const build = new Function('signedUsd', 'hToHM', 'INDICATOR_SETTINGS_RULE', `${code}\nreturn buildBriefingContext;`)((v: number) => `$${v}M`, () => '1h', 'RULE') as (...args: unknown[]) => string;
+/* #3657 (CVD is one rule): the builder asks cvdSourceExists(coin). It gets the rule as the PR states it, written out here: only a coin with a Binance symbol can have a CVD; PEPE, BONK and XAU have none. */
+const cvdSourceExists = (id: string) => !['pepe', 'bonk', 'xau'].includes(id);
+const build = new Function('signedUsd', 'hToHM', 'INDICATOR_SETTINGS_RULE', 'cvdSourceExists', `${code}\nreturn buildBriefingContext;`)((v: number) => `$${v}M`, () => '1h', 'RULE', cvdSourceExists) as (...args: unknown[]) => string;
 /* RE-ANCHORED for #3258: the yen argument is { rate, ageMin, source } (the rate with its age and source, no SAFE / WARNING bands), and the context ends with the page's own lists (most crowded positioning; none here). */
 const run = (store: object, coin: object, jpy: number | null = null, age: { ageMin: number | null; source: string | null } = { ageMin: null, source: null }) => build(store, [{ id: 'btc', c: coin }], [], [], Date.now(), { rate: jpy, ...age }, undefined, false);
 const body = (text: string) => text.split('\n').filter((l) => l && !l.startsWith('Time:') && !l.startsWith('COINS ('));
@@ -60,4 +62,12 @@ test('the AI is given the page\'s two lists: the most-crowded positioning list a
   assert.ok(!text.includes('NOTABLE SIGNALS') || text.includes('NOTABLE SIGNALS (the page lists these'), 'sanity');
   const none = build({}, [{ id: 'btc', c: {} }], [], [], Date.now(), { rate: null, ageMin: null, source: null }, undefined, false);
   assert.ok(none.includes('MOST CROWDED POSITIONING: no coin scores 40 or more right now.') && !none.includes('NOTABLE SIGNALS'), 'an empty list must say "none" for crowding and print no notable header');
+});
+
+/* THE RULE'S THREE WORDS (#3657): a coin with no CVD source says "unavailable" (whatever a stale number says); a Binance coin that was read and shows no divergence says "none"; one whose hour was not read says "-" (unknown is not false). */
+test('CVD in the briefing line: unavailable for a coin without a source, none when read and flat, - when not read, the divergence when there is one', () => {
+  const line = (id: string, coin: object) => build({}, [{ id, c: coin }], [], [], Date.now(), { rate: null, ageMin: null, source: null }, undefined, false).split('\n').find((l) => l.startsWith(id.toUpperCase() + ':'))!;
+  for (const id of ['pepe', 'bonk', 'xau']) { assert.match(line(id, {}), /CVD unavailable \|/, id + ': no source'); assert.match(line(id, { cvd: 5, cvdDivergence: 'bullish' }), /CVD unavailable \|/, id + ': a number for a coin without a source is not shown'); }
+  assert.match(line('btc', {}), /CVD - \|/, 'not read: unknown, never "none"'); assert.match(line('btc', { cvd: 0 }), /CVD none \|/, 'read and flat');
+  assert.match(line('btc', { cvd: 5, cvdDivergence: 'bearish' }), /CVD bearish \|/); assert.match(line('eth', {}), /CVD - \|/);
 });

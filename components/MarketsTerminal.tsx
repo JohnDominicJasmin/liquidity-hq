@@ -102,12 +102,12 @@ export default function MarketsTerminal() {
       if (sort === 'name')   cmp = a.localeCompare(b);
       if (sort === 'grade') {
         /* NO DATA SORTS LAST IN BOTH DIRECTIONS (S5). A coin with no price is graded F (label 'No data'), so reversed it came FIRST among the F's, ahead of coins that were actually graded. Unknown is decided before the direction is applied, like volume and change above. */
-        const ha = computeCoinHealth(da), hb = computeCoinHealth(db);
+        const ha = computeCoinHealth(da, a), hb = computeCoinHealth(db, b);
         /* A PARTIAL READ HAS NO LETTER TO SORT BY (path 12 hunt): it sorts with the unknown, last in both directions. */
         const unknownA = !ha.hasData || ha.partial, unknownB = !hb.hasData || hb.partial;
         if (unknownA || unknownB) return unknownA === unknownB ? 0 : unknownA ? 1 : -1;
-        const ga = computeCoinHealth(da).grade;
-        const gb = computeCoinHealth(db).grade;
+        const ga = ha.grade;
+        const gb = hb.grade;
         cmp = (GRADE_ORDER[ga] ?? 5) - (GRADE_ORDER[gb] ?? 5);
       }
       if (sort === 'signal') {
@@ -309,7 +309,7 @@ export default function MarketsTerminal() {
           /* AN UNKNOWN CHANGE IS NOT ZERO (#1651): `?? 0` drew a coin with no quote as a real +0.00%. Null stays null and the cell stays empty. */
           const chg    = d?.change ?? null;
           const up     = chg != null && chg >= 0;
-          const health = computeCoinHealth(d);
+          const health = computeCoinHealth(d, id);
           const sig    = topSignal(d);
           /* #1494 class: null, not 50. This one also PRINTS the number - a coin with no taker data read
              "50% buy" in plain text beside a half-filled bar, which is not a weaker claim than a real

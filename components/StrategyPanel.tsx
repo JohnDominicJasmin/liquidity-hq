@@ -406,9 +406,11 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
                     </div>
                   ) : boxEntry.label}
                 </div>
+                {/* KEYED BY INDICATOR AND SETTING (row 167): keyed by the setting alone, two indicators that both have e.g. `period` shared one row, so a
+                    number the first refused (still shown as typed, with its range line) appeared in the second when the trader switched. */}
                 {boxEntry.paramSchema.map(spec => (
                   <ParamRow
-                    key={spec.key}
+                    key={`${boxEntry.id}:${spec.key}`}
                     spec={spec}
                     value={paramsFor(boxEntry)[spec.key]}
                     readOnly={!entitled}

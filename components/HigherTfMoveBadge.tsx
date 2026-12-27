@@ -72,13 +72,15 @@ export default function HigherTfMoveBadge({ coin, tf, signalDir }: Props) {
           closes = [...(d?.result?.list ?? [])].reverse().map(k => +k[4] * pf);
         } else if (bn) {
           const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${bn}&interval=4h&limit=${LOOKBACK_BARS + 1}`);
-          const raw = await r.json() as (string | number)[][];
-          closes = raw.map(k => +k[4]);
+          const raw = r.ok ? await r.json() as (string | number)[][] : [];
+          closes = Array.isArray(raw) ? raw.map(k => +k[4]) : [];
         }
-        if (closes.length < LOOKBACK_BARS + 1) return;
+        /* A READ THAT FAILED CLEARS THE BADGE (row 169): it used to return and keep the percentage of the last good read, so after a failed
+           five-minute refresh the badge could show a move that was hours old. No reading means no badge, never an old one. */
+        if (closes.length < LOOKBACK_BARS + 1 || !closes.every(Number.isFinite)) { if (!cancelled) setChangePct(null); return; }
         const now = closes[closes.length - 1], then = closes[closes.length - 1 - LOOKBACK_BARS];
-        if (!cancelled && then > 0) setChangePct(((now - then) / then) * 100);
-      } catch { /* silent - informational only */ }
+        if (!cancelled) setChangePct(then > 0 ? ((now - then) / then) * 100 : null);
+      } catch { if (!cancelled) setChangePct(null); /* informational only: silent, but never an old figure */ }
     }
     load();
     const id = setInterval(load, REFRESH_MS);

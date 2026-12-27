@@ -131,9 +131,10 @@ test.describe('Arena read on chart', () => {
   });
 
   /* RC5 / RC6: THE CALL AFTER ITS SIGNAL. Dev's Channel-breakout series (checked with the real detectChannel, strategyCallFrom and callStatus): 641 candles with the breakout BUY on the last one (entry 137.9, stop 136.35111126056637, target 141.2488887394336), then ONE more candle: (a) its high reaches the target and its low stays above the stop: "Target hit"; (b) its low reaches the stop and its high stays under the target: "Stopped". Every price of every candle is scaled by 500 (the padding too, or the channel changes). */
-  const channelRows = (extra: 'target' | 'stopped' | null) => {
+  /* NO CHASED SIGNAL (#3659, 27 Dec): the original series below ends with a Buy after a run of 3.75 ATR (12-candle low to the close, ATR(14) taken before the run: worked out with the written rule), which is over the 3 ATR limit, so the app now answers WAIT "Signal skipped" and draws no box (RC5x holds that). The box-status cells need a call that STANDS: `calm` takes the sine out of the last 11 candles before the signal (index 629 on), so the same breakout is a run of 2.49 ATR and the call is the SAME numbers (entry 68,950, stop 68,175.56, target 70,624.44). */
+  const channelRows = (extra: 'target' | 'stopped' | null, calm = true) => {
     const out: Array<[number, number, number, number]> = []; let prev = 0;
-    for (let i = 0; i <= 640; i++) { const close = i === 640 ? 200 - 64 + 1.5 + 0.4 : 200 - 0.1 * i + 1.5 * Math.sin((2 * Math.PI * i) / 24); const open = i === 0 ? close : prev; out.push([open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; }
+    for (let i = 0; i <= 640; i++) { const close = i === 640 ? 200 - 64 + 1.5 + 0.4 : calm && i >= 629 ? 200 - 0.1 * i : 200 - 0.1 * i + 1.5 * Math.sin((2 * Math.PI * i) / 24); const open = i === 0 ? close : prev; out.push([open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; }
     const k = 500; const scaled = out.map((r) => r.map((v) => v * k) as [number, number, number, number]);
     if (extra === 'target') scaled.push([137.9 * k, 141.2989 * k, 137.6 * k, 139.9093 * k]);
     if (extra === 'stopped') scaled.push([137.9 * k, 138.2 * k, 136.3011 * k, 136.5511 * k]);
@@ -167,12 +168,12 @@ test.describe('Arena read on chart', () => {
     } finally { await ctx.close().catch(() => {}); }
   });
   /* RC7: THE SELL SIDE (Dev's Channel-breakout SELL series, checked with the real detectChannel / strategyCallFrom / callStatus): 641 candles, the breakdown bar is the last: SELL, entry 162.1, stop 163.64888873943363, target 149.1511112605664, R:R 8.4 (a long, thin box); candle 641: inside = open, target hit, stopped. x500 on every price. */
-  const channelSellRows = (extra: 'inside' | 'target' | 'stopped') => {
+  const channelSellRows = (extra: 'inside' | 'target' | 'stopped' | null, calm = true) => {   /* calm: as channelRows (2.49 ATR instead of 3.75), the same call numbers */
     const out: Array<[number, number, number, number]> = []; let prev = 0;
-    for (let i = 0; i <= 640; i++) { const close = i === 640 ? 162.1 : 100 + 0.1 * i - 1.5 * Math.sin((2 * Math.PI * i) / 24); const open = i === 0 ? close : prev; out.push([open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; }
+    for (let i = 0; i <= 640; i++) { const close = i === 640 ? 162.1 : calm && i >= 629 ? 100 + 0.1 * i : 100 + 0.1 * i - 1.5 * Math.sin((2 * Math.PI * i) / 24); const open = i === 0 ? close : prev; out.push([open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; }
     const k = 500; const rows = out.map((r) => r.map((v) => v * k) as [number, number, number, number]);
-    const extraRow = extra === 'inside' ? [162.1, 162.4, 161.7, 162.0] : extra === 'target' ? [162.1, 162.2, 148.9, 149.5] : [162.1, 163.8, 161.9, 163.6];
-    rows.push(extraRow.map((v) => v * k) as [number, number, number, number]); return rows;
+    const extraRow = extra === 'inside' ? [162.1, 162.4, 161.7, 162.0] : extra === 'target' ? [162.1, 162.2, 148.9, 149.5] : extra === 'stopped' ? [162.1, 163.8, 161.9, 163.6] : null;
+    if (extraRow) rows.push(extraRow.map((v) => v * k) as [number, number, number, number]); return rows;
   };
   for (const [name, extra, word] of [['RC7a a SELL on candle N, the next candle stays inside: the box draws with the right numbers (its status is not asserted: the runner\'s live candle sits at about 45k, under the target, and the page counts it)', 'inside', 'any'], ['RC7b a SELL whose next candle reaches the target says Target hit', 'target', /target hit/i], ['RC7c a SELL whose next candle reaches the stop says Stopped', 'stopped', /stopped/i]] as const) test(name, async ({ browser }, ti) => {
     const rows = channelSellRows(extra); const last = rows.length - 1; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000;
@@ -197,6 +198,28 @@ test.describe('Arena read on chart', () => {
       await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/from strategy: channel breakout/i);
       await ti.attach(`position-box-sell-${extra}-1280-dark`, { body: await page.screenshot(), contentType: 'image/png' });
       await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box').toBe(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  /* RC5x / RC7x: THE CHASED CALL (#3659). The ORIGINAL series (the sine kept to the end: a run of 3.75 ATR into the breakout candle, over the 3 ATR limit) must be a WAIT that says the signal was skipped, with NO position box and no Buy / Sell word, on both sides. They keep the old fixture on purpose: it is the control for the calm ones above. */
+  for (const [name, mk, word] of [['RC5x a CHASED Channel-breakout BUY (3.75 ATR run) is a WAIT, "Signal skipped", and draws no box', () => channelRows(null, false), /buy/i], ['RC7x a CHASED Channel-breakout SELL (3.75 ATR run) is a WAIT, "Signal skipped", and draws no box', () => channelSellRows(null, false), /sell/i]] as const) test(name, async ({ browser }) => {
+    const rows = mk(); const last = rows.length - 1; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000;
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
+    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    await page.route('**/api/market/klines**', async (r) => {
+      const u = new URL(r.request().url()); if (u.searchParams.get('symbol') !== 'BTCUSDT' || u.searchParams.get('interval') !== '15') return r.fallback();
+      const lim = Number(u.searchParams.get('limit') ?? 1000); const list = rows.map(([o, h, l, c], i) => [String(tEnd - (last - i) * 900_000), String(o), String(h), String(l), String(c), '100', String(100 * c)]).reverse().slice(0, lim);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { symbol: 'BTCUSDT', category: 'linear', list }, retExtInfo: {}, time: Date.now() }) });
+    });
+    try {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(9000);
+      await pickStrategy(page, 'channel'); await page.waitForTimeout(12_000);
+      const callBox = (await page.locator('[data-testid="strategy-call-box"]').first().innerText().catch(() => '(no call box)')).replace(/\s+/g, ' ');
+      const box = group(await snapOf(page), 'strategy_box');
+      console.log(`[READCHART] ${name.slice(0, 4)} call box "${callBox.slice(0, 120)}"; box overlays ${box.length}`);
+      expect(callBox, 'the call box does not say the signal was skipped').toMatch(/signal skipped/i);
+      expect(callBox, 'a skipped signal still shows a Buy / Sell word as its verdict').not.toMatch(new RegExp(`^\\s*${word.source}\\b`, 'i'));
+      expect(box.length, 'a skipped signal drew a position box').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
   });
 
