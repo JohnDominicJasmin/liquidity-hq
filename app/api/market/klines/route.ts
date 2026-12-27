@@ -372,7 +372,8 @@ async function handle(req: NextRequest, waited: boolean) {
    * per symbol - and that is batch 2. Until then this must not be the thing that
    * breaks a page. */
   const ip = getClientIp(req);
-  if (!rateLimit(`klines:${ip}`, 1200, 60_000)) {
+  /* Row 232: a request reading again after waiting out Bybit's pause (waited) was counted on its first pass, and is not counted twice. */
+  if (!waited && !rateLimit(`klines:${ip}`, 1200, 60_000)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
 
@@ -451,7 +452,7 @@ async function handle(req: NextRequest, waited: boolean) {
       { status: 400 },
     );
   }
-  if (isRange && !rateLimit(`klines-range:${ip}`, KLINES_RANGE_PER_MIN, 60_000)) {
+  if (isRange && !waited && !rateLimit(`klines-range:${ip}`, KLINES_RANGE_PER_MIN, 60_000)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
 
