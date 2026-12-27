@@ -2327,7 +2327,14 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               /* SAME ORDER AS THE LINES, EACH AS NEAR ITS LINE AS IT CAN BE (PM, 2026-12-12, QA picture of #3115: with a nearest-spot rule the EMA 200 label jumped to the top of the others, away from its line): the labels keep the top-to-bottom order of their lines and sit at least 17 px apart. Where they are too close, the group is spread about its centre (isotonic least-squares: the smallest total movement that keeps the order and the gaps), so no label goes far from its line. Then a label that lands within 14 px of an S/R tag drops to just under it and the labels after it follow. Every line works out the same layout from the same ends, so they agree. */
               /* ROW 222 (PM 2026-12-28): the stack is placed by lib/lineLabelStack.ts, which keeps the whole stack inside the pane AND one label height apart. The
                  old inline code clamped each label to the pane's foot on its own, so near the bottom of a short pane (a phone) two or more names landed on one height. */
-              const lo = 10, hi = paneH - 10;
+              /* THE EDGE ROWS ARE TAKEN (row 222, PM): a line wholly above or below the visible prices puts its name at the pane's edge, in row k (its line
+                 number, 17 px each, see the wholeAbove / wholeBelow branch above); the names inside the pane keep clear of those rows instead of landing on one. */
+              let lo = 10, hi = paneH - 10;
+              ys.forEach((y, k) => {
+                if (k === idx || !isFinite(y)) return;
+                if (y < 0) lo = Math.max(lo, 12 + k * 17 + LH + LH / 2);
+                else if (y > paneH) hi = Math.min(hi, paneH - 12 - k * 17 - LH - LH / 2);
+              });
               const pos = stackLabelYs(order.map(q => q.y), lo, hi, LH);
               const tags = srTagCenters(chart, srTagsOf(chart));
               const mine = order.findIndex(q => q.k === idx);
