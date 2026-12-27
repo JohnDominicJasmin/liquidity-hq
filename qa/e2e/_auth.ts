@@ -507,7 +507,7 @@ export async function signIn(email: string, password: string): Promise<string> {
  */
 export async function signedInContext(
   browser: import('@playwright/test').Browser,
-  who: 'a' | 'b' | 'c' | 't' | 'admin' = 'a',
+  who: 'a' | 'b' | 'c' | 't' | 'admin' | { email: string; password: string } = 'a',   /* an own throwaway account (qa/e2e/_ownAccount.ts) is passed as { email, password } */
   opts: { viewport?: { width: number; height: number }; theme?: 'dark' | 'light'; /** extra newContext options, e.g. a phone device (touch, mobile UA); the viewport above always wins */ context?: Parameters<import('@playwright/test').Browser['newContext']>[0] } = {},
 ) {
   const creds: Record<string, [string, string]> = {
@@ -517,10 +517,10 @@ export async function signedInContext(
     t: [FIXTURES.tEmail, FIXTURES.tPassword],
     admin: [FIXTURES.adminEmail, FIXTURES.adminPassword],
   };
-  const [email, password] = creds[who];
+  const [email, password] = typeof who === 'object' ? [who.email, who.password] : creds[who];
   if (!email || !password) {
     throw new Error(
-      `no credentials for account '${who}' - set E2E_USER_${who.toUpperCase()}_EMAIL and _PASSWORD. `
+      `no credentials for account '${typeof who === 'object' ? 'own' : who}' - set E2E_USER_${typeof who === 'object' ? 'OWN' : who.toUpperCase()}_EMAIL and _PASSWORD. `
       + 'Throwing rather than signing in as someone else: a matrix cell that silently measured a different account would '
       + 'report a state it never reached.',
     );
