@@ -5,7 +5,6 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
-import { serveShippedWords } from './_shippedLabels';
 mkdirSync('qa/.shots', { recursive: true });
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
@@ -63,6 +62,7 @@ for (const w of [1280, 390] as const) for (const coin of ['btc', 'eth', 'pepe'] 
       const words: Record<string, { k?: string; u?: string }> = {}; for (const f of readdirSync('supabase/migrations').filter((x) => /\.sql$/.test(x)).sort()) for (const m of readFileSync(`supabase/migrations/${f}`, 'utf8').matchAll(/\('(ARENA_FCHIP_WHALE_CVD|CVD_UNAVAILABLE)'\s*,\s*'(en|ko|zh|ru|ar)'\s*,\s*'((?:[^']|'')*)'\)/g)) { const l = (words[m[2]] ??= {}); if (m[1] === 'ARENA_FCHIP_WHALE_CVD') l.k = m[3].replace(/''/g, "'"); else l.u = m[3].replace(/''/g, "'"); }
       const res = await page.evaluate((ws) => { const chip = [...document.querySelectorAll('.av-fchip')].find((e) => /CVD/i.test((e as HTMLElement).innerText)) as HTMLElement | undefined; if (!chip) return null; const card = chip.closest('.arena-signal-card') as HTMLElement | null; const orig = chip.innerHTML; const out: Record<string, unknown> = {}; for (const [l, v] of Object.entries(ws)) { chip.innerHTML = `<span>\u2022</span> ${v.k ?? ''} <b>${v.u ?? ''}</b>`; const r = chip.getBoundingClientRect(), c = card?.getBoundingClientRect(); out[l] = { text: chip.innerText.replace(/\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height), cut: chip.scrollWidth > chip.clientWidth + 1, rightOfCard: c ? Math.round(r.right - c.right) : null, rightOfWindow: Math.round(r.right - window.innerWidth) }; } chip.innerHTML = orig; return out; }, words);
       say(`CVD pepe 390 what-if with the shipped words (the chip as drawn is 27 px high on one line): ${JSON.stringify(res)}`);
+      expect(res, 'the what-if ran on the drawn chip').not.toBeNull(); for (const [l, v] of Object.entries((res ?? {}) as Record<string, { cut: boolean; h: number; rightOfCard: number | null; rightOfWindow: number }>)) { expect(v.cut, `${l}: the chip word is whole`).toBe(false); expect(v.h, `${l}: the chip stays on one line`).toBeLessThanOrEqual(30); expect(v.rightOfWindow, `${l}: the chip is inside the window`).toBeLessThanOrEqual(0); if (v.rightOfCard !== null) expect(v.rightOfCard, `${l}: the chip is inside the card`).toBeLessThanOrEqual(0); }
     }
     const texts = await cvdTexts(page); say(`CVD ${coin} ${w}: ${texts.length} texts name CVD`); for (const t of texts.slice(0, 6)) say(`CVD ${coin} ${w}:   "${t.text}" in "${t.parent}" at ${t.x},${t.y} ${t.w}x${t.h}`);
     const full = await page.screenshot({ fullPage: false }).catch(() => null); if (full) await test.info().attach(`cvd-${coin}-${w}-page`, { body: full, contentType: 'image/png' });
@@ -71,17 +71,5 @@ for (const w of [1280, 390] as const) for (const coin of ['btc', 'eth', 'pepe'] 
     /* THE VERDICT: the chip says what the hand sum says (this is what is red on the build that reads the last 200 trades): bearish / bullish / flat; PEPE has no taker split, so its chip says unavailable */
     if (coin !== 'pepe' && hand) { expect(cvdChip, `the Whale CVD chip is drawn for ${coin}`).toBeTruthy(); expect(cvdChip?.text ?? '', `by hand ${hand.direction} (${hand.pct.toFixed(2)}%, net ${Math.round(hand.net)}): the chip`).toMatch(hand.direction === 'bearish' ? /bearish/i : hand.direction === 'bullish' ? /bullish/i : /flat/i); }
     if (coin === 'pepe') { expect(cvdChip, 'PEPE: the Whale CVD chip is drawn').toBeTruthy(); expect(cvdChip?.text ?? '', 'PEPE has no taker split: the chip says so').toMatch(/unavailable/i); }
-  } finally { await ctx.close().catch(() => {}); }
-});
-/* PEPE in Russian, the longest text: the chip's word must not be cut */
-test('CVD pepe ru 390: "unavailable" is whole', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' }); await ctx.addInitScript(INIT, 'ru'); const page = await ctx.newPage(); await installPaidAiFence(page); await serveShippedWords(page, 'ru');
-  try {
-    await page.goto('/arena?coin=pepe&tf=1h', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(14_000);
-    const sig = page.getByRole('tab', { name: /^(Signals|Сигналы)$/ }).or(page.getByText(/^(Signals|Сигналы)$/)).first(); if (await sig.count()) { await sig.click({ timeout: 8_000 }).catch(() => undefined); await page.waitForTimeout(2_500); }
-    const hits = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.children.length === 0 && /CVD|недоступн/i.test(e.textContent || '') && (e.textContent || '').length < 80).map((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return { text: (e.textContent || '').trim(), scrollW: (e as HTMLElement).scrollWidth, clientW: (e as HTMLElement).clientWidth, x: Math.round(r.x), w: Math.round(r.width), right: Math.round(r.right) }; }));
-    say(`CVD pepe ru 390: ${JSON.stringify(hits.slice(0, 6))}; any text cut (scrollWidth > clientWidth): ${hits.some((h) => h.scrollW > h.clientW + 1)}; any past the window edge (right > 390): ${hits.some((h) => h.right > 390)}`);
-    const shot = await page.screenshot().catch(() => null); if (shot) await test.info().attach('cvd-pepe-ru-390-page', { body: shot, contentType: 'image/png' });
-    expect(hits.length, 'ru: the PEPE chip is drawn').toBeGreaterThan(0); expect(hits.some((h) => h.scrollW > h.clientW + 1 || h.right > 390), 'ru: the chip text is not cut and not past the window edge').toBe(false);
   } finally { await ctx.close().catch(() => {}); }
 });
