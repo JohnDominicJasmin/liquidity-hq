@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { synthUpstream } from "./syntheticMarket.mjs";
 import { standinPlan, standinLogger } from "./aiStandin.mjs";
@@ -226,6 +226,14 @@ if (ENABLED) {
       if (plan.delay) await new Promise((res, rej) => { const timer = setTimeout(res, plan.delay); if (sig) { const onAbort = () => { clearTimeout(timer); rej(sig.reason ?? new DOMException('aborted', 'AbortError')); }; if (sig.aborted) onAbort(); else sig.addEventListener('abort', onAbort, { once: true }); } });
       const out = plan.then ?? plan;
       return new Response(out.body, { status: out.status, headers: out.headers });
+    }
+
+    /* THE MAIL STAND-IN (QA_MAIL_STANDIN=1, local-database runs only; QA, 27 Dec, #2962 proofs): the mail sender (api.brevo.com) is answered FROM MEMORY with a 201 and every message it was asked to send is written as one line to QA_MAIL_LOG (default qa/.mail-log.jsonl):
+       { at, to, subject, text (first 300 characters of the body, tags removed) }. Nothing leaves the machine. Without the variable nothing changes. */
+    if (process.env.QA_MAIL_STANDIN === '1' && host === 'api.brevo.com') {
+      try { const raw = init && typeof init.body === 'string' ? init.body : ''; const j = raw ? JSON.parse(raw) : {}; appendFileSync(process.env.QA_MAIL_LOG || 'qa/.mail-log.jsonl', JSON.stringify({ at: Date.now(), to: (j.to || []).map((x) => x.email), subject: j.subject ?? null, text: String(j.htmlContent || j.textContent || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) }) + '\n'); } catch { /* the stand-in never breaks the route */ }
+      served++;
+      return new Response(JSON.stringify({ messageId: '<qa-standin@example.test>' }), { status: 201, headers: { 'content-type': 'application/json' } });
     }
 
     /* count mode never stubs - it only observes. A measurement that alters the

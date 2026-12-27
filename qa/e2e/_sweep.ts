@@ -85,7 +85,9 @@ export async function measure(page: Page, lang: string): Promise<Measured> {
     const loading = Array.from(document.querySelectorAll('[aria-busy="true"], [role="progressbar"], .skeleton, [class*="skeleton"], [class*="Skeleton"], [data-loading="true"]')).filter((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; }).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}${(e as HTMLElement).className ? '.' + String((e as HTMLElement).className).split(' ')[0] : ''}`);
     const hrefs = Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map((a) => (a as HTMLAnchorElement).href).filter((h) => h.startsWith(location.origin)).map((h) => h.split('#')[0])));
     const english: string[] = [];
-    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 400)); }
+    /* THE NEWS FEED'S STORY TITLES ARE THE SOURCES' OWN WORDS (an English outlet's headline), not text the site wrote: they are not judged as untranslated site text */
+    const feedLines = new Set(((document.querySelector('.nfeed') as HTMLElement | null)?.innerText ?? '').split('\n').map((l) => l.trim()).filter(Boolean));
+    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { if (feedLines.has(line)) continue; const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 400)); }
     return { text, over: document.documentElement.scrollWidth - vw, coveredBy, loading, hrefs, english };
   }, lang);
 }
@@ -110,7 +112,9 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     const m = await measure(page, ctx.lang);
     lastFailedResponses = [...new Set([...failed, ...foreign])].slice(0, 8);
     /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
-    const unexpected = failed.filter((f) => !expectedOnRunner(f)); const explained = failed.length - unexpected.length;
+    /* an exchange refusing a market read (502 or 503 on klines or the market proxy) is an upstream refusal the app covers with its later try (#3635): named, not a finding of the site */
+    const UPSTREAM_BLIP = /^(502|503) \/api\/(market\/klines|proxy)\?/;
+    const unexpected = failed.filter((f) => !expectedOnRunner(f) && !UPSTREAM_BLIP.test(f)); const explained = failed.length - unexpected.length;
     const consoleLeft = consoleLeftOver(consoleErr, { path, runnerLocalBuild: RUNNER, foreign, explainedFailures: explained });   // the rule and its two exceptions live in _sweepConsole.ts (unit-tested)
     if (consoleLeft.length) found.push(`console: ${[...new Set(consoleLeft)].slice(0, 2).join(' | ')}${foreign.length ? ` (failed requests to other hosts: ${[...new Set(foreign)].slice(0, 3).join(' | ')})` : ''}`);
     if (unexpected.length) found.push(`failed own requests: ${[...new Set(unexpected)].slice(0, 3).join(' | ')}`);

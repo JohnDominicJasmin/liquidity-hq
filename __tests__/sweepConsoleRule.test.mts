@@ -21,6 +21,14 @@ test('K1. the Binance spot socket failures are ignored by address; nothing else 
   assert.deepEqual(consoleLeftOver(other, base), other, 'another host or another path is ignored');
 });
 
+const CF_D = '%c%d font-size:0;color:transparent NaN', CF_O = '%c%o font-size:0;color:transparent {}';
+test('K2b. the two Cloudflare lines as TWO console entries (the runner delivers them so): both ignored for one 401 on /login, a second of either kind stays, and on another page both stay', () => {
+  assert.deepEqual(consoleLeftOver([CF_D, CF_O], { ...base, path: '/login', foreign: [CF401] }), [], 'both entries ignored for one 401');
+  assert.deepEqual(consoleLeftOver([CF_D, CF_O, CF_D, CF_O], { ...base, path: '/forgot-password', foreign: [CF401] }), [CF_D, CF_O], 'one of each per 401');
+  assert.deepEqual(consoleLeftOver([CF_D, CF_O], { ...base, path: '/arena', foreign: [CF401] }), [CF_D, CF_O], 'another page');
+  assert.deepEqual(consoleLeftOver([CF_O], { ...base, path: '/login', foreign: [] }), [CF_O], 'no 401 behind it');
+});
+
 test('K2. Cloudflare\'s challenge line is ignored only on /login and /forgot-password, once per 401 from the challenge-platform address', () => {
   for (const path of ['/login', '/forgot-password']) assert.deepEqual(consoleLeftOver([CF], { ...base, path, foreign: [CF401] }), [], `${path}: stays`);
   assert.deepEqual(consoleLeftOver([CF], { ...base, path: '/dashboard', foreign: [CF401] }), [CF], 'ignored on another page');
