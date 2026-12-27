@@ -127,10 +127,11 @@ export function watchedDrawing(id: string, candles: readonly OHLCV[], ctx: Strat
       if (!fit) {
         /* NO CHANNEL: STILL SOMETHING ON THE CHART (PM, 2026-11-20, owner's order: a strategy that is selected shows a line or a shape): the recent swing highs and swing lows a channel would be built from, each side joined (a single pivot is a level), faint and labelled "Swing high" / "Swing low". */
         const { highs, lows } = swingPivots3(candles, 80);
+        /* NO JOINING LINES (row 241, PM 2026-12-28): two sloping lines through the swings under "No channel found" read as a channel. Only the latest swing high
+           and swing low stay, each as the level this case already used for a single swing, with its existing label. */
         const side = (pts: Array<{ i: number; p: number }>, labelKey: LabelKey): void => {
-          const last = pts.slice(-4);
-          if (last.length >= 2) out.lines.push({ points: last.map(x => ({ ts: candles[x.i].time, price: x.p })), role: 'watch', labelKey });
-          else if (last.length === 1) out.levels.push(level(last[0].p, candles[last[0].i].time, labelKey));
+          const last = pts[pts.length - 1];
+          if (last) out.levels.push(level(last.p, candles[last.i].time, labelKey));
         };
         side(highs, 'STRAT_OV_SWING_HIGH');
         side(lows, 'STRAT_OV_SWING_LOW');
