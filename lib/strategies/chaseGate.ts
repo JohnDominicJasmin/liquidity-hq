@@ -48,15 +48,32 @@ export function chaseChecked(def: Pick<StrategyDef, 'id'>, r: StrategyResult, ca
     }
     return r;
   }
-  if (r.signalTimestamp == null || !r.signalDir || !chasedAt(r.signalTimestamp, r.signalDir)) return r;
+  if (r.signalTimestamp == null || !r.signalDir) return r;
   /* The detector's own newest call is the skipped one, and it is answered as a wait: an older signal never comes back in its place. */
-  return { ...WAIT, params: { ...r.params, chased: true }, overlay: waitOverlay(r.overlay) };
+  if (chasedAt(r.signalTimestamp, r.signalDir)) return { ...WAIT, params: { ...r.params, chased: true }, overlay: waitOverlay(r.overlay) };
+  /* NO CALL WITH ITS STOP ON THE ENTRY (row 240, PM 2026-12-28): when the signal candle closes exactly at the level that would end the trade (it closed at its own
+     low for a Buy, high for a Sell, and that extreme is the stop), or beyond it, there is no trade to give. Answered as a wait with its own reason, the same way
+     as a chased call, on the page and on the server alike. */
+  if (stopAtEntry(r, candles)) return { ...WAIT, params: { ...r.params, stopAtEntry: true }, overlay: waitOverlay(r.overlay) };
+  return r;
+}
+
+/** True when the call's stop sits at or past its entry: the entry the box uses (params.entry, else the signal candle's close), the stop params.stop, else params.inv. */
+function stopAtEntry(r: StrategyResult, candles: readonly import('../strategyCore.ts').OHLCV[]): boolean {
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  const stop = num(r.params.stop) ?? num(r.params.inv);
+  if (stop == null || r.signalTimestamp == null) return false;
+  let i = candles.length - 1;
+  while (i >= 0 && candles[i].time > r.signalTimestamp) i--;
+  const entry = num(r.params.entry) ?? (i >= 0 && candles[i].time === r.signalTimestamp ? candles[i].close : null);
+  if (entry == null) return false;
+  return r.signalDir === 'long' ? stop >= entry : stop <= entry;
 }
 
 export function withChaseGuard(def: StrategyDef): StrategyDef {
   return {
     ...def,
-    reasonKeyFor: (r): LabelKey | null => (r.params.chased === true ? 'STRAT_WAIT_CHASED' : def.reasonKeyFor?.(r) ?? null),
+    reasonKeyFor: (r): LabelKey | null => (r.params.chased === true ? 'STRAT_WAIT_CHASED' : r.params.stopAtEntry === true ? 'STRAT_WAIT_STOP_AT_ENTRY' : def.reasonKeyFor?.(r) ?? null),
     detect(candles, ctx) {
       return chaseChecked(def, def.detect(candles, ctx), candles);
     },
