@@ -11,7 +11,7 @@
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
   ('ARENA_FCHIP_WHALE_CVD','ar','تباعد CVD'),
-  ('ARENA_FCHIP_WHALE_CVD','en','CVD divergence'),
+  ('ARENA_FCHIP_WHALE_CVD','en','Whale CVD'),
   ('ARENA_FCHIP_WHALE_CVD','ko','CVD 다이버전스'),
   ('ARENA_FCHIP_WHALE_CVD','ru','Дивергенция CVD'),
   ('ARENA_FCHIP_WHALE_CVD','zh','CVD 背离')
@@ -20,7 +20,7 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
   ('ARENA_FCHIP_WHALE_CVD','ar','تباعد CVD'),
-  ('ARENA_FCHIP_WHALE_CVD','en','CVD divergence'),
+  ('ARENA_FCHIP_WHALE_CVD','en','Whale CVD'),
   ('ARENA_FCHIP_WHALE_CVD','ko','CVD 다이버전스'),
   ('ARENA_FCHIP_WHALE_CVD','ru','Дивергенция CVD'),
   ('ARENA_FCHIP_WHALE_CVD','zh','CVD 背离')
