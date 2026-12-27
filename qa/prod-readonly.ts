@@ -264,6 +264,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'draw-structure-labels-render': 'CLICKS the Draw Structure control, which calls a CAPPED AI route - safe only while the route stub matches, and a missed match is a billed xAI call on a production account. Same reason as checkout and arena-alert-resilience. It also signs in with a DEV-project fixture, which is not a production account at all.',
   'draw-structure-menu': 'CLICKS Draw Structure, a CAPPED AI route - safe only while the route stub matches; signs in with a DEV-project fixture. Same reason as draw-structure-labels-render.',
   'dry-powder-language-86': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the dry powder routes; row 86; dispatch-only',
+  'ema-names-pics-3673': 'signs in as the A fixture on the throwaway local database and serves a fixed candle series through a page route; writes nothing; run branch only.',
   'entitlement-unknown': 'depends on a QA seam that is dead on a production build',
   'entitlements': 'writes on purpose: asserts and resets pinned entitlement state',
   'failing-text-2731': 'signs in with a DEV-project fixture (not a production account) and drives a journal read that is route-stubbed to fail; its stand-in answers the one trade POST so nothing reaches the database, but a missed route match would write a real journal row. Also forces kline reads to fail, which against production would show a failure to real visitors.',
