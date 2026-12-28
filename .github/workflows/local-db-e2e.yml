@@ -119,6 +119,9 @@ jobs:
       - name: Apply the label migrations newer than production
         if: inputs.base_url == ''
         run: node qa/localdb/apply-label-migrations.mjs
+      - name: Apply the column migrations a test needs (local database only)
+        if: inputs.base_url == ''
+        run: node qa/localdb/apply-column-migrations.mjs
       - name: Run the specs against the local database
         run: |
           set -euo pipefail
