@@ -6,10 +6,10 @@
 import { atrArr, type OHLCV } from './strategyCore.ts';
 import { wilderRsiSeries } from './rsi.ts';
 
-/** Wilder RSI series - the app's one RSI (lib/rsi.ts, #1626 C). Kept under this name for its callers. */
 /** The RSI length RSI divergence is read on, whatever length the chart's RSI pane is set to (row 236, PM 2026-12-28). */
 export const RSI_DIVERGENCE_LENGTH = 14;
 
+/** Wilder RSI series - the app's one RSI (lib/rsi.ts, #1626 C). Kept under this name for its callers. */
 export function rsiArr(closes: number[], period = 14): number[] {
   return wilderRsiSeries(closes, period);
 }

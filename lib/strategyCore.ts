@@ -415,13 +415,13 @@ export interface DetectedSignals {
   signalShorts: SignalEvent[];
 }
 
+/** The lengths the ribbon's Buy / Sell marks are read on, whatever lengths the chart's lines are set to (row 236, PM 2026-12-28: the marks stay on the tested lengths, which the alerts, the signal log and the server read too). */
+export const RIBBON_MARK_LENGTHS = [9, 20, 50] as const;
+
 // 2-step strategy: EMA9/20 cross arms a direction, then the first candle that
 // CLOSES meaningfully beyond EMA50 (ATR buffer + ribbon spread + EMA50 slope)
 // and HOLDS there for PERSIST candles confirms the signal. Signals strictly
 // alternate long/short - see useEMAStrategy.ts history for the full rationale.
-/** The lengths the ribbon's Buy / Sell marks are read on, whatever lengths the chart's lines are set to (row 236, PM 2026-12-28: the marks stay on the tested lengths, which the alerts, the signal log and the server read too). */
-export const RIBBON_MARK_LENGTHS = [9, 20, 50] as const;
-
 export function detectEMASignals(
   candles:      OHLCV[],
   tf:           string,
