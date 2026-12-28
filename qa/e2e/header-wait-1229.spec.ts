@@ -1,0 +1,61 @@
+/* THE ARENA HEADER WITH THE LONGEST REAL WAIT TEXT (PM, 29 Dec; #3707 changes the header fit). BTC 1h on the real candles of 28 Dec, EMA stack picked, the Strategy cell reads "Wait, last Sell <time>"; the time is moved (the whole candle set is shifted by whole hours) so that it is the LONGEST time text of the language: en/ru 28 Sep 22:45, ko/zh 28 Dec 22:45. Languages en, ko, zh, ru; widths 320, 360, 390, 768, 981, 1024, 1280, 1440; Pro (a) and Free (b).
+ * Each cell loads once and measures twice: BASE (no strategy picked: the Strategy cell is Auto) and WAIT (the phrase shown). Measured, as numbers only: the header's box, every text leaf of it (box, cut = text wider than its box), the verdict row's cells. Judged: nothing runs out of the window, no two leaves overlap, no text is cut, no sideways scroll. One line per cell: [HDRFIT] <json>. The BASE lines of two builds are compared offline (nothing may move or get shorter when no strategy waits). */
+import { test, expect, type Page } from '@playwright/test';
+import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { installPaidAiFence } from './_no-paid-ai';
+import { installSyntheticSocket } from './_fixtures';
+test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '')), 'dispatch-only');
+test.describe.configure({ retries: 0, timeout: 300_000 });
+const T_END = Date.UTC(2026, 11, 28, 11, 0, 0); const IVMS = 3_600_000;
+type Row = [number, string, string, string, string, string, number];
+let rows: Row[] | null = null;
+async function candles(): Promise<Row[]> {
+  if (rows) return rows; const get = async (end: number, limit: number): Promise<Row[]> => { const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=${limit}&endTime=${end}`, { signal: AbortSignal.timeout(15_000) }); if (!r.ok) throw new Error(`klines ${r.status}`); return (await r.json()) as Row[]; };
+  const a = await get(T_END - 1, 1000); const b = await get(a[0][0] - 1, 500); rows = [...b, ...a].filter((x) => x[6] < T_END); return rows;
+}
+type Seam = { overlays: Array<{ name: string; points: Array<{ timestamp?: number }>; extendData: unknown }> } | null;
+const newestMarkTs = (p: Page) => p.evaluate(() => { const g = (window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() as Seam | undefined; const ts = (g?.overlays ?? []).filter((o) => o.name === 'strategyMarker' || /ema.?signal/i.test(o.name)).map((o) => o.points[0]?.timestamp ?? 0); return ts.length ? Math.max(...ts) : 0; });
+async function openCell(browser: import('@playwright/test').Browser, who: 'a' | 'b', loc: string, w: number, shiftMs: number) {
+  const ctx = await signedInContext(browser, who, { viewport: { width: w, height: w < 500 ? 844 : 900 }, theme: 'dark', context: w < 500 ? { hasTouch: true, isMobile: true } : undefined });
+  await ctx.addInitScript(([l]) => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } }, [loc]);
+  const page = await ctx.newPage(); await installPaidAiFence(page); const all = await candles(); const lastClose = all[all.length - 1][4];
+  await page.clock.install({ time: new Date(T_END + shiftMs + 40_000) });
+  await page.routeWebSocket(/bybit\.com/, () => { /* held silent */ });
+  await installSyntheticSocket(page, { priceOverride: (x) => (x === 'BTCUSDT' ? lastClose : undefined) });
+  await page.route(/\/api\/market\/klines\?/, async (r) => {
+    const q = new URL(r.request().url()).searchParams; const s = q.get('symbol') ?? ''; if (s !== 'BTCUSDT' || (q.get('interval') !== '1h' && q.get('interval') !== '60')) return r.fallback();
+    const end = q.get('end') ? Number(q.get('end')) - shiftMs : Infinity; const slice = all.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500)).map((x) => [x[0] + shiftMs, x[1], x[2], x[3], x[4], x[5], x[6] + shiftMs] as Row);
+    if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: s, list: slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], String(x[5])]) }, retExtInfo: {}, time: Date.now() }) });
+    else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
+  });
+  await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
+  await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000);
+  await page.evaluate(() => { for (const el of Array.from(document.querySelectorAll<HTMLElement>('div, aside, section'))) { if (/^Setup \d\/\d/.test((el.innerText ?? '').trim()) && el.innerText.length < 80) el.style.display = 'none'; } });
+  return { ctx, page };
+}
+const measure = (p: Page) => p.evaluate(() => {
+  const head = document.querySelector<HTMLElement>('.arena-head'); const vw = window.innerWidth; if (!head) return null; const hr = head.getBoundingClientRect(); const R = (e: Element) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+  const leaves = Array.from(head.querySelectorAll<HTMLElement>('*')).filter((e) => e.children.length === 0 && /\S/.test(e.textContent ?? '') && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden').map((e) => ({ k: e.className.toString().slice(0, 24), x: (e.textContent ?? '').trim().slice(0, 40), ...R(e), cut: e.scrollWidth > e.clientWidth + 1 }));
+  const cells = Array.from(document.querySelectorAll<HTMLElement>('[data-arena-part="verdict-row"] [data-verdict]')).map((e) => ({ id: e.getAttribute('data-verdict') ?? '', ...R(e) })); const row = document.querySelector('[data-arena-part="verdict-row"]');
+  const out: string[] = []; for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j]; const ox = Math.min(a.l + a.w, b.l + b.w) - Math.max(a.l, b.l), oy = Math.min(a.t + a.h, b.t + b.h) - Math.max(a.t, b.t); if (ox > 2 && oy > 2) out.push(`${a.k}|${a.x} x ${b.k}|${b.x}`); }
+  const outside = leaves.filter((l) => l.l + l.w > vw + 1 || l.l < -1).map((l) => `${l.k}|${l.x}`);
+  return { vw, head: R(head), row: row ? R(row) : null, cells, cut: leaves.filter((l) => l.cut).map((l) => `${l.k}|${l.x}`), overlaps: out.slice(0, 6), outside: outside.slice(0, 6), sideways: document.documentElement.scrollWidth > vw + 1, strategyText: document.querySelector('[data-verdict="strategy"] .arena-verdict-text')?.textContent?.trim() ?? null, headBottom: Math.round(hr.bottom) };
+});
+const WIDTHS = [320, 360, 390, 768, 981, 1024, 1280, 1440]; const TARGET: Record<string, number> = { en: Date.UTC(2026, 8, 28, 22, 45), ru: Date.UTC(2026, 8, 28, 22, 45), ko: Date.UTC(2026, 11, 28, 22, 45), zh: Date.UTC(2026, 11, 28, 22, 45) };
+let realTs = 0;
+test('probe: the newest mark of the EMA stack on BTC 1h (unshifted)', async ({ browser }) => {
+  const { ctx, page } = await openCell(browser, 'a', 'en', 1280, 0);
+  try { expect(await enabledStrategyIds(page)).toContain('ema_stack'); await pickStrategy(page, 'ema_stack'); await page.waitForTimeout(9000); realTs = await newestMarkTs(page); console.log(`[HDRFIT] probe: the newest mark is at ${new Date(realTs).toISOString()}`); expect(realTs, 'CONTROL: the strategy has a mark').toBeGreaterThan(0); } finally { await ctx.close().catch(() => undefined); }
+});
+for (const who of ['a', 'b'] as const) for (const loc of ['en', 'ko', 'zh', 'ru']) for (const w of WIDTHS) test(`header ${who === 'a' ? 'Pro' : 'Free'} ${loc} ${w}`, async ({ browser }) => {
+  test.skip(realTs === 0, 'the probe did not run first');
+  const shift = Math.round((TARGET[loc] - realTs) / IVMS) * IVMS; const { ctx, page } = await openCell(browser, who, loc, w, shift);
+  try {
+    const base = await measure(page); const offered = (await enabledStrategyIds(page)).includes('ema_stack'); let wait: Awaited<ReturnType<typeof measure>> = null;
+    if (offered) { await pickStrategy(page, 'ema_stack'); await page.waitForTimeout(9000); wait = await measure(page); }
+    console.log(`[HDRFIT] ${JSON.stringify({ who, loc, w, offered, shiftDays: Math.round(shift / 86_400_000), base, wait })}`);
+    for (const [name, m] of [['base', base], ['wait', wait]] as const) { if (!m) continue; expect.soft(m.outside, `${name}: text runs out of the window`).toEqual([]); expect.soft(m.overlaps, `${name}: texts cover each other`).toEqual([]); expect.soft(m.cut, `${name}: text is cut`).toEqual([]); expect.soft(m.sideways, `${name}: sideways scroll`).toBe(false); }
+    if (wait) expect.soft(/^(Wait|Ждать|대기|等待|Ожид)/i.test(wait.strategyText ?? '') || /last|послед|마지막|最近|最后/i.test(wait.strategyText ?? ''), `CONTROL: the Strategy cell shows the wait phrase, it reads "${wait.strategyText}"`).toBe(true);
+  } finally { await ctx.close().catch(() => undefined); }
+});
