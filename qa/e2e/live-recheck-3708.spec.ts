@@ -68,3 +68,16 @@ for (const w of [390, 1280]) for (const loc of ['en', 'ko', 'zh', 'ru'] as Loc[]
     if (b) { expect(hasWaiting || /Buy|Sell|买|卖|매수|매도|покупк|продаж/.test(b), 'no waiting line in the box').toBe(true); if (loc !== 'en') expect(/Waiting for a (Buy|Sell)|Last signal:/.test(b), `English words in the ${loc} box`).toBe(false); }
   } finally { await ctx.close().catch(() => undefined); }
 });
+
+/* L3 (PM's question, 29 Dec): picking a strategy by a TAP, then tapping from one strategy to another: what do the chart layers (EMA ribbon, RSI, S/R) and the indicator chips do? The rule of #3684 / the strategy menu (#2358): a pick writes the strategy only and never removes a chip; the chart layers are their own switches, which a pick does not touch. Recorded before and after every tap; nothing is judged except "a tap changed a layer or a chip". */
+for (const w of [390, 1280]) test(`L3 taps between strategies leave the layers and the chips alone at ${w}`, async ({ browser }) => {
+  const ctx = await ctxFor(browser, w); const page = await ctx.newPage();
+  try {
+    await open(page, '/arena?coin=btc&tf=1h');
+    const state = () => page.evaluate(() => { const lay = Array.from(document.querySelectorAll<HTMLElement>('[data-arena-part="chart-controls"] button, .klc-tool-btn, .strat-layer-chip')).filter((b) => /^(EMA ribbon|RSI|S\/R|Structure|Liq.*|EMA-лента|EMA 리본|EMA 均线)$/i.test((b.textContent ?? '').trim())).map((b) => `${(b.textContent ?? '').trim()}=${b.getAttribute('aria-pressed') ?? (b.classList.contains('on') ? 'on' : b.classList.contains('active') ? 'active' : '?')}`); const chips = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="strategy-indicator-"]')).map((c) => `${c.getAttribute('data-testid')?.replace('strategy-indicator-', '')}=${c.getAttribute('aria-pressed')}`); return { lay, chips }; });
+    const open0 = page.getByRole('button', { name: /layers/i }).first(); if (await open0.count()) { await open0.click().catch(() => undefined); await page.waitForTimeout(1500); }
+    const log: string[] = []; const s0 = await state(); log.push(`before any tap: layers ${s0.lay.join(',')} | chips ${s0.chips.join(',')}`);
+    for (const id of ['ema_stack', 'ema_cross', 'range_bounce', 'auto']) { const b = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first(); if (!(await b.count()) || !(await b.isEnabled().catch(() => false))) { log.push(`${id}: not offered`); continue; } await b.click(); await page.waitForTimeout(7000); const s = await state(); log.push(`tap ${id}: layers ${s.lay.join(',')} | chips ${s.chips.join(',')}`); if (JSON.stringify(s) !== JSON.stringify(s0)) log.push(`  CHANGED against the state before any tap`); }
+    say(`L3 ${w}:\n${log.join('\n')}`); await test.info().attach(`live3708-l3-${w}`, { body: await page.screenshot(), contentType: 'image/png' });
+  } finally { await ctx.close().catch(() => undefined); }
+});
