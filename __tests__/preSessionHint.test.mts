@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { STRATEGY_IDS } from '../lib/strategies/index.ts';
 
 /* #1263 (last box, CLS on /arena at 360 RU, signed in, NO saved strategy): QA's unit cells on the pre-paint `session-hint` script in components/RootDocument.tsx.
  * WHAT THIS PINS: the REAL inline script text (taken out of RootDocument.tsx, not a copy) is run in node:vm against a stand-in document and localStorage, and the table below is what it sets on <html>:
@@ -25,7 +26,8 @@ function headScriptText(id: string): string {
   assert.ok(end > start, `could not take the inline text out of the ${id} script`);
   return head.slice(start, end);
 }
-function scriptText(): string { return headScriptText('session-hint'); }
+/* 28 Dec (#3700): the script carries the registry's ids (a saved strategy that no longer exists counts as none), written into the page as a template expression; the test fills it with the SAME list the build writes. */
+function scriptText(): string { const raw = headScriptText('session-hint'); const expr = '${JSON.stringify([...STRATEGY_IDS])}'; assert.ok(raw.includes(expr), 'CONTROL: the registry list is no longer written into the session-hint script'); return raw.replace(expr, JSON.stringify([...STRATEGY_IDS])); }
 
 type Store = Record<string, string>;
 type Mode = 'ok' | 'blocked' | 'throwing-getItem';
@@ -65,6 +67,11 @@ test('H3. session + cached SAVED strategy: data-sess and data-strat, never data-
   assert.deepEqual(run(withSettings({ arena_strategy: 'ema_stack' })), { 'data-sess': '1', 'data-strat': '1' });
 });
 
+test('H8. a saved strategy that is no longer in the registry (channel, removed 28 Dec #3700) counts as none: data-strat-none, never data-strat', () => {
+  assert.deepEqual(run(withSettings({ arena_strategy: 'channel' })), { 'data-sess': '1', 'data-strat-none': '1' });
+  assert.deepEqual(run(withSettings({ arena_strategy: 'no_such_strategy' })), { 'data-sess': '1', 'data-strat-none': '1' });
+});
+
 test('H4. session + cached "no strategy" (null or empty string): data-sess and data-strat-none, never data-strat (THE FIX)', () => {
   assert.deepEqual(run(withSettings({ arena_strategy: null })), { 'data-sess': '1', 'data-strat-none': '1' });
   assert.deepEqual(run(withSettings({ arena_strategy: '' })), { 'data-sess': '1', 'data-strat-none': '1' });
@@ -93,8 +100,8 @@ test('H7. data-strat and data-strat-none are never both set, across a spread of 
     const a = run(withSettings(v === undefined ? {} : { arena_strategy: v }));
     assert.equal('data-strat' in a && 'data-strat-none' in a, false, `both set for arena_strategy=${JSON.stringify(v)}`);
   }
-  /* an unknown but truthy string id is still treated as "has a strategy" (StrategyPanel corrects it once the settings load) */
-  assert.deepEqual(run(withSettings({ arena_strategy: 'no_such_strategy' })), { 'data-sess': '1', 'data-strat': '1' });
+  /* 28 Dec (#3700): an unknown string id (a strategy that was removed) is no longer "has a strategy": the page falls back to Let the read choose, so it reserves no call box (H8) */
+  assert.deepEqual(run(withSettings({ arena_strategy: 'no_such_strategy' })), { 'data-sess': '1', 'data-strat-none': '1' });
 });
 
 test('H8. the CSS rule the hint feeds: the signed-in reserve is the rule data-strat-none (and data-strat) end, and nothing styles [data-strat-none] to hide anything', () => {
