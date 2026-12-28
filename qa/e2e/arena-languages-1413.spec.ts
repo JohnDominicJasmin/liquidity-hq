@@ -5,7 +5,7 @@
  * at 390: the page as it opens and each of its seven tabs; at 1280: as opened and each wide tab. Words: what ships (every label migration of this checkout laid over /api/labels, _shippedLabels.ts). Runner build, local database, synthetic candles and feed, paid AI fenced, nothing written.
  * Prints "[A10LANG] ..." lines: counts and the English strings that were found (label text only, no signal or strategy numbers). Dispatch-only (QA_SWEEP or a base_url), project desktop. */
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { serveShippedWords, answerAccountLanguage } from './_shippedLabels';
@@ -78,6 +78,23 @@ for (const who of ['a', 'b', 'out'] as const) for (const lang of LANGS) test(`A1
     const tabs = await page.locator('[data-testid="arena-tabs"] [data-arena-tab]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-tab') as string));
     expect(tabs.length, 'CONTROL: the seven tabs of the phone layout were not found').toBeGreaterThanOrEqual(5);
     for (const name of tabs) { const t = page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${name}"]`).first(); try { await t.scrollIntoViewIfNeeded({ timeout: 4000 }); await t.tap({ timeout: 6000 }); } catch { await t.click({ timeout: 6000 }).catch(() => undefined); } await page.waitForTimeout(900); await check(`390 tab ${name}`); }
+    /* L5 the line of watched levels ends in an ellipsis ON PURPOSE (excluded above); the chevron opens it in place: after one press at 390 in ru and ko the whole line can be read (no longer clamped, not wider than its box) */
+    if (who === 'a' && (lang === 'ru' || lang === 'ko')) {
+      await page.locator('[data-testid="arena-tabs"] [data-arena-tab="strategy"]').first().click({ timeout: 6000 }).catch(() => undefined); await page.waitForTimeout(800);
+      const probe = () => page.evaluate(() => { const w = document.querySelector('[data-testid="strategy-call-watching"]'); const p = (w?.closest('p') ?? null) as HTMLElement | null; return p ? { cls: String(p.className), sw: p.scrollWidth, cw: p.clientWidth, h: Math.round(p.getBoundingClientRect().height), text: (p.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) } : null; });
+      let before = null as Awaited<ReturnType<typeof probe>>;
+      for (const id of ['ema_cross', 'range_bounce', 'ema_stack', 'sr_flip', 'fvg']) { await pickStrategy(page, id).catch(() => undefined); await page.waitForTimeout(4500); before = await probe(); if (before && before.sw > before.cw + 1) break; }
+      if (!before) bad.push('L5 CONTROL: no strategy of the five shows a line of watched levels, the chevron cell could not run');
+      else if (before.sw <= before.cw + 1) say(`${lang} L5: the watched-levels line fits at 390 for the strategies tried (nothing to open)`);
+      else {
+        await page.locator('[data-testid="strategy-call-desc-toggle"]').first().tap({ timeout: 6000 }).catch(async () => { await page.locator('[data-testid="strategy-call-desc-toggle"]').first().click({ timeout: 6000 }); }); await page.waitForTimeout(800);
+        const after = await probe();
+        if (!after) bad.push('L5 the watched-levels line is gone after pressing the chevron');
+        else if (/strat-call-levels/.test(after.cls) || after.sw > after.cw + 1) bad.push(`L5 after the chevron the line is still clamped or wider than its box (${after.sw}/${after.cw}, class "${after.cls.slice(0, 30)}")`);
+        else say(`${lang} L5: the line was ${before.sw}/${before.cw} and ${before.h} px, after the chevron ${after.sw}/${after.cw} and ${after.h} px: readable in full`);
+        await page.locator('[data-testid="strategy-call-desc-toggle"]').first().click({ timeout: 6000 }).catch(() => undefined);
+      }
+    }
     say(`${who} ${lang}: ${states.length} states checked, English strings looked for: ${english.length}; ${bad.length} finding(s)${bad.length ? ': ' + bad.slice(0, 8).join(' | ') : ''}`);
     expect(bad, `${who} ${lang}: findings`).toEqual([]);
   } finally { await ctx.close().catch(() => undefined); }

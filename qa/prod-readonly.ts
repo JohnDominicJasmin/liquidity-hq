@@ -336,6 +336,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'tips-3657': 'signs in as the A fixture on the throwaway local database; hovers a tooltip; writes nothing; local-database runs only.',
   'arena-gate-a1c-1413': 'signs in as the A fixture (a DEV-project account that does not exist on production) and reads recorded candles through page routes; staging and CI',
   'arena-gate-a2-1413': 'signs in as the A fixture (a DEV-project account that does not exist on production), writes the account\'s sound setting on the local database (put back) and uses the AI stand-in; staging and CI',
+  'arena-cut-probes-1413': 'signs in as the A and B fixtures (DEV-project accounts that do not exist on production) and reads a stand-in market; staging and CI',
   'arena-first-screen-1413': 'signs in as the free fixture B (a DEV-project account that does not exist on production) and reads a stand-in market; staging and CI',
   'arena-languages-1413': 'signs in as the A and B fixtures (DEV-project accounts that do not exist on production) and reads a stand-in market; staging and CI',
   'whop-2962-proof': 'WRITES ON PURPOSE to the throwaway local database (practice payment, failed renewal, the free fixture account\'s subscription row put back at the end) and posts SIGNED practice webhooks to the runner build with a stood-in mail sender; local stack only (skips unless the app points at 127.0.0.1 and holds the local service key).',
