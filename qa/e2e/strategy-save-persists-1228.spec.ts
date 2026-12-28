@@ -20,7 +20,7 @@ for (const [vw, vh] of [[1280, 900], [390, 844]] as const) test(`picking a strat
     await pickStrategy(page, id); await page.waitForTimeout(8000);
     console.log(`[SAVEPERSIST] ${vw}: failed requests ${bad.length}${bad.length ? ' :: ' + [...new Set(bad)].slice(0, 5).join(' || ') : ''}`);
     expect(await page.getByText("Couldn't save").count(), 'the save toast is on the page').toBe(0);
-    expect(bad.filter((b) => !/api\/(proxy|market|news|funding)/.test(b)), 'a settings request failed').toEqual([]);
+    expect(bad.filter((b) => /\/api\/settings|\/rest\/v1\/lhq_dev_user_settings/.test(b)), 'a settings request failed').toEqual([]);   /* the other failed calls are the runner's missing upstreams (forex, CMC key, exchange ratios) */
     const row = await rest(`${P}user_settings?user_id=eq.${uid}&select=arena_strategy`).then((r) => r.json()) as Array<{ arena_strategy: string | null }>; expect(row[0]?.arena_strategy, 'the saved row names the strategy').toBe(id);
     await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000);
     const held = await page.locator('[data-arena-part="chart"]').first().getAttribute('data-strategy'); expect(held, 'after a reload the chart still reports the strategy').toBe(id);
