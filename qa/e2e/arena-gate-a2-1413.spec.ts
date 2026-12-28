@@ -152,6 +152,8 @@ test('E3 thirteen quick switches make no sound; the spy counts a tone when one i
   await clearSavedStrategyOfA(); const { ctx, page } = await setup(browser, { sound: true });
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(8000);
+    /* CONTROL: the page itself says the sound is ON for this account (the settings loaded and arena_sound is true), or zero tones would prove nothing */
+    await expect(page.getByText(/^Sound on/i).first(), 'CONTROL: the Arena does not show the sound as on for the account').toBeVisible({ timeout: 30_000 });
     await page.mouse.click(640, 120); await page.waitForTimeout(800);   /* the gesture that unlocks the audio */
     const ctl0 = await page.evaluate(() => (window as unknown as { __tones: number[] }).__tones.length);
     await page.evaluate(() => { const AC = window.AudioContext; const c = new AC(); const o = c.createOscillator(); void o; });
