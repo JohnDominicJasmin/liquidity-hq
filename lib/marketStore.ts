@@ -33,6 +33,10 @@ export interface CoinData {
   high: number;
   low: number;
   fundingRate: number | null;
+  /** Row 245: the funding rate of a coin OUTSIDE the 50, from the bulk ticker, per 8 hours, for DISPLAY ONLY (the Arena's Funding figure). Kept
+   *  out of `fundingRate` on purpose: the Markets verdict, the confluence score, the AI read's coin facts and the strategies read that field, and
+   *  with funding alone some of them would make a verdict of one number. */
+  fundingRateShown?: number | null;
   oi: number | null;
   vol24: number | null;
   volRatio: number | null;

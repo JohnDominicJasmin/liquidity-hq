@@ -5,7 +5,8 @@ import { useMarket, CoinId, fmtPrice, COIN_DEC, classifyFunding, FUNDING_TIP_KEY
 import { oi1hSignal } from '@/lib/useOI1h';
 import { useOIWindow } from '@/lib/useOIWindow';
 import { oiTrend1h } from '@/lib/oiTrend1h';
-import { currencyPrefix, arenaPriceUnit } from '@/lib/coins';
+import { currencyPrefix, arenaPriceUnit, COINS } from '@/lib/coins';
+import { useCoinVwap } from '@/lib/useCoinVwap';
 import ReadingGap from '@/components/ReadingGap';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
@@ -45,7 +46,10 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
   const oiWin = { tf: oi1h.window };
 
   const price = d?.price;
-  const vwap  = d?.vwap;
+  /* A COIN OUTSIDE THE 50 HAS NO VWAP IN THE SNAPSHOT (row 245, TSLA read "Unavailable"): it is worked out from that coin's own 15m candles, the same
+     maths (lib/klineMetrics.ts computeKlineMetrics) on the same 100 candles; only while the snapshot has none for it. */
+  const ownVwap = useCoinVwap(coin, d?.vwap == null && !COINS.includes(coin));
+  const vwap  = d?.vwap ?? ownVwap.vwap;
   const liveAbove = vwap != null && price != null ? price > vwap : null;
   const livePct   = vwap && price ? ((price - vwap) / vwap) * 100 : null;
   /* NO NEW ABOVE/BELOW ON A STALE PRICE (PM, #2783): while this coin's price is the route's last good body (up to 60 minutes old), the VWAP relation keeps the last one worked out from a live price, and shows nothing if there was none. An hour-old price must not flip the arrow. */
@@ -82,7 +86,8 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
   const trend1h = !oi1h.loading ? oiTrend1h(oi1h.pct, oi1h.pricePct) : null;
   const oiMeta = trend1h ? OI_TREND_META[trend1h] : null;
 
-  const fr     = d?.fundingRate;
+  /* a coin outside the 50 has a display-only funding rate (row 245, lib/marketStore.ts fundingRateShown); nothing else reads it */
+  const fr     = d?.fundingRate ?? d?.fundingRateShown ?? null;
   const frPct  = fr != null ? fr * 100 : null;
   const frBand = frPct == null ? null : fundingBandOf(frPct / 100);   // the one band set (lib/fundingBands.ts)
   const frCol  = frBand == null ? 'var(--txt3)'
@@ -108,7 +113,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
       <div className="cms-strip" data-testid="market-strip">
         <span className="cms-strip-item">
           <span className="cms-strip-label"><Tip text={t('COIN_MARKET_SNAPSHOT_VWAP_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_VWAP_LABEL')}</Tip></span>
-          <b className="cms-strip-val" style={{ color: vwapCol }}>{vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading'} />}</b>
+          <b className="cms-strip-val" style={{ color: vwapCol }}>{vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading' || ownVwap.loading} />}</b>
           {vwapAbove !== null && <span className="cms-strip-sub" style={{ color: vwapCol }}>{t('COIN_MARKET_SNAPSHOT_VWAP_SIGNAL', { arrow: vwapAbove ? '▲' : '▼', pct: vwapPct != null ? (vwapPct >= 0 ? '+' : '') + vwapPct.toFixed(2) + '%' : '' })}</span>}
         </span>
         <span className="cms-strip-item">
@@ -133,7 +138,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
         <div className="edge-card-label"><Tip text={t('COIN_MARKET_SNAPSHOT_VWAP_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_VWAP_LABEL')}</Tip></div>
         <div className="edge-card-value" style={{ color: vwapCol }}>
           {/* NO BARE DASH ON THE RAIL EITHER (#1651, PM, QA's HYPE live check): an ellipsis while the snapshot is loading, "Unavailable" once it is not (vwap is written only by the core-50 snapshot pass, so a universe coin never gets one). */}
-          {vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading'} />}
+          {vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading' || ownVwap.loading} />}
         </div>
         <div className="edge-card-signal" style={{ color: vwapCol }}>
           {vwapAbove === null
