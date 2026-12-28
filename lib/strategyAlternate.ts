@@ -19,7 +19,7 @@ import { waitOverlay } from './strategies/chaseGate.ts';
  *  exchange request). */
 export const ALTERNATE_LOOKBACK = 500;
 /** The longest stretch of work between two give-backs, in ms (PM: about 50 ms at most). */
-export const ALTERNATE_SLICE_MS = 40;
+export const ALTERNATE_SLICE_MS = 10;   // 10 ms slices (PM 2026-12-28): with one slow read on a 4x slower phone a block stays near 60 ms
 
 export interface RawSignal { ts: number; dir: 'long' | 'short' }
 

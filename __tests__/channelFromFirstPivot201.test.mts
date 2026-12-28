@@ -3,12 +3,12 @@
  *   F1 measureFit: with fromIndex: k the touches before k are not counted; without it (or fromIndex 0) the count is unchanged; past the end it is 0
  *   D1 MAIN: with the DEFAULT options detectStructures gives the result dev gives, on 36 recorded windows (golden digests taken from the dev code, origin/qa 75a634427): the chart's structure layer and Draw structure are unchanged
  *   D2 counting from the first pivot refuses a rail the default counting accepts: on three recorded windows the same options differ only in touchesFromFirstPivot, 1 structure against 0
- *   C1 findChannel calls the detector with CHANNEL_DETECT (and the timeframe)     C2 CHANNEL_DETECT is exactly { touchesFromFirstPivot: true, tolerance: { pct: 0.003 }, minExtraTouches: 3, minDerivedTouches: 3 }
- *   C3 the rails the channel draws are the ones it judged (end prices on the judged fit, start at the rail's first pivot), for the watched channel and for a breakout
- *   W1 STRAT_CHANNEL_DESC: every language's latest row still names 3+ pivots and nothing names a number of touches */
+ *   D3 every rail the detector returns carries the touch count of its own counting */
+/* 28 Dec (owner's decision via PM: the Channel breakout strategy is removed): the tests of the STRATEGY (its detector, its definition, its reason text, its description, its drawing) are gone with it; what stays is Draw Structure's own channel detection (lib/chartStructureDetect.ts, lib/chartStructures.ts), which is not a strategy and keeps drawing channels. */
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -31,13 +31,9 @@ function makeLoader(over: Record<string, unknown>) {
 }
 type SC = { timestamp: number; open: number; high: number; low: number; close: number; volume: number };
 type Fit = { slope: number; intercept: number; pointCount: number };
-type Rail = { side: 'high' | 'low'; fit: Fit; pivots: Array<{ index: number }> };
 const plain = makeLoader({});
 const CS = plain('lib/chartStructures.ts') as { measureFit: (c: readonly SC[], fit: Fit, o: { side: string; tolerance: { pct: number } | { abs: number }; fromIndex?: number }) => { touchCount: number }; lineValueAt: (f: Fit, i: number) => number };
 const DET = plain('lib/chartStructureDetect.ts') as { detectStructures: (c: readonly SC[], o: Record<string, unknown>) => { structures: unknown[] } };
-let seen: Array<{ timeframe?: string } & Record<string, unknown>> = [];
-const spied = makeLoader({ 'lib/chartStructureDetect.ts': { ...DET, detectStructures: (c: readonly SC[], o: Record<string, unknown>) => { seen.push(o); return DET.detectStructures(c, o); } } });
-const CH = spied('lib/strategies/channel.ts') as { CHANNEL_DETECT: Record<string, unknown>; OWN_WINDOW: number; findChannel: (c: readonly Candle[], tf: string) => { upper: Rail; lower: Rail; dir: string } | null; detectChannel: (c: readonly Candle[], ctx: Record<string, unknown>) => { verdict: string; overlay?: { lines: Array<{ points: Array<{ ts: number; price: number }> }> } } };
 
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 const TF_MS: Record<string, number> = { '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
@@ -76,42 +72,6 @@ test('D2. counting from the first pivot refuses a rail the default counting acce
     const a = DET.detectStructures(win, { timeframe: s.tf, ...A }).structures.length, b = DET.detectStructures(win, { timeframe: s.tf, ...A, touchesFromFirstPivot: true }).structures.length;
     assert.equal(a, 1, `${id} window ending ${end}: CONTROL: the default counting accepts it (${a})`); assert.equal(b, 0, `${id} window ending ${end}: counting from the first pivot still accepts a rail whose extra touches came before it (${b})`);
   }
-});
-
-test('C1. findChannel calls the detector with CHANNEL_DETECT and the timeframe', () => {
-  const s = serie('btcusdt 1h'); seen = []; CH.findChannel(toC(s.rows).slice(0, 400), '1h');
-  assert.equal(seen.length, 1, 'CONTROL: one detector call'); assert.deepEqual(seen[0], { timeframe: '1h', ...CH.CHANNEL_DETECT }, 'the detector is not asked with CHANNEL_DETECT');
-});
-
-test('C2. CHANNEL_DETECT is exactly the four settings the PR states', () => {
-  assert.deepEqual(CH.CHANNEL_DETECT, { touchesFromFirstPivot: true, tolerance: { pct: 0.003 }, minExtraTouches: 3, minDerivedTouches: 3 });
-});
-
-test('C3. the rails the channel draws are the ones it judged: end prices on the judged fit, start at the rail\'s first pivot', () => {
-  assert.equal(CH.OWN_WINDOW, 300, 'the channel reads its own 300 candles (PM 2026-12-28)');
-  let watched = 0, broke = 0;
-  for (const s of SERIES) {
-    const c = toC(s.rows); const n = c.length;
-    for (let end = n; end > n - 300 && (watched < 40 || broke < 3); end -= 7) {
-      /* RE-ANCHORED 28 Dec (PM 2026-12-28, the channel reads its OWN window: lib/strategies/channel.ts OWN_WINDOW, the newest 300 candles wherever it runs): the strategy draws and judges on the newest OWN_WINDOW candles of what it is given, so the judge is asked on the SAME candles. Asked on a longer window (as this test did before) it can see no channel where the strategy, on its own window, draws one: that is the window, not a fault; on the same window the two must agree on EVERY candle, and the assertion below says so. */
-      const full = c.slice(0, end); const win = full.length > CH.OWN_WINDOW ? full.slice(-CH.OWN_WINDOW) : full; const ctx = { coin: s.sym.replace('usdt', ''), tf: s.tf, tfMs: TF_MS[s.tf] }; const r = CH.detectChannel(full, ctx); if (!r.overlay || r.overlay.lines.length !== 2) continue;
-      const m = win.length; const isWait = r.verdict === 'wait'; const k = isWait ? m - 1 : win.findIndex((x) => x.time === (r as unknown as { signalTimestamp: number }).signalTimestamp);
-      const fit = CH.findChannel(isWait ? win : win.slice(0, k), s.tf); assert.ok(fit, `${s.id} end ${end}: a drawn channel with no judged channel on the strategy's own ${CH.OWN_WINDOW} candles`);
-      const [top, bottom] = r.overlay.lines; const first = (rail: Rail) => Math.max(0, Math.min(...rail.pivots.map((p) => p.index), k));
-      assert.ok(Math.abs(top.points[1].price - CS.lineValueAt(fit!.upper.fit, k)) < 1e-6 && Math.abs(bottom.points[1].price - CS.lineValueAt(fit!.lower.fit, k)) < 1e-6, `${s.id} end ${end}: a drawn rail ends off the rail the strategy judged`);
-      assert.ok(top.points[0].ts === win[first(fit!.upper)].time && bottom.points[0].ts === win[first(fit!.lower)].time, `${s.id} end ${end}: a drawn rail starts away from its first pivot`);
-      if (isWait) watched++; else broke++;
-    }
-  }
-  assert.ok(watched >= 5, `CONTROL: only ${watched} watched channels found on the recorded series`);
-});
-
-test('W1. STRAT_CHANNEL_DESC: every language\'s latest row still names three pivots (3+ in English), and nothing names a number of touches', () => {
-  const last: Record<string, string> = {};
-  for (const f of readdirSync(new URL('../supabase/migrations/', import.meta.url)).sort()) for (const m of read(`supabase/migrations/${f}`).matchAll(/\('STRAT_CHANNEL_DESC','([a-z]{2})','((?:[^']|'')*)'\)/g)) last[m[1]] = m[2].replace(/''/g, "'");
-  assert.deepEqual(Object.keys(last).sort(), ['ar', 'en', 'ko', 'ru', 'zh'], 'CONTROL: a row for each of the five languages');
-  assert.match(read('lib/labelDefaults.en.json'), /"STRAT_CHANNEL_DESC": "First close outside a channel whose broken rail has 3\+ pivots\."/, 'the English default changed');
-  for (const [lang, text] of Object.entries(last)) { if (lang === 'en') assert.ok(/3\+ pivots/.test(text), `en: the description no longer names 3+ pivots: ${text}`); assert.doesNotMatch(text, /touch/i, `${lang}: names touches`); assert.deepEqual(text.match(/\d+/g), ['3'], `${lang}: a number other than the 3 pivots appears: ${text}`); }
 });
 
 test('D3. every rail the detector returns carries the touch count of its OWN counting: from its first pivot (fitted) or first index (derived) when asked so, the whole window when not', () => {

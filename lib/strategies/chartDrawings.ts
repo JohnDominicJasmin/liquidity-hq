@@ -1,4 +1,3 @@
-import { findChannel } from './channel.ts';
 import { lastSwing } from './liquiditySweepMss.ts';
 import { RANGE_MIN, nyOpenUtc } from './nyOpenBreakout.ts';
 import { RANGE_BARS, currentRange } from './rangeBounce.ts';
@@ -122,28 +121,6 @@ export function watchedDrawing(id: string, candles: readonly OHLCV[], ctx: Strat
       // the support / resistance levels the chart draws (at most MAX_SR, the nearest to the price): what a flip is waiting for price to break and come back to
       const lv = srPrices(candles, px).sort((a, b) => Math.abs(a - px) - Math.abs(b - px)).slice(0, MAX_SR);
       out.levels = lv.map(p => level(p, from, 'STRAT_OV_SR_LEVEL'));
-      break;
-    }
-    case 'channel': {
-      const fit = findChannel(candles, ctx.tf);   // flat or sloped: whatever channel the detector sees, both rails
-      if (!fit) {
-        /* NO CHANNEL: STILL SOMETHING ON THE CHART (PM, 2026-11-20, owner's order: a strategy that is selected shows a line or a shape): the recent swing highs and swing lows a channel would be built from, each side joined (a single pivot is a level), faint and labelled "Swing high" / "Swing low". */
-        const { highs, lows } = swingPivots3(candles, 80);
-        /* NO JOINING LINES (row 241, PM 2026-12-28): two sloping lines through the swings under "No channel found" read as a channel. Only the latest swing high
-           and swing low stay, each as the level this case already used for a single swing, with its existing label. */
-        const side = (pts: Array<{ i: number; p: number }>, labelKey: LabelKey): void => {
-          const last = pts[pts.length - 1];
-          if (last) out.levels.push(level(last.p, candles[last.i].time, labelKey));
-        };
-        side(highs, 'STRAT_OV_SWING_HIGH');
-        side(lows, 'STRAT_OV_SWING_LOW');
-        break;
-      }
-      const rail = (r: typeof fit.upper, labelKey: LabelKey): OverlayLine => {
-        const start = Math.max(0, Math.min(...r.pivots.map(p => p.index), n - 1));
-        return { points: [{ ts: candles[start].time, price: lineValueAt(r.fit, start) }, { ts: candles[n - 1].time, price: lineValueAt(r.fit, n - 1) }], role: 'watch', labelKey };
-      };
-      out.lines = [rail(fit.upper, 'STRAT_OV_CHANNEL_TOP'), rail(fit.lower, 'STRAT_OV_CHANNEL_BOTTOM')];
       break;
     }
     case 'fvg': {
@@ -286,7 +263,7 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
 export const PAST_MARKS_CANDLES = 1000;
 export const PAST_MARKS_CAP = 60;
 export const PAST_MARKS_MIN_GAP = 3;
-const PAST_MARKS_SLICE_MS = 12;
+const PAST_MARKS_SLICE_MS = 10;   // 10 ms slices (PM 2026-12-28), as the alternation's walks
 const PAST_MARKS_BUDGET_MS = 4_000;
 
 export type PastSignalCache = Map<number, PastSignal | null>;

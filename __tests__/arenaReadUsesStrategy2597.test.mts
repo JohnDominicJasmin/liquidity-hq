@@ -4,7 +4,7 @@
  *       Windows that really produce a BUY and a SELL are searched for on the series (levels are asserted there); strategies that never fire on it are exercised on WAIT.
  *   S2  the strategies that need a live input (funding / OI / taker) say NO READING (the cause) and "Do not guess its call", never a WAIT, when the input is missing.
  *   S3  no candles / too few candles / a timeframe the strategies do not run on: NO READING (cause), never a WAIT.
- *   S4  "Let the read choose" (no strategy, no indicators): all 16 readings listed, the read must name its pick; with no usable reading it says so; Custom (indicators picked, no strategy) adds nothing.
+ *   S4  "Let the read choose" (no strategy, no indicators): all 15 readings listed, the read must name its pick; with no usable reading it says so; Custom (indicators picked, no strategy) adds nothing.
  *   S5  parseArenaStrategy: only a registered id is accepted; an object, an unknown id, a number are refused; null / undefined = none. The body carries no field for a browser-sent verdict.
  *   I1  the four indicators (SMA, Parabolic SAR, MACD, Bollinger): the reading text carries the name and a value that matches an INDEPENDENT computation on the same candles (SMA exact, Bollinger exact either std convention,
  *       PSAR and MACD within 0.5% - an EMA seed convention differs by a hair on a long series).
@@ -68,8 +68,8 @@ for (const def of STRATEGIES) {
   found.set(def.id, { buy, sell });
 }
 
-test('S0. CONTROL: the registry has 16 strategies and the series makes most of them fire a BUY and a SELL (so the level assertions are not all on WAIT)', () => {
-  assert.equal(STRATEGIES.length, 16);
+test('S0. CONTROL: the registry has 15 strategies and the series makes most of them fire a BUY and a SELL (so the level assertions are not all on WAIT)', () => {
+  assert.equal(STRATEGIES.length, 15);   /* 28 Dec (owner's decision via PM): the Channel breakout strategy is removed (#3700): 16 to 15 */
   const both = [...found.values()].filter(f => f.buy != null && f.sell != null).length, either = [...found.values()].filter(f => f.buy != null || f.sell != null).length;
   console.log(`# S0: ${both} strategies produced both a BUY and a SELL window, ${either} at least one, of ${found.size} candle-only`);
   assert.ok(either >= 8, `only ${either} candle-only strategies ever fire on the control series: the level assertions would be mostly WAIT`);
@@ -156,7 +156,7 @@ test('S3. no candles / too few / a timeframe the strategies do not run on: NO RE
 
 test('S4. "Let the read choose": all 16 readings listed, the read names its pick; none usable says so; Custom adds nothing', () => {
   const read = arenaStrategyRead(null, [], inputs(view(ALL.length)), tEn as never)!;
-  assert.equal(read.mode, 'auto'); assert.equal(read.readings.length, 16);
+  assert.equal(read.mode, 'auto'); assert.equal(read.readings.length, 15);
   const block = strategyReadBlock(read);
   for (const def of STRATEGIES) assert.ok(block.includes(`- ${tEn(def.nameKey)}:`), `auto block lacks ${def.id}`);
   assert.match(block, /Choose the ONE strategy above/); assert.match(block, /must name|name the one/i);

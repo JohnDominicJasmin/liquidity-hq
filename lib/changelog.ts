@@ -754,6 +754,15 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE CHART REPAINT FIX (#3695) AND CHANNEL BREAKOUT LEAVING THE LIST (owner's decision), one release (PM's wording 2026-12-28). PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts. */
+    date: '2026-12-28',
+    tag: 'v2026.12.28.3',
+    items: [
+      "In rare cases the chart stopped updating after the page changed size. This is fixed.",
+      "Channel breakout is no longer in the strategy list. It gave very few signals.",
+    ],
+  },
+  {
     /* SET A (PM 2026-12-28: #3673, #3674, #3667, #3668; #3664 is a server-side backup change with nothing a user sees, and the QA test PRs add no line).
        PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts (it must sort after v2026.12.28); nothing else depends on them. */
     date: '2026-12-28',

@@ -21,7 +21,7 @@ const SHA = (() => { try { return execFileSync('git', ['rev-parse', '--short=9',
 const DIR = 'qa/pictures'; mkdirSync(DIR, { recursive: true });
 const EN = JSON.parse(readFileSync('lib/labelDefaults.en.json', 'utf8')) as Record<string, string>;
 const WORDS = new Set([EN.CHART_EMA_MARK_BUY, EN.CHART_EMA_MARK_SELL]);
-const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim', 'funding_oi_squeeze', 'cvd_absorption'];
+const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim', 'funding_oi_squeeze', 'cvd_absorption'];
 
 type Ov = { name: string; extendData?: { dir?: string; past?: boolean; forming?: boolean; word?: string; gapBars?: number }; pixels: Array<{ x: number | null; y: number | null }> };
 type Snap = { strategy: string | null; overlays: Ov[] };

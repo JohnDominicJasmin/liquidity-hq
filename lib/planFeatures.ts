@@ -101,7 +101,6 @@ export const PRO_PLAN_FEATURES: PlanFeature[] = [
   { id: 'everythingFree',  labelKey: 'UPGRADE_PRO_FEATURE_EVERYTHING_FREE',  included: true },
   { id: 'fastTimeframes',  labelKey: 'UPGRADE_PRO_FEATURE_FAST_TIMEFRAMES',  included: true },
   { id: 'strategiesAll',   labelKey: 'UPGRADE_PRO_FEATURE_STRATEGIES_ALL',   included: true },
-  { id: 'channelBox',      labelKey: 'UPGRADE_PRO_FEATURE_CHANNEL_BOX',      included: true },
   { id: 'layersAll',       labelKey: 'UPGRADE_PRO_FEATURE_LAYERS_ALL',       included: true },
   { id: 'aiSettings',      labelKey: 'UPGRADE_PRO_FEATURE_AI_SETTINGS',      included: true },
   { id: 'confluence',      labelKey: 'UPGRADE_PRO_FEATURE_CONFLUENCE',       included: true },

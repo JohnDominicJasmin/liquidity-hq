@@ -13,9 +13,10 @@ import { STRATEGY_SETS, AUTO_SET_ID, CUSTOM_SET_ID, SELECTABLE_INDICATOR_IDS } f
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').split(/\r?\n/).join('\n');
 /* THE REGISTRY ORDER: the original eight, then phase 1 (#2516). Later strategies (the Derivatives pair on #2520) are appended AFTER these, so the comparison is on this prefix. */
-const ORDER = ['liq_sweep_mss', 'ny_open_breakout', 'ema_stack', 'supply_demand', 'bb_squeeze', 'vwap_reclaim', 'rsi_divergence', 'channel', 'ema_cross', 'sr_flip', 'range_bounce', 'fvg', 'session_sweep'];
+/* RE-ANCHORED 28 Dec (owner's decision via PM): the Channel breakout strategy is removed (#3700): 'channel' is gone from the registry order and from the Price group; every other id keeps its place. */
+const ORDER = ['liq_sweep_mss', 'ny_open_breakout', 'ema_stack', 'supply_demand', 'bb_squeeze', 'vwap_reclaim', 'rsi_divergence', 'ema_cross', 'sr_flip', 'range_bounce', 'fvg', 'session_sweep'];
 
-test('M1a. the strategies are the thirteen in registry order (later ones are appended), with unique ids and unique name keys', () => {
+test('M1a. the strategies are the twelve in registry order (later ones are appended), with unique ids and unique name keys', () => {
   assert.deepEqual(STRATEGIES.map((s) => s.id).slice(0, ORDER.length), ORDER);
   assert.ok(STRATEGIES.length >= ORDER.length, 'a strategy was removed');
   assert.equal(new Set(STRATEGIES.map((s) => s.id)).size, STRATEGIES.length); assert.equal(new Set(STRATEGIES.map((s) => s.nameKey)).size, STRATEGIES.length);
@@ -34,7 +35,7 @@ test('M1c. the panel builds the menu as: Let the read choose, the GROUPED strate
   /* THE GROUPS (owner decision 2026-11-17): every group names its label key; the three groups hold exactly these ids in this order; every strategy sits in AT MOST one group; none of the three groups names an unknown strategy */
   assert.deepEqual(STRATEGY_GROUPS.slice(0, 3).map((g) => [g.id, g.labelKey, [...g.ids]]), [
     ['beginner', 'STRATEGY_GROUP_BEGINNER', ['ema_stack', 'ema_cross', 'range_bounce']],
-    ['price', 'STRATEGY_GROUP_PRICE', ['liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze']],
+    ['price', 'STRATEGY_GROUP_PRICE', ['liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'rsi_divergence', 'bb_squeeze']],
     ['sessions', 'STRATEGY_GROUP_SESSIONS', ['ny_open_breakout', 'session_sweep', 'vwap_reclaim']],
   ]);
   const all = STRATEGY_GROUPS.flatMap((g) => [...g.ids]); assert.equal(new Set(all).size, all.length, 'a strategy is in two groups');

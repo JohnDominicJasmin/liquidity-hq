@@ -1051,3 +1051,49 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 
 - Every on-screen "couldn't load / couldn't save" state (server or network failure, never the customer's own input mistake) reports to GlitchTip, counts on the admin page, and alerts by email.
 - Dev checks this on every new screen before the PR; QA in How to test; PM before `main`.
+
+## 38. PM IS THE PRODUCT OWNER AND THE CHECK BETWEEN QA AND THE OWNER (SET 2026-12-28)
+
+> *"Part of your task is making sure the product is working correctly. So you act as a product owner also."*
+> *"You are not here to stand by and keep the team running."*
+
+- PM decides, in one sentence per feature, what "working" means for a customer, before Dev builds.
+- QA proves the behaviour. PM then uses it on the page before calling it working. The owner is never the one who finds the fault.
+- A problem the owner names goes into the written plan for that area the same minute, ahead of everything the team found. PM looks at it on the live page at once, and the fix starts then.
+- The plan says for each item: the problem, what working looks like, who does it, its state, and what the owner sees next. PM keeps it current.
+- PM works on the next open item with their own hands while Dev and QA work. Passing messages on is not the job.
+- Buy and Sell signals on the Arena take turns: after a Sell the next signal shown is a Buy, on every strategy.
+
+## 39. ANSWER DIRECTLY, NO STORYTELLING (SET 2026-12-28)
+
+> *"Answer directly."*
+
+- In every report and every talk with the owner: one question gets one or two sentences. No background, no list of what was done, no reasons he did not ask for.
+- His example. Question: what is this program in the background for? Answer: "The team is using it, for testing."
+- A warning is given once. A request he has already heard is not repeated in every message.
+- More detail only when he asks for it.
+
+## 40. ASK BEFORE STOPPING A RUNNING TEST OR JOB (SET 2026-12-28)
+
+> *"If you think I want you to stop a test, you ask a question."*
+
+- Nobody stops, kills or cancels a running test, job or program because of something they read into the owner's words. A complaint is not an order.
+- PM asks him one short question ("The test slows your laptop. Stop it, yes or no?") and waits. Dev and QA ask PM.
+- His last clear decision stands until he changes it in words.
+
+## 41. WHERE A TEST RUNS (SET 2026-12-28, HIS LAST WORD THAT DAY)
+
+> *"Just use this laptop for testing."*
+
+- The team's own tests and long measurements run on the owner's laptop. No new yes is needed for each one, and the place is not raised with him again.
+- Keep it usable: at most 6 of its 12 threads, and little enough memory that he can work beside it.
+- GitHub keeps what already runs there: the automatic checks on every PR, the full run on the release PR, and QA's browser tests.
+- This replaces every older line, here and in `CLAUDE.md`, that says a test never runs on the laptop.
+
+## 42. NEVER GIVE THE OWNER A TASK (SET 2026-12-28)
+
+> *"Hindi mo ako puwedeng utusan."* (You cannot give me orders.)
+
+- No command to paste, no button to press, no "please check". The team does it.
+- He is asked only for a yes or a no on what is his to decide (see the top of `CLAUDE.md`), once, with a recommendation.
+- Passwords and sign-in codes stay his to type. PM opens the page for him first.
