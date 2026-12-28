@@ -65,7 +65,7 @@ test('M2 Closest pairs lists only pairs above zero (walk with opposite coins)', 
 test('M3 loading: the count once, no note', async ({ browser }) => {
   const { ctx, page } = await open(browser, 390, 'loading', 'walk', 3500);
   try {
-    const main = ((await page.locator('main').first().innerText()) ?? '').replace(/\s+/g, ' '); const counts = [...main.matchAll(/\d+ of \d+ coins/g)].length; const notes = await page.locator('[class*="note"]').count();
+    const main = ((await page.locator('main').first().innerText()) ?? '').replace(/\s+/g, ' '); const counts = [...main.matchAll(/\d+ of \d+ coins/g)].length; const notes = [...main.matchAll(/Prices read/g)].length;   /* by the words, not by a class name: two unrelated elements carry "note" in their class */
     console.log(`[CORRMEASURE] loading: count shown ${counts} time(s), notes ${notes}`); expect(counts, 'the count is shown once').toBe(1); expect(notes, 'no "Prices read" note while loading').toBe(0);
   } finally { await ctx.close().catch(() => undefined); }
 });
@@ -77,7 +77,7 @@ test('M4 few coins: squares at most 28 px, a tap names the right pair', async ({
     console.log(`[CORRMEASURE] few: canvas ${Math.round(box!.width)} x ${Math.round(box!.height)}, ${n} coins`); expect(box!.width, `the grid is at most 64 + 28 x ${n} = ${64 + 28 * n} px wide`).toBeLessThanOrEqual(64 + 28 * n + 0.5);
     const names = new Set(['BTC', 'ETH', 'SOL', 'BNB']); const seenPairs = new Set<string>(); const bad: string[] = [];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      if (i === j) continue; const off = box!.width > 700 ? 64 : 0; const cell = (box!.width - off) / n;
+      if (i === j) continue; const off = 64; const cell = (box!.width - off) / n;   /* the coin names sit on the sides at 1280: 64 px, then n squares of at most 28 */
       await page.mouse.click(box!.x + off + cell * (j + 0.5), box!.y + off + cell * (i + 0.5)); await page.waitForTimeout(250);
       const read = ((await page.locator('#cv-grid-read').innerText()) ?? '').replace(/\s+/g, ' '); const mm = /([A-Z0-9]+) and ([A-Z0-9]+)\s+([\u2212-]?\d\.\d\d)/.exec(read);
       if (!mm || !names.has(mm[1]) || !names.has(mm[2]) || mm[1] === mm[2]) { bad.push(`square ${i},${j}: read "${read.slice(0, 60)}"`); continue; }
@@ -94,6 +94,6 @@ test('M5 no pair above zero: the grid stays, no Closest pairs heading', async ({
     const syms = [...FEW_OK]; const vals: number[] = []; for (let a = 0; a < syms.length; a++) for (let b = a + 1; b < syms.length; b++) vals.push(oracle(syms[a], syms[b], negativeRows));
     console.log(`[CORRMEASURE] negative fixture pair values: ${vals.map((v) => v.toFixed(2)).join(' ')}`); expect(vals.filter((v) => v > 0), 'CONTROL: the fixture has no pair above zero').toEqual([]);
     expect(await page.locator('canvas').count(), 'the grid is on the page').toBeGreaterThan(0);
-    const main = ((await page.locator('main').first().innerText()) ?? ''); expect(/Closest pairs/i.test(main), 'the Closest pairs heading is shown although no pair is above zero').toBeFalsy();
+    const headings = await page.locator('summary').allInnerTexts(); console.log(`[CORRMEASURE] negative: headings on the page ${JSON.stringify(headings)}`); expect(headings.filter((h) => /Closest pairs/i.test(h)), 'the Closest pairs heading is shown although no pair is above zero').toEqual([]);   /* the box heading (a summary), not the help text under the page, which says "closest pairs" in its own words */
   } finally { await ctx.close().catch(() => undefined); }
 });
