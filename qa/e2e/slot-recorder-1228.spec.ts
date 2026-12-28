@@ -47,6 +47,7 @@ test('record the request body of slot 1 (Quick), the request blocked before it l
     await page.route((u) => u.pathname === '/api/grok', async (route) => { const rq = route.request(); if (rq.method() === 'POST' && !caught) caught = { body: rq.postDataJSON(), atMs: Date.now() }; await route.abort('blockedbyclient'); });
     await expect(page.locator('button.arena-quick-btn')).toBeEnabled({ timeout: 60_000 }); await page.locator('button.arena-quick-btn').click(); await page.waitForTimeout(8000);
     const after = await usage();
+    if (!caught) { const bad = Array.from(new Set(sources)).filter((s) => !/: 200$/.test(s)); const txt = (await page.locator('body').innerText().catch(() => '')).split('\n').filter((l) => /unavailable|error|limit|failed|try again|refus|not available|sign in|upgrade/i.test(l)).slice(0, 12).map((l) => l.trim().slice(0, 160)); console.log(`[PROBE] no request was made on the press. sources that did not answer 200: ${JSON.stringify(bad)}; page lines: ${JSON.stringify(txt)}; started ${started} failed ${failed} finished ${finished}`); await test.info().attach('probe-page', { body: await page.screenshot(), contentType: 'image/png' }); }
     /* THE PROOF: nothing left the browser, nothing was counted */
     expect(caught, 'the block caught no request body: the press did not send one').not.toBeNull();
     expect(finished, 'a request to /api/grok FINISHED although it was blocked: stop, nothing is saved').toBe(0);
