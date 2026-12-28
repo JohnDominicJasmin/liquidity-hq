@@ -9,7 +9,7 @@ import { STRATEGIES } from '@/lib/strategies';
 import { candlesWanted } from '@/lib/strategies/types';
 import { TF_MS } from '@/lib/candles';
 import { BINANCE_SYMS } from '@/lib/coins';
-import { ALTERNATE_LOOKBACK, isShown, type RawSignal, type WalkOptions } from '@/lib/strategyAlternate';
+import { ALTERNATE_LOOKBACK, sharedRawCache, shownResult, type WalkOptions } from '@/lib/strategyAlternate';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,7 +112,9 @@ export async function GET(req: Request) {
          a signal in the same direction as the one before it is not logged (lib/strategyAlternate.ts). The walk gives the thread back as it goes, and the
          units run one after another, so one walk at a time. */
       const ctxAt = (k: number) => ({ coin, tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? set?.historyEnded === true : false, btcCandles: btcAll?.filter(c => c.time <= closed[k].time), taker });
-      const walk: WalkOptions = { window: wanted, ctxAt, cache: new Map<number, RawSignal | null>() };
+      /* No reader waits on the fire log, so its walk runs until the pass's own budget; a walk cut by it stores NOTHING for that signal, which the next run
+         decides (a wrong row in the log is worse than a late one). The answers walked so far are kept (sharedRawCache), so the next run goes on from there. */
+      const walk: WalkOptions = { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf), isCancelled: () => Date.now() - startedAt > BUDGET_MS };
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
         const upTo = closed.slice(Math.max(0, k + 1 - wanted), k + 1);
         const at = closed[k].time;
@@ -121,7 +123,9 @@ export async function GET(req: Request) {
         const id = `${r.signalDir}:${r.signalTimestamp ?? at}`;
         const closeAt = at + tfMs;
         if (seenIds.has(id) || mergedWithEarlier(stored, r.signalDir, closeAt, tfMs)) continue;
-        if (!(await isShown(def, closed, { ts: r.signalTimestamp ?? at, dir: r.signalDir }, walk))) { seenIds.add(id); continue; }
+        const alt = await shownResult(def, closed, { ts: r.signalTimestamp ?? at, dir: r.signalDir }, walk);
+        if (alt.cancelled) continue;   // undecided: not logged now, not marked seen
+        if (!alt.shown) { seenIds.add(id); continue; }
         seenIds.add(id);
         stored.push({ dir: r.signalDir, at: closeAt });
         fires.push({

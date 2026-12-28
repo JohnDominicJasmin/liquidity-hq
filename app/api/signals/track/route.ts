@@ -120,7 +120,19 @@ async function runTracking(): Promise<{ logged: string[]; resolved: string[]; er
            15-minute tick (:03 :18 :33 :48) while a signal stayed in the window, and every one was a line in the database log for a thing that was working as designed. This is INSERT ... ON CONFLICT DO NOTHING
            (resolution=ignore-duplicates): a held signal is skipped quietly, nothing is lost and nothing is written twice. `.select()` returns only the rows that were really written, so `logged`
            counts those, not the attempts. A real failure (not a duplicate) used to be swallowed with the duplicates; it is reported now. */
-        const fresh = confirmed.filter(x => x.timestamp >= floor);
+        let fresh = confirmed.filter(x => x.timestamp >= floor);
+        /* BUY AND SELL ALTERNATE (owner's order 2026-12-28, lib/strategyCore.ts detectEMASignals): the oldest signal in these 500 candles has none before it
+           here to be checked against, so when it is about to be logged the long set is read once and the ribbon worked out on it; a signal it does not give
+           (a repeat of the last direction) is not logged, as the chart hides it. A failed long read logs as before. */
+        if (fresh.length > 0 && fresh[0] === confirmed[0]) {
+          const long = dropForming(await fetchOHLCV(coin, tf, 1500).catch(() => [] as typeof candles), TF_MS[tf], Date.now() - CLOSE_SKEW_MS);
+          if (long.length > candles.length) {
+            const again = detectEMASignals(long, tf, DEFAULT_FILTER_PARAMS);
+            const given = [...again.signalLongs, ...again.signalShorts];
+            const first = fresh[0];
+            if (!given.some(x => x.timestamp === first.timestamp && x.dir === first.dir)) fresh = fresh.slice(1);
+          }
+        }
         if (fresh.length > 0) {
           /* M5: the ENTRY is the confirmation close (the fill candle), later than the cross; its time is stored so the outcome is judged only after it. */
           const rowsOf = (withEntry: boolean) => fresh.map(sig => ({

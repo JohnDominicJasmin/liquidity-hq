@@ -293,7 +293,27 @@ function store(key: string, coin: string, tf: EMASignalTF, e: CandleEntry): void
   /* Evict this coin+tf's older buckets rather than growing without bound. Scoped to the series being replaced, so one coin's eviction never drops another's still-valid entry. */
   const prefix = `${coin}|${tf}|`;
   for (const k of CANDLE_CACHE.keys()) if (k !== key && k.startsWith(prefix)) CANDLE_CACHE.delete(k);
+  CANDLE_CACHE.delete(key);
   CANDLE_CACHE.set(key, e);
+  capLongSets();
+}
+
+/* AT MOST LONG_SETS_MAX LONG SETS IN MEMORY (PM, 2026-12-28): a 1,500-candle set is about 260 KB, so the long sets are kept least-recently-used and the
+   oldest-used ones beyond the cap are dropped (the next reader of that coin and timeframe reads it again). Every read of a set marks it used (touch), so
+   the fire log's sets, read on every run, survive a burst of AI reads. The short (499) sets are not counted. */
+export const LONG_SETS_MAX = 120;
+function touch(key: string, e: CandleEntry): void {
+  CANDLE_CACHE.delete(key);
+  CANDLE_CACHE.set(key, e);
+}
+function capLongSets(): void {
+  let long = 0;
+  for (const e of CANDLE_CACHE.values()) if (e.asked >= BASE_SET_LIMIT + 1) long++;
+  if (long <= LONG_SETS_MAX) return;
+  for (const [k, e] of CANDLE_CACHE) {   // Map order: least recently used first
+    if (long <= LONG_SETS_MAX) break;
+    if (e.asked >= BASE_SET_LIMIT + 1) { CANDLE_CACHE.delete(k); long--; }
+  }
 }
 
 /** A held set is asked for again when it is an OKX set (a last resort) or when a caller needs a longer set than it holds, and the retry time has come. */
@@ -339,7 +359,7 @@ async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limi
   const key = `${coin}|${tf}|${bucketOf(tf, nowMs)}`;
   for (let waited = 0; ; waited++) {
     const hit = CANDLE_CACHE.get(key);
-    if (hit && settled(hit, nowMs) && !wantsUpgrade(hit, tf, needLong, nowMs)) return hit;
+    if (hit && settled(hit, nowMs) && !wantsUpgrade(hit, tf, needLong, nowMs)) { touch(key, hit); return hit; }
     const running = CANDLE_INFLIGHT.get(key);
     if (running) {
       /* ONE WRITER PER KEY: wait for the read in flight, then look again (a shorter read in flight does not serve a caller that needs the long one). */

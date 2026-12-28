@@ -407,6 +407,9 @@ export function judgeRibbon(i: {
   return { verdict, phase, setupDir, counterTrend, judgeLong };
 }
 
+/** How far back the ribbon looks for the signal before one, in candles: the strategies' lookback (lib/strategyAlternate.ts ALTERNATE_LOOKBACK). */
+export const RIBBON_ALTERNATE_LOOKBACK = 500;
+
 export interface DetectedSignals {
   signalLongs:  SignalEvent[];
   signalShorts: SignalEvent[];
@@ -545,5 +548,15 @@ export function detectEMASignals(
     }
   }
 
+  /* BUY AND SELL ALTERNATE ON THE RIBBON TOO (owner's order 2026-12-28; the strategies' rule, lib/strategyAlternate.ts): a signal given here (after the
+     chase rule above) whose previous given signal, within RIBBON_ALTERNATE_LOOKBACK candles, has the same direction is not shown. That happens only when
+     a chased signal was hidden between them. One place, so the chart, the EMA signal card, the alerts and the signal log agree. */
+  const given = [...signalLongs, ...signalShorts].sort((a, b) => a.index - b.index);
+  const repeated = new Set<SignalEvent>();
+  for (let j = 1; j < given.length; j++) {
+    const prev = given[j - 1], cur = given[j];
+    if (prev.dir === cur.dir && cur.index - prev.index <= RIBBON_ALTERNATE_LOOKBACK) repeated.add(cur);
+  }
+  if (repeated.size) return { signalLongs: signalLongs.filter(x => !repeated.has(x)), signalShorts: signalShorts.filter(x => !repeated.has(x)) };
   return { signalLongs, signalShorts };
 }
