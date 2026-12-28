@@ -43,12 +43,13 @@ test('B2: the Arena chart of a gold coin draws its candles although the first re
   arm(1, 3);
   await gotoSignedIn(page, '/arena?coin=xau&tf=15m');
   await page.waitForTimeout(20_000);
+  /* the picture first: it is taken whatever the checks below say */
+  await page.screenshot({ path: test.info().outputPath('gold-15m.png') }); await test.info().attach('gold-15m.png', { path: test.info().outputPath('gold-15m.png'), contentType: 'image/png' });
   say(`B2 bybit reads seen by the page: ${JSON.stringify(reads)}; control file ${JSON.stringify(state())}`);
   expect(state().refuse, 'CONTROL: a candle read was refused while the page loaded').toBe(0);
   expect(reads.some((x) => x.startsWith('200')), 'the page got a 200 for its Bybit candles').toBe(true);
   expect(reads.filter((x) => x.startsWith('502')).length, 'no read of the page was answered 502').toBe(0);
   await expect(page.getByText(/Loading 15M/i), 'the chart is no longer on "Loading 15M"').toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath('gold-15m.png') }); await test.info().attach('gold-15m.png', { path: test.info().outputPath('gold-15m.png'), contentType: 'image/png' });
   await ctx.close();
 });
 
