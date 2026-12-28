@@ -2,12 +2,15 @@
  * Swing highs and lows (3 bars each side) over the last 200 bars, clustered within 0.3%, the three most-touched on each side of the current price. */
 export interface SRLevel { price: number; type: 'support' | 'resistance'; touches: number; }
 
+/** The levels read only the last SR_LEVEL_BARS bars they are given (and the price): two calls whose last SR_LEVEL_BARS bars and price are the same give the same levels. */
+export const SR_LEVEL_BARS = 200;
+
 export function computeSRLevels(
   bars: { high: number; low: number; close: number }[],
   currentPrice: number,
 ): SRLevel[] {
   const lookback = 3;
-  const recent = bars.slice(-200);
+  const recent = bars.slice(-SR_LEVEL_BARS);
   const CLUSTER_PCT = 0.003;
 
   const swingHighs: number[] = [];
