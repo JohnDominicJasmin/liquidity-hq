@@ -22,7 +22,6 @@ export const PLAN_COMPARE: CompareGroup[] = [
     { id: 'timeframes', labelKey: 'UPGRADE_CMP_TIMEFRAMES', free: { kind: 'tfFrom', tf: FREE_FALLBACK_TF }, pro: { kind: 'tfFrom', tf: GATED_TFS[0] } },
     { id: 'strategy',   labelKey: 'UPGRADE_CMP_STRATEGY',   free: { kind: 'coins', coins: majors }, pro: { kind: 'everyCoin' } },
     { id: 'levels',     labelKey: 'UPGRADE_CMP_LEVELS',     free: { kind: 'coins', coins: majors }, pro: { kind: 'everyCoin' } },
-    { id: 'channel',    labelKey: 'UPGRADE_CMP_CHANNEL',    free: { kind: 'no' }, pro: { kind: 'yes' } },
     { id: 'confluence', labelKey: 'UPGRADE_CMP_CONFLUENCE', free: { kind: 'no' }, pro: { kind: 'yes' } },
   ] },
   { id: 'ai', labelKey: 'UPGRADE_CMP_G_AI', rows: [

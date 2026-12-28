@@ -5,6 +5,9 @@ import type { OverlayLevel, OverlayZone, StrategyOverlay, StrategyResult, Overla
 /* SHARED PIECES OF THE PHASE-1 STRATEGIES (owner decision 2026-11-17, rules on #1263). Pure, closed candles only. */
 
 /** EMA with the standard 2/(n+1) smoothing, SEEDED WITH THE FIRST CLOSE (the QA oracle's stated choice, qa/fixtures/strategyFixtures.ts), so a cross lands on the same candle as the oracle's. */
+/** Half-width of the support / resistance band drawn around a level, as a fraction of its price (the chart clusters swings within 0.3%, so a band of 0.3% in total). Moved here from lib/strategies/channel.ts when that strategy was removed (owner, 2026-12-28). */
+export const SR_BAND_PCT = 0.0015;
+
 export function emaSeeded(values: readonly number[], n: number): number[] {
   const k = 2 / (n + 1);
   const out: number[] = [];

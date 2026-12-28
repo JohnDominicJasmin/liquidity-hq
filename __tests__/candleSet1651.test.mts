@@ -113,8 +113,8 @@ test('C2. a longer read is one more request to the same venue and the shorter re
   const now = AT(300);
   const short = await getClosedCandles({ coin: 'btc', tf: '15m', limit: 300, nowMs: now });
   const long = await getClosedCandles({ coin: 'btc', tf: '15m', limit: 1000, nowMs: now });
-  assert.deepEqual(to('fapi.binance.com').map((c) => c.limit), [499, 1000], 'the long read must be ONE more request, from the same venue');
-  assert.ok(long!.candles.length > 900 && long!.venue === 'binance-futures'); assert.equal(LONG_SET_LIMIT, 1000);
+  assert.deepEqual(to('fapi.binance.com').map((c) => c.limit), [499, 1500], 'the long read must be ONE more request, from the same venue');   /* RE-ANCHORED 28 Dec: the long set is 1500 on every timeframe since the alternating Buy / Sell rule (owner's order, lib/ribbonCandles.ts LONG_SET_LIMIT); the venue answers a 1500 read in one call */
+  assert.ok(long!.candles.length > 900 && long!.venue === 'binance-futures'); assert.equal(LONG_SET_LIMIT, 1500);
   const again = await getClosedCandles({ coin: 'btc', tf: '15m', limit: 300, nowMs: now });
   assert.equal(to('fapi.binance.com').length, 2, 'a shorter reader after the long read asked the venue again');
   assert.deepEqual(again!.candles, long!.candles.slice(-299), 'the shorter reader does not hold the tail of the long series');   /* #3573: a read of 300 is 299 closed bars */
@@ -231,7 +231,7 @@ test('F3. the strategy track route hands the fire log the call as the Arena show
   assert.ok(r.includes("entry: typeof r.params.entry === 'number' ? r.params.entry : null,"), 'entry is not read from params.entry as a number');
   assert.ok(r.includes("stop: typeof r.params.inv === 'number' ? r.params.inv : null,"), 'stop is not the "wrong if" level (params.inv)');
   assert.ok(r.includes("target: typeof r.params.target === 'number' ? r.params.target : null,"), 'target is not read from params.target as a number');
-  assert.ok(r.includes('const wanted = candlesWanted(def, tfMs, Date.now());') && r.includes('getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted })'), 'the fire is judged on the shared set, asked for the strategy\'s wanted size (#3545)');
+  assert.ok(r.includes('const wanted = candlesWanted(def, tfMs, Date.now());') && r.includes('getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK })'), 'the fire is judged on the shared set, asked for the strategy\'s wanted size and the alternation lookback behind it (#3545; 28 Dec: the previous signal up to 500 candles back is needed)');
   assert.doesNotMatch(r, /fetchRibbonCandles\(/, 'the track route fetches its own series again');
   const sql = read('supabase/migrations/20261224b_alert_fires_source.sql');
   for (const t of ['lhq_alert_fires', 'lhq_dev_alert_fires']) assert.match(sql, new RegExp(`alter table ${t} add column if not exists source text, add column if not exists entry numeric, add column if not exists stop numeric, add column if not exists target numeric;`), `${t}: the four nullable columns`);

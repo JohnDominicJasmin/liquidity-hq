@@ -23,7 +23,7 @@ export interface VerdictInputs {
   /** The EMA ribbon for this coin and timeframe. `text` is the verdict in plain words; `locked` is the signal coin gate. */
   ema: { loading: boolean; error: boolean; locked: boolean; aboveCeiling: boolean; text: string | null; tone: VerdictTone };
   /** The selected strategy's call. `picked` false = "Let the read choose" or Custom. */
-  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; /** The read FAILED (not by design). Kept for the callers; the phone row says N/A for both now. */ failed?: boolean; side: 'long' | 'short' | 'wait' | null };
+  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; /** The read FAILED (not by design). Kept for the callers; the phone row says N/A for both now. */ failed?: boolean; side: 'long' | 'short' | 'wait' | null; /** on a wait, the signal that still stands (the call box's "Last signal"); its time is null when unknown */ last?: { dir: 'long' | 'short'; ts: number | null } | null; /** the reader's clock for that time */ timeText?: (ms: number) => string };
   confluence: VerdictEntry | null;
   timeframes: VerdictEntry | null;
 }
@@ -69,6 +69,9 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   else if (i.strategy.loading || i.strategy.side === null) st.text = loading;
   else if (i.strategy.side === 'long') { st.text = t('ARENA_LINE_LONG'); st.tone = 'bull'; }
   else if (i.strategy.side === 'short') { st.text = t('ARENA_LINE_SHORT'); st.tone = 'bear'; }
+  /* THE WAIT CARRIES ITS LAST SIGNAL (PM 2026-12-28): "Wait" beside "Trending short" read as a contradiction; with a signal that still stands the cell says
+     which and since when, in the reader's clock, so the two agree. With no time known it stays "Wait". */
+  else if (i.strategy.last && i.strategy.last.ts != null && i.strategy.timeText) { st.text = t(i.strategy.last.dir === 'long' ? 'ARENA_LINE_WAIT_LAST_BUY' : 'ARENA_LINE_WAIT_LAST_SELL', { time: i.strategy.timeText(i.strategy.last.ts) }); st.tone = 'neutral'; }
   else { st.text = t('ARENA_LINE_WAIT'); st.tone = 'neutral'; }
   return [ai, conf, ema, tf, st];
 }

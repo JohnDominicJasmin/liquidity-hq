@@ -24,7 +24,11 @@ export const MIN_TOUCHES = 2;       // a level the chart draws from at least thi
 export const MAX_LEVELS = 6;        // the chart draws at most 3 resistances and 3 supports
 const MERGE_PCT = 0.003;            // levels this close are one level (the chart's own cluster width)
 
-export function detectSrFlip(candles: readonly OHLCV[], _ctx: StrategyContext): StrategyResult {
+/* ITS OWN WINDOW WHEREVER IT RUNS (PM 2026-12-28, prerequisite of the alternation): the rule reads only its newest OWN_WINDOW candles, so every reader that
+   loaded at least that many (the page, the server's AUTO read, the fire log, the walk back) gets the same levels and the same call. */
+export const OWN_WINDOW = 300;
+export function detectSrFlip(allCandles: readonly OHLCV[], _ctx: StrategyContext): StrategyResult {
+  const candles = allCandles.length > OWN_WINDOW ? allCandles.slice(-OWN_WINDOW) : allCandles;
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   /* THE LEVEL THAT FLIPPED IS THE ONE THE CHART DREW AT THE BREAK (QA oracle AO2, #1263 box 18). The chart keeps only resistances ABOVE the price and supports BELOW it, so after a break and a retest the

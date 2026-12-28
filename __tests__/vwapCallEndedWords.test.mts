@@ -35,7 +35,9 @@ const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url)
 const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
 const BUY_ENDED = 'Buy ended: price closed back below VWAP.';
 const SELL_ENDED = 'Sell ended: price closed back above VWAP.';
-const GENERIC = 'No fresh VWAP cross. Needs 1h or finer, 6+ candles into the UTC day.';
+/* RE-ANCHORED 28 Dec (b28b9588f, "strategy texts say only what is true now"; PM's list B): the generic wait sentence no longer carries clauses that are not true at that moment. With six or more candles into the UTC day it is "No fresh VWAP cross."; before the sixth candle it adds the one clause that IS true then: "Needs 6+ candles into the UTC day." ("1h or finer" is gone: the strategy is only offered where the time frame fits). Written from those words. */
+const GENERIC = 'No fresh VWAP cross.';
+const GENERIC_EARLY = 'No fresh VWAP cross. Needs 6+ candles into the UTC day.';
 
 type Bar = { time: number; open: number; high: number; low: number; close: number; volume: number };
 const TF = 900_000, DAY = 86_400_000, DAY0 = Date.UTC(2026, 11, 24, 0, 0, 0), DAY1 = DAY0 + DAY;
@@ -66,7 +68,8 @@ const BUY_L = levelOf(BUY_DAY), SELL_L = levelOf(SELL_DAY);
 const words = (r: Result) => ({ verdict: r.verdict, text: card(r), endedBuy: r.params.endedBuy === true, endedSell: r.params.endedSell === true });
 const isBuyEnded = (r: Result) => { const w = words(r); assert.equal(w.verdict, 'wait'); assert.equal(w.text, BUY_ENDED); assert.ok(w.endedBuy && !w.endedSell); };
 const isSellEnded = (r: Result) => { const w = words(r); assert.equal(w.verdict, 'wait'); assert.equal(w.text, SELL_ENDED); assert.ok(w.endedSell && !w.endedBuy); };
-const isGeneric = (r: Result, why = '') => { const w = words(r); assert.equal(w.verdict, 'wait', why); assert.equal(w.text, GENERIC, `${why}: words where there should be none`); assert.ok(!w.endedBuy && !w.endedSell, why); };
+/** `candlesIntoDay`: how many candles of the UTC day the case has (fewer than 6 is the early-day sentence). */
+const isGeneric = (r: Result, why = '', candlesIntoDay = 99) => { const w = words(r); assert.equal(w.verdict, 'wait', why); assert.equal(w.text, candlesIntoDay < 6 ? GENERIC_EARLY : GENERIC, `${why}: words where there should be none`); assert.ok(!w.endedBuy && !w.endedSell, why); };
 
 test('W1. BUY ended: the next candle closes below the call\'s level: WAIT with "Buy ended: price closed back below VWAP.", the line still drawn, no marker, no level', () => {
   const r = runDays(day0([...BUY_DAY, 100]));
@@ -113,7 +116,7 @@ test('W4. a newer call replaces them; the most recent signal decides; a newer ca
 test('W5. no call before, no words: no signal, short runs, the first six candles, a close under that is not a signal', () => {
   isGeneric(runDays(day0([100, 99, 101, 98, 102, 97, 103, 96, 104, 95])), 'a day that crosses without a run of three');
   isGeneric(runDays(day0([100, 101, 102, 103, 104, 105, 106, 107])), 'a day above the VWAP all day');
-  isGeneric(runDays(day0([110, 108, 106, 104, 103])), 'the first five candles');
+  isGeneric(runDays(day0([110, 108, 106, 104, 103])), 'the first five candles', 5);
   /* the first six candles: the strategy waits for its sixth candle; whatever the candles did, no words */
   isGeneric(runDays(day0([110, 108, 106, 104, 103, 102])), 'six candles, no reclaim yet');
   /* a close below the VWAP after only two closes above is no signal, so nothing to end */
@@ -135,7 +138,7 @@ test('W7. the UTC day ends them: the next day shows no words, whatever ended the
   const evening = [...BUY_DAY, ...Array.from({ length: 80 }, () => 100)];
   isBuyEnded(runDays(day0(evening)));
   const next = (closes: number[]) => detectVwapReclaim([...prev, ...day0(evening), ...dayOf(DAY1, closes)], ctx);
-  for (const n of [1, 3, 5, 6, 7, 9]) isGeneric(next(Array.from({ length: n }, (_, i) => 100 + (i % 2))), `next day, ${n} candles`);
+  for (const n of [1, 3, 5, 6, 7, 9]) isGeneric(next(Array.from({ length: n }, (_, i) => 100 + (i % 2))), `next day, ${n} candles`, n);
   /* the next day's own ended call says its own words */
   const own = [110, 108, 106, 104, 103, 102, 125, 100];
   isBuyEnded(next(own)); isSellEnded(detectVwapReclaim([...prev, ...day0(evening), ...dayOf(DAY1, [110, 112, 114, 116, 117, 118, 95, 130])], ctx));

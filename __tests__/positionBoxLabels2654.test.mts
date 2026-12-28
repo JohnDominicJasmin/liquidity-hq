@@ -15,7 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, BOX_TEXT_H } from '../lib/boxLabelPlacement.ts';
+import { placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, BOX_TEXT_H, BOX_GLYPH_H } from '../lib/boxLabelPlacement.ts';
 
 const SRC = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -32,11 +32,15 @@ function compile(mutate?: (s: string) => string): Overlay {
   const a = SRC.indexOf("name: 'positionBox', totalStep: 3,"); assert.ok(a > 0, 'CONTROL: the positionBox overlay was not found');
   const c = SRC.indexOf('createPointFigures:', a), r = SRC.indexOf('return out;', c), end = SRC.indexOf('\n          },', r);
   assert.ok(c > a && r > c && end > r, 'CONTROL: the end of the positionBox function was not found');
-  let fn = SRC.slice(c + 'createPointFigures:'.length, end + '\n          }'.length);
-  if (mutate) { const m = mutate(fn); assert.notEqual(m, fn, 'CONTROL: the mutation changed nothing'); fn = m; }
-  const js = ts.transpileModule(`const f = ${fn};`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  const fn = SRC.slice(c + 'createPointFigures:'.length, end + '\n          }'.length);
+  /* 00dda2159 (28 Dec): the box's labels are placed by positionBoxLayout, one function above the overlay (the line names read the same answer); it is cut out as well and the overlay is handed it. The mutation (P8) is applied to the layout source, where the 14 px rule now lives. */
+  const lStart = SRC.indexOf('const positionBoxLayout = ('), lEnd = SRC.indexOf("/* the drawn boxes of the strategy trade box's labels", lStart);
+  assert.ok(lStart > 0 && lEnd > lStart, 'CONTROL: positionBoxLayout was not found'); assert.ok(lStart < a, 'CONTROL: positionBoxLayout sits ahead of the overlay');
+  let layout = SRC.slice(lStart, lEnd);
+  if (mutate) { const m = mutate(layout); assert.notEqual(m, layout, 'CONTROL: the mutation changed nothing'); layout = m; }
+  const js = ts.transpileModule(`${layout}\nconst f = ${fn};`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   /* #3539: the box asks lib/boxLabelPlacement.ts where its Entry and R:R text go; the REAL function is handed to the cut-out overlay */
-  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'BOX_LABEL_APART_PX', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'srTagPricesRef', 'chartRef', 'srTagsOf', 'groundTextStyle', 'BOX_HALF_H', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, { current: [] }, { current: null }, () => [], () => ({ backgroundColor: 'var(--bg)', borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X }), 5) as Overlay;   /* #3560: groundTextStyle() and BOX_HALF_H as the component reads them */
+  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'BOX_LABEL_APART_PX', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'srTagPricesRef', 'chartRef', 'srTagsOf', 'groundTextStyle', 'BOX_HALF_H', 'BOX_GLYPH_H', 'srTagBoxes', 'textW', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, { current: [] }, { current: null }, () => [], () => ({ backgroundColor: 'var(--bg)', borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X }), 5, BOX_GLYPH_H, () => [], (text: string, size: number) => text.length * size * 0.6) as Overlay;   /* #3560: groundTextStyle() and BOX_HALF_H as the component reads them */
 }
 const real = compile();
 

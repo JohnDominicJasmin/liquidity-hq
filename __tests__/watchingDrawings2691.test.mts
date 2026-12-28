@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fvgFixture } from '../qa/fixtures/strategyFixtures.ts';
 import { STRATEGIES } from '../lib/strategies/index.ts';
 import { watchedDrawing, withWatchedDrawing } from '../lib/strategies/chartDrawings.ts';
-import { findChannel } from '../lib/strategies/channel.ts';
 import { RANGE_BARS } from '../lib/strategies/rangeBounce.ts';
 import type { OHLCV } from '../lib/strategyCore.ts';
 
@@ -22,22 +21,7 @@ const ramp = (n: number): OHLCV[] => Array.from({ length: n }, (_, i) => ({ time
 const def = (id: string) => STRATEGIES.find((s) => s.id === id)!;
 const WAIT = { verdict: 'wait', params: {} } as never;
 
-test('W1. channel with none found: the swing highs and lows are drawn per side (labelled, watch role, last four); nothing when there are no pivots; a found channel is left alone', () => {
-  let tested = 0, bothSides = 0;
-  for (let seed = 1; seed <= 60 && tested < 5; seed++) {
-    const c = walk(120, seed); if (findChannel(c, '4h')) continue;
-    const o = watchedDrawing('channel', c, ctx); if (!o) continue; const lines = o.lines, levels = o.levels;
-    assert.ok(lines.length + levels.length >= 1, `seed ${seed}: a selected channel with no channel drew nothing`); tested++;
-    for (const l of lines) { assert.equal(l.role, 'watch'); assert.ok(l.points.length >= 2 && l.points.length <= 4, `a side joins the last 4 pivots at most (${l.points.length})`); assert.ok(l.labelKey === 'STRAT_OV_SWING_HIGH' || l.labelKey === 'STRAT_OV_SWING_LOW'); assert.ok(l.points.every((p, i, a) => i === 0 || p.ts >= a[i - 1].ts), 'points run oldest to newest'); }
-    for (const v of levels) assert.ok(v.labelKey === 'STRAT_OV_SWING_HIGH' || v.labelKey === 'STRAT_OV_SWING_LOW');
-    const hi = lines.filter((l) => l.labelKey === 'STRAT_OV_SWING_HIGH').length, lo = lines.filter((l) => l.labelKey === 'STRAT_OV_SWING_LOW').length; assert.ok(hi <= 1 && lo <= 1, 'one line per side'); if (hi === 1 && lo === 1) bothSides++;
-  }
-  assert.ok(tested >= 3, `CONTROL: only ${tested} channel-less walks were found to test`); assert.ok(bothSides >= 1, 'a swing-high line AND a swing-low line must both appear on at least one channel-less walk');
-  /* ONE pivot on a side is a LEVEL, not a one-point line: a single mountain has one swing high and no swing low pivots */
-  const mountain: OHLCV[] = Array.from({ length: 60 }, (_, i) => { const p = 100 + (i < 30 ? i : 60 - i); return { time: 1_760_000_000_000 + i * 14_400_000, open: p, high: p + 0.5, low: p - 0.5, close: p, volume: 1 }; });
-  const m = watchedDrawing('channel', mountain, ctx); assert.ok(m, 'the mountain must draw its one swing high'); { assert.equal(m.lines.filter((l) => l.labelKey === 'STRAT_OV_SWING_HIGH').length, 0, 'one pivot is not a line'); assert.ok(m.levels.some((l) => l.labelKey === 'STRAT_OV_SWING_HIGH'), 'one swing high is drawn as a level'); }
-  const rampOut = watchedDrawing('channel', ramp(120), ctx); assert.ok(!rampOut || (rampOut.lines.length === 0 && rampOut.levels.length === 0), 'a straight ramp has no pivots: nothing to draw');
-});
+/* W1 (channel with no channel found: the latest swings as levels) went with the strategy (28 Dec, owner's decision via PM: Channel breakout is removed). */
 test('W2. range_bounce with no range: the high and low of the last 30 candles before the newest, labelled; a real range keeps its own edges', () => {
   const c = ramp(90), o = watchedDrawing('range_bounce', c, ctx)!; assert.ok(o, 'a drawing is expected'); assert.equal(o.levels.length, 2, 'two levels'); const win = c.slice(0, -1).slice(-RANGE_BARS);
   const hi = o.levels.find((l) => l.labelKey === 'STRAT_OV_LAST30_HIGH')!, lo = o.levels.find((l) => l.labelKey === 'STRAT_OV_LAST30_LOW')!; assert.ok(hi && lo, 'both labels'); assert.equal(hi.price, Math.max(...win.map((x) => x.high)), 'the high of the 30 candles BEFORE the newest'); assert.equal(lo.price, Math.min(...win.map((x) => x.low)));

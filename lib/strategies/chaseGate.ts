@@ -1,5 +1,6 @@
 import type { LabelKey } from '../labelKeys.ts';
 import { CHASE_LIMIT_ATR, chaseMoveAtr } from '../chaseGuard.ts';
+import { atrArr } from '../strategyCore.ts';
 import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 
 /* NO CHASED SIGNAL, FOR EVERY STRATEGY (owner via PM, 2026-12-26; the check is lib/chaseGuard.ts). Wrapped around each detector in the registry
@@ -17,13 +18,40 @@ import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } fro
    A move exactly AT the limit is kept: only a move above it counts as chased. */
 export const STRATEGY_CHASE_LIMIT: Readonly<Record<string, number>> = { liq_sweep_mss: 4, bb_squeeze: 4, ny_open_breakout: 4 };
 
+/** Strategies whose own rule limits the distance from the line it trades, so the 12-candle chase limit does not apply to them (owner's yes 2026-12-28). */
+export const NO_CHASE_GATE: ReadonlySet<string> = new Set(['ema_stack', 'ema_cross', 'sr_flip', 'fvg'])   // cvd_absorption keeps today's rule and its chase gate (PM 2026-12-28, after the 2026 table);
+
+/* NO CHASING, MEASURED FROM THE LINE A STRATEGY TRADES (owner's yes 2026-12-28, PM's build order rules 5 and 6): a Support / resistance flip or Fair value gap
+   call is skipped when its signal candle closed more than LINE_LIMIT_ATR ATR(14) (Wilder, at the signal candle) beyond that line: the flipped level; the
+   gap's near edge (its top for a Buy, its bottom for a Sell). Exactly at the limit is kept. */
+export const LINE_LIMIT_ATR = 1;
+const TRADED_LINE: Readonly<Record<string, (p: StrategyResult['params'], dir: 'long' | 'short') => number | null>> = {
+  sr_flip: p => (typeof p.level === 'number' ? p.level : null),
+  fvg: (p, dir) => { const v = dir === 'long' ? p.gapHi : p.gapLo; return typeof v === 'number' ? v : null; },
+};
+
+/** True when the call's signal candle closed more than LINE_LIMIT_ATR ATR beyond the line its strategy trades (only for the strategies in TRADED_LINE). */
+function beyondTradedLine(id: string, r: StrategyResult, candles: readonly import('../strategyCore.ts').OHLCV[]): boolean {
+  const lineOf = TRADED_LINE[id];
+  if (!lineOf || r.signalTimestamp == null || !r.signalDir) return false;
+  const line = lineOf(r.params, r.signalDir);
+  if (line == null || !Number.isFinite(line)) return false;
+  let i = candles.length - 1;
+  while (i >= 0 && candles[i].time > r.signalTimestamp) i--;
+  if (i < 0 || candles[i].time !== r.signalTimestamp) return false;
+  const a = atrArr(candles.slice(0, i + 1) as import('../strategyCore.ts').OHLCV[], 14)[i];
+  if (!(a > 0)) return false;
+  const d = r.signalDir === 'long' ? 1 : -1;
+  return d * (candles[i].close - line) > LINE_LIMIT_ATR * a;
+}
+
 export function strategyChaseLimit(id: string): number {
   return STRATEGY_CHASE_LIMIT[id] ?? CHASE_LIMIT_ATR;
 }
 
 const TRADE_LEVELS: ReadonlySet<string> = new Set(['STRAT_OV_ENTRY', 'STRAT_OV_STOP', 'STRAT_OV_TARGET']);
 
-function waitOverlay(o: StrategyOverlay | undefined): StrategyOverlay | undefined {
+export function waitOverlay(o: StrategyOverlay | undefined): StrategyOverlay | undefined {
   if (!o) return undefined;
   return { ...o, marker: null, levels: o.levels.filter(l => l.role !== 'invalid' && !TRADE_LEVELS.has(l.labelKey)) };
 }
@@ -34,7 +62,11 @@ export function chaseChecked(def: Pick<StrategyDef, 'id'>, r: StrategyResult, ca
     let i = candles.length - 1;
     while (i >= 0 && candles[i].time > ts) i--;
     if (i < 0 || candles[i].time !== ts) return false;
+    /* THE NEW RULES CARRY THEIR OWN DISTANCE LIMIT (owner's yes 2026-12-28, PM's build order): a strategy in NO_CHASE_GATE is not measured from the
+       12-candle extreme at all; its rule already limits how far the close may be from the line it trades. */
+    if (NO_CHASE_GATE.has(def.id)) return false;
     const move = chaseMoveAtr(candles, i, dir);
+    /* Row 239's LATE rule (lib/chaseGuard.ts isLateMove) is OFF for every strategy until PM switches it on. */
     return move != null && move > strategyChaseLimit(def.id);
   };
   /* A CALL THAT "ENDED" WAS A CALL (VWAP reclaim's "Buy ended", which names its signal candle in `endedAt`): when that call was a skipped one, the reader never
@@ -47,15 +79,32 @@ export function chaseChecked(def: Pick<StrategyDef, 'id'>, r: StrategyResult, ca
     }
     return r;
   }
-  if (r.signalTimestamp == null || !r.signalDir || !chasedAt(r.signalTimestamp, r.signalDir)) return r;
+  if (r.signalTimestamp == null || !r.signalDir) return r;
   /* The detector's own newest call is the skipped one, and it is answered as a wait: an older signal never comes back in its place. */
-  return { ...WAIT, params: { ...r.params, chased: true }, overlay: waitOverlay(r.overlay) };
+  if (chasedAt(r.signalTimestamp, r.signalDir) || beyondTradedLine(def.id, r, candles)) return { ...WAIT, params: { ...r.params, chased: true }, overlay: waitOverlay(r.overlay) };
+  /* NO CALL WITH ITS STOP ON THE ENTRY (row 240, PM 2026-12-28): when the signal candle closes exactly at the level that would end the trade (it closed at its own
+     low for a Buy, high for a Sell, and that extreme is the stop), or beyond it, there is no trade to give. Answered as a wait with its own reason, the same way
+     as a chased call, on the page and on the server alike. */
+  if (stopAtEntry(r, candles)) return { ...WAIT, params: { ...r.params, stopAtEntry: true }, overlay: waitOverlay(r.overlay) };
+  return r;
+}
+
+/** True when the call's stop sits at or past its entry: the entry the box uses (params.entry, else the signal candle's close), the stop params.stop, else params.inv. */
+function stopAtEntry(r: StrategyResult, candles: readonly import('../strategyCore.ts').OHLCV[]): boolean {
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  const stop = num(r.params.stop) ?? num(r.params.inv);
+  if (stop == null || r.signalTimestamp == null) return false;
+  let i = candles.length - 1;
+  while (i >= 0 && candles[i].time > r.signalTimestamp) i--;
+  const entry = num(r.params.entry) ?? (i >= 0 && candles[i].time === r.signalTimestamp ? candles[i].close : null);
+  if (entry == null) return false;
+  return r.signalDir === 'long' ? stop >= entry : stop <= entry;
 }
 
 export function withChaseGuard(def: StrategyDef): StrategyDef {
   return {
     ...def,
-    reasonKeyFor: (r): LabelKey | null => (r.params.chased === true ? 'STRAT_WAIT_CHASED' : def.reasonKeyFor?.(r) ?? null),
+    reasonKeyFor: (r, lastDir): LabelKey | null => (r.params.repeat === true ? 'STRAT_WAIT_REPEAT' : r.params.chased === true ? 'STRAT_WAIT_CHASED' : r.params.stopAtEntry === true ? 'STRAT_WAIT_STOP_AT_ENTRY' : def.reasonKeyFor?.(r, lastDir) ?? null),
     detect(candles, ctx) {
       return chaseChecked(def, def.detect(candles, ctx), candles);
     },

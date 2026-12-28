@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS, type StrategyCondition } from '@/lib/useEMAStrategy';
-import { CoinId } from '@/lib/marketStore';
-import { currencyPrefix } from '@/lib/coins';
+import { CoinId, useMarket } from '@/lib/marketStore';
+import { arenaPriceUnit, currencyPrefix } from '@/lib/coins';
 import { ROUND_TRIP_COST_PCT, TAKER_FEE_PCT, SLIPPAGE_PCT } from '@/lib/backtestEngine';
 import { SkeletonBar } from '@/components/Skeleton';
 import { activatable } from '@/lib/activatable';
@@ -151,6 +151,9 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   /* A SKELETON THAT NEVER ENDS IS NOT A STATE (PM audit 2026-11-17: the card sat on its skeleton when the candle feed failed or hung). After 20 s of loading for the same coin and timeframe the badge says Unavailable; a signal
      arriving later replaces it. Hooks sit above the early returns below. */
   const [loadingTooLong, setLoadingTooLong] = useState(false);
+  /* Row 241 C3: the live price and the Entry's shown state (the rule is below, where the setup is known). Hooks sit above the early returns. */
+  const { store } = useMarket();
+  const [entryShown, setEntryShown] = useState(true);
   useEffect(() => {
     setLoadingTooLong(false);
     if (!signal.loading) return;
@@ -174,6 +177,17 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   }
   const v   = signal.verdict;
   const isSetup = v === 'LONG_SETUP' || v === 'SHORT_SETUP';
+  /* THE ENTRY ONLY WHILE THE PRICE IS IN THE ZONE (row 241 C3, PM 2026-12-28). The setup is judged on the last closed candle; the live price usually leaves the
+     zone between the 9 and 20 EMA before the next close. The Entry goes once the live price is more than 0.1 ATR outside the zone, and comes back only when the
+     price is back inside it, so it does not flicker at the edge. No timer: the page and a reload agree. */
+  /* The store's price is per token; the ribbon's EMAs are in the Arena's unit (x1000 for 1000PEPE and its kin, lib/coins.ts arenaPriceUnit), as on the page. */
+  const livePx = coin && store.coins[coin]?.price != null ? store.coins[coin]!.price * arenaPriceUnit(coin) : null;
+  const zoneLo = signal.ema9_4h != null && signal.ema20_4h != null ? Math.min(signal.ema9_4h, signal.ema20_4h) : null;
+  const zoneHi = signal.ema9_4h != null && signal.ema20_4h != null ? Math.max(signal.ema9_4h, signal.ema20_4h) : null;
+  const entryShownNext = !isSetup || livePx == null || zoneLo == null || zoneHi == null ? true
+    : entryShown ? !(livePx < zoneLo - 0.1 * (signal.atrLast ?? 0) || livePx > zoneHi + 0.1 * (signal.atrLast ?? 0))
+    : livePx >= zoneLo && livePx <= zoneHi;
+  if (entryShownNext !== entryShown) setEntryShown(entryShownNext);   // derived state, adjusted during render (no effect)
   // Downgrade the badge instead of the entry itself - testing showed that filtering
   // entry timing (a Choppiness Index gate, a range-position gate) doesn't fix a
   // genuinely weak track record, because a real EMA50 breakout confirmation is always
@@ -393,10 +407,12 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)' }}>
             {t('EMA_SIGNAL_SL_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.sl)}` })}
           </span>
-          <span style={{ fontSize: '0.6875rem', color: 'var(--txt-dim)' }}>·</span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
-            {t('EMA_SIGNAL_ENTRY_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.ema20_4h)}` })}
-          </span>
+          {entryShownNext && <>
+            <span style={{ fontSize: '0.6875rem', color: 'var(--txt-dim)' }}>·</span>
+            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+              {t('EMA_SIGNAL_ENTRY_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.ema20_4h)}` })}
+            </span>
+          </>}
           <span style={{ fontSize: '0.6875rem', color: 'var(--txt-dim)' }}>·</span>
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)' }}>
             {t('EMA_SIGNAL_TP_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.tp)}` })}
