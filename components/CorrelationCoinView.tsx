@@ -250,7 +250,7 @@ export default function CorrelationCoinView() {
           {state === 'few' && <div className={styles.state}><p><b>{t('CORR_FEW_TITLE', { coin: n })}</b> {t('CORR_FEW_BODY', { n: list.length, m: COINS.length - 1 })}</p></div>}
         </section>
 
-        {marketShown && pairs.length > 0 && <section className={styles.right}>
+        {marketShown && corr.size > 0 && <section className={styles.right}>
           <details className={styles.box} open={gridOpen} onToggle={e => { if (!wide) setGridOpen((e.currentTarget as HTMLDetailsElement).open); }}>
             <summary tabIndex={wide ? -1 : 0}>{t('CORR_GRID_TITLE')}</summary>
             <div>
@@ -260,12 +260,13 @@ export default function CorrelationCoinView() {
               </p>
             </div>
           </details>
-          <details className={styles.box} open={pairsOpen} onToggle={e => { if (!wide) setPairsOpen((e.currentTarget as HTMLDetailsElement).open); }}>
+          {/* no pair above zero: the box is left out, heading included */}
+          {pairs.length > 0 && <details className={styles.box} open={pairsOpen} onToggle={e => { if (!wide) setPairsOpen((e.currentTarget as HTMLDetailsElement).open); }}>
             <summary tabIndex={wide ? -1 : 0}>{t('CORR_PAIRS_TITLE')}</summary>
             <div className={styles.pairs}>
               {pairs.slice(0, 5).map(p => row({ key: `${p.a}|${p.b}`, name: t('CORR_PAIR_NAME', { a: label(p.a), b: label(p.b) }), r: p.r, onPick: () => pick(p.a), aria: t('CORR_ROW_ARIA', { name: t('CORR_PAIR_NAME', { a: label(p.a), b: label(p.b) }), value: fmt(p.r), coin: label(p.a) }) }))}
             </div>
-          </details>
+          </details>}
         </section>}
       </div>
       {readAt != null && !allFailed && state !== 'loading' && <p className={styles.note}>
