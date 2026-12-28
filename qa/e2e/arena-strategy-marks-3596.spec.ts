@@ -40,7 +40,10 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: all 1
   const { ctx, page } = await open(browser, w, h); const problems: string[] = []; const rows: string[] = [];
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(9000);
-    const base = (await snap(page))!; expect(base, 'no QA chart seam (the build is not a dev build)').not.toBeNull();
+    let base = (await snap(page))!; expect(base, 'no QA chart seam (the build is not a dev build)').not.toBeNull();
+    /* THE BASELINE WAITS FOR THE RIBBON'S MARKS (a 1280 run read 0 at 9 s and 14 after the walk): poll up to 45 s more and print when they came, so a slow first draw is a measured number, not a flake */
+    const t0 = Date.now(); while (ribbonMarks(base) === 0 && Date.now() - t0 < 45_000) { await page.waitForTimeout(1500); base = (await snap(page))!; }
+    console.log(`[S] ${w} the ribbon's marks were on the chart ${ribbonMarks(base) > 0 ? `${9 + Math.round((Date.now() - t0) / 1000)} s after the page opened` : 'NEVER within 54 s'}`);
     const ribbon0 = ribbonMarks(base); console.log(`[S] ${w} baseline (no strategy picked): ribbon marks ${ribbon0}, strategy ${base.strategy}`);
     const enabled = new Set(await enabledStrategyIds(page)); console.log(`[S] ${w} enabled strategies: ${[...enabled].join(',')}`);
     const order = [...IDS, ...[...IDS].reverse()];
