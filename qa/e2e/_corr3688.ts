@@ -27,20 +27,23 @@ export function negativeRows(symbol: string, ms: number, limit: number, nowMs: n
   return out;
 }
 
-/* ---- real candles, read by the test process; a small cache so thirty tests read each series once ---- */
-const cache = new Map<string, Row[] | null>(); export const realStats = { real: 0, walk: 0, failed: [] as string[] };
+/* ---- real candles, read by the test process; a small cache so thirty tests read each series once ----
+ * ONLY the two public sources a GitHub runner can reach (QA probe, run 52270927990): Binance SPOT through data-api.binance.vision, then OKX (www.okx.com). Bybit answers 403 and Binance api/fapi 451 from a runner and the workflow's interceptor stubs them, so no series is ever taken from them.
+ * A coin with no series from either is NOT filled with made-up prices in a real picture: it is answered 503 (the page shows it as missing), and the source of every coin is recorded in realStats.source. */
+const cache = new Map<string, Row[] | null>(); export const realStats = { real: 0, walk: 0, failed: [] as string[], source: new Map<string, string>() };
 async function getJson(url: string): Promise<unknown | null> { try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) return null; return await r.json(); } catch { return null; } }
-const bybitIv = (iv: string) => (iv === '1h' || iv === '60' ? '60' : '240'), binIv = (iv: string) => (iv === '60' || iv === '1h' ? '1h' : '4h');
-async function realRows(source: string, symbol: string, interval: string, limit: number): Promise<Row[] | null> {
-  const key = `${source}|${symbol}|${interval}|${limit}`; if (cache.has(key)) return cache.get(key)!;
-  const ms = IVMS[interval]; const fromBin = (j: unknown): Row[] | null => (Array.isArray(j) && j.length > 5 ? (j as unknown[][]).map((k) => [Number(k[0]), String(k[1]), String(k[2]), String(k[3]), String(k[4]), String(k[5]), Number(k[0]) + ms - 1] as Row) : null);
-  const fromBy = (j: unknown): Row[] | null => { const l = (j as { result?: { list?: string[][] } } | null)?.result?.list; return Array.isArray(l) && l.length > 5 ? l.slice().reverse().map((k) => [Number(k[0]), k[1], k[2], k[3], k[4], k[5], Number(k[0]) + ms - 1] as Row) : null; };
-  const stripped = symbol.replace(/^1000/, '');
-  const tries: Array<() => Promise<Row[] | null>> = source === 'bybit'
-    ? [async () => fromBy(await getJson(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${symbol}&interval=${bybitIv(interval)}&limit=${limit}`)), async () => fromBin(await getJson(`https://data-api.binance.vision/api/v3/klines?symbol=${stripped}&interval=${binIv(interval)}&limit=${limit}`))]
-    : [async () => fromBin(await getJson(`https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${binIv(interval)}&limit=${limit}`)), async () => fromBin(await getJson(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${binIv(interval)}&limit=${limit}`)), async () => fromBin(await getJson(`https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${binIv(interval)}&limit=${limit}`)), async () => fromBy(await getJson(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${symbol}&interval=${bybitIv(interval)}&limit=${limit}`))];
-  for (const t of tries) { const rows = await t(); if (rows) { cache.set(key, rows); return rows; } }
-  cache.set(key, null); return null;
+const binIv = (iv: string) => (iv === '60' || iv === '1h' ? '1h' : '4h'), okxIv = (iv: string) => (iv === '60' || iv === '1h' ? '1H' : '4H');
+async function realRows(symbol: string, interval: string, limit: number): Promise<Row[] | null> {
+  const key = `${symbol}|${interval}|${limit}`; if (cache.has(key)) return cache.get(key)!;
+  const ms = IVMS[interval]; const stripped = symbol.replace(/^1000/, '');
+  const fromBin = (j: unknown): Row[] | null => (Array.isArray(j) && j.length > 5 ? (j as unknown[][]).map((k) => [Number(k[0]), String(k[1]), String(k[2]), String(k[3]), String(k[4]), String(k[5]), Number(k[0]) + ms - 1] as Row) : null);
+  const fromOkx = (j: unknown): Row[] | null => { const l = (j as { data?: string[][] } | null)?.data; return Array.isArray(l) && l.length > 5 ? l.slice().reverse().map((k) => [Number(k[0]), k[1], k[2], k[3], k[4], k[5], Number(k[0]) + ms - 1] as Row) : null; };
+  const tries: Array<[string, () => Promise<Row[] | null>]> = [
+    ['binance spot', async () => fromBin(await getJson(`https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${binIv(interval)}&limit=${limit}`))],
+    ['okx', async () => fromOkx(await getJson(`https://www.okx.com/api/v5/market/candles?instId=${stripped.replace(/USDT$/, '')}-USDT&bar=${okxIv(interval)}&limit=${Math.min(limit, 300)}`))],
+  ];
+  for (const [name, t] of tries) { const rows = await t(); if (rows) { cache.set(key, rows); realStats.source.set(symbol, name); return rows; } }
+  cache.set(key, null); realStats.source.set(symbol, 'none'); return null;
 }
 
 /** Installs the klines route for one state and one kind of series. Returns what it served (symbols asked, how many real). */
@@ -52,7 +55,7 @@ export async function installCorrelationPrices(page: Page, state: State, mode: M
     if (state === 'failed' || (state === 'missing' && symbol === 'BTCUSDT') || ((state === 'few' || mode === 'negative') && !FEW_OK.has(symbol))) return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Upstream unavailable' }) });
     if (state === 'loading') { answered++; if (answered > 24) return new Promise<void>(() => undefined); }   // the first 24 reads answer, the rest never do
     let rows: Row[] | null = null;
-    if (mode === 'real') { rows = await realRows(source, symbol, interval, limit); if (rows) realStats.real++; else { realStats.walk++; realStats.failed.push(symbol); rows = walkRows(symbol, ms, limit, Date.now()); } }
+    if (mode === 'real') { rows = await realRows(symbol, interval, limit); if (rows) realStats.real++; else { realStats.failed.push(symbol); return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'no real series for this coin from a source a runner can reach' }) }); } }
     else rows = mode === 'negative' ? negativeRows(symbol, ms, limit, Date.now()) : walkRows(symbol, ms, limit, Date.now());
     if (source === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol, list: rows.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
     else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
