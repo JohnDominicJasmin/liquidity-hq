@@ -73,6 +73,7 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
+import { ownChips, pickStrategyChips, touchChips, type StrategyChips } from '@/lib/strategyChips';
 import { resetOutOfRangeParams } from '@/lib/strategyParamRange';
 import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
@@ -557,6 +558,8 @@ function ArenaContent() {
   /* ARENA STRATEGY (owner decision 2026-11-14, option A: ONE strategy menu). The saved strategy id lives here next to the chips: the Strategy set menu writes BOTH in one save, and touching a chip by hand
      leaves the strategy (the menu then shows Custom). Persisted on the user's own action only, never echoed by the seed. */
   const [arenaStrategy, setArenaStrategyState] = useState<string | null>(null);
+  /* Row 243: the chips the picked strategy switched on (and on Free the chip it replaced), so a strategy change or Custom takes exactly those back (lib/strategyChips.ts). */
+  const [strategyChips, setStrategyChips] = useState<StrategyChips | null>(null);
   /* THE PLAN IS STILL BEING READ (signed in, auth or entitlements loading). Until it is known (loading, or unknown after a failed read), chip taps and strategy picks are NO-OPS: they used to run the FREE branch (swap to one chip, or one chip added) and then SAVE the result, so a paying Pro user who tapped before the plan arrived (2.4-5 s after load, longer on a phone) had a saved multi-indicator selection cut to one. Nothing computed under an unknown plan is applied or persisted. The panel shows the same state (chips disabled, 'Checking your plan…'). */
   /* 'unknown' (every retry of the plan read failed) counts as unsettled too: it is not a confirmed Free account, so no destructive op and no save; the panel already shows its unknown-plan card with Retry in that state. Only a CONFIRMED 'not_entitled' runs the Free swap. */
   const planUnsettled = !!user && (authLoading || entitlementsLoading || entitlementStatus === 'unknown');
@@ -575,8 +578,11 @@ function ArenaContent() {
     // user's actual saved one (#1347 item 2, the data-loss finding).
     if (settingsLoadStatus !== 'ready') return;
     setStrategySelection(next);
-    update({ strategy_selection: next as string[] });
-  }, [update, settingsLoadStatus, planUnsettled]);
+    /* Row 243: a chip touched while a strategy is picked becomes the customer's; saved in the same write. */
+    const rec = arenaStrategy !== null ? touchChips(strategyChips, strategySelection, next) : strategyChips;
+    if (rec !== strategyChips) { setStrategyChips(rec); update({ strategy_selection: next as string[], strategy_chips: rec }); }
+    else update({ strategy_selection: next as string[] });
+  }, [update, settingsLoadStatus, planUnsettled, arenaStrategy, strategyChips, strategySelection]);
   /* The Strategy set menu (PM rules, #2358): picking a strategy never removes the user's chips: a strategy with no drawable chip leaves the chip row as it was, one that reads a chip ADDS it to the
      existing chips (no-op if already on; a Free account, limited to one chip, swaps it in as a tap would). 'Let the read choose' and 'Custom' clear the saved strategy (the call box goes) and leave
      the chips alone. Touching a chip while a strategy is picked keeps the strategy. One request per change. */
@@ -584,22 +590,33 @@ function ArenaContent() {
     if (settingsLoadStatus !== 'ready' || planUnsettled) return;
     /* 'Let the read choose' clears the strategy AND the chips (the AI picks), in one save: with chips left on the menu derived 'Custom' and snapped back. 'Custom' clears only the strategy and keeps the chips. */
     if (id === AUTO_SET_ID) {
-      if (arenaStrategy === null && strategySelection.length === 0) return;
+      if (arenaStrategy === null && strategySelection.length === 0 && strategyChips === null) return;
       setArenaStrategyState(null);
       setStrategySelection([]);
-      update({ arena_strategy: null, strategy_selection: [] });
+      setStrategyChips(null);
+      update({ arena_strategy: null, strategy_selection: [], strategy_chips: null });
       return;
     }
-    if (id === CUSTOM_SET_ID) { if (arenaStrategy !== null) { setArenaStrategyState(null); update({ arena_strategy: null }); } return; }
+    /* ROW 243 (PM 2026-12-28): the chips the previous strategy switched on go off, and a Free customer's own chip it replaced comes back, before anything else. */
+    const own = ownChips(strategySelection, strategyChips);
+    const sameChips = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((c, i) => c === b[i]);
+    if (id === CUSTOM_SET_ID) {
+      if (arenaStrategy === null && strategyChips === null) return;
+      setArenaStrategyState(null);
+      setStrategyChips(null);
+      if (!sameChips(own, strategySelection)) setStrategySelection(own);
+      update({ arena_strategy: null, strategy_chips: null, ...(sameChips(own, strategySelection) ? {} : { strategy_selection: own }) });
+      return;
+    }
     const def = findStrategy(id);
     if (!def) return;
-    const add = selectableIds(def.chips).filter(c => !strategySelection.includes(c));
-    if (add.length === 0) { setArenaStrategyState(def.id); update({ arena_strategy: def.id }); return; }
-    const chips = entitlementStatus === 'entitled' ? [...strategySelection, ...add] : (strategySelection.length === 0 ? add.slice(0, 1) : [add[0]]);
+    /* A strategy that reads a chip ADDS it (a Free account, limited to one chip, swaps it in as a tap would); the record says which, for the next change. */
+    const { selection, rec } = pickStrategyChips(own, selectableIds(def.chips), entitlementStatus !== 'entitled');
     setArenaStrategyState(def.id);
-    setStrategySelection(chips);
-    update({ arena_strategy: def.id, strategy_selection: chips as string[] });
-  }, [update, settingsLoadStatus, arenaStrategy, strategySelection, entitlementStatus, planUnsettled]);
+    setStrategyChips(rec);
+    if (!sameChips(selection, strategySelection)) setStrategySelection(selection);
+    update({ arena_strategy: def.id, strategy_chips: rec, ...(sameChips(selection, strategySelection) ? {} : { strategy_selection: selection }) });
+  }, [update, settingsLoadStatus, arenaStrategy, strategySelection, strategyChips, entitlementStatus, planUnsettled]);
   const handleStrategyParamsChange = useCallback((next: Record<string, Record<string, string | number | boolean>>) => {
     setStrategyParams(next);
     setParamsReset(false);
@@ -1146,8 +1163,9 @@ function ArenaContent() {
   const [clearedDraw, setClearedDraw] = useState<{ read: string; call: string }>({ read: '', call: '' });
   const readDrawKey = result ? `${selectedCoin}:${result.analyzedAt}` : '';
   const readDrawing = useMemo(
-    () => (result && readDrawKey !== clearedDraw.read ? readDrawingFrom(result, cacheEntry?.priceAtAnalysis ?? 0) : null),
-    [result, readDrawKey, clearedDraw.read, cacheEntry?.priceAtAnalysis],
+    /* a read worked out on another timeframe draws nothing on this one (row 238, PM 2026-12-28: a 5m read's Watch and Cancels lines stood on the 15m chart) */
+    () => (result && readDrawKey !== clearedDraw.read && !(result.tf && result.tf !== readTf) ? readDrawingFrom(result, cacheEntry?.priceAtAnalysis ?? 0) : null),
+    [result, readDrawKey, clearedDraw.read, cacheEntry?.priceAtAnalysis, readTf],
   );
   /* #985 gap 3 / #1347 item 4: lifted here from inside the signal card's own
      render (it used to be computed twice - once there, once nowhere - for
@@ -1172,6 +1190,10 @@ function ArenaContent() {
     return { key, name: key && key !== clearedDraw.call && sdef ? t(sdef.nameKey) : null };
   })();
   const selectionChanged = (() => {
+    /* A READ FOR ANOTHER TIMEFRAME IS A CHANGED READ (row 238, PM 2026-12-28): after a timeframe switch the read stayed, with its lines, and nothing
+       said it was worked out on the old timeframe, while a strategy or indicator change says so. The read records its timeframe (`result.tf`, the
+       chart's at the time), so this is a real comparison, not a guess. */
+    if (result?.tf && result.tf !== readTf) return true;
     /* #1347 item 9: two "we cannot tell" cases must read as NOT changed, not as changed. (1) the selection
        has not been seeded yet (cold load), (2) the entry predates `selectionAtAnalysis` - it was NOT computed
        with "no selection", it recorded nothing. Only a real comparison may say the trader changed it. */
@@ -1268,6 +1290,7 @@ function ArenaContent() {
       if (fixed.reset.length > 0) { setParamsReset(true); update({ strategy_params: fixed.params }); }
     }
     if (findStrategy(settings.arena_strategy)) setArenaStrategyState(settings.arena_strategy);
+    setStrategyChips(findStrategy(settings.arena_strategy) ? settings.strategy_chips : null);   // row 243: the record only means something beside its strategy
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
   }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3097,7 +3120,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) },
         }}
       />
       <ArenaHeadFit />

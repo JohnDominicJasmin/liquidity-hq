@@ -174,10 +174,12 @@ export type CandleVenue = 'binance-futures' | 'bybit' | 'okx';
 export const CANDLE_VENUE_ORDER: readonly CandleVenue[] = ['binance-futures', 'bybit', 'okx'];
 /** The normal set: 499 candles, Binance futures weight 2 (100 to 499). */
 export const BASE_SET_LIMIT = 499;
-/** The long set, for the callers that need more than 498 closed candles (ema_cross and vwap_reclaim want 1000). OKX answers at most OKX_MAX_LIMIT either way. */
-export const LONG_SET_LIMIT = 1000;
-/** The long set of a timeframe: 1500 at 1m (VWAP reclaim reads back to 00:00 UTC, up to 1442 candles; Binance futures serves 1500 per call), 1000 elsewhere. */
-export const longSetLimit = (tf: EMASignalTF): number => (tf === '1m' ? 1500 : LONG_SET_LIMIT);
+/** The long set, for the callers that need more than 498 closed candles. 1500 on every timeframe since the alternating Buy / Sell rule (owner's order
+ *  2026-12-28, lib/strategyAlternate.ts): the longest own window (1000: the EMA stack, the cross, VWAP reclaim) plus the 500-candle walk back. Binance futures
+ *  serves 1500 in one call; Bybit at most 1000 per call and OKX at most OKX_MAX_LIMIT, so on those the walk goes as far as their data. */
+export const LONG_SET_LIMIT = 1500;
+/** The long set of a timeframe (1500 everywhere; kept as a function for its callers). */
+export const longSetLimit = (_tf: EMASignalTF): number => LONG_SET_LIMIT;
 /** The most candles one venue answers for a window: Binance futures 1500 per call, Bybit 1000 per call plus the day window (lib/dayWindow.ts), OKX its own maximum. */
 const VENUE_MAX: Record<CandleVenue, number> = { 'binance-futures': 1500, bybit: 1500, okx: OKX_MAX_LIMIT };
 export const BAR_RETRY_MS = 15_000;
@@ -291,7 +293,27 @@ function store(key: string, coin: string, tf: EMASignalTF, e: CandleEntry): void
   /* Evict this coin+tf's older buckets rather than growing without bound. Scoped to the series being replaced, so one coin's eviction never drops another's still-valid entry. */
   const prefix = `${coin}|${tf}|`;
   for (const k of CANDLE_CACHE.keys()) if (k !== key && k.startsWith(prefix)) CANDLE_CACHE.delete(k);
+  CANDLE_CACHE.delete(key);
   CANDLE_CACHE.set(key, e);
+  capLongSets();
+}
+
+/* AT MOST LONG_SETS_MAX LONG SETS IN MEMORY (PM, 2026-12-28): a 1,500-candle set is about 260 KB, so the long sets are kept least-recently-used and the
+   oldest-used ones beyond the cap are dropped (the next reader of that coin and timeframe reads it again). Every read of a set marks it used (touch), so
+   the fire log's sets, read on every run, survive a burst of AI reads. The short (499) sets are not counted. */
+export const LONG_SETS_MAX = 120;
+function touch(key: string, e: CandleEntry): void {
+  CANDLE_CACHE.delete(key);
+  CANDLE_CACHE.set(key, e);
+}
+function capLongSets(): void {
+  let long = 0;
+  for (const e of CANDLE_CACHE.values()) if (e.asked >= BASE_SET_LIMIT + 1) long++;
+  if (long <= LONG_SETS_MAX) return;
+  for (const [k, e] of CANDLE_CACHE) {   // Map order: least recently used first
+    if (long <= LONG_SETS_MAX) break;
+    if (e.asked >= BASE_SET_LIMIT + 1) { CANDLE_CACHE.delete(k); long--; }
+  }
 }
 
 /** A held set is asked for again when it is an OKX set (a last resort) or when a caller needs a longer set than it holds, and the retry time has come. */
@@ -337,7 +359,7 @@ async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limi
   const key = `${coin}|${tf}|${bucketOf(tf, nowMs)}`;
   for (let waited = 0; ; waited++) {
     const hit = CANDLE_CACHE.get(key);
-    if (hit && settled(hit, nowMs) && !wantsUpgrade(hit, tf, needLong, nowMs)) return hit;
+    if (hit && settled(hit, nowMs) && !wantsUpgrade(hit, tf, needLong, nowMs)) { touch(key, hit); return hit; }
     const running = CANDLE_INFLIGHT.get(key);
     if (running) {
       /* ONE WRITER PER KEY: wait for the read in flight, then look again (a shorter read in flight does not serve a caller that needs the long one). */
