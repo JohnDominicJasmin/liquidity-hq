@@ -2243,30 +2243,50 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             return { x: align === 'left' ? x : x - tw, y: baseline === 'top' ? y : y - th, w: tw, h: th };
           };
           const meets = (a: PaneBox, b: PaneBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-          /* a Target / Stop label that meets a drawn tag: the nearest y, on its own side of the entry and inside the pane, where it meets none */
-          const offTags = (text: string, y: number, baseline: 'top' | 'bottom', above: boolean): number => {
-            if (!tagBoxes.some(tb => meets(drawn(text, lx, y, lalign, baseline), tb))) return y;
-            const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD, top = (yy: number) => (baseline === 'top' ? yy : yy - th);
+          /* A TARGET OR STOP LABEL STAYS NEAR ITS LINE (PM 2026-12-28, QA's cross Sell at 1280: the Stop label sat 62 px from its own line after moving clear
+             of the S/R tags). It is never left out: it is a level the customer acts on. The order:
+               1. its place as before (apart from the entry, on its own side), kept if its glyph centre is within 30 px of its line, else its line's height;
+               2. clear of the drawn tags: the nearest height within 30 px of its line, on its own side of the entry and inside the pane;
+               3. none: at its line's height, moved left along the line until its box is clear of the tags, inside the pane;
+               4. none: at its line's height, over the tag.
+             A label pinned to the pane's edge (its level is outside the visible prices) keeps its arrow and its place, as before. */
+          const MAX_FROM_LINE = 30;
+          const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
+          const centre = (y: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? y + th / 2 : y - th / 2);
+          const atLine = (lineY: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? lineY - th / 2 : lineY + th / 2);
+          const clearAt = (text: string, x: number, y: number, baseline: 'top' | 'bottom') => !tagBoxes.some(tb => meets(drawn(text, x, y, lalign, baseline), tb));
+          const placeLevel = (text: string, y0: number, baseline: 'top' | 'bottom', above: boolean, lineY: number, pinned: boolean): { x: number; y: number } => {
+            if (pinned) return { x: lx, y: y0 };
+            const near = (yy: number) => Math.abs(centre(yy, baseline) - lineY) <= MAX_FROM_LINE;
+            const top = (yy: number) => (baseline === 'top' ? yy : yy - th);
+            const inPane = (yy: number) => top(yy) >= 2 && top(yy) + th <= H - 2;
+            const ownSide = (yy: number) => (above ? yy <= e.y - APART_PX : yy >= e.y + APART_PX);
+            const y1 = near(y0) ? y0 : atLine(lineY, baseline);
+            if (clearAt(text, lx, y1, baseline)) return { x: lx, y: y1 };
             const cands: number[] = [];
             for (const tb of tagBoxes) { cands.push(tb.y - th - 1 + (baseline === 'top' ? 0 : th)); cands.push(tb.y + tb.h + 1 + (baseline === 'top' ? 0 : th)); }
-            const ok = cands.filter(yy => top(yy) >= 2 && top(yy) + th <= H - 2 && (above ? yy <= e.y - APART_PX : yy >= e.y + APART_PX)
-              && !tagBoxes.some(tb => meets(drawn(text, lx, yy, lalign, baseline), tb))).sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
-            return ok.length ? ok[0] : y;
+            const ok = cands.filter(yy => near(yy) && inPane(yy) && ownSide(yy) && clearAt(text, lx, yy, baseline)).sort((p1, p2) => Math.abs(p1 - y1) - Math.abs(p2 - y1));
+            if (ok.length) return { x: lx, y: ok[0] };
+            const yl = atLine(lineY, baseline);
+            for (let x = lx - 4; drawn(text, x, yl, lalign, baseline).x >= 2; x -= 4) if (clearAt(text, x, yl, baseline)) return { x, y: yl };
+            return { x: lx, y: yl };
           };
           const labels: BoxLabelOut[] = [];
           let targetLabel: BoxLabel | null = null;
           if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
             const up = t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
             const tp = pin(apart(up ? t.y + 3 : t.y - 3, up ? -1 : 1), d.targetText, 'T');
-            const y = offTags(tp.text, keepSide(clearOfSrTags(tp.y, up ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), up), bl, up);
-            targetLabel = { y, hang: up, above: up };
-            labels.push({ key: 'target', text: tp.text, x: lx, y, align: lalign, baseline: bl, color: 'green', box: drawn(tp.text, lx, y, lalign, bl) });
+            const pinned = tp.text !== (narrow ? 'T' : d.targetText);
+            const at = placeLevel(tp.text, keepSide(clearOfSrTags(tp.y, up ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), up), bl, up, t.y, pinned);
+            targetLabel = { y: at.y, hang: up, above: up };
+            labels.push({ key: 'target', text: tp.text, x: at.x, y: at.y, align: lalign, baseline: bl, color: 'green', box: drawn(tp.text, at.x, at.y, lalign, bl) });
           }
           const sUp = sPt.y < e.y, sbl: 'top' | 'bottom' = sPt.y > e.y ? 'bottom' : 'top';
           const sp = pin(apart(sPt.y > e.y ? sPt.y - 3 : sPt.y + 3, sPt.y > e.y ? 1 : -1), d.stopText, 'S');
-          const sy = offTags(sp.text, keepSide(clearOfSrTags(sp.y, sPt.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), sUp), sbl, sUp);
-          const stopLabel: BoxLabel = { y: sy, hang: sPt.y <= e.y, above: sUp };
-          labels.push({ key: 'stop', text: sp.text, x: lx, y: sy, align: lalign, baseline: sbl, color: 'red', box: drawn(sp.text, lx, sy, lalign, sbl) });
+          const sPinned = sp.text !== (narrow ? 'S' : d.stopText);
+          const sAt = placeLevel(sp.text, keepSide(clearOfSrTags(sp.y, sPt.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), sUp), sbl, sUp, sPt.y, sPinned);
+          const stopLabel: BoxLabel = { y: sAt.y, hang: sPt.y <= e.y, above: sUp };
+          labels.push({ key: 'stop', text: sp.text, x: sAt.x, y: sAt.y, align: lalign, baseline: sbl, color: 'red', box: drawn(sp.text, sAt.x, sAt.y, lalign, sbl) });
           /* Entry and R:R sit just right of the box when its labels are outside, else at the entry candle; between Stop and Target (lib/boxLabelPlacement.ts) */
           const ex = (outLab ? x1 + 2 : Math.max(0, e.x)) + 4;
           /* within 30 px of the entry line, or left out (lib/boxLabelPlacement.ts ENTRY_RR_MAX_FROM_LINE) */
