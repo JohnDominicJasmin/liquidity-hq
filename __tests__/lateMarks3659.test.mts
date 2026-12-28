@@ -111,7 +111,7 @@ test('C2. the boundary: exactly at the limit is kept, just above is dropped (3 a
   const sAt = sellHigh(106), sAbove = sellHigh(106.01);
   assert.equal(chaseChecked({ id: 'range_bounce' }, callAt('short', 40), sAt).verdict, 'sell'); assert.equal(chaseChecked({ id: 'range_bounce' }, callAt('short', 40), sAbove).verdict, 'wait');
   /* THE GATE-FREE FIVE (PM, 28 Dec), written out here and NOT read from the app: a sixth added by mistake turns this red. They are never measured from the 12-candle extreme: a call far beyond what the gate allows is kept; every other strategy still has the gate. */
-  const GATE_FREE = ['ema_stack', 'ema_cross', 'cvd_absorption', 'sr_flip', 'fvg'];
+  const GATE_FREE = ['ema_stack', 'ema_cross', 'sr_flip', 'fvg'];   /* 28 Dec (PM, after the 2026 table): the new CVD rule is out, today's cvd_absorption keeps its 12-candle chase gate; the gate-free four are the stack, the cross, the S/R flip and the gap */
   for (const id of GATE_FREE) { assert.equal(chaseChecked({ id }, callAt('long', 40), buyLow(100 - 2 * 3 - 4)).verdict, 'buy', `${id}: no 12-candle gate, a long run before the call keeps it`); assert.equal(chaseChecked({ id }, callAt('short', 40), sellHigh(106 + 4)).verdict, 'sell', `${id}: the Sell too`); }
   for (const s of STRATEGIES) if (!GATE_FREE.includes(s.id)) { const lim = strategyChaseLimit(s.id); assert.equal(chaseChecked({ id: s.id }, callAt('long', 40), buyLow(100 - 2 * lim - 0.01)).verdict, 'wait', `${s.id}: keeps the 12-candle gate`); }
   /* too little history to measure: kept */

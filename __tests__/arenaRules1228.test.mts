@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findStrategy } from '../lib/strategies/index.ts';
-import { buyCases, cvdCases, mirrored, type Case } from '../qa/fixtures/arenaRulesCases1228.ts';
+import { buyCases, mirrored, type Case } from '../qa/fixtures/arenaRulesCases1228.ts';
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
 function ask(c: Case) {
@@ -11,7 +11,8 @@ function ask(c: Case) {
   const taker = new Map(c.candles.filter((x) => x.takerBuy != null).map((x) => [x.time, { buy: x.takerBuy!, sell: x.takerSell! }] as const));
   return def.detect(candles, { coin: 'btc', tf: '1h', tfMs: 3_600_000, ...(c.rule === 'cvd_absorption' ? { taker } : {}) } as never);
 }
-for (const base of [...buyCases(), ...cvdCases()]) for (const c of [base, mirrored(base)]) test(`app ${c.id}: ${c.what}`, () => {
+/* 28 Dec (PM, after the 2026 table): the new CVD rule is NOT in #3684 (today's rule stays, with the alternation); its cases (qa/fixtures/arenaRulesCases1228.ts cvdCases, proven against my oracle by arenaRuleFixtures1228) are not asked of the app here. If the new rule comes back, add cvdCases() to this loop. */
+for (const base of buyCases()) for (const c of [base, mirrored(base)]) test(`app ${c.id}: ${c.what}`, () => {
   const r = ask(c); const last = c.candles[c.candles.length - 1].time;
   if (c.expect) {
     assert.equal(r.verdict, c.expect.dir > 0 ? 'buy' : 'sell', `${c.id}: the app says ${r.verdict}`);
