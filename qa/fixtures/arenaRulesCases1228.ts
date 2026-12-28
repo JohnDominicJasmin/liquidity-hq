@@ -46,6 +46,15 @@ function pull(k: number, ratio: number | null, o: { lowT?: number } = {}): C[] {
   return mk(solve((v) => f(v) - r, TOP - 3, TOP + 400));
 }
 
+/** 1b as a FIRST signal of its run: the rise starts with a jump (a first close far beyond the lines, so no break is given at its start), then rises on; the pull-back is the only raw signal in the last 500 candles, so Buy and Sell alternation does not hide it. Used where a drawn price label is needed. */
+const riseFresh = [P0 + 70, ...Array.from({ length: 79 }, (_, j) => P0 + 70 + (j + 1))]; const TOPF = riseFresh[riseFresh.length - 1];
+function pullFresh(k: number, ratio: number | null): C[] {
+  const base = [...flat(P0, PRE), ...riseFresh, TOPF - 3];
+  const mk = (x: number): C[] => { const cs = [...base]; if (k === 0) cs.push(x); else { cs.push(TOPF - 6); for (let h = 1; h < k; h++) cs.push(TOPF - 6 - h); cs.push(x); } const c = fromCloses(cs, 3); if (k === 0) c[c.length - 1].low = TOPF - 12; return c; };
+  const f = (x: number) => { const c = mk(x); const i = c.length - 1; const cl = c.map((y) => y.close); return (cl[i] - ema(cl, 20)[i]) / atrAt(c, i); };
+  return mk(solve((v) => f(v) - (ratio ?? (k <= 1 ? 1.9 : 1.0)), TOPF - 3, TOPF + 400));
+}
+
 /** 1a where the EMA 20 is higher than 3 candles earlier but NOT higher than 4 candles earlier (a fall on the candle 3 back, then a recovery): the limit is 3 candles, not 4 */
 function brkAgainstThree(): C[] {
   const tail = [9932.7, 9979.1, 9892.1, 9924.2, 9912.2];
@@ -143,6 +152,8 @@ export function buyCases(): Case[] {
   c = brk(0.5, { beyondEarlier: true, quiet: 10 }); e('1a-quiet-in', 'the previous candles all quiet (long enough)', c, minLow(c, 6));
   c = brk(0.5, { beyondEarlier: true, quiet: 9 }); e('1a-quiet-out', 'one candle short of the quiet stretch', c, null, ['quiet']);
   c = brkEma20Down(); e('1a-against-out', 'the EMA 20 did not move with the signal against its value three candles earlier', c, null, ['against']);
+  c = pullFresh(1, null); e('1b-fresh-turn-1', 'a pull-back that is the first raw signal of its run (nothing earlier in the last 500 candles)', c, sg('ema_stack', c)?.stop ?? -1);
+  c = pullFresh(3, null); e('1b-fresh-stop-ema50', 'a pull-back that is the first raw signal of its run, its stop on the EMA 50', c, sg('ema_stack', c)?.stop ?? -1);
   c = brkEma100(); e('1a-ema100-last', 'the EMA 100 is the last line beaten (the price of the call lies next to the EMA 100)', c, minLow(c, 6));
   c = brkAgainstThree(); e('1a-against-in', 'the EMA 20 is above its value 3 candles earlier (and not above its value 4 earlier)', c, minLow(c, 6));
   /* 1b */

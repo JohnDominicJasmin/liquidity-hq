@@ -12,7 +12,7 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
 test.describe.configure({ retries: 0, timeout: 900_000 });
 const TF = 3_600_000;
-const WANTED = ['1b-stop-ema50', '1a-signal', '1a-ema100-last', '1b-turn-1', '2-now'];
+const WANTED = ['1b-fresh-stop-ema50', '1a-signal', '1a-ema100-last', '1b-fresh-turn-1', '2-now'];   /* the pull-backs are the FRESH variants: Buy and Sell alternate, so a pull-back that follows an earlier signal of its own direction would be hidden */
 const ALL = buyCases().filter((c) => WANTED.includes(c.id)).flatMap((c) => [c, mirrored(c)]);
 const STRAT: Record<string, string> = { ema_stack: 'ema_stack', ema_cross: 'ema_cross' };
 const LABEL = /^(EMA\s?\d+|Wrong if.*|Entry.*|Stop.*|Target.*|Golden.*|Death.*)$/i;
@@ -43,7 +43,8 @@ for (const vw of [1280, 390]) for (const c of ALL) test(`label gap ${c.id} at ${
     const items = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text));
     const names = items.filter((d) => /^EMA\s?\d+$/i.test(d.text.trim())).length; const prices = items.filter((d) => /^(Wrong if|Entry|Stop|Target)/i.test(d.text.trim())).length;
     const probs = overlapProblems(items);
-    console.log(`[LABELGAP] ${c.id} ${vw}: line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}`);
+    const verdict = await page.locator('[data-testid="strategy-call-verdict"]').first().getAttribute('data-verdict').catch(() => null); const boxText = ((await page.locator('[data-testid="strategy-call-box"]').first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').slice(0, 140);
+    console.log(`[LABELGAP] ${c.id} ${vw}: line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}; the page says ${verdict}: ${boxText}`);
     expect(names, 'CONTROL: the EMA line names are not on the chart').toBeGreaterThan(0); expect(prices, 'CONTROL: the strategy draws no price label').toBeGreaterThan(0);
     expect(probs, 'drawn texts hide each other').toEqual([]);
     void P0;
