@@ -8,7 +8,7 @@
  *                                    Only slot, mode, language, body time and the caught AI request, sealed to the runner's public key as ONE file named
  *                                    by its own SHA-256 (nothing about coins, strategies or results).
  *   keygen  <prefix>                 RUNNER: its own key pair; prints only the public key.
- *   send    <file.enc> <runner.key> <answerPub.pem> <outDir> [--dry]
+ *   send    <file.enc> <runner.key> <answerPub.pem> <outDir> [--dry] [--stop-at <epoch ms>]
  *                                    RUNNER. Every request is checked before the first call (model, output limit, tools, URL, at most 100 slots). Then each
  *                                    is sent as caught; the raw answer, status, usage and send time are kept. The cost comes from the app's own price
  *                                    function on the returned usage. Fail closed: before each call its worst case is reserved and a call that could pass
@@ -23,7 +23,7 @@
  *                                    (its own process, so the engine choice is read fresh).
  *
  * THE PUBLIC LOG CARRIES ONLY COUNTS, COSTS AND MINUTES: the handler's own console lines are silenced; `say` is the only output. */
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, renameSync } from 'node:fs';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import path from 'node:path';
@@ -267,66 +267,93 @@ if (cmd === 'send') {
   const quick = slots.filter(s => s.mode === 'quick').length;
   const lastBody = Math.max(...slots.map(s => s.recordedAtMs));
   if (dry) {
-    const wg = slots.reduce((a, s) => a + worstGrok(s), 0), wh = slots.filter(s => s.mode === 'quick').reduce((a, s) => a + worstHaiku(s), 0);
-    say(`DRY RUN: ${slots.length} slots (${quick} quick, ${slots.length - quick} deep), every request checked, no AI call made`);
-    say(`worst case if every call hit every limit: Grok $${wg.toFixed(2)} (cap $${CAP_GROK_USD}), Haiku $${wh.toFixed(2)} (cap $${CAP_HAIKU_USD}); minutes since the last body: ${Math.round((RealDate.now() - lastBody) / 60_000)}`);
+    const sum = (f: (s: Packed) => number, m: Mode) => slots.filter(s => s.mode === m).reduce((a, s) => a + f(s), 0);
+    const gd = sum(worstGrok, 'deep'), gq = sum(worstGrok, 'quick'), hq = sum(worstHaiku, 'quick');
+    say(`DRY RUN: ${slots.length} slots (${slots.length - quick} deep, sent first; ${quick} quick), every request checked, no AI call made`);
+    say(`worst case if every call hit every limit: Grok Deep $${gd.toFixed(2)} + Grok Quick $${gq.toFixed(2)} = $${(gd + gq).toFixed(2)} (cap $${CAP_GROK_USD}); Haiku Quick $${hq.toFixed(2)} (cap $${CAP_HAIKU_USD})`);
+    say(`minutes since the last body: ${Math.round((RealDate.now() - lastBody) / 60_000)}`);
     mkdirSync(outDir, { recursive: true });
     writeFileSync(path.join(outDir, 'answers.enc'), seal(Buffer.from(JSON.stringify({ v: 3, dry: true, results: [] })), readFileSync(answerPub, 'utf8')));
     process.exit(0);
   }
 
-  /* 3. SEND */
+  /* 3. SEND. Deep first (it reads the day's news and must follow its body soon), then Quick; Grok and Haiku of one slot at the same time, both reserved
+        before either starts. answers.enc is rewritten after every slot (to a temporary file, then renamed), so a run cut short keeps every paid answer.
+        --stop-at <epoch ms>: no slot starts unless it can end before then (the job limit, less a margin, from the workflow). */
   const key = process.env.GROK_API_KEY;
   if (!key) { say('refused: no GROK_API_KEY on a send run'); process.exit(1); }
   const haikuOn = claudeConfigured();
+  const stopAt = args.includes('--stop-at') ? Number(args[args.indexOf('--stop-at') + 1]) || Infinity : Infinity;
   const results: Sent[] = [];
-  let spentGrok = 0, spentHaiku = 0, grokSent = 0, grokCapped = 0, grokUnpriced = 0, grokFailed = 0, haikuSent = 0, haikuCapped = 0, haikuFailed = 0, haikuUnpriced = 0;
+  let spentGrok = 0, spentHaiku = 0, grokSent = 0, grokCapped = 0, grokUnpriced = 0, grokFailed = 0, haikuSent = 0, haikuCapped = 0, haikuFailed = 0, haikuUnpriced = 0, timeLeftOut = 0;
+  mkdirSync(outDir, { recursive: true });
+  const pub = readFileSync(answerPub, 'utf8');
+  const keep = () => {
+    const f = path.join(outDir, 'answers.enc');
+    writeFileSync(`${f}.tmp`, seal(Buffer.from(JSON.stringify({ v: 3, dry: false, results })), pub));
+    renameSync(`${f}.tmp`, f);
+  };
+  keep();
+  const ordered = [...slots.filter(x => x.mode === 'deep'), ...slots.filter(x => x.mode === 'quick')];
   const firstSend = RealDate.now();
-  for (const s of slots) {
-    const wg = worstGrok(s);
-    if (spentGrok + wg > CAP_GROK_USD) grokCapped++;
-    else {
-      const sentAtMs = RealDate.now();
-      try {
-        const r = await realFetch(s.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: s.body, signal: AbortSignal.timeout(s.mode === 'deep' ? 200_000 : 90_000) });
-        const raw = await r.text();
-        let usage: unknown = null;
-        try { usage = (JSON.parse(raw) as { usage?: unknown }).usage ?? null; } catch { /* not JSON */ }
-        const c = parseAiUsage(GROK_MODEL, usage).costUsd;
-        const priced = typeof c === 'number' && Number.isFinite(c) && c >= 0;
-        const cost = priced ? Math.max(c, 0) : wg;   // no price, whatever the status: charged at its worst case
-        if (!priced) grokUnpriced++;
-        spentGrok += cost; grokSent++;
-        results.push({ slot: s.slot, engine: 'grok', sentAtMs, request: s.body, status: r.status, raw, usage, costUsd: cost, priced });
-      } catch (e) {
-        spentGrok += wg; grokFailed++;   // failed in transit, may still have been billed: charged at its worst case
-        results.push({ slot: s.slot, engine: 'grok', sentAtMs, request: s.body, status: 0, raw: '', usage: null, costUsd: wg, priced: false, failed: e instanceof Error ? e.name : 'error' });
-      }
+
+  const sendGrok = async (s: Packed, wg: number) => {
+    const sentAtMs = RealDate.now();
+    try {
+      const r = await realFetch(s.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: s.body, signal: AbortSignal.timeout(s.mode === 'deep' ? 200_000 : 90_000) });
+      const raw = await r.text();
+      let usage: unknown = null;
+      try { usage = (JSON.parse(raw) as { usage?: unknown }).usage ?? null; } catch { /* not JSON */ }
+      const c = parseAiUsage(GROK_MODEL, usage).costUsd;
+      const priced = typeof c === 'number' && Number.isFinite(c) && c >= 0;
+      const cost = priced ? Math.max(c, 0) : wg;   // no price, whatever the status: charged at its worst case
+      if (!priced) grokUnpriced++;
+      grokSent++;
+      return { sent: { slot: s.slot, engine: 'grok', sentAtMs, request: s.body, status: r.status, raw, usage, costUsd: cost, priced } as Sent, cost };
+    } catch (e) {
+      grokFailed++;   // failed in transit, may still have been billed: charged at its worst case
+      return { sent: { slot: s.slot, engine: 'grok', sentAtMs, request: s.body, status: 0, raw: '', usage: null, costUsd: wg, priced: false, failed: e instanceof Error ? e.name : 'error' } as Sent, cost: wg };
     }
-    if (s.mode !== 'quick' || !haikuOn) continue;
-    const wh = worstHaiku(s);
-    if (spentHaiku + wh > CAP_HAIKU_USD) { haikuCapped++; continue; }
+  };
+  const sendHaiku = async (s: Packed, wh: number) => {
     const sentAtMs = RealDate.now();
     sendCapture = null; anthropicRequests = 0;
     try {
-      const c = await callClaude({ model: HAIKU_MODEL, user: prompts.get(s.slot)!, maxTokens: haikuMax(s) });
+      const c = await callClaude({ model: HAIKU_MODEL, user: prompts.get(s.slot)!, maxTokens: haikuMax(s), signal: AbortSignal.timeout(90_000) });
       const p = parseAiUsage(HAIKU_MODEL, c.usage).costUsd;
       const priced = typeof p === 'number' && Number.isFinite(p) && p >= 0;
       if (!priced) haikuUnpriced++;
-      const cost = priced ? p : wh;
-      spentHaiku += cost; haikuSent++;
+      haikuSent++;
+      const cost = priced ? Math.max(p, 0) : wh;
       const cap = sendCapture as { request: string; status: number; raw: string } | null;
-      results.push({ slot: s.slot, engine: 'haiku', sentAtMs, request: cap?.request ?? '', status: cap?.status ?? 0, raw: cap?.raw ?? '', usage: c.usage, costUsd: cost, priced });
+      return { sent: { slot: s.slot, engine: 'haiku', sentAtMs, request: cap?.request ?? '', status: cap?.status ?? 0, raw: cap?.raw ?? '', usage: c.usage, costUsd: cost, priced } as Sent, cost };
     } catch (e) {
-      spentHaiku += wh; haikuFailed++;
+      haikuFailed++;
       const cap = sendCapture as { request: string; status: number; raw: string } | null;
-      results.push({ slot: s.slot, engine: 'haiku', sentAtMs, request: cap?.request ?? '', status: cap?.status ?? 0, raw: cap?.raw ?? '', usage: null, costUsd: wh, priced: false, failed: e instanceof Error ? e.name : 'error' });
+      return { sent: { slot: s.slot, engine: 'haiku', sentAtMs, request: cap?.request ?? '', status: cap?.status ?? 0, raw: cap?.raw ?? '', usage: null, costUsd: wh, priced: false, failed: e instanceof Error ? e.name : 'error' } as Sent, cost: wh };
     }
+  };
+
+  for (let i = 0; i < ordered.length; i++) {
+    const s = ordered[i];
+    const longest = s.mode === 'deep' ? 200_000 : 90_000;
+    if (RealDate.now() + longest + 30_000 > stopAt) { timeLeftOut = ordered.length - i; break; }
+    const wg = worstGrok(s), wh = s.mode === 'quick' && haikuOn ? worstHaiku(s) : 0;
+    const doGrok = spentGrok + wg <= CAP_GROK_USD, doHaiku = wh > 0 && spentHaiku + wh <= CAP_HAIKU_USD;
+    if (!doGrok) grokCapped++;
+    if (wh > 0 && !doHaiku) haikuCapped++;
+    /* both worst cases are reserved before either call starts, so the two running together can never pass a cap; each is then replaced by its real cost */
+    if (doGrok) spentGrok += wg;
+    if (doHaiku) spentHaiku += wh;
+    const [g, h] = await Promise.all([doGrok ? sendGrok(s, wg) : null, doHaiku ? sendHaiku(s, wh) : null]);
+    if (g) { spentGrok += g.cost - wg; results.push(g.sent); }
+    if (h) { spentHaiku += h.cost - wh; results.push(h.sent); }
+    if (g || h) keep();
   }
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(path.join(outDir, 'answers.enc'), seal(Buffer.from(JSON.stringify({ v: 3, dry: false, results })), readFileSync(answerPub, 'utf8')));
+  keep();
   say(`SENT Grok: ${grokSent} of ${slots.length} (${grokCapped} not sent for the cap, ${grokFailed} failed in transit, ${grokUnpriced} without a price and charged at worst case), total $${spentGrok.toFixed(4)}`);
   say(`SENT Haiku: ${haikuOn ? `${haikuSent} of ${quick} quick (${haikuCapped} not sent for the cap, ${haikuFailed} failed, ${haikuUnpriced} without a price), total $${spentHaiku.toFixed(4)}` : 'no key on this run, none sent'}`);
+  if (timeLeftOut) say(`NOT SENT for time: ${timeLeftOut} slots (the run stopped before the job limit; every answer before them is kept)`);
   say(`minutes from the last body to the first send ${Math.round((firstSend - lastBody) / 60_000)}, to the last send ${Math.round((RealDate.now() - lastBody) / 60_000)}`);
   process.exit(0);
 }

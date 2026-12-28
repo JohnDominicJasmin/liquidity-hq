@@ -1704,8 +1704,12 @@ jobs:
     name: Paid AI reads (strategy audit)
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.paid_reads == 'dry' || inputs.paid_reads == 'send') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # 120: up to 30 minutes waiting for the file, then Deep reads of up to 200 s each. The script stops by itself 12 minutes before this limit (STOP_AT
+    # below), keeps every paid answer after each slot, and the upload runs whatever happened before it.
+    timeout-minutes: 120
     steps:
+      - name: Note when the job started (the send stops 12 minutes before the 120-minute limit)
+        run: echo "STOP_AT=$(( $(date +%s) * 1000 + 108 * 60 * 1000 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -1732,10 +1736,12 @@ jobs:
           ANSWER_KEY: ${{ inputs.paid_reads_answer_key }}
         run: |
           printf '%s\n' "$ANSWER_KEY" > "$RUNNER_TEMP/answer.pub.pem"
-          node --import ./qa/alias-register.mjs scripts/audit/paid-reads.mts send "$(ls "$RUNNER_TEMP"/in/paid-reads-*.enc)" "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/answer.pub.pem" "$RUNNER_TEMP/out" ${{ inputs.paid_reads == 'dry' && '--dry' || '' }} 2>/dev/null
-      - uses: actions/upload-artifact@v4
+          node --import ./qa/alias-register.mjs scripts/audit/paid-reads.mts send "$(ls "$RUNNER_TEMP"/in/paid-reads-*.enc)" "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/answer.pub.pem" "$RUNNER_TEMP/out" --stop-at "$STOP_AT" ${{ inputs.paid_reads == 'dry' && '--dry' || '' }} 2>/dev/null
+      # always(): answers already paid for are uploaded even if the send step failed or was cut short (the file is rewritten after every slot)
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
         with:
           name: paid-reads-answers-encrypted
           path: ${{ runner.temp }}/out/answers.enc
           retention-days: 1
-          if-no-files-found: error
+          if-no-files-found: warn
