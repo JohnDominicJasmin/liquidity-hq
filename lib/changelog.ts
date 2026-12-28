@@ -759,10 +759,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-28',
     tag: 'v2026.12.28.4',
     items: [
-      "EMA 20/50/100/200, golden / death cross, fair value gap and S/R flip now follow new, tested rules.",
-      "Buy and Sell signals always take turns: after a Buy the next signal is a Sell, and the other way round.",
+      "EMA 20/50/100/200, golden / death cross, fair value gap and S/R flip follow new rules.",
+      "Buy and Sell marks on the chart take turns: after a Buy the next mark is a Sell, and the other way round.",
       "While a strategy waits, it names its last signal with the time of that mark, and says which side can come next.",
-      "Past signals on the chart appear faster, newest first.",
       "Indicators a strategy switched on go off again when you pick another strategy.",
       "Timeframes count as aligned only when none of them points the other way.",
     ],
