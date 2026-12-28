@@ -60,10 +60,24 @@ export function headlineIsAbout(coin: string, headline: string): boolean {
 }
 
 /** The headlines for a read: the coin's own first (newest first), then the crypto newsrooms' (newest first), then the rest (newest first), `total` in all.
- *  World news stays possible, it only comes last. `about` says how many are the coin's. */
-export function headlinesForRead<T extends { headline: string; ts: number; source?: string | null }>(coin: string, items: readonly T[], total = 15): { picked: T[]; about: number } {
+ *  World news stays possible, it only comes last. `about` says how many are the coin's. The coin's own come from `items` (the 6-hour list) as before; only
+ *  when there are fewer than OWN_TOP_UP of them does `ownPool` (the crypto stories of the last 7 days, row 242) top them up to that many, newest first. The
+ *  filler comes only from `items`, so an old market story never fills a gap and a coin with plenty of recent stories keeps the wider market. */
+export const OWN_TOP_UP = 5;
+export function headlinesForRead<T extends { headline: string; ts: number; source?: string | null }>(coin: string, items: readonly T[], total = 15, ownPool: readonly T[] = []): { picked: T[]; about: number } {
   const newest = [...items].sort((a, b) => b.ts - a.ts);
+  const key = (n: T) => `${n.ts}|${n.headline}`;
   const own = newest.filter(n => headlineIsAbout(coin, n.headline)).slice(0, total);
+  if (own.length < OWN_TOP_UP) {
+    const have = new Set(own.map(key));
+    const older = [...ownPool].sort((a, b) => b.ts - a.ts);
+    for (const n of older) {
+      if (own.length >= Math.min(OWN_TOP_UP, total)) break;
+      if (!headlineIsAbout(coin, n.headline) || have.has(key(n))) continue;
+      have.add(key(n)); own.push(n);
+    }
+    own.sort((a, b) => b.ts - a.ts);
+  }
   const others = newest.filter(n => !own.includes(n));
   const rest = [...others.filter(n => CRYPTO_NEWS_SOURCES.has(n.source ?? '')), ...others.filter(n => !CRYPTO_NEWS_SOURCES.has(n.source ?? ''))].slice(0, total - own.length);
   return { picked: [...own, ...rest], about: own.length };
@@ -71,9 +85,10 @@ export function headlinesForRead<T extends { headline: string; ts: number; sourc
 
 /** The read's news field: the coin's headlines first under "About X (n):", then the market's under "Market, crypto sources first:", 15 in all, each line
  *  with its UTC time, age and source; with no headline about the coin it says so plainly and that none may be invented. `ts` is in seconds. */
-export function coinNewsText(coin: string, items: ReadonlyArray<{ headline: string; ts: number; source?: string | null }>, nowMs: number, total = 15): string {
+export function coinNewsText(coin: string, items: ReadonlyArray<{ headline: string; ts: number; source?: string | null }>, nowMs: number, total = 15,
+  ownPool: ReadonlyArray<{ headline: string; ts: number; source?: string | null }> = []): string {
   const tk = coinTicker(coin);
-  const { picked, about } = headlinesForRead(coin, items, total);
+  const { picked, about } = headlinesForRead(coin, items, total, ownPool);
   const line = (n: { headline: string; ts: number; source?: string | null }) => `- [${utcStamp(n.ts * 1000)}, ${ageText(nowMs - n.ts * 1000)} | ${n.source || 'news feed'}] ${n.headline}`;
   return [
     about > 0 ? `About ${tk} (${about}):` : `No headline in the feed is about ${tk}. Do not invent one.`,
