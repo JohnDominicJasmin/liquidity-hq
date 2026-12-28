@@ -13,7 +13,7 @@ for (const vw of [1280, 390]) for (const theme of ['dark', 'light'] as const) fo
   const ctx = await signedInContext(browser, 'a', { viewport: { width: vw, height: vh }, theme, context: vw < 500 ? { hasTouch: true, isMobile: true } : undefined });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
   const page = await ctx.newPage(); await installPaidAiFence(page); realStats.real = 0; realStats.walk = 0; realStats.failed = [];
-  const mode = state === 'normal' || state === 'missing' || state === 'few' ? 'real' : 'walk'; await installCorrelationPrices(page, state, mode);
+  realStats.source.clear(); const mode = state === 'failed' ? 'walk' : 'real';   /* every picture but the failed one: real prices from Binance spot or OKX only, a coin with none is shown as missing, never made up */ await installCorrelationPrices(page, state, mode);
   const shot = async (name: string) => { await test.info().attach(`corrpic-${state}-${name}-${vw}-${theme}`, { body: await page.screenshot(), contentType: 'image/png' }); };
   try {
     await gotoSignedIn(page, '/correlation'); await page.waitForTimeout(state === 'loading' ? 3500 : state === 'normal' ? 14000 : 10000);
@@ -24,7 +24,9 @@ for (const vw of [1280, 390]) for (const theme of ['dark', 'light'] as const) fo
       const canvas = page.locator('canvas').first(); if (await canvas.count()) { await canvas.scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -80)); await page.waitForTimeout(500); await shot('2-grid'); }
       const pairs = page.locator('summary', { hasText: /Closest pairs/i }).first(); if (await pairs.count()) { await pairs.scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -40)); await page.waitForTimeout(500); await shot('3-pairs'); }
     }
+    const srcs = [...realStats.source.entries()].sort(([x], [y]) => x.localeCompare(y)); const listing = srcs.map(([s, v]) => `${s}: ${v}`).join('\n'); if (state === 'normal' || state === 'few' || state === 'missing') await test.info().attach(`corrpic-sources-${state}-${vw}-${theme}`, { body: Buffer.from(listing, 'utf8'), contentType: 'text/plain' });
+    console.log(`[CORRPICS-SOURCES] ${state} ${vw} ${theme}: binance spot ${srcs.filter(([, v]) => v === 'binance spot').length}, okx ${srcs.filter(([, v]) => v === 'okx').length} (${srcs.filter(([, v]) => v === 'okx').map(([s]) => s).join(',') || '-'}), none ${srcs.filter(([, v]) => v === 'none').map(([s]) => s).join(',') || '-'}`);
     console.log(`[CORRPICS] ${state} ${vw} ${theme}: series from a real exchange ${realStats.real}, from the walk ${realStats.walk}${realStats.failed.length ? ' (' + [...new Set(realStats.failed)].slice(0, 12).join(',') + ')' : ''}`);
-    if (state === 'normal') expect(realStats.real, 'fewer than 45 coin series came from a real exchange: the picture would not show real prices').toBeGreaterThanOrEqual(45);
+    if (state === 'normal') { expect(realStats.real, 'fewer than 30 coin series came from a real source: the picture would not show real prices').toBeGreaterThanOrEqual(30); for (const s of ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']) expect(realStats.source.get(s), `${s} has no real series`).toMatch(/binance spot|okx/); }
   } finally { await ctx.close().catch(() => undefined); }
 });
