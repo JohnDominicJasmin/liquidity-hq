@@ -284,6 +284,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'onboarding-flash-3517': 'signs in as the A fixture (a dev-project account that does not exist on production); an expired session answered late, a new account and a failed onboarding read, with a MutationObserver on the Arena and the setup screen (#3517); dispatch-only (QA_SWEEP).',
   'onboarding-load-failure': 'writes on purpose: PATCHes onboarding state',
   'ops-admit': 'needs admin fixtures',
+  'page-names-390-1228': 'signs in as the Pro and the Free fixture on the throwaway local database and opens pages; writes nothing; local-database runs only.',
   'prices-3654': 'signs in as the B fixture on the throwaway local database and writes the founding-places rows of that database (put back); local-database runs only.',
   'prices-3654b': 'signs in as the B fixture on the throwaway local database and writes the founding-places rows of that database (put back); local-database runs only.',
   'settings-real-pro-3654': 'sends signed practice Whop payments to the local build webhook route and signs in as the B fixture on the throwaway local database; the B row is put back; local-database runs only.',
