@@ -208,6 +208,24 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           /* MERGED, NOT REPLACED (PM): the carried marks stand for the part of the chart not yet worked out again (older than `workedFrom`), so a candle close
              never shrinks 40 arrows to the first slice's one or two. */
           let shownKey = '';
+          /* "LAST SIGNAL" CARRIES THE TIME OF ITS MARK (PM 2026-12-28): the direction is the last-signal walk's answer, the time is that of the newest mark
+             the chart draws in that direction, so the box, the top row and the chart always name the same candle. The walk itself could not time a run
+             that began further back than the strategy's own window reaches in the loaded candles, while the chart reads those early candles on the
+             shorter window there is and draws the mark. Set once both are known: the walk has answered, and that mark is drawn or the marks are done
+             (then no mark stands, and it says so without a time). */
+          let standing: { dir: 'long' | 'short'; ts: number | null } | null | undefined;
+          let marksDone = false, lastKey = '';
+          const showLast = () => {
+            if (cancelled || !standing) return;
+            const mark = drawnHistory[0];
+            const ts = mark && mark.dir === standing.dir ? mark.ts : null;
+            if (ts == null && !marksDone) return;
+            const key = `${standing.dir}:${ts}`;
+            if (key === lastKey) return;
+            lastKey = key;
+            const lastSignal = { dir: standing.dir, ts };
+            setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom) ? { ...prev, lastSignal } : prev));
+          };
           const showPast = (past: PastSignal[], workedFrom: number) => {
             if (cancelled) return;
             const older = carried.filter(h => h.ts < workedFrom && !past.some(p => p.ts === h.ts && p.dir === h.dir));
@@ -228,12 +246,15 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             }
             history = history.slice(0, PAST_MARKS_CAP);
             const key = history.map(h => h.dir + h.ts).join(',');
-            if (key === shownKey) return;
-            shownKey = key;
-            drawnHistory = history;
-            setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom)
-              ? { ...prev, result: { ...prev.result, overlay: { ...prev.result.overlay, history } } }
-              : prev));
+            if (workedFrom === -Infinity) marksDone = true;
+            if (key !== shownKey) {
+              shownKey = key;
+              drawnHistory = history;
+              setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom)
+                ? { ...prev, result: { ...prev.result, overlay: { ...prev.result.overlay, history } } }
+                : prev));
+            }
+            showLast();
           };
           /* RULE 8: while the call is a wait, the signal that still stands (its direction and since when). The past marks start AT ONCE beside it
              (PM 2026-12-28, visible first: they walk from the newest candle back, so the visible ones come in the first slices); both reuse the same
@@ -245,9 +266,10 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             const known = altRead(altKey).last;
             void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!cancelled) altWrite(altKey, { last: l }); return l; })).then(last => {
               if (cancelled) return;
+              standing = last;
               if (last) {
                 standingDir = last.dir;
-                setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom) ? { ...prev, lastSignal: last } : prev));
+                showLast();
               }
             });
           }

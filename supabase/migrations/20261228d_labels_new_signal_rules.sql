@@ -37,11 +37,11 @@
 --   STRAT_CROSS_DESC ru aa24f249f55f955974b11342589dc066
 --   STRAT_CROSS_DESC zh 5c8af641d7f9e6ebcd7a05388276684c
 --   STRAT_CROSS_DESC ar 3150468192fd9325644ae016757c4eef
---   STRAT_CROSS_WAIT en d65e4e2ce11440d5e674f871e74f678b
---   STRAT_CROSS_WAIT ko 68e6ee0a3a40ae4e5590b08b4f76fa40
---   STRAT_CROSS_WAIT ru c64e8109adf5bc343069afc48cd36c51
---   STRAT_CROSS_WAIT zh de976d806c6abd7c4d3e089d640afa6c
---   STRAT_CROSS_WAIT ar 16b4ce229bec6ed8ab0d84e84904a85d
+--   STRAT_CROSS_WAIT en 74eff72d86604aa364a89cde77f1ccd2
+--   STRAT_CROSS_WAIT ko 80883e1b08c000d34c68f45c30531344
+--   STRAT_CROSS_WAIT ru 40901e968f66c3a3dd99000769488d46
+--   STRAT_CROSS_WAIT zh e11429e78543ffc8f51b7a7f7588c0f0
+--   STRAT_CROSS_WAIT ar 7cf639a54e93a88393fdf78601049fb4
 --   STRAT_CROSS_BUY_PULLBACK en 8c3ea0d58c61c7923df3a1a2e236a49e
 --   STRAT_CROSS_BUY_PULLBACK ko e5cf4f0f947216beef15d4a1b9dd6c96
 --   STRAT_CROSS_BUY_PULLBACK ru f4d9615ee63c438005b2cd9f6e935c2f
@@ -108,11 +108,11 @@ insert into lhq_labels (key, locale, value) values
   ('STRAT_CROSS_DESC','ru','Пересечение EMA 50 и EMA 200: сигнал на пересечении, если закрытие рядом с EMA 50, иначе на первом откате к EMA 20. Закрытые свечи.'),
   ('STRAT_CROSS_DESC','zh','50 EMA 穿越 200 EMA：收盘价接近 50 EMA 时在交叉处发出，否则在首次回调至 20 EMA 时发出。基于已收盘K线。'),
   ('STRAT_CROSS_DESC','ar','تقاطع EMA 50 مع EMA 200: إشارة عند التقاطع إذا كان الإغلاق قريبًا من EMA 50، وإلا عند أول ارتداد إلى EMA 20. شموع مغلقة.'),
-  ('STRAT_CROSS_WAIT','en','No 50/200 cross call: no fresh cross, or its pullback to the 20 EMA has not come.'),
-  ('STRAT_CROSS_WAIT','ko','50/200 교차 신호 없음: 새 교차가 없거나, 교차 후 20 EMA 되돌림이 아직 없음.'),
-  ('STRAT_CROSS_WAIT','ru','Нет сигнала пересечения 50/200: нового пересечения нет или отката к EMA 20 после него ещё не было.'),
-  ('STRAT_CROSS_WAIT','zh','没有 50/200 交叉信号：没有新的交叉，或交叉后尚未回调至 20 EMA。'),
-  ('STRAT_CROSS_WAIT','ar','لا إشارة لتقاطع 50/200: لا تقاطع جديد، أو لم يأتِ الارتداد إلى EMA 20 بعد.'),
+  ('STRAT_CROSS_WAIT','en','No new 50/200 cross call: no fresh cross, or its pullback to the 20 EMA has not come.'),
+  ('STRAT_CROSS_WAIT','ko','새 50/200 교차 신호 없음: 새 교차가 없거나, 교차 후 20 EMA 되돌림이 아직 없음.'),
+  ('STRAT_CROSS_WAIT','ru','Нового сигнала пересечения 50/200 нет: нового пересечения нет или отката к EMA 20 после него ещё не было.'),
+  ('STRAT_CROSS_WAIT','zh','没有新的 50/200 交叉信号：没有新的交叉，或交叉后尚未回调至 20 EMA。'),
+  ('STRAT_CROSS_WAIT','ar','لا إشارة جديدة لتقاطع 50/200: لا تقاطع جديد، أو لم يأتِ الارتداد إلى EMA 20 بعد.'),
   ('STRAT_CROSS_BUY_PULLBACK','en','After the 50 EMA crossed above the 200, a pullback to the 20 EMA closed back above it ({ema20}).'),
   ('STRAT_CROSS_BUY_PULLBACK','ko','50 EMA가 200 위로 교차한 뒤, 20 EMA까지 되돌림 후 그 위({ema20})에서 다시 마감.'),
   ('STRAT_CROSS_BUY_PULLBACK','ru','После пересечения EMA 50 выше 200 откат к EMA 20 закрылся снова выше неё ({ema20}).'),
@@ -180,11 +180,11 @@ insert into lhq_dev_labels (key, locale, value) values
   ('STRAT_CROSS_DESC','ru','Пересечение EMA 50 и EMA 200: сигнал на пересечении, если закрытие рядом с EMA 50, иначе на первом откате к EMA 20. Закрытые свечи.'),
   ('STRAT_CROSS_DESC','zh','50 EMA 穿越 200 EMA：收盘价接近 50 EMA 时在交叉处发出，否则在首次回调至 20 EMA 时发出。基于已收盘K线。'),
   ('STRAT_CROSS_DESC','ar','تقاطع EMA 50 مع EMA 200: إشارة عند التقاطع إذا كان الإغلاق قريبًا من EMA 50، وإلا عند أول ارتداد إلى EMA 20. شموع مغلقة.'),
-  ('STRAT_CROSS_WAIT','en','No 50/200 cross call: no fresh cross, or its pullback to the 20 EMA has not come.'),
-  ('STRAT_CROSS_WAIT','ko','50/200 교차 신호 없음: 새 교차가 없거나, 교차 후 20 EMA 되돌림이 아직 없음.'),
-  ('STRAT_CROSS_WAIT','ru','Нет сигнала пересечения 50/200: нового пересечения нет или отката к EMA 20 после него ещё не было.'),
-  ('STRAT_CROSS_WAIT','zh','没有 50/200 交叉信号：没有新的交叉，或交叉后尚未回调至 20 EMA。'),
-  ('STRAT_CROSS_WAIT','ar','لا إشارة لتقاطع 50/200: لا تقاطع جديد، أو لم يأتِ الارتداد إلى EMA 20 بعد.'),
+  ('STRAT_CROSS_WAIT','en','No new 50/200 cross call: no fresh cross, or its pullback to the 20 EMA has not come.'),
+  ('STRAT_CROSS_WAIT','ko','새 50/200 교차 신호 없음: 새 교차가 없거나, 교차 후 20 EMA 되돌림이 아직 없음.'),
+  ('STRAT_CROSS_WAIT','ru','Нового сигнала пересечения 50/200 нет: нового пересечения нет или отката к EMA 20 после него ещё не было.'),
+  ('STRAT_CROSS_WAIT','zh','没有新的 50/200 交叉信号：没有新的交叉，或交叉后尚未回调至 20 EMA。'),
+  ('STRAT_CROSS_WAIT','ar','لا إشارة جديدة لتقاطع 50/200: لا تقاطع جديد، أو لم يأتِ الارتداد إلى EMA 20 بعد.'),
   ('STRAT_CROSS_BUY_PULLBACK','en','After the 50 EMA crossed above the 200, a pullback to the 20 EMA closed back above it ({ema20}).'),
   ('STRAT_CROSS_BUY_PULLBACK','ko','50 EMA가 200 위로 교차한 뒤, 20 EMA까지 되돌림 후 그 위({ema20})에서 다시 마감.'),
   ('STRAT_CROSS_BUY_PULLBACK','ru','После пересечения EMA 50 выше 200 откат к EMA 20 закрылся снова выше неё ({ema20}).'),
