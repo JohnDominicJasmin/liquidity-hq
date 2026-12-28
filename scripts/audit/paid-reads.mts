@@ -31,7 +31,8 @@ import path from 'node:path';
 const [cmd, ...args] = process.argv.slice(2);
 const dry = args.includes('--dry');
 const haikuPass = args.includes('--haiku');
-const CAP_GROK_USD = 4.5, CAP_HAIKU_USD = 0.25, MAX_SLOTS = 100;
+const CAP_GROK_USD = 4.5, CAP_HAIKU_USD = 0.25, MAX_SLOTS = 100, MAX_BODY_CHARS = 200_000;
+const okLimit = (v: unknown, cap: number) => Number.isInteger(v) && (v as number) > 0 && (v as number) <= cap;
 const GROK_MODEL = 'grok-4.3', HAIKU_MODEL = 'claude-haiku-5-5';
 const URL_FOR = { quick: 'https://api.x.ai/v1/chat/completions', deep: 'https://api.x.ai/v1/responses' } as const;
 
@@ -130,6 +131,7 @@ let queue = new Map<string, Rec[]>();                    // finish: market answe
 let aiSeen: { url: string; body: string }[] = [];        // every AI request the handler made this slot
 let aiReply: ((n: number, req: { url: string; body: string }) => Response) | null = null;   // finish: how to answer the n-th AI request
 let sendCapture: { request: string; status: number; raw: string } | null = null;           // send: the Haiku request and raw answer
+let anthropicRequests = 0;                               // send: Anthropic requests for the current slot (one at most: the SDK's retry is refused)
 const realFetch = globalThis.fetch;
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -143,6 +145,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (cmd === 'finish') return aiReply ? aiReply(aiSeen.length, req) : json({ error: 'no answer' }, 503);
     /* send: only the app's callClaude goes through here; the checked Grok requests are sent with realFetch directly */
     if (u.hostname !== 'api.anthropic.com') throw new TypeError('refused: only the checked Grok requests leave this run');
+    if (++anthropicRequests > 1) throw new TypeError('refused: one Haiku request per slot, no retry');   // a retry would be a second billed call outside the reservation
     const r = await realFetch(input, init);
     sendCapture = { request: req.body, status: r.status, raw: await r.clone().text() };
     return r;
@@ -223,19 +226,20 @@ if (cmd === 'send') {
     const why = (m: string) => bad.push(`slot ${s.slot}: ${m}`);
     if (s.mode !== 'quick' && s.mode !== 'deep') { why('unknown mode'); continue; }
     if (s.url !== URL_FOR[s.mode]) { why('not the URL of its mode'); continue; }
+    if (typeof s.body !== 'string' || s.body.length > MAX_BODY_CHARS) { why(`body over ${MAX_BODY_CHARS} characters`); continue; }
     let b: Record<string, unknown>;
     try { b = JSON.parse(s.body); } catch { why('body is not JSON'); continue; }
     if (b.model !== GROK_MODEL) why('model is not grok-4.3');
     const keys = Object.keys(b).sort().join(',');
     if (s.mode === 'quick') {
       if (keys !== 'max_tokens,messages,model') why('quick body has other fields (tools are Deep only)');
-      if (!(typeof b.max_tokens === 'number' && b.max_tokens <= readOutputCap('quick', 'grok', s.locale as 'en'))) why('output limit above the quick cap');
+      if (!okLimit(b.max_tokens, readOutputCap('quick', 'grok', s.locale as 'en'))) why('output limit not a whole number from 1 to the quick cap');
       const p = userOf(b.messages);
       if (p === null) why('not the guardrail and one user message');
       else prompts.set(s.slot, p);
     } else {
       if (keys !== 'input,max_output_tokens,model,tools') why('deep body has other fields');
-      if (!(typeof b.max_output_tokens === 'number' && b.max_output_tokens <= readOutputCap('deep', 'grok', s.locale as 'en'))) why('output limit above the deep cap');
+      if (!okLimit(b.max_output_tokens, readOutputCap('deep', 'grok', s.locale as 'en'))) why('output limit not a whole number from 1 to the deep cap');
       const tools = b.tools as Array<Record<string, unknown>> | undefined;
       const okTool = (t: Record<string, unknown>) => (t.type === 'web_search' && Object.keys(t).length === 1) || (t.type === 'x_search' && Object.keys(t).every(k => ['type', 'from_date', 'to_date'].includes(k)));
       if (!Array.isArray(tools) || tools.length > 2 || !tools.every(okTool)) why('tools other than the app\'s web and X search');
@@ -257,6 +261,8 @@ if (cmd === 'send') {
   };
   const haikuMax = (s: Packed) => readOutputCap('quick', 'claude', s.locale as 'en');
   const worstHaiku = (s: Packed) => (Math.ceil((prompts.get(s.slot) ?? '').length / 3 + 4_000) * hr.input + claudeShape(HAIKU_MODEL, haikuMax(s)).maxTokens * hr.output) / 1e6;
+  const okCost = (v: number) => Number.isFinite(v) && v > 0;
+  for (const s of slots) if (!okCost(worstGrok(s)) || (s.mode === 'quick' && !okCost(worstHaiku(s)))) { say(`refused before any call: slot ${s.slot} has no finite worst case`); process.exit(1); }
 
   const quick = slots.filter(s => s.mode === 'quick').length;
   const lastBody = Math.max(...slots.map(s => s.recordedAtMs));
@@ -288,7 +294,7 @@ if (cmd === 'send') {
         try { usage = (JSON.parse(raw) as { usage?: unknown }).usage ?? null; } catch { /* not JSON */ }
         const c = parseAiUsage(GROK_MODEL, usage).costUsd;
         const priced = typeof c === 'number' && Number.isFinite(c) && c >= 0;
-        const cost = priced ? c : wg;   // no price, whatever the status: charged at its worst case
+        const cost = priced ? Math.max(c, 0) : wg;   // no price, whatever the status: charged at its worst case
         if (!priced) grokUnpriced++;
         spentGrok += cost; grokSent++;
         results.push({ slot: s.slot, engine: 'grok', sentAtMs, request: s.body, status: r.status, raw, usage, costUsd: cost, priced });
@@ -301,7 +307,7 @@ if (cmd === 'send') {
     const wh = worstHaiku(s);
     if (spentHaiku + wh > CAP_HAIKU_USD) { haikuCapped++; continue; }
     const sentAtMs = RealDate.now();
-    sendCapture = null;
+    sendCapture = null; anthropicRequests = 0;
     try {
       const c = await callClaude({ model: HAIKU_MODEL, user: prompts.get(s.slot)!, maxTokens: haikuMax(s) });
       const p = parseAiUsage(HAIKU_MODEL, c.usage).costUsd;
