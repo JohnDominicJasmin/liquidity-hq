@@ -91,9 +91,12 @@ export function detectEmaStack(candles: readonly OHLCV[], _ctx: StrategyContext)
       return v[0] > v[1] && v[1] > v[2] && v[2] > v[3] ? 1 : v[0] < v[1] && v[1] < v[2] && v[2] < v[3] ? -1 : 0;
     };
     const order = ord(k);
+    /* the first candle on which all four EMAs exist: a run that reaches it began at an unknown moment, so it gets no time (QA, 28 Dec) */
+    let first = 0;
+    while (first < n && ![e20[first], e50[first], e100[first], e200[first]].every(Number.isFinite)) first++;
     let j = k;
-    if (order !== 0) while (j > 0 && ord(j - 1) === order) j--;
-    const orderSince = order !== 0 && j > 0 ? candles[j].time : null;
+    if (order !== 0) while (j > first && ord(j - 1) === order) j--;
+    const orderSince = order !== 0 && j > first ? candles[j].time : null;
     return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
   const dir = found.d === 1 ? 'long' : 'short';
