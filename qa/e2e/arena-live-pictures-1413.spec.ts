@@ -1,7 +1,6 @@
 /* ARENA STRATEGY CHECK, LIVE-PAGE PICTURES (PM, 28 Dec): one picture of the Arena for the EMA ribbon (nothing picked) and each of the 16 strategies, BTC on 5m, 15m, 1h and 4h and SOL on 15m, 1280 wide, dark, on the LIVE site, signed out. Reading only: it opens /arena and presses the strategy buttons of the page (a button press changes the page in the browser, nothing is sent or saved while signed out); no account, no AI call, nothing typed. The pictures are what any visitor sees. The TABLE (the strategy call box's verdict and reason per picture, which strategy buttons were offered) is signal data: it is written into one attachment, encrypted with a public key (hybrid RSA-OAEP + AES-256-GCM, the private key stays in QA's private folder); nothing about a strategy's call is printed in the log. Dispatch with base_url=https://liquidity-hq.com. */
 import { test, expect } from '@playwright/test';
 import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
-import { strategyRowButtons } from './_auth';
 test.skip(!process.env.E2E_BASE_URL && !process.env.QA_SWEEP, 'dispatch-only');
 test.describe.configure({ retries: 0, timeout: 1_500_000 });
 const PUB = `-----BEGIN PUBLIC KEY-----
@@ -27,7 +26,7 @@ for (const [coin, tf] of SETS) test(`live pictures ${coin} ${tf}`, async ({ brow
     await expect(page.locator('[data-arena-part="verdict-row"]').first()).toBeVisible({ timeout: 45_000 }); await page.waitForTimeout(12_000);
     const info = async (id: string, offered: boolean, picked: boolean) => ({ coin, tf, strategy: id, offered, picked, verdict: await page.locator('[data-testid="strategy-call-verdict"]').first().getAttribute('data-verdict').catch(() => null), reason: await page.locator('[data-testid="strategy-call-reason"]').first().innerText().catch(() => null), box: await page.locator('[data-testid="strategy-call-box"]').first().innerText().catch(() => null), at: new Date().toISOString() });
     await test.info().attach(`pic-${coin}-${tf}-ribbon`, { body: await page.screenshot(), contentType: 'image/png' }); rows.push(await info('ribbon', true, true));
-    const enabled = new Set(await strategyRowButtons(page).evaluateAll((els) => els.filter((e) => !(e as HTMLButtonElement).disabled).map((e) => e.getAttribute('data-arena-strategy') ?? '')));
+    const enabled = new Set(await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]').evaluateAll((els) => els.filter((e) => !(e as HTMLButtonElement).disabled).map((e) => e.getAttribute('data-arena-strategy') ?? '')));
     for (let i = 0; i < IDS.length; i++) {
       const id = IDS[i]; const tag = `s${String(i + 1).padStart(2, '0')}`;
       if (!enabled.has(id)) { rows.push(await info(id, false, false)); continue; }
