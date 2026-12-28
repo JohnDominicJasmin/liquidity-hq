@@ -758,7 +758,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-28',
     tag: 'v2026.12.28.3',
     items: [
-      "The chart no longer stops updating after the page changes size.",
+      "In rare cases the chart stopped updating after the page changed size. This is fixed.",
       "Channel breakout is no longer in the strategy list. It gave very few signals.",
     ],
   },
