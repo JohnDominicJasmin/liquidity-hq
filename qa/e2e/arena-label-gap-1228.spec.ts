@@ -12,7 +12,7 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
 test.describe.configure({ retries: 0, timeout: 900_000 });
 const TF = 3_600_000;
-const WANTED = ['1b-fresh-stop-ema50', '1a-signal', '1a-ema100-last', '1b-fresh-turn-1', '2-now'];   /* the pull-backs are the FRESH variants: Buy and Sell alternate, so a pull-back that follows an earlier signal of its own direction would be hidden */
+const WANTED = ['1b-fresh-stop-ema50', '1a-signal', '1a-ema100-last', '1b-fresh-turn-1', '2-stop-oldest'];   /* the pull-backs are the FRESH variants: Buy and Sell alternate, so a pull-back that follows an earlier signal of its own direction would be hidden */
 const ALL = buyCases().filter((c) => WANTED.includes(c.id)).flatMap((c) => [c, mirrored(c)]);
 const STRAT: Record<string, string> = { ema_stack: 'ema_stack', ema_cross: 'ema_cross' };
 const LABEL = /^(EMA\s?\d+|Wrong if.*|Entry.*|Stop.*|Target.*|Golden.*|Death.*)$/i;
