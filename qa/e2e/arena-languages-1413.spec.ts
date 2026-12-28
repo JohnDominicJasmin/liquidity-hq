@@ -15,6 +15,8 @@ test.describe.configure({ retries: 0, timeout: 600_000 });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
 const say = (s: string) => console.log(`[A10LANG] ${s}`);
 const LANGS = ['en', 'ko', 'zh', 'ru'] as const;
+/** WORDS THAT ARE THE SAME IN EVERY LANGUAGE ON PURPOSE (written list, PM 28 Dec): the product's own names, tickers and the indicator names. A string on this list is not English left over. */
+const SAME_ON_PURPOSE = new Set(['LiquidityAI', 'LiquidityHQ', 'Pro', 'PRO', 'Free', 'BTC', 'ETH', 'SOL', 'EMA', 'RSI', 'MACD', 'SMA', 'VWAP', 'OI', 'GEX', 'CVD', 'FVG', 'BOS', 'MSS', 'S/R', 'Quick', 'Deep']);
 
 const measure = (page: Page) => page.evaluate(() => {
   const out: string[] = [];
@@ -61,7 +63,7 @@ for (const who of ['a', 'b', 'out'] as const) for (const lang of LANGS) test(`A1
     expect(shown, `L1 the page is not in ${lang} (the label is ${JSON.stringify(shown)}, the shipped word ${JSON.stringify(L.ARENA_VERDICT_TIMEFRAMES)})`).toBe(L.ARENA_VERDICT_TIMEFRAMES);
     const bad: string[] = []; const states: string[] = []; const seenEnglish = new Set<string>();
     const check = async (tag: string) => {
-      const m = await measure(page); const eng = lang === 'en' ? [] : await englishLeft(page, english); states.push(`${tag}: width ${m.width}, cut ${m.cut.length}, english ${eng.length}`);
+      const m = await measure(page); const eng = lang === 'en' ? [] : (await englishLeft(page, english)).filter((w) => !SAME_ON_PURPOSE.has(w)); states.push(`${tag}: width ${m.width}, cut ${m.cut.length}, english ${eng.length}`);
       if (m.sideways > 0) bad.push(`L2 ${tag}: the page is ${m.width} wide in the window (${m.sideways} px sideways)`);
       for (const c of m.cut) bad.push(`L3 ${tag}: cut text: ${c}`);
       if (m.cut.length) await test.info().attach(`cut-${who}-${lang}-${tag.replace(/\W+/g, '_')}`, { body: await page.screenshot({ timeout: 8000 }).catch(() => Buffer.from('')), contentType: 'image/png' });
