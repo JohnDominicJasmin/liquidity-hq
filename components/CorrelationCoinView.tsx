@@ -82,7 +82,7 @@ export default function CorrelationCoinView() {
   const pairs = useMemo(() => {
     const out: Pair[] = [];
     corr.forEach((r, k) => { const [a, b] = k.split('|') as [CoinId, CoinId]; out.push({ a, b, r }); });
-    return out.sort((x, y) => y.r - x.r);
+    return out.filter(p => p.r > 0).sort((x, y) => y.r - x.r);   // a pair below zero is not close (PM)
   }, [corr]);
 
   /* wide screen: both boxes open and not foldable; a phone or tablet starts folded */
@@ -101,9 +101,10 @@ export default function CorrelationCoinView() {
   }, []);
   /* the plot and the grid are laid out on their own widths */
   useEffect(() => {
-    const ro = new ResizeObserver(() => { setPlotW(plotRef.current?.clientWidth ?? 0); setGridW(gridRef.current?.clientWidth ?? 0); });
+    /* the grid is laid out on its BOX's width (the canvas itself may be narrower once squares are capped at 28 px) */
+    const ro = new ResizeObserver(() => { setPlotW(plotRef.current?.clientWidth ?? 0); setGridW(gridRef.current?.parentElement?.clientWidth ?? 0); });
     if (plotRef.current) ro.observe(plotRef.current);
-    if (gridRef.current) ro.observe(gridRef.current);
+    if (gridRef.current?.parentElement) ro.observe(gridRef.current.parentElement);
     return () => ro.disconnect();
   }, [state, gridOpen]);
 
@@ -140,12 +141,14 @@ export default function CorrelationCoinView() {
 
   /* ---- the grid: every coin with prices, the picked one first, then by how alike it is ---- */
   const order: CoinId[] = haveSel ? [sel, ...list.map(o => o.id), ...COINS.filter(id => id !== sel && rets[id] && !list.some(o => o.id === id))] : COINS.filter(id => rets[id]);
-  const big = gridW > 700, gpad = big ? 64 : 0, gs = order.length ? (gridW - gpad) / order.length : 0;
+  /* a square is at most 28 px (PM: with few coins the grid was four giant squares); the grid then ends where it ends */
+  const big = gridW > 700, gpad = big ? 64 : 0, gs = order.length ? Math.min(28, (gridW - gpad) / order.length) : 0;
   useEffect(() => {
     const c = gridRef.current;
     if (!c || !gridW || !gridOpen || !order.length) return;
     const h = gpad + gs * order.length, k = window.devicePixelRatio || 1;
-    c.style.height = `${h}px`; c.width = gridW * k; c.height = h * k;
+    const gw = gpad + gs * order.length;
+    c.style.height = `${h}px`; c.style.width = `${gw}px`; c.width = gw * k; c.height = h * k;
     const x = c.getContext('2d');
     if (!x) return;
     x.scale(k, k);
@@ -247,7 +250,7 @@ export default function CorrelationCoinView() {
           {state === 'few' && <div className={styles.state}><p><b>{t('CORR_FEW_TITLE', { coin: n })}</b> {t('CORR_FEW_BODY', { n: list.length, m: COINS.length - 1 })}</p></div>}
         </section>
 
-        {marketShown && pairs.length > 0 && <section className={styles.right}>
+        {marketShown && corr.size > 0 && <section className={styles.right}>
           <details className={styles.box} open={gridOpen} onToggle={e => { if (!wide) setGridOpen((e.currentTarget as HTMLDetailsElement).open); }}>
             <summary tabIndex={wide ? -1 : 0}>{t('CORR_GRID_TITLE')}</summary>
             <div>
@@ -257,15 +260,16 @@ export default function CorrelationCoinView() {
               </p>
             </div>
           </details>
-          <details className={styles.box} open={pairsOpen} onToggle={e => { if (!wide) setPairsOpen((e.currentTarget as HTMLDetailsElement).open); }}>
+          {/* no pair above zero: the box is left out, heading included */}
+          {pairs.length > 0 && <details className={styles.box} open={pairsOpen} onToggle={e => { if (!wide) setPairsOpen((e.currentTarget as HTMLDetailsElement).open); }}>
             <summary tabIndex={wide ? -1 : 0}>{t('CORR_PAIRS_TITLE')}</summary>
             <div className={styles.pairs}>
               {pairs.slice(0, 5).map(p => row({ key: `${p.a}|${p.b}`, name: t('CORR_PAIR_NAME', { a: label(p.a), b: label(p.b) }), r: p.r, onPick: () => pick(p.a), aria: t('CORR_ROW_ARIA', { name: t('CORR_PAIR_NAME', { a: label(p.a), b: label(p.b) }), value: fmt(p.r), coin: label(p.a) }) }))}
             </div>
-          </details>
+          </details>}
         </section>}
       </div>
-      {readAt != null && !allFailed && <p className={styles.note}>
+      {readAt != null && !allFailed && state !== 'loading' && <p className={styles.note}>
         {t('CORR_PRICES_READ', { time: new Date(readAt).toLocaleString(dateLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }) })}
         {withData < COINS.length && <> {t('CORR_COINS_READ', { n: withData, m: COINS.length })}</>}
       </p>}

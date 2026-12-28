@@ -19,7 +19,7 @@
 }
 :global([data-theme="light"]) .root { --cv-rest: #d9d6d1; }
 .root * { box-sizing: border-box; min-width: 0; }
-.root h1, .root h2, .root p { margin: 0; }
+:where(.root) :where(h1, h2, p) { margin: 0; }   /* weaker than .say / .read / .note / .h2, so their margins apply (8, 8, 8, 14, 2 px as in the picture) */
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .title { font-size: 28px; line-height: 1.1; font-weight: 600; display: flex; align-items: baseline; gap: .28em; }
