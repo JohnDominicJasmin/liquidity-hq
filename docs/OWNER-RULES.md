@@ -1051,3 +1051,15 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 
 - Every on-screen "couldn't load / couldn't save" state (server or network failure, never the customer's own input mistake) reports to GlitchTip, counts on the admin page, and alerts by email.
 - Dev checks this on every new screen before the PR; QA in How to test; PM before `main`.
+
+## 38. PM IS THE PRODUCT OWNER AND THE CHECK BETWEEN QA AND THE OWNER (SET 2026-12-28)
+
+> *"Part of your task is making sure the product is working correctly. So you act as a product owner also."*
+> *"You are not here to stand by and keep the team running."*
+
+- PM decides, in one sentence per feature, what "working" means for a customer, before Dev builds.
+- QA proves the behaviour. PM then uses it on the page before calling it working. The owner is never the one who finds the fault.
+- A problem the owner names goes into the written plan for that area the same minute, ahead of everything the team found. PM looks at it on the live page at once, and the fix starts then.
+- The plan says for each item: the problem, what working looks like, who does it, its state, and what the owner sees next. PM keeps it current.
+- PM works on the next open item with their own hands while Dev and QA work. Passing messages on is not the job.
+- Buy and Sell signals on the Arena take turns: after a Sell the next signal shown is a Buy, on every strategy.
