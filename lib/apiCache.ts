@@ -143,6 +143,15 @@ const inflight = new Map<string, Promise<unknown>>();
  * A success clears the key's failure. Capped like `store`, for the same reason. */
 const failures = new Map<string, { ts: number; error: unknown }>();
 
+/* A FAILURE MAY SAY WHEN IT ENDS (row 232): an error carrying `holdUntil` (a time in ms) is held until then at most, even when the route's hold is
+   longer. The exchange guard's short Bybit pause ends after about 5 s (lib/bybitPauseWait.ts), and holding its refusal for a route's 30 s turned
+   a 5-second pause into 30 seconds of refusals for that key. Without `holdUntil` nothing changes. */
+function failureHeld(fail: { ts: number; error: unknown } | undefined, failTtlMs: number, now: number): boolean {
+  if (!fail || now - fail.ts >= failTtlMs) return false;
+  const until = (fail.error as { holdUntil?: unknown } | null)?.holdUntil;
+  return !(typeof until === 'number' && Number.isFinite(until) && now >= until);
+}
+
 function rememberFailure(key: string, error: unknown): void {
   failures.delete(key);
   failures.set(key, { ts: Date.now(), error });
@@ -159,7 +168,7 @@ export function cachedWouldFetch(key: string, ttlMs: number, failTtlMs = 0): boo
   const hit = store.get(key);
   if (hit && Date.now() - hit.ts < ttlMs) return false;
   const fail = failTtlMs > 0 ? failures.get(key) : undefined;
-  if (fail && Date.now() - fail.ts < failTtlMs) return false;
+  if (failureHeld(fail, failTtlMs, Date.now())) return false;
   return !inflight.has(key);
 }
 
@@ -183,7 +192,7 @@ export async function cached<T>(
   const failTtlMs = opts.failTtlMs ?? 0;
   if (failTtlMs > 0) {
     const fail = failures.get(key);
-    if (fail && Date.now() - fail.ts < failTtlMs) throw fail.error;
+    if (failureHeld(fail, failTtlMs, Date.now())) throw fail!.error;
   }
 
   /* Note the key namespace: `cached` and `cachedStale` share `store`, so they

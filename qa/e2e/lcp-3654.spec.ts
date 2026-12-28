@@ -4,8 +4,6 @@ import { signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { serveShippedWords, answerAccountLanguage } from './_shippedLabels';
 import { KEY, LOCAL, LOCAL_ONLY_REASON, P, psql } from './_pay3583';
-import { holdPlacesLock } from './_placesLock';
-holdPlacesLock();   /* one writer of the shared rows (founding places, account B) at a time: see _placesLock.ts */
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!LOCAL || !KEY, LOCAL_ONLY_REASON);

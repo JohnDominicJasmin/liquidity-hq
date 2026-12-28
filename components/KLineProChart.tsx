@@ -1039,6 +1039,16 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const [historyViaServerBybitFallback, setHistoryViaServerBybitFallback] = useState(false);
   const [fullscreen,   setFullscreen]  = useState(false);
   const [chartReady,   setChartReady]  = useState(false);
+  /* ROW 232: THE FIRST LOAD SAYS IT IS LOADING TOO. "Loading {tf}..." was set only on a coin or timeframe switch, so a first open whose history was still
+     in its retries (or waiting out Bybit's short pause on the server) showed an empty chart with no sign at all. Cleared where every load ends (getBars),
+     and after 90 s at the latest, like the switch's own. */
+  useEffect(() => {
+    /* Never beside the failure line: a load that has already failed says so, and loading is not claimed over it. */
+    if (!chartReady || historyFailedRef.current || (chartRef.current?.getDataList().length ?? 0) > 0) return;
+    setLoadingTf(prev => prev ?? tf);
+    const cap = setTimeout(() => setLoadingTf(null), 90_000);
+    return () => clearTimeout(cap);
+  }, [chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Which ink the overlays are drawn with. Only the price-alert line needs it
      as state - its colour is fixed when the overlay is created, so the effect
      that creates them has to re-run when the theme flips (#752). */
@@ -3736,6 +3746,10 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     /* Row 219: with the stop too close for a trade box, the plain Entry, Stop and Target lines are left out too, or the box's levels would stay as lines. */
     const ov = (boxShown || callTooClose(strategyOverlay)) && strategyOverlay ? { ...strategyOverlay, levels: strategyOverlay.levels.filter(l => l.labelKey !== 'STRAT_OV_ENTRY' && l.labelKey !== 'STRAT_OV_STOP' && l.labelKey !== 'STRAT_OV_TARGET') } : strategyOverlay;
     if (!ov) return;
+    /* ROW 232: NOTHING OF A STRATEGY ON A CHART WITHOUT CANDLES. Its lines, labels and marks come from its own candle read, so while the chart's history is
+       still loading or has failed they stood alone on an empty chart (PEPE 15m, an axis of 0 to 10 with EMA labels at its edge). They are drawn once the
+       chart has candles: this effect runs again on barsTick. */
+    if (chart.getDataList().length === 0) return;
     const px = currencyPrefix(coinRef.current);
     /* ONE UNIT (row 158, replacing #1263's conversion here): the chart draws every coin in its primary venue's unit (lib/candleUnit.ts), which is the
        strategy's unit too (fetchOHLCV, arenaPriceUnit), so its levels, zones and lines are handed to the chart as they are. */
@@ -3796,6 +3810,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     callBoxIds.current.forEach(id => chart.removeOverlay({ id }));
     callBoxIds.current = [];
     if (!strategyCall || strategyBoxName == null) return;
+    /* Row 232, as for the strategy's lines: no position box on a chart without candles (it is drawn when they arrive: barsTick). */
+    if (chart.getDataList().length === 0) return;
     const px = currencyPrefix(coinRef.current);
     const entry = strategyCall.entry, stop = strategyCall.stop, target = strategyCall.target != null ? strategyCall.target : null;
     const pct = (v: number) => { const x = (v - entry) / entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
@@ -4978,7 +4994,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         }} />
         {/* While a new timeframe loads the chart still holds the previous one's candles (klinecharts keeps the list until the load calls back),
             so say which timeframe is loading. Text only, theme tokens, no layout change; gone the moment the load lands or fails (#1572). */}
-        {loadingTf && (
+        {/* Never beside the failure line (#3668, PM): while a failure is shown, "Loading…" is not. */}
+        {loadingTf && !historyFailed && (
           <div
             role="status"
             aria-live="polite"
