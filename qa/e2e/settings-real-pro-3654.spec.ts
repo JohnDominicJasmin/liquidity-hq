@@ -8,7 +8,8 @@ import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, FIXTURES }
 import { installPaidAiFence } from './_no-paid-ai';
 import { KEY, LOCAL, LOCAL_ONLY_REASON, P, psql } from './_pay3583';
 import { holdPlacesLock } from './_placesLock';
-holdPlacesLock();   /* one writer of the shared rows (founding places, account B) at a time: see _placesLock.ts */
+import { createOwnAccount, dropOwnAccount, type OwnAccount } from './_ownAccount';
+holdPlacesLock();   /* it writes the founding-places rows: one writer of those at a time (see _placesLock.ts) */
 
 const say = (s: string) => console.log(`[SET3654] ${s}`);
 const SECRET = 'ws_qa_practice_secret_not_real';
@@ -26,16 +27,17 @@ const hue = (rgb: string) => { const m = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d
 const loud = (rgb: string) => { const x = hue(rgb); return !!x && x.s > 0.4 && (x.h < 25 || x.h > 335 || (x.h >= 35 && x.h <= 65)); };
 
 test('REAL: a signed practice payment makes B a founding-monthly Pro; the badge, the plan and the price read together; then the plain buttons', async ({ browser, request }) => {
-  const B = FIXTURES.bId; const savedB = psql(`select row_to_json(s) from ${P}user_subscriptions s where user_id = '${B}'`).out; const ids = { pay: `pay_QA_set_${stamp}`, mem: `mem_QA_set_${stamp}`, pay2: `pay_QA_set2_${stamp}`, mem2: `mem_QA_set2_${stamp}` };
+  /* THE ACCOUNT THAT PAYS IS THIS TEST'S OWN (27 Dec, #3670): not the shared free account B */
+  const own: OwnAccount = await createOwnAccount('set'); const B = own.id; const ids = { pay: `pay_QA_set_${stamp}`, mem: `mem_QA_set_${stamp}`, pay2: `pay_QA_set2_${stamp}`, mem2: `mem_QA_set2_${stamp}` };
   psql(`delete from ${P}founding_places`); const bad: string[] = [];
   const send = async (body: string, id: string) => { const r = await request.post('/api/whop/webhook', { headers: headers(body, id), data: body }); return { status: r.status(), json: (await r.json().catch(() => ({}))) as Record<string, unknown> }; };
-  const subOf = async () => { const tok = (await (await import('./_pay3583')).tokenOf('b')).access_token; const r = await request.get('/api/subscription', { headers: { Authorization: `Bearer ${tok}` } }); return (await r.json()) as { role?: string; plan?: string | null; provider?: string | null; canCancel?: boolean; currentPeriodEnd?: string | null }; };
+  const subOf = async () => { const tok = (await (await import('./_pay3583')).signIn(own.email, own.password)).access_token; const r = await request.get('/api/subscription', { headers: { Authorization: `Bearer ${tok}` } }); return (await r.json()) as { role?: string; plan?: string | null; provider?: string | null; canCancel?: boolean; currentPeriodEnd?: string | null }; };
   try {
-    const pay = await send(event({ id: `msg_p_${stamp}`, payId: ids.pay, email: FIXTURES.bEmail, memId: ids.mem, plan: PLAN_FOUNDING_MONTHLY, total: 19 }), `msg_p_${stamp}`);
+    const pay = await send(event({ id: `msg_p_${stamp}`, payId: ids.pay, email: own.email, memId: ids.mem, plan: PLAN_FOUNDING_MONTHLY, total: 19 }), `msg_p_${stamp}`);
     const sub = await subOf(); say(`the signed payment for the founding monthly plan: the route answered ${pay.status} ${JSON.stringify(pay.json)}; B's own subscription read: role ${sub.role}, plan ${sub.plan}, provider ${sub.provider}, cancel offered ${sub.canCancel}`);
     expect(pay.status, 'the signed delivery is accepted').toBe(200); expect(sub.role, 'B is Pro').toBe('pro'); expect(sub.plan, 'the plan is the founding monthly').toBe('founding_monthly'); expect(sub.canCancel, 'cancel is offered (a membership is linked)').toBe(true);
     for (const [w, h, theme, shot] of [[390, 844, 'dark', true], [390, 844, 'light', true], [1280, 900, 'dark', true], [1280, 900, 'light', true]] as const) {
-      const ctx = await signedInContext(browser, 'b', { viewport: { width: w, height: h }, theme }); await ctx.addInitScript(INIT, theme);
+      const ctx = await signedInContext(browser, own, { viewport: { width: w, height: h }, theme }); await ctx.addInitScript(INIT, theme);
       const page = await ctx.newPage(); await installPaidAiFence(page);
       try {
         await gotoSignedIn(page, '/settings'); await page.waitForSelector('[data-testid="settings-sub-price"]', { timeout: 40_000 }); await page.waitForTimeout(2_000);
@@ -73,16 +75,15 @@ test('REAL: a signed practice payment makes B a founding-monthly Pro; the badge,
       } finally { await ctx.close().catch(() => {}); }
     }
     /* an account on an OLD plan reads the old plan's own price */
-    const pay2 = await send(event({ id: `msg_p2_${stamp}`, payId: ids.pay2, email: FIXTURES.bEmail, memId: ids.mem2, plan: PLAN_OLD_MONTHLY, total: 49 }), `msg_p2_${stamp}`); const sub2 = await subOf();
+    const pay2 = await send(event({ id: `msg_p2_${stamp}`, payId: ids.pay2, email: own.email, memId: ids.mem2, plan: PLAN_OLD_MONTHLY, total: 49 }), `msg_p2_${stamp}`); const sub2 = await subOf();
     say(`an old-plan payment: answered ${pay2.status}; B now: plan ${sub2.plan}`);
-    { const ctx = await signedInContext(browser, 'b', { viewport: { width: 390, height: 844 }, theme: 'dark' }); await ctx.addInitScript(INIT, 'dark'); const page = await ctx.newPage(); await installPaidAiFence(page);
+    { const ctx = await signedInContext(browser, own, { viewport: { width: 390, height: 844 }, theme: 'dark' }); await ctx.addInitScript(INIT, 'dark'); const page = await ctx.newPage(); await installPaidAiFence(page);
       try { await gotoSignedIn(page, '/settings'); await page.waitForSelector('[data-testid="settings-sub-price"]', { timeout: 40_000 }); const price = await page.locator('[data-testid="settings-sub-price"]').innerText(); say(`REAL old plan: the price line reads "${price}"`); if (!/\$49 a month/.test(price)) bad.push(`old plan price line "${price}"`);
         /* Sign out really signs out */
         await page.locator('[data-testid="sign-out"]').click(); await page.waitForURL(/\/login/, { timeout: 30_000 }).catch(() => undefined); say(`Sign out: the page is now at ${new URL(page.url()).pathname}`); if (!/\/login/.test(page.url())) bad.push(`Sign out did not reach /login (${new URL(page.url()).pathname})`);
       } finally { await ctx.close().catch(() => {}); } }
   } finally {
-    if (savedB) psql(`update ${P}user_subscriptions u set role = s.role, current_period_end = s.current_period_end, billing_provider = s.billing_provider, plan = s.plan from json_populate_record(null::${P}user_subscriptions, '${savedB.replace(/'/g, "''")}'::json) s where u.user_id = '${B}'`);
-    psql(`delete from ${P}whop_webhook_events where resource_id in ('${ids.pay}','${ids.pay2}','${ids.mem}','${ids.mem2}')`); say(`B's row put back: ${psql(`select coalesce(role,'-')||'|'||coalesce(plan,'-') from ${P}user_subscriptions where user_id = '${B}'`).out}`);
+    psql(`delete from ${P}whop_webhook_events where resource_id in ('${ids.pay}','${ids.pay2}','${ids.mem}','${ids.mem2}')`); say('the own account is dropped'); await dropOwnAccount(own);
   }
   say(`REAL: ${bad.length} findings${bad.length ? ': ' + bad.join(' | ') : ''}`); expect(bad, 'settings findings').toEqual([]);
 });

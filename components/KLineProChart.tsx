@@ -11,6 +11,7 @@ import { COIN_DEC, CoinId, useMarket, computeSqueezeScore, venueSymbols } from '
 import { liftClearOfLevels } from '@/lib/chartLabelOffsets';
 import { chartDisplaySymbol, currencyPrefix } from '@/lib/coins';
 import { toUnitOf } from '@/lib/candleUnit';
+import { stackLabelYs } from '@/lib/lineLabelStack';
 import type { CombinedResult } from '@/lib/grok';
 import type { StrategySignal } from '@/lib/useEMAStrategy';
 import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
@@ -1038,6 +1039,16 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const [historyViaServerBybitFallback, setHistoryViaServerBybitFallback] = useState(false);
   const [fullscreen,   setFullscreen]  = useState(false);
   const [chartReady,   setChartReady]  = useState(false);
+  /* ROW 232: THE FIRST LOAD SAYS IT IS LOADING TOO. "Loading {tf}..." was set only on a coin or timeframe switch, so a first open whose history was still
+     in its retries (or waiting out Bybit's short pause on the server) showed an empty chart with no sign at all. Cleared where every load ends (getBars),
+     and after 90 s at the latest, like the switch's own. */
+  useEffect(() => {
+    /* Never beside the failure line: a load that has already failed says so, and loading is not claimed over it. */
+    if (!chartReady || historyFailedRef.current || (chartRef.current?.getDataList().length ?? 0) > 0) return;
+    setLoadingTf(prev => prev ?? tf);
+    const cap = setTimeout(() => setLoadingTf(null), 90_000);
+    return () => clearTimeout(cap);
+  }, [chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Which ink the overlays are drawn with. Only the price-alert line needs it
      as state - its colour is fixed when the overlay is created, so the effect
      that creates them has to re-run when the theme flips (#752). */
@@ -2309,6 +2320,18 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             const end = pts[pts.length - 1];
+            /* A LINE WHOSE END IS ABOVE OR BELOW THE VISIBLE PRICES (row 222, QA matrix on #3673, 390 px: "EMA 50" on "EMA 100" in 7 cells). Its name goes to the
+               pane edge it lies beyond, in row `slot`, with an arrow, exactly like a line wholly off the prices; the part of the line inside the pane is still drawn.
+               Every line's name is placed from the same test, the END of each line, so all lines compute one and the same stack: before, a line partly inside the
+               pane with its end off it kept its own name in its own stack (clamped into the pane), while the other lines took its end as an edge row and left it
+               out of theirs, and the two layouts put two names on one height. */
+            if (end.y < 0 || end.y > paneH) {
+              const up = end.y < 0;
+              return [
+                ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
+                { type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: up ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${up ? '↑' : '↓'}`, align: 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
+              ];
+            }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
             let labelY = end.y;
             let labelX = end.x + 4;
@@ -2321,26 +2344,21 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                 const oy = Array.isArray(o) ? o[0]?.y : o?.y;
                 return typeof oy === 'number' && isFinite(oy) ? oy : NaN;
               });
-              const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && (q.k === idx || (q.y >= 0 && q.y <= paneH))).sort((m, n) => m.y - n.y || m.k - n.k);   // a line off the pane has its own edge label and never pushes this one
+              const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && q.y >= 0 && q.y <= paneH).sort((m, n) => m.y - n.y || m.k - n.k);   // a line whose end is off the pane has its own edge label (above) and never pushes this one; this line's own end is inside the pane here
               /* ONE STACK FOR LINES AND S/R TAGS (PM, QA picture of #3115: the EMA 200 label sat over the "S $68,594" tag): a label that would land within a tag's reach moves down to just under that tag, then the stack carries on from there, so a later label never goes back onto it. */
               /* SAME ORDER AS THE LINES, EACH AS NEAR ITS LINE AS IT CAN BE (PM, 2026-12-12, QA picture of #3115: with a nearest-spot rule the EMA 200 label jumped to the top of the others, away from its line): the labels keep the top-to-bottom order of their lines and sit at least 17 px apart. Where they are too close, the group is spread about its centre (isotonic least-squares: the smallest total movement that keeps the order and the gaps), so no label goes far from its line. Then a label that lands within 14 px of an S/R tag drops to just under it and the labels after it follow. Every line works out the same layout from the same ends, so they agree. */
-              const n = order.length;
-              const z = order.map((q, r) => q.y - r * LH);
-              const blocks: Array<{ sum: number; cnt: number }> = [];
-              for (const v of z) {
-                blocks.push({ sum: v, cnt: 1 });
-                while (blocks.length > 1 && blocks[blocks.length - 2].sum / blocks[blocks.length - 2].cnt > blocks[blocks.length - 1].sum / blocks[blocks.length - 1].cnt) {
-                  const b = blocks.pop()!; const a = blocks[blocks.length - 1]; a.sum += b.sum; a.cnt += b.cnt;
-                }
-              }
-              const pos: number[] = [];
-              for (const b of blocks) for (let c = 0; c < b.cnt; c++) pos.push(b.sum / b.cnt + pos.length * LH);
-              const lo = 10, hi = paneH - 10;
-              for (let r = 0; r < n; r++) pos[r] = Math.max(lo, pos[r]);
-              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
-              for (let r = n - 2; r >= 0; r--) if (pos[r + 1] > hi) pos[r] = Math.min(pos[r], pos[r + 1] - LH);
+              /* ROW 222 (PM 2026-12-28): the stack is placed by lib/lineLabelStack.ts, which keeps the whole stack inside the pane AND one label height apart. The
+                 old inline code clamped each label to the pane's foot on its own, so near the bottom of a short pane (a phone) two or more names landed on one height. */
+              /* THE EDGE ROWS ARE TAKEN (row 222, PM): a line wholly above or below the visible prices puts its name at the pane's edge, in row k (its line
+                 number, 17 px each, see the wholeAbove / wholeBelow branch above); the names inside the pane keep clear of those rows instead of landing on one. */
+              let lo = 10, hi = paneH - 10;
+              ys.forEach((y, k) => {
+                if (k === idx || !isFinite(y)) return;
+                if (y < 0) lo = Math.max(lo, 12 + k * 17 + LH + LH / 2);
+                else if (y > paneH) hi = Math.min(hi, paneH - 12 - k * 17 - LH - LH / 2);
+              });
+              const pos = stackLabelYs(order.map(q => q.y), lo, hi, LH);
               const tags = srTagCenters(chart, srTagsOf(chart));
-              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);   // the stack's last spread, as before (it ran inside the old tag loop)
               const mine = order.findIndex(q => q.k === idx);
               if (mine >= 0) labelY = Math.min(pos[mine], hi);
               /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
@@ -3728,6 +3746,10 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     /* Row 219: with the stop too close for a trade box, the plain Entry, Stop and Target lines are left out too, or the box's levels would stay as lines. */
     const ov = (boxShown || callTooClose(strategyOverlay)) && strategyOverlay ? { ...strategyOverlay, levels: strategyOverlay.levels.filter(l => l.labelKey !== 'STRAT_OV_ENTRY' && l.labelKey !== 'STRAT_OV_STOP' && l.labelKey !== 'STRAT_OV_TARGET') } : strategyOverlay;
     if (!ov) return;
+    /* ROW 232: NOTHING OF A STRATEGY ON A CHART WITHOUT CANDLES. Its lines, labels and marks come from its own candle read, so while the chart's history is
+       still loading or has failed they stood alone on an empty chart (PEPE 15m, an axis of 0 to 10 with EMA labels at its edge). They are drawn once the
+       chart has candles: this effect runs again on barsTick. */
+    if (chart.getDataList().length === 0) return;
     const px = currencyPrefix(coinRef.current);
     /* ONE UNIT (row 158, replacing #1263's conversion here): the chart draws every coin in its primary venue's unit (lib/candleUnit.ts), which is the
        strategy's unit too (fetchOHLCV, arenaPriceUnit), so its levels, zones and lines are handed to the chart as they are. */
@@ -3788,6 +3810,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     callBoxIds.current.forEach(id => chart.removeOverlay({ id }));
     callBoxIds.current = [];
     if (!strategyCall || strategyBoxName == null) return;
+    /* Row 232, as for the strategy's lines: no position box on a chart without candles (it is drawn when they arrive: barsTick). */
+    if (chart.getDataList().length === 0) return;
     const px = currencyPrefix(coinRef.current);
     const entry = strategyCall.entry, stop = strategyCall.stop, target = strategyCall.target != null ? strategyCall.target : null;
     const pct = (v: number) => { const x = (v - entry) / entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
@@ -4970,7 +4994,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         }} />
         {/* While a new timeframe loads the chart still holds the previous one's candles (klinecharts keeps the list until the load calls back),
             so say which timeframe is loading. Text only, theme tokens, no layout change; gone the moment the load lands or fails (#1572). */}
-        {loadingTf && (
+        {/* Never beside the failure line (#3668, PM): while a failure is shown, "Loading…" is not. */}
+        {loadingTf && !historyFailed && (
           <div
             role="status"
             aria-live="polite"

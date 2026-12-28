@@ -154,6 +154,9 @@ jobs:
           GROK_API_KEY: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && 'standin' || '' }}
           QA_INTERCEPT_UPSTREAM: ${{ inputs.base_url == '' && '1' || '' }}
           QA_MAIL_STANDIN: ${{ inputs.base_url == '' && '1' || '' }}
+          # the Bybit-pause stand-in (qa/server-intercept.mjs): answers the next N candle reads from Bybit with a 429 only while qa/.bybit-pause.json says so. ARMED only when the spec input names bybit-pause, so no other spec meets the 30 s ban its last cell starts.
+          QA_BYBIT_PAUSE_STANDIN: ${{ inputs.base_url == '' && '1' || '' }}
+          QA_BYBIT_PAUSE_ARMED: ${{ inputs.base_url == '' && contains(inputs.spec, 'bybit-pause') && '1' || '' }}
           BREVO_API_KEY: ${{ inputs.base_url == '' && 'qa-standin-key-not-real' || '' }}
           BREVO_SENDER_EMAIL: ${{ inputs.base_url == '' && 'qa-sender@example.test' || '' }}
           WHOP_WEBHOOK_SECRET: ${{ inputs.base_url == '' && 'ws_qa_practice_secret_not_real' || '' }}

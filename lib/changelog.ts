@@ -754,6 +754,18 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* SET A (PM 2026-12-28: #3673, #3674, #3667, #3668; #3664 is a server-side backup change with nothing a user sees, and the QA test PRs add no line).
+       PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts (it must sort after v2026.12.28); nothing else depends on them. */
+    date: '2026-12-28',
+    tag: 'v2026.12.28.2',
+    items: [
+      "On a phone, the names of a strategy's lines on the chart no longer sit on top of each other. A line that ends above or below the chart shows its name at that edge with an arrow.",
+      "The Arena's CVD chip is now called CVD divergence, in every language.",
+      "On the News page, the fade at the end of a row of tabs shows only when there is more to scroll to, in the page's own colour.",
+      "When an exchange pauses for a few seconds, the chart waits and says it is loading instead of staying empty.",
+    ],
+  },
+  {
     /* THE PRICES RELEASE. Text from the release's own PR (its "Changelog entry"), PM 2026-12-28; the QA test PRs of this release add no line.
        PENDING until PM tags it: `date` and `tag` are the tag's UTC date (the merge to main is after 00:00 UTC on 28 Dec). */
     date: '2026-12-28',
