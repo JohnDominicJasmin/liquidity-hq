@@ -53,8 +53,9 @@ test('B1. the sizer link carries the coin and the size, and the Journal reads an
 });
 
 /* ───────────── B2 ───────────── */
-const ruleViolatedSrc = cut(TJ, /function ruleViolated\(/);
-const ruleViolated = new Function(`function ruleSessionName(s){return s;}\n${strip(ruleViolatedSrc)}\nreturn ruleViolated;`)() as (r: { enabled: boolean; field: string; operator: string; value: string }, f: Record<string, unknown>) => boolean;
+/* RE-ANCHORED 29 Dec (#3707, #1185): ruleViolated is split into ruleViolated + conditionViolated (a second condition, `also`), and the quick-add rule is recognised through ruleAlso; the cut-out takes the three functions (RULE_PRESETS is an empty list here: these cells test the operators and the session names, not the quick-add rule, which journalRules1229 covers) */
+const ruleViolatedSrc = [cut(TJ, /function ruleAlso\(/), cut(TJ, /function ruleViolated\(/), cut(TJ, /function conditionViolated\(/)].join('\n');
+const ruleViolated = new Function(`function ruleSessionName(s){return s;}\nconst RULE_PRESETS = [];\n${strip(ruleViolatedSrc)}\nreturn ruleViolated;`)() as (r: { enabled: boolean; field: string; operator: string; value: string }, f: Record<string, unknown>) => boolean;
 const fields = (leverage: number) => ({ coin: 'btc', direction: 'LONG', setup_type: 'Squeeze', leverage, session: 'New York' });
 
 test('B2a. CONTROL: the at-most operator (lte) allows a trade at or under the limit and flags one over it', () => {
