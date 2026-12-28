@@ -57,13 +57,35 @@ test('A1. 43 keys x 5 locales, each once, in PROD and in DEV, with identical row
   assert.deepEqual([...new Set(prod.map((r) => r[1]))].sort(), [...LOCALES].sort());
 });
 
-test('A2. en rows equal the shipped defaults, and every key is registered in labelKeys.ts exactly once', () => {
+/** THE NEWEST MIGRATION THAT SETS A KEY (#3674, 28 Dec): a key whose text a later upsert changes (ARENA_FCHIP_WHALE_CVD: "Whale CVD" in 20261119r, "CVD divergence" in 20261228c) must be checked against the LATEST value, or every rename looks like a drift of the older file. Migrations are read in file-name order (their date prefix); only each file's PROD block counts (the DEV block repeats it). */
+const MIG_DIR = new URL('../supabase/migrations/', import.meta.url);
+const prodPartOf = (body: string): string => { const i = body.search(/={5,} DEV|-- ── dev/i); return i < 0 ? body : body.slice(0, i); };
+function newestRows(key: string): { file: string; byLocale: Record<string, string> } | null {
+  let out: { file: string; byLocale: Record<string, string> } | null = null;
+  for (const file of readdirSync(MIG_DIR).filter((n) => n.endsWith('.sql')).sort()) {
+    const part = prodPartOf(readFileSync(new URL(file, MIG_DIR), 'utf8').replace(/\r\n/g, '\n')); const rows: Record<string, string> = {};
+    for (const m of part.matchAll(new RegExp(`\\('${key}','([a-z]{2})','((?:[^']|'')*)'\\)`, 'g'))) rows[m[1]] = m[2].replace(/''/g, "'");
+    if (Object.keys(rows).length) out = { file, byLocale: rows };
+  }
+  return out;
+}
+
+test('A2. the shipped English default equals the en value of the NEWEST migration that sets the key, and every key is registered in labelKeys.ts exactly once', () => {
   const registered = new Map<string, number>();
   for (const k of LABEL_KEYS as readonly string[]) registered.set(k, (registered.get(k) ?? 0) + 1);
   for (const k of ALL) {
-    assert.equal(val(prod, k, 'en')[0][2], defaults[k], `${k}: the en row differs from labelDefaults.en.json (${JSON.stringify(defaults[k])})`);
+    const newest = newestRows(k); assert.ok(newest, `${k}: no migration sets it`); assert.equal(newest.byLocale.en, defaults[k], `${k}: the en row of the newest migration (${newest.file}) differs from labelDefaults.en.json (${JSON.stringify(defaults[k])})`);
     assert.equal(registered.get(k), 1, `${k} is registered ${registered.get(k) ?? 0} times in LABEL_KEYS`);
   }
+});
+
+test('A2b. a later migration that renames a chip key sets ALL five languages (a partial rename would show mixed languages), and the 20261119r row of that key is still there', () => {
+  const renamed = (ALL as readonly string[]).filter((k) => newestRows(k)?.file !== '20261119r_labels_arena_language.sql');
+  assert.ok(renamed.includes('ARENA_FCHIP_WHALE_CVD'), 'CONTROL: the chip rename of #3674 is found as a later migration');
+  for (const k of renamed) { const n = newestRows(k)!; assert.deepEqual(Object.keys(n.byLocale).sort(), [...LOCALES].sort(), `${k}: ${n.file} sets only ${Object.keys(n.byLocale).join(',')}`); assert.ok(val(prod, k, 'en').length === 1, `${k}: the original row is gone from 20261119r`); }
+  assert.equal(newestRows('ARENA_FCHIP_WHALE_CVD')!.byLocale.en, 'CVD divergence'); assert.equal(defaults.ARENA_FCHIP_WHALE_CVD, 'CVD divergence');
+  for (const [loc, want] of [['ko', 'CVD 다이버전스'], ['zh', 'CVD 背离'], ['ru', 'Дивергенция CVD'], ['ar', 'تباعد CVD']] as const) assert.equal(newestRows('ARENA_FCHIP_WHALE_CVD')!.byLocale[loc], want, `the ${loc} chip name`);
+  assert.ok(!/whale/i.test(newestRows('ARENA_FCHIP_WHALE_CVD')!.byLocale.en), 'the English chip does not say "Whale" any more');
 });
 
 test('A3. placeholders are kept byte-identical in every locale', () => {

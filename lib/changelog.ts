@@ -754,6 +754,41 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* SET A (PM 2026-12-28: #3673, #3674, #3667, #3668; #3664 is a server-side backup change with nothing a user sees, and the QA test PRs add no line).
+       PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts (it must sort after v2026.12.28); nothing else depends on them. */
+    date: '2026-12-28',
+    tag: 'v2026.12.28.2',
+    items: [
+      "On a phone, the names of a strategy's lines on the chart no longer sit on top of each other. A line that ends above or below the chart shows its name at that edge with an arrow.",
+      "The Arena's CVD chip is now called CVD divergence, in every language.",
+      "On the News page, the fade at the end of a row of tabs shows only when there is more to scroll to, in the page's own colour.",
+      "When an exchange pauses for a few seconds, the chart waits and says it is loading instead of staying empty.",
+    ],
+  },
+  {
+    /* THE PRICES RELEASE. Text from the release's own PR (its "Changelog entry"), PM 2026-12-28; the QA test PRs of this release add no line.
+       PENDING until PM tags it: `date` and `tag` are the tag's UTC date (the merge to main is after 00:00 UTC on 28 Dec). */
+    date: '2026-12-28',
+    tag: 'v2026.12.28',
+    items: [
+      "New prices: the first 50 members pay $19 a month or $190 a year and keep that price while they stay subscribed. After them, Pro is $29 a month or $290 a year.",
+      "The two-week plan is no longer sold. Anyone already on an older plan keeps it at the same price.",
+      "Settings shows your plan's price, and Switch to yearly shows the yearly price before you pay.",
+      "The account and subscription buttons in Settings now share one plain style.",
+      "Free and trial accounts share a monthly AI allowance. Paying members are never stopped by it.",
+      "The Pro page now shows how the AI reads a chart, step by step, on a real Bitcoin chart.",
+      "Buying and selling pressure is now measured over the last full hour, from one exchange, and reads the same on the site and on Telegram.",
+      "Bitcoin's max pain is now worked out for one options expiry and names its date, on the Liquidations page and in the AI's read.",
+      "GEX now counts options in their last day before expiry.",
+      "The correlation matrix, the economic calendar and the funding history refresh by themselves after your computer wakes from sleep.",
+      "Scrolling back on a chart loads older candles from the same exchange as the first ones, at the same price scale.",
+      "The reversal warning on the chart stays fully on screen on a phone.",
+      "The candle countdown on the chart is no longer crossed by a price from the axis.",
+      "On a phone, the top of the News page no longer shifts while it loads.",
+      "The News page no longer shows how many news sources are not answering.",
+    ],
+  },
+  {
     /* THE EARLY RELEASE. Text by Dev at PM's request.
        PENDING: `date` and `tag` are set on the release day (the tag's UTC date, rule 22, and the tag PM cuts); nothing else depends on them.
        ONE LINE PER PR, in order: #3640, #3630, #3636, #3639, #3635, #3646, #3647, #3631, #3645, #3634, #3626, #3627, #3609, #3610, #3611, #3612, #3613, #3618, #3650, #3655, #3659

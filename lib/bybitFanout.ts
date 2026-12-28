@@ -23,6 +23,7 @@ import { cachedRefresh, cachedServable, STALE_WHILE_REFRESH_MS } from './apiCach
 import { BYBIT_SYMS } from './coins.ts';
 import { runPool, DEFAULT_CONCURRENCY, HttpStatusError, isRateLimitStatus } from './pool.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
+import { waitForBybitPauseWithin } from './bybitPauseWait.ts';
 
 /** Every symbol this app tracks on Bybit. A closed set, which is what keeps the
  *  cache key space finite - see the note in app/api/market/klines/route.ts. */
@@ -82,6 +83,8 @@ export interface FanoutResult {
    well past a minute, with the visitor's request held. Now the primary pass stops at FANOUT_PRIMARY_MS, the whole run at
    FANOUT_DEADLINE_MS, and one call never gets more than FANOUT_CALL_MS. A symbol that did not make it is a miss like any other. */
 export const FANOUT_DEADLINE_MS = 20_000;
+/** Row 232: a wait for Bybit's short pause is taken only if at least this much of the run's budget is left after it. */
+const PAUSE_MIN_LEFT_MS = 8_000;
 export const FANOUT_PRIMARY_MS = 14_000;
 export const FANOUT_CALL_MS = 8_000;
 
@@ -161,13 +164,23 @@ export async function symbolFanout(
     const data: Record<string, unknown> = {};
     const started = Date.now();
     const primaryUntil = started + (fallback ? FANOUT_PRIMARY_MS : FANOUT_DEADLINE_MS);
-
-    const stopped = await runPool(symbols, DEFAULT_CONCURRENCY, async (sym) => {
+    /* ROW 232: BYBIT'S SHORT PAUSE IS WAITED OUT, inside this run's own budget (lib/bybitPauseWait.ts). In the seconds after a five-minute mark the guard
+       pauses Bybit for about 5 s and every symbol of the batch was refused ("fan-out returned nothing for all 50 symbols"). The wait happens before the
+       pass, and once more after a pass that the pause stopped, only for the symbols still missing, and only while at least PAUSE_MIN_LEFT_MS of the
+       budget remain. This runs inside cachedRefresh's single flight, so all visitors asking for the batch share the one wait and the one read. */
+    const primaryIsBybit = symbols.length > 0 && (() => { try { const h = new URL(buildUrl(symbols[0])).hostname; return h === 'bybit.com' || h.endsWith('.bybit.com'); } catch { return false; } })();
+    if (primaryIsBybit) await waitForBybitPauseWithin(primaryUntil, PAUSE_MIN_LEFT_MS);
+    const primaryPass = (list: string[]) => runPool(list, DEFAULT_CONCURRENCY, async (sym) => {
       const r = await exchangeFetch(buildUrl(sym), { cache: 'no-store', signal: callSignal(primaryUntil) });
       if (!r.ok) throw new HttpStatusError(r.status, `${sym} ${r.status}`);
       const v = pick(await r.json());
       if (v != null) data[sym] = v;
     }, isRateLimitStatus);
+    let stopped = await primaryPass(symbols);
+    if (stopped && primaryIsBybit) {
+      const missing = symbols.filter(s => !(s in data));
+      if (missing.length > 0 && await waitForBybitPauseWithin(primaryUntil, PAUSE_MIN_LEFT_MS)) stopped = await primaryPass(missing);
+    }
 
     const viaFallback: string[] = [];
     if (fallback) {

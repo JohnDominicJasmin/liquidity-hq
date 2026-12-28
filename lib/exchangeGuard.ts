@@ -14,7 +14,8 @@
  *      cache" (lib/pool.ts isRateLimitStatus, the klines failover).
  *   2. Concurrency: at most 8 requests in flight per exchange (4 for OKX and Hyperliquid); the rest wait in a bounded queue.
  *   3. Budget. Binance reports the IP's used weight (X-MBX-USED-WEIGHT-1M) on every answer; above half of the 2,400 limit, new calls wait for
- *      the next minute or are refused. Bybit has no such header, so it is held to 250 requests per 5 s, under half of its 600 per IP.
+ *      the next minute or are refused. Bybit has no such header, so it is held to 150 requests per 5 s, a quarter of its 600 per IP, and OKX
+ *      to 20 requests per 2 s, half of its 40 per IP for candles (row 231).
  *   4. Evidence. A ban answer's status and the first 300 characters of its body go to GlitchTip once per trip, so a rate limit ("access too
  *      frequent") can be told from a block (a CloudFront HTML page) - PM's ask on #1649 - and the breaker state is reported to the health
  *      table (lib/apiHealth.ts) as `<exchange>:breaker`.
@@ -91,6 +92,16 @@ export const BYBIT_WINDOW_MAX = 150;                   // a quarter of Bybit's d
 /* AND NO MORE THAN THIS IN ANY ONE SECOND. The 5-second budget alone let 250 requests leave almost at once, and Bybit answered the
    top-of-the-hour burst with its rate limit (retCode 10006 at :00, 2026-12-07). Callers batch their requests, so a wait stays short. */
 export const BYBIT_SECOND_MAX = 25;                    // was 40 (#3407): about 30% of alert passes were refused by Bybit's rate limit with 40, so a 190-call pass now takes about 8 s instead of 5
+/* OKX (row 231). Its documented limit for GET /api/v5/market/candles, the only OKX endpoint we call, is 40 requests per 2 seconds per IP
+   (OKX API v5 docs, Market Data > Get candlesticks: "Rate Limit: 40 requests per 2 seconds, Rate limit rule: IP"). Past it OKX answers
+   HTTP 429 with code 50011. At the full hour, when Bybit pauses, the alert pass sent its candle reads to OKX for many coins at once, and the
+   4-in-flight cap alone does not bound a RATE: it let through more than 40 in 2 s. Held to half, because Render's outbound IPs are shared. */
+export const OKX_WINDOW_MS = 2_000;
+export const OKX_WINDOW_MAX = 20;
+/** OKX's own answer past that limit: HTTP 429 with code 50011 in the body (OKX API v5 docs, Error Codes > REST API > Public). */
+const OKX_LIMIT_BODY = /"code"\s*:\s*"50011"/;
+/** A second 50011 this soon after a short pause ended is a repeated refusal, and gets the escalating stop. */
+export const OKX_LIMIT_REPEAT_MS = 60_000;
 /* The per-second cap is for the running server (Next sets NEXT_RUNTIME there; the same rule as the start-up warm-ups in instrumentation.ts).
    Many unit tests stop the clock and make far more than 40 calls, and would wait on it for ever: they hung the whole suite. */
 const serving = () => process.env.NEXT_RUNTIME === 'nodejs';
@@ -132,8 +143,10 @@ interface ExchangeState {
   lastTrip: { status: number; at: string; kind: string; body: string } | null;
   /** What opened the running stop: a 429 that named its own wait ('retry-after') or a ban. Memory only; a stop restored from the store counts as a ban. */
   openKind?: 'retry-after' | 'ban';
-  /** Whether the stop now running added a strike: a named 503's does not (row 228). */
+  /** Whether the stop now running added a strike: a named 503's does not (row 228), nor OKX's first 50011 (row 231). */
   openCounted?: boolean;
+  /** OKX only (row 231): when the last short 50011 pause ends. A 50011 to a request sent after it, within OKX_LIMIT_REPEAT_MS, is a repeat. */
+  okxLimitUntil?: number;
 }
 const blank = (): ExchangeState => ({
   lastCallAt: 0, lastOkAt: 0, lastFailAt: 0, failStreak: 0, openUntil: 0, strikes: 0, lastTripAt: 0, inFlight: 0, waiters: [], recent: [], weight: 0, weightMinute: 0, trips: 0, refused: 0,
@@ -342,6 +355,20 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
       await sleep(secondFull ? 1_000 - (t - s.recent[nth]) + 5 : BYBIT_WINDOW_MS - (t - s.recent[0]) + 5);
     }
   }
+  /* Row 231: at most OKX_WINDOW_MAX requests in any OKX_WINDOW_MS, counted BEFORE the call is sent. Only on the running server, like the
+     Hyperliquid budget: a unit test with a stopped clock would wait for ever. A request that would wait longer than WAIT_TIMEOUT_MS in all is
+     refused as a 429 at once (the answer every caller already treats as "use the fallback or the cache"), never held. */
+  if (ex === 'okx' && serving()) {
+    const deadline = now + WAIT_TIMEOUT_MS;
+    for (;;) {
+      const t = Date.now();
+      while (s.recent.length && t - s.recent[0] >= OKX_WINDOW_MS) s.recent.shift();
+      if (s.recent.length < OKX_WINDOW_MAX) { s.recent.push(t); return; }
+      const wait = OKX_WINDOW_MS - (t - s.recent[0]) + 5;
+      if (t + wait > deadline) { s.refused++; throw new HttpStatusError(429, `okx: request budget spent (${s.recent.length} in ${OKX_WINDOW_MS / 1000} s)`); }
+      await sleep(wait);
+    }
+  }
 }
 
 async function acquire(ex: Exchange, s: ExchangeState): Promise<void> {
@@ -368,7 +395,7 @@ function release(s: ExchangeState): void {
 
 /** A refusal-shaped answer: read its body (first 300 characters), then either open the breaker (a rate limit or ban, see opensBreaker) or
  *  only report it as evidence. The caller gets the same Response either way. */
-async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<void> {
+async function onRefusal(ex: Exchange, s: ExchangeState, r: Response, sentAt: number): Promise<void> {
   const now = Date.now();
   let body = '';
   try { body = (await r.clone().text()).replace(/\s+/g, ' ').trim().slice(0, 300); } catch { /* body unreadable: status alone */ }
@@ -388,20 +415,31 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
      and it adds no strike, so one busy moment no longer stops every call for 10 minutes and doubles the next stop. 418 and a 429 without
      Retry-After keep the escalating cooldown. */
   const named503 = r.status === 503 && retryAfterMs > 0;
-  const named429 = (r.status === 429 && retryAfterMs > 0) || named503;
-  const namedMs = Math.min(COOLDOWN_MAX_MS, Math.max(RETRY_AFTER_FLOOR_MS, retryAfterMs));
+  /* Row 231: OKX's 50011 ("Too Many Requests", HTTP 429, no Retry-After) is its per-endpoint limit over a 2-second window (OKX_WINDOW_MS),
+     not a ban. The first one pauses OKX like a 503 that names its wait (row 228): the window, at least the 5 s floor, and no strike. A
+     REPEAT, a 50011 to a request sent after that pause ended and within OKX_LIMIT_REPEAT_MS of its end, means the pause and the budget
+     did not help (the shared IP's other users count too), so it is treated as the plain 429 it is: a strike and the escalating stop.
+     Answers to requests sent BEFORE the pause ended (the other three in flight) are the same refusal and only meet the open stop below. */
+  const okxLimit = ex === 'okx' && r.status === 429 && retryAfterMs === 0 && OKX_LIMIT_BODY.test(body);
+  const okxRepeat = okxLimit && s.okxLimitUntil != null && sentAt >= s.okxLimitUntil && now - s.okxLimitUntil < OKX_LIMIT_REPEAT_MS;
+  const okxShort = okxLimit && !okxRepeat;
+  /** A short stop that adds no strike: a named 503 (row 228) or OKX's first 50011 (row 231). */
+  const strikeless = named503 || okxShort;
+  const named429 = (r.status === 429 && retryAfterMs > 0) || strikeless;
+  const namedMs = Math.min(COOLDOWN_MAX_MS, Math.max(RETRY_AFTER_FLOOR_MS, okxShort ? OKX_WINDOW_MS : retryAfterMs));
   const alreadyOpen = now < s.openUntil;
   /* O1: ONE STOP, ONE STRIKE. Several requests in flight come back with the same ban, and each used to add a strike and double the cooldown before the open breaker was noticed (one ban
      answered to 8 requests made 10 minutes into 6 hours, saved over a restart). While the breaker is open an answer adds no strike and no doubling; it may only lengthen the stop by its own
      longer Retry-After. The one exception: a real ban arriving while the stop is a short Retry-After one is a new trip and gets its full cooldown. Its strike: a named 429
-     already counted one, so it stays; a named 503 counted none (row 228), so the ban counts its own, and the next ban within the hour is doubled as it should be. */
+     already counted one, so it stays; a named 503 counted none (row 228), nor did OKX's first 50011 (row 231), so the ban counts its own, and the next ban within the hour is
+     doubled as it should be. */
   if (alreadyOpen && !(s.openKind === 'retry-after' && !named429)) {
     const until = retryAfterMs > 0 ? now + namedMs : 0;
     if (until > s.openUntil) { s.openUntil = until; persistBreaker(); }
     return;
   }
-  const overStrikeless503 = alreadyOpen && s.openKind === 'retry-after' && !s.openCounted;
-  if ((!alreadyOpen || overStrikeless503) && !named503) {
+  const overStrikeless = alreadyOpen && s.openKind === 'retry-after' && !s.openCounted;
+  if ((!alreadyOpen || overStrikeless) && !strikeless) {
     s.strikes = now - s.lastTripAt < STRIKE_MEMORY_MS ? s.strikes + 1 : 1;
     s.lastTripAt = now;
   }
@@ -413,7 +451,8 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
   // Math.max: a later, shorter answer never shortens a longer stop already running, restored ones included.
   s.openUntil = Math.max(s.openUntil, now + ms);
   s.openKind = named429 ? 'retry-after' : 'ban';
-  s.openCounted = !named503;   // whether this stop added a strike (a named 503's does not)
+  s.openCounted = !strikeless;   // whether this stop added a strike (a named 503's and OKX's first 50011's do not)
+  if (okxShort) s.okxLimitUntil = s.openUntil;
   persistBreaker();
   s.trips++;
   s.lastTrip = { status: r.status, at: new Date(now).toISOString(), kind, body };
@@ -469,7 +508,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
        was still an attempt, and the question this answers is "have we ever tried", not "has it
        ever worked". Setting it after would leave an exchange we cannot reach at all looking
        exactly like one nobody has called - the confusion this field exists to remove. */
-    s.lastCallAt = Date.now();
+    const sentAt = s.lastCallAt = Date.now();
     let r: Response;
     try {
       r = await fetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
@@ -482,7 +521,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
       const w = Number(r.headers.get('x-mbx-used-weight-1m'));
       if (Number.isFinite(w) && w > 0) { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
     }
-    if (LOOKED_AT.has(r.status)) await onRefusal(ex, s, r);
+    if (LOOKED_AT.has(r.status)) await onRefusal(ex, s, r, sentAt);
     else if (ex === 'bybit' && r.ok && await bybitSaysSlowDown(r)) pauseBriefly(ex, s);
     else if (r.ok && s.lastTrip && Date.now() >= s.openUntil && s.strikes > 0 && Date.now() - s.lastTripAt >= STRIKE_MEMORY_MS) {
       s.strikes = 0;
@@ -510,6 +549,7 @@ export function _exchangeGuardStats(now: number = Date.now()) {
          `NaN != null` in a different costume: absence must not be readable as a value. Not the string "undefined" either. */
       binanceWeight: ex === 'binance' ? s.weight : null,
       bybitLast5s: ex === 'bybit' ? s.recent.filter((t) => now - t < BYBIT_WINDOW_MS).length : null,
+      okxLast2s: ex === 'okx' ? s.recent.filter((t) => now - t < OKX_WINDOW_MS).length : null,   // row 231: counted only on the running server
       hlWeightLastMin: ex === 'hyperliquid' ? (s.hlSpent ?? []).filter((x) => now - x.t < 60_000).reduce((a, x) => a + x.w, 0) : null,
       lastTrip: s.lastTrip,
     };
