@@ -1163,8 +1163,9 @@ function ArenaContent() {
   const [clearedDraw, setClearedDraw] = useState<{ read: string; call: string }>({ read: '', call: '' });
   const readDrawKey = result ? `${selectedCoin}:${result.analyzedAt}` : '';
   const readDrawing = useMemo(
-    () => (result && readDrawKey !== clearedDraw.read ? readDrawingFrom(result, cacheEntry?.priceAtAnalysis ?? 0) : null),
-    [result, readDrawKey, clearedDraw.read, cacheEntry?.priceAtAnalysis],
+    /* a read worked out on another timeframe draws nothing on this one (row 238, PM 2026-12-28: a 5m read's Watch and Cancels lines stood on the 15m chart) */
+    () => (result && readDrawKey !== clearedDraw.read && !(result.tf && result.tf !== readTf) ? readDrawingFrom(result, cacheEntry?.priceAtAnalysis ?? 0) : null),
+    [result, readDrawKey, clearedDraw.read, cacheEntry?.priceAtAnalysis, readTf],
   );
   /* #985 gap 3 / #1347 item 4: lifted here from inside the signal card's own
      render (it used to be computed twice - once there, once nowhere - for
