@@ -88,7 +88,11 @@ export function breakoutLevels(candles: readonly OHLCV[], k: number, dir: 'long'
   return { entry, stop, target, rr, zone };
 }
 
-export function detectChannel(candles: readonly OHLCV[], ctx: StrategyContext): StrategyResult {
+/* ITS OWN WINDOW WHEREVER IT RUNS (PM 2026-12-28, prerequisite of the alternation): the channel is fitted on the newest OWN_WINDOW candles only, so every
+   reader that loaded at least that many gets the same channel and the same call. */
+export const OWN_WINDOW = 300;
+export function detectChannel(allCandles: readonly OHLCV[], ctx: StrategyContext): StrategyResult {
+  const candles = allCandles.length > OWN_WINDOW ? allCandles.slice(-OWN_WINDOW) : allCandles;
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   for (let k = n - 1; k >= n - FRESH_BARS; k--) {

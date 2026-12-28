@@ -12,6 +12,7 @@ import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelati
 import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP, type PastSignal, type PastSignalCache } from './strategies/chartDrawings.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
+import { ALTERNATE_LOOKBACK, alternateMarks, isShown, lastShown, repeatedAsWait, type WalkOptions } from './strategyAlternate.ts';
 
 export interface StrategySignalState {
   result: StrategyResult | null;
@@ -32,6 +33,9 @@ export interface StrategySignalState {
   /** Internal (row 216): the call belongs to a candle that is no longer the newest closed one and its new read is running; the hook answers loading
    *  until it lands. A failed new read clears it and keeps the call with its age (staleSince). */
   outdated?: boolean;
+  /** Rule 8 (owner's order 2026-12-28): the signal that still stands while the call is a wait: its direction and when that direction was first shown,
+   *  null when that was more than the walk's look-back ago (lib/strategyAlternate.ts lastShown). Absent until worked out, or when none is found. */
+  lastSignal?: { dir: 'long' | 'short'; ts: number | null };
 }
 
 /* Runs the selected Arena strategy (lib/strategies) over the CLOSED candles of the displayed coin and timeframe, and again at each candle close. No strategy selected
@@ -108,7 +112,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         /* THE PAST MARKS COVER WHAT THE CHART LOADS (owner via PM, 2026-12-26): most strategies read 300 candles, the chart about 1000. The read asks for the
            larger of the two; the CALL is still worked out on the strategy's own `wanted` newest candles, exactly as before and as the fire log reads it, and
            each past mark on the `wanted` candles that ended at its own candle (pastSignals `window`). */
-        const fetchN = Math.max(wanted, PAST_MARKS_CANDLES);
+        /* BUY AND SELL ALTERNATE (lib/strategyAlternate.ts): the walk back needs ALTERNATE_LOOKBACK candles before the call's own window. */
+        const fetchN = Math.max(wanted + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES);
         /* ROW 216: the moment the request STARTED. A read that was running when the device fell asleep answers with candles from before the sleep; a
            cutoff taken after the answer would count the candle that was still forming at the request as closed, with unfinished numbers. */
         const requestedAt = Date.now();
@@ -135,20 +140,30 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const [history, oi] = def.needsLive ? await Promise.all([fetchFundingHistory(coin).catch(() => null), fetchOiRelative(coin, tf, tfMs).catch(() => null)]) : [null, null];
           /* "Paying heavily" is judged against the coin's own last 90 days (lib/strategies/liveInputs.ts fundingClassRelative); no history is no reading (absent), never a guess. */
           const fc = def.needsLive ? fundingClassRelative(fundingRef.current, history, Date.now()) : null;
-          const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], 300).catch(() => undefined) : undefined;
+          const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], Math.min(1500, fetchN)).catch(() => undefined) : undefined;
           if (cancelled) return;
           const shut = coinKind(coin) === 'stock' && !usCashOpen(Date.now());
           const ctx = { coin, tf, tfMs, historyComplete: loaded.length <= wanted && historyEnds(loaded.length, fetchN)   /* only when the call's window really begins at the first loaded candle */, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
           /* THE CALL FIRST, THE PICTURE AFTER (owner, 2026-11-19: show it on the chart): the verdict and what a WAIT is watching are drawn at once; the arrows of the strategy's past signals come from replaying the
              same detector over the earlier candles, which can take a moment, so they are added in a second step and never delay the call. */
-          const read = withWatchedDrawing(def, def.detect(closed, ctx), closed, ctx);
+          /* ALTERNATE (owner's order 2026-12-28): a signal in the same direction as the last shown one is a wait that says so. Every earlier cut-off is read on
+             its own window, so the answer does not depend on how many candles were loaded; the answers are shared with the past marks (pastCache). */
+          const loadedComplete = historyEnds(loaded.length, fetchN);
+          const ctxAt = (k: number) => ({ ...ctx, historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcCandles?.filter(c => c.time <= loaded[k].time) });
+          const walk: WalkOptions = { window: wanted, ctxAt, cache: pastCache, isCancelled: () => cancelled };
+          const raw = def.detect(closed, ctx);
+          let standingDir: 'long' | 'short' | null = raw.verdict !== 'wait' && raw.signalDir ? raw.signalDir : null;
+          const shown = raw.verdict === 'wait' || raw.signalTimestamp == null || !raw.signalDir ? true : await isShown(def, loaded, { ts: raw.signalTimestamp, dir: raw.signalDir }, walk);
+          if (cancelled) return;
+          const read = withWatchedDrawing(def, shown ? raw : repeatedAsWait(raw), closed, ctx);
           /* The same detector with the live candle added: a signal it fires on that candle is drawn hollow. It never changes the call above. */
           const formingFrom = (bars: readonly LiveBar[]): FormingSignal[] => {
             const live = liveCandleFor(closed, bars);
             if (!live) return [];
             const r = def.detect([...closed, live], ctx);
             const m = r.overlay?.marker;
-            return m && m.ts === live.time && r.verdict !== 'wait' ? [{ timestamp: live.time, dir: m.dir }] : [];
+            /* a forming signal in the direction that already stands would not be shown either */
+            return m && m.ts === live.time && r.verdict !== 'wait' && m.dir !== standingDir ? [{ timestamp: live.time, dir: m.dir }] : [];
           };
           const first = { ...read, overlay: { ...(read.overlay ?? EMPTY_OVERLAY), formingFrom } };
           lastOkAt = Date.now();
@@ -167,7 +182,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const showPast = (past: PastSignal[], workedFrom: number) => {
             if (cancelled) return;
             const older = carried.filter(h => h.ts < workedFrom && !past.some(p => p.ts === h.ts && p.dir === h.dir));
-            const history = [...past, ...older].slice(0, PAST_MARKS_CAP);
+            /* alternated (lib/strategyAlternate.ts alternateMarks): on screen Buy and Sell always alternate; the oldest loaded raw signal is drawn (PM). */
+            const history = alternateMarks([...past, ...older]).slice(0, PAST_MARKS_CAP);
             const key = history.map(h => h.dir + h.ts).join(',');
             if (key === shownKey) return;
             shownKey = key;
@@ -176,9 +192,19 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
               ? { ...prev, result: { ...prev.result, overlay: { ...prev.result.overlay, history } } }
               : prev));
           };
-          const loadedComplete = historyEnds(loaded.length, fetchN);
-          void pastSignals(def, loaded, ctx, { window: wanted, historyComplete: loadedComplete, cache: pastCache, isCancelled: () => cancelled, onSlice: showPast })
+          /* RULE 8: while the call is a wait, the signal that still stands (its direction and since when), then the past marks (they reuse the same answers). */
+          const marks = () => pastSignals(def, loaded, ctx, { window: wanted, historyComplete: loadedComplete, cache: pastCache, isCancelled: () => cancelled, onSlice: showPast })
             .then(past => showPast(past, -Infinity));
+          if (read.verdict === 'wait') {
+            void lastShown(def, loaded, walk).then(last => {
+              if (cancelled) return;
+              if (last) {
+                standingDir = last.dir;
+                setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom) ? { ...prev, lastSignal: last } : prev));
+              }
+              void marks();
+            });
+          } else void marks();
         }
       /* A FAILED REFRESH KEEPS THE PREVIOUS CALL (audit A10, owner's feature-freeze order: last good value with its age, not a failure line). Only when there never was a call does the unavailable state show. */
       } catch {

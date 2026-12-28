@@ -9,6 +9,7 @@ import { STRATEGIES } from '@/lib/strategies';
 import { candlesWanted } from '@/lib/strategies/types';
 import { TF_MS } from '@/lib/candles';
 import { BINANCE_SYMS } from '@/lib/coins';
+import { ALTERNATE_LOOKBACK, isShown, type RawSignal, type WalkOptions } from '@/lib/strategyAlternate';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,11 +80,12 @@ export async function GET(req: Request) {
     {
       /* THE ONE SHARED SET (lib/ribbonCandles.ts getClosedCandles): the same closed array the AI read and the alerts read for this coin and timeframe, and the venue it came from, written on every fire. */
       const wanted = candlesWanted(def, tfMs, Date.now());
-      const set = await withinLimit(getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted }), `${coin} ${tf}`);
+      /* the strategy's own window plus the walk back of the alternation (lib/strategyAlternate.ts) */
+      const set = await withinLimit(getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `${coin} ${tf}`);
       const closed = set?.candles ?? [];
       /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL': counted as a failure of the pass, so the health row cannot read healthy on a silent venue. */
       if (closed.length < def.minCandles) { errors.push(`${def.id}/${coin}/${tf}: only ${closed.length} candles`); return; }
-      const btcAll = def.needsBtc && coin !== 'btc' ? (await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF }), `btc ${tf} (for ${coin})`))?.candles : undefined;
+      const btcAll = def.needsBtc && coin !== 'btc' ? (await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `btc ${tf} (for ${coin})`))?.candles : undefined;
       /* NO BTC READ IS UNKNOWN, NOT 'NO SIGNAL': a strategy that needs BTC is not evaluated for this coin when BTC came back short. */
       if (def.needsBtc && coin !== 'btc' && (btcAll?.length ?? 0) < 60) { errors.push(`${def.id}/${coin}/${tf}: no BTC candles`); return; }
       /* A strategy that reads taker volume gets it from Binance futures klines for the coin (the split exists only there); a coin without it is skipped, not counted as 'no signal'. */
@@ -93,7 +95,7 @@ export async function GET(req: Request) {
         if (!sym) return;
         /* Its own read, not the shared set: the same limit, and the request itself is cut a second after it so nothing is left hanging. */
         const raw = await withinLimit((async () => {
-          const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=300`, { cache: 'no-store', signal: AbortSignal.timeout(UNIT_READ_LIMIT_MS + 1_000) });
+          const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${Math.min(1500, wanted + ALTERNATE_LOOKBACK)}`, { cache: 'no-store', signal: AbortSignal.timeout(UNIT_READ_LIMIT_MS + 1_000) });
           if (!res.ok) return res.status;
           return (await res.json()) as (string | number)[][];
         })(), `taker ${coin} ${tf}`);
@@ -106,14 +108,20 @@ export async function GET(req: Request) {
       const fires: FireForOutcome[] = [];
       const seenIds = new Set<string>();
       const stored: Array<{ dir: string; at: number }> = [];
+      /* EACH CUT-OFF ON THE STRATEGY'S OWN WINDOW (the newest `wanted` candles ending there), as the page reads it; ALTERNATE (owner's order 2026-12-28):
+         a signal in the same direction as the one before it is not logged (lib/strategyAlternate.ts). The walk gives the thread back as it goes, and the
+         units run one after another, so one walk at a time. */
+      const ctxAt = (k: number) => ({ coin, tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? set?.historyEnded === true : false, btcCandles: btcAll?.filter(c => c.time <= closed[k].time), taker });
+      const walk: WalkOptions = { window: wanted, ctxAt, cache: new Map<number, RawSignal | null>() };
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
-        const upTo = closed.slice(0, k + 1);
+        const upTo = closed.slice(Math.max(0, k + 1 - wanted), k + 1);
         const at = closed[k].time;
-        const r = def.detect(upTo, { coin, tf, tfMs, historyComplete: set?.historyEnded === true, btcCandles: btcAll?.filter(c => c.time <= at), taker });
+        const r = def.detect(upTo, ctxAt(k));
         if (r.verdict === 'wait' || !r.signalDir) continue;
         const id = `${r.signalDir}:${r.signalTimestamp ?? at}`;
         const closeAt = at + tfMs;
         if (seenIds.has(id) || mergedWithEarlier(stored, r.signalDir, closeAt, tfMs)) continue;
+        if (!(await isShown(def, closed, { ts: r.signalTimestamp ?? at, dir: r.signalDir }, walk))) { seenIds.add(id); continue; }
         seenIds.add(id);
         stored.push({ dir: r.signalDir, at: closeAt });
         fires.push({
