@@ -4140,6 +4140,12 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .strat-call-dyn { min-height: var(--strat-call-dyn); }
 .strat-call-reason-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 .strat-call-levels { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ON A PHONE AND A TABLET THE REASON AND THE LEVELS WRAP TOO (PM 2026-12-28: at 390 the "Watching: EMA 20 ..., EMA 50 ..., EMA 10..." line lost the EMA 100 and
+   200 values, which are what the customer asked for). Same look as above 980 px, where they already wrap; the reserve stays a minimum height. */
+@media (max-width: 980px) {
+  .strat-call-box .strat-call-reason-clamp { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+  .strat-call-box .strat-call-levels { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+}
 /* MEASURED (QA, deployed qa 5b9d1ad, run 43687675270: the tallest possible call, every reason of every strategy at a 7-digit price, en/ru/ko/zh): above 980 px ru 193 (ema_stack BUY), 981-1280; 641-980 px ru 134 at
    641 (114 from 768); at 390 px 155 in every language. Each reserve is that maximum + 8 px. Widths 391-640 (text wraps less) and 1281+ were not measured. */
 /* PROVISIONAL (PM, 2026-11-15): the call block is now verdict + reason at body size + invalidation + liquidity note only (about 19 + 102 + 36 + gaps 18 = 175 px); these three numbers are an
@@ -10685,6 +10691,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .ema-chip-plain { display: inline; }
   .arena-ws-body [data-testid="strategy-call-verdict"] { text-transform: lowercase; font-size: 15px !important; font-weight: 600 !important; }
   .arena-ws-body [data-testid="strategy-call-verdict"]::first-letter { text-transform: uppercase; }
+  /* the last-signal line keeps its own case (PM 2026-12-28: "Last signal: Sell, Dec 28, 01:15 AM", not "Last signal: sell, dec 28, 01:15 am"): only the bare verdict word is sentence-cased */
+  .arena-ws-body [data-testid="strategy-call-last-signal"] { text-transform: none; }
   /* 10  one 6 px gap under the chart; the Timeframes panel ends level with the tabs panel */
   .arena-ws .klc-wrap { margin-bottom: 0; }
   .arena-ws-chart { align-items: stretch; }
