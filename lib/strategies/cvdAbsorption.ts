@@ -58,7 +58,7 @@ export function detectCvdAbsorption(candles: readonly OHLCV[], ctx: StrategyCont
     const x = candles[k], entry = x.close, stop = d * minL(hit.e - WINDOW + 1, k), risk = d * (entry - stop);
     if (!(risk > 0)) continue;
     const dir = d === 1 ? 'long' : 'short';
-    const params = d === 1
+    const params: Record<string, number> = d === 1
       ? { n: WINDOW, low: stop, trigger: candles[k - 1].high, sigma: Math.round(z[hit.e] * 100) / 100 }
       : { n: WINDOW, high: stop, trigger: candles[k - 1].low, sigma: Math.round(z[hit.e] * 100) / 100 };
     return tradeCall({ ts: x.time, dir, entry, stop, target: nearestLevel(srPrices(candles, entry), entry, dir, risk), params });
