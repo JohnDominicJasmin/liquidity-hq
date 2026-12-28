@@ -77,7 +77,7 @@ function refusePartial(section: string, key: string, got: number, owed: number, 
 import { runPool, HttpStatusError, isRateLimitStatus } from './pool.ts';
 import { parseRatioPair } from './ratioPair.ts';
 import { reportHealth, healthError } from './apiHealth.ts';
-import { computeKlineMetrics, type KlineMetrics } from './klineMetrics.ts';
+import { computeKlineMetrics, bybitKlineToBinanceShape, type KlineMetrics } from './klineMetrics.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
 
 
@@ -242,35 +242,7 @@ function bybitTickerToEntry(
   };
 }
 
-/* Bybit's kline row is `[start, open, high, low, close, volume, turnover]` -
- * 7 fields against Binance's 12, newest-first against Binance's oldest-first
- * (same asymmetry app/api/market/klines/route.ts's own comment documents,
- * confirmed there live). Reshaped into a Binance-shaped 12-field row so the
- * EXISTING computeKlineMetrics can consume it unmodified - only the fields
- * that function actually reads are populated:
- *   [1-4] OHLC, priceFactor-scaled (real price, unlike RSI)
- *   [5]   base volume, unconverted (a count of tokens, not a price)
- *   [7]   quote volume (turnover), unconverted - already USD-denominated
- *         regardless of what one "contract" means on either exchange
- *   [9]   taker buy base volume - Bybit's public kline has no such
- *         breakdown, left as '' rather than fabricated. lib/klineMetrics.ts
- *         treats a missing k[9] as "unknowable", not zero. */
-function bybitKlineToBinanceShape(body: unknown, priceFactor: number): string[][] | null {
-  const list = (body as { result?: { list?: string[][] } })?.result?.list;
-  if (!Array.isArray(list)) return null;
-  const oldestFirst = [...list].reverse();
-  return oldestFirst.map(row => {
-    const [start, open, high, low, close, volume, turnover] = row;
-    return [
-      start,
-      String(Number(open)  * priceFactor),
-      String(Number(high)  * priceFactor),
-      String(Number(low)   * priceFactor),
-      String(Number(close) * priceFactor),
-      volume, '', turnover, '', '',
-    ];
-  });
-}
+/* bybitKlineToBinanceShape lives in lib/klineMetrics.ts (row 245): the Arena reads the same shape in the browser for a coin outside the 50. */
 
 /** Hyperliquid's one call for every instrument. Throws on a non-2xx or non-JSON answer. */
 async function hyperliquidAssetCtxs(timeoutMs = 8000): Promise<unknown> {

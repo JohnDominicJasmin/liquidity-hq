@@ -7855,6 +7855,11 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
     background: var(--bg0); border-bottom: 1px solid var(--bdr);
   }
   [data-design="terminal"] .tnav-mlogo { flex-shrink: 0; }
+  /* ROW 247 (QA run 52210875347): in Russian, Free, at 375 to 412 px the page name "Арена" (46 px) got 22 px, because the plan badge beside it
+     ("БЕСПЛАТНО", the way to Upgrade) and the bar's gaps took the room. The badge gives way, not the name: less padding in it (10 -> 4 px a side)
+     and smaller gaps in the bar (10 -> 6 px), about 36 px freed for 24 needed. Russian phones only; the badge's 44 px touch target is its ::after. */
+  html[data-design="terminal"]:lang(ru) .tnav-mhead { gap: 6px; }
+  html[data-design="terminal"]:lang(ru) .tnav-mhead .plan-badge { padding-left: 4px; padding-right: 4px; }
   /* SCREEN NAME - the one element in this bar allowed to shrink (#1094). It's
      the only thing here the user already knows, having just navigated to it;
      the status and the plan badge both carry information available nowhere
@@ -10349,7 +10354,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE HEADER STRIP: title, coin picker with price and change and health, the verdict row, "How this page works". Sticky under the app bar. Below 981 px: `display: contents`, the verdict row is not drawn. */
 .arena-head { display: contents; }
-.arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
+.arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p, .arena-vghost-l { display: none; }
 /* a verdict's leading mark, its space and its first word never break apart (components/ArenaVerdictRow.tsx) */
 .arena-verdict-keep { white-space: nowrap; }
 @media (min-width: 981px) {
@@ -10397,6 +10402,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-verdict:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 }
 
+/* ROW 246 (QA run 52210875347): in Russian from 1200 to 1301 px the line needs 938 px and has 914, so the Funding value at its right end was cut.
+   Tighter spaces in Russian at those widths only (26 -> 16 px between items, 6 -> 4 px between a label and its value); the type size stays. */
+@media (min-width: 1200px) and (max-width: 1301px) {
+  html:lang(ru) .arena-mkt-strip .cms-strip { gap: 16px; }
+  html:lang(ru) .arena-mkt-strip .cms-strip-item { gap: 4px; }
+}
 /* THE MARKET LINE above the chart (VWAP, open interest, funding rate): one row, about 28 px, 12 px text. Not drawn below 981 px (the Market tab's cards carry the same numbers there). */
 .arena-mkt-strip { display: none; }
 @media (min-width: 981px) {
@@ -10728,7 +10739,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-below-chart { display: contents; }
   .arena-term-wrap .arena-below-chart > * { order: 12; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="price-alert-form"] { order: 11; }
-  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; }
+  /* 8 px between the counts box and the "?" of "How this page works" beside it (row 253): the phone grid has no column gap (the four buttons sit side by side), so the box ended on the pixel where the "?" starts */
+  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; margin-right: 8px; }
   .arena-term-wrap[data-ptab] .arena-below-chart:has([data-arena-part="read-result"]) > .arena-read-empty { display: none !important; }
   .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); margin-top: 12px; }
   /* THE READ COMES FIRST IN THE READ TAB (PM, 2026-12-23): the sign-in note, then the read (or the line that says what it will show), then the sound question and the browser-alerts link */
@@ -10794,9 +10806,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-verdict-text { font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--txt); overflow-wrap: break-word; }
   .arena-verdict-text[data-short] { font-size: 0; }
   .arena-verdict-text[data-short]::after { content: attr(data-short); font-size: 13px; line-height: 1.25; }
-  .arena-head > .arena-verdicts { min-height: 54px; }   /* two lines of words, so a wrapped word never changes the height (it was 52, and 53.3 when a cell wrapped) */
+  .arena-head > .arena-verdicts { min-height: max(54px, var(--vrow-h, 54px)); }   /* two lines of words, so a wrapped word never changes the height (it was 52, and 53.3 when a cell wrapped); more when the longest phrases need it (--vrow-h, lib/arenaHeadFit.ts) */
   /* THE PHONE GHOST (components/ArenaHeadFit.tsx): each cell as wide as the longest single word it can say; never shown, never in the layout */
-  .arena-vghost-p { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; contain: layout style; }
+  .arena-vghost-p, .arena-vghost-l { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; contain: layout style; }
   .arena-vghost-pc { display: flex; flex-direction: column; width: min-content; }
   .arena-vghost-pc::before { content: attr(data-l); font-size: 11px; line-height: 1.35; white-space: nowrap; }
   /* every phrase of the cell in the same place: the cell is as wide as its longest word and as tall as its tallest phrase */
@@ -10805,8 +10817,11 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-vghost-pw { grid-area: 1 / 1; font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
   .arena-vghost-pw::after { content: attr(data-m); }
   /* for one measurement (lib/arenaHeadFit.ts): the ghost laid out exactly like the row below */
-  .arena-vghost-p[data-lay="wrap"] { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 4px 6px; }
-  .arena-vghost-p[data-lay="wrap"] > .arena-vghost-pc { width: auto; min-height: 44px; }
+  .arena-vghost-p[data-lay="wrap"], .arena-vghost-l[data-lay="wrap"] { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 4px 6px; }
+  .arena-vghost-p[data-lay="wrap"] > .arena-vghost-pc, .arena-vghost-l[data-lay="wrap"] > .arena-vghost-pc { width: auto; min-height: 44px; }
+  /* THE COPY WITH THE WORDS THE CELLS SAY NOW (components/ArenaVerdictRow.tsx, only while a strategy is picked), laid out like the one line: the cells share the width the way the row's cells do (.arena-verdict) */
+  .arena-vghost-l[data-lay="line"] { justify-content: space-between; gap: 6px; }
+  .arena-vghost-l[data-lay="line"] > .arena-vghost-pc { flex: 1 1 auto; width: auto; min-width: min-content; min-height: 44px; }
   /* THE FIVE CELLS DO NOT FIT SIDE BY SIDE in this language and width (Russian up to 360 px): two rows of three columns, the cells in the same places whatever they say, so the row never goes back to one line and leaves its second
    * row empty (PM, 2026-12-25: a 70 px strip at 360 px when the row reserved 120 px and the words took one line). The height kept is the ghost's, measured with the longest phrase of every cell in these columns (--vrow-h, --vcols);
    * 120 px only if the fit has not run. Columns as wide as the longest WORD, not the whole phrase (the phrase width made a third row on wide system fonts). */

@@ -20,7 +20,7 @@ const NODATA = EN.ARENA_VERDICT_UNAVAILABLE_SHORT;   /* "N/A" since #3524 head 8
 const run = (source: string) => {
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const m: { exports: Record<string, unknown> } = { exports: {} };
-  const mocks: Record<string, unknown> = { 'react/jsx-runtime': { jsx: () => null, jsxs: () => null }, '@/lib/arenaVerdicts': { useVerdict: () => null } };
+  const mocks: Record<string, unknown> = { 'react/jsx-runtime': { jsx: () => null, jsxs: () => null }, /* 29 Dec (#3706 a6e44139f): the row imports useLayoutEffect; a stand-in that does nothing */ react: { useLayoutEffect: () => undefined }, '@/lib/arenaVerdicts': { useVerdict: () => null } };
   new Function('exports', 'module', 'require', js)(m.exports, m, (id: string) => { if (id in mocks) return mocks[id]; throw new Error(`ArenaVerdictRow imports an unexpected module: ${id}`); });
   return m.exports as { buildVerdictCells: (i: Record<string, unknown>) => Array<{ id: string; text: string; short?: string; tone: string }> };
 };
