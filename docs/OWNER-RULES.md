@@ -1063,3 +1063,12 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 - The plan says for each item: the problem, what working looks like, who does it, its state, and what the owner sees next. PM keeps it current.
 - PM works on the next open item with their own hands while Dev and QA work. Passing messages on is not the job.
 - Buy and Sell signals on the Arena take turns: after a Sell the next signal shown is a Buy, on every strategy.
+
+## 39. ANSWER DIRECTLY, NO STORYTELLING (SET 2026-12-28)
+
+> *"Answer directly."*
+
+- In every report and every talk with the owner: one question gets one or two sentences. No background, no list of what was done, no reasons he did not ask for.
+- His example. Question: what is this program in the background for? Answer: "The team is using it, for testing."
+- A warning is given once. A request he has already heard is not repeated in every message.
+- More detail only when he asks for it.
