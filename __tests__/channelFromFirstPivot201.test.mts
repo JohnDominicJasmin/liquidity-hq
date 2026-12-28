@@ -37,7 +37,7 @@ const CS = plain('lib/chartStructures.ts') as { measureFit: (c: readonly SC[], f
 const DET = plain('lib/chartStructureDetect.ts') as { detectStructures: (c: readonly SC[], o: Record<string, unknown>) => { structures: unknown[] } };
 let seen: Array<{ timeframe?: string } & Record<string, unknown>> = [];
 const spied = makeLoader({ 'lib/chartStructureDetect.ts': { ...DET, detectStructures: (c: readonly SC[], o: Record<string, unknown>) => { seen.push(o); return DET.detectStructures(c, o); } } });
-const CH = spied('lib/strategies/channel.ts') as { CHANNEL_DETECT: Record<string, unknown>; findChannel: (c: readonly Candle[], tf: string) => { upper: Rail; lower: Rail; dir: string } | null; detectChannel: (c: readonly Candle[], ctx: Record<string, unknown>) => { verdict: string; overlay?: { lines: Array<{ points: Array<{ ts: number; price: number }> }> } } };
+const CH = spied('lib/strategies/channel.ts') as { CHANNEL_DETECT: Record<string, unknown>; OWN_WINDOW: number; findChannel: (c: readonly Candle[], tf: string) => { upper: Rail; lower: Rail; dir: string } | null; detectChannel: (c: readonly Candle[], ctx: Record<string, unknown>) => { verdict: string; overlay?: { lines: Array<{ points: Array<{ ts: number; price: number }> }> } } };
 
 type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 const TF_MS: Record<string, number> = { '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
