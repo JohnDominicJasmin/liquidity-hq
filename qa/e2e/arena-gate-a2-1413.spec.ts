@@ -6,7 +6,7 @@
  * Strategy names are not printed in the log (PM, 28 Dec): s01-s16 (the key is in QA's private folder), no counts of signals. Dispatch-only; local build, local database, recorded candles, paid AI fenced (E2 uses the stand-in), nothing written except the account's sound setting in E3 (put back). */
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { signedInContext, gotoSignedIn, pickStrategy, activeStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, pickStrategy, activeStrategy, enabledStrategyIds, setLayer, type ChartLayer, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { clearSavedStrategyOfA } from './_accountState';
@@ -67,12 +67,13 @@ type Fp = { url: string; strategy: string | null; seam: unknown; callBox: unknow
 async function fingerprint(page: Page, coin: string, tf: string): Promise<Fp> {
   const tfMs = TF_MS[tf]; const lastTs = REC[COINSYM[coin]][tf][REC[COINSYM[coin]][tf].length - 1][0];
   const seam = await page.evaluate(([step, last]) => {
-    const s = ((window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null) as { coin: string; tf: string; strategy: string | null; candles: Array<{ timestamp: number }>; overlays: Array<{ name: string; groupId?: string | null; points?: Array<{ timestamp: number; value?: number }>; extendData?: { dir?: string; past?: boolean; forming?: boolean } }> } | null;
+    const s = ((window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null) as { coin: string; tf: string; strategy: string | null; candles: Array<{ timestamp: number }>; layers?: Record<string, unknown>; overlays: Array<{ name: string; groupId?: string | null; points?: Array<{ timestamp: number; value?: number }>; extendData?: { dir?: string; past?: boolean; forming?: boolean } }> } | null;
     if (!s) return null; const rel = (ts: number) => Math.round((ts - (last as number)) / (step as number));
     const marks = s.overlays.filter((o) => o.name === 'strategyMarker').map((o) => `${o.extendData?.dir}|${o.extendData?.past ? 'past' : 'live'}|${o.extendData?.forming ? 'forming' : 'closed'}|${rel(o.points?.[0]?.timestamp ?? NaN)}`).sort();
     const box = s.overlays.filter((o) => o.name === 'positionBox' && o.groupId === 'strategy_box').map((o) => (o.points ?? []).map((p) => Math.round((p.value ?? NaN) * 1e6) / 1e6).concat(rel(o.points?.[0]?.timestamp ?? NaN)));
     const sr = s.overlays.filter((o) => o.groupId === 'sr_levels').map((o) => Math.round((o.points?.[0]?.value ?? NaN) * 100) / 100).sort((a, b) => a - b);
-    return { coin: s.coin, tf: s.tf, strategy: s.strategy, candles: s.candles.length, newest: rel(s.candles[s.candles.length - 1]?.timestamp ?? NaN), marks, box, sr };
+    const kinds: Record<string, number> = {}; for (const o of s.overlays) { const k = `${o.name}/${o.groupId ?? ''}`; kinds[k] = (kinds[k] ?? 0) + 1; }
+    return { coin: s.coin, tf: s.tf, strategy: s.strategy, layers: s.layers ?? null, kinds, candles: s.candles.length, newest: rel(s.candles[s.candles.length - 1]?.timestamp ?? NaN), marks, box, sr };
   }, [tfMs, lastTs] as const);
   const callBox = await page.evaluate(() => ({ strategy: document.querySelector('[data-testid="strategy-call-box"]')?.getAttribute('data-strategy') ?? null, verdict: document.querySelector('[data-testid="strategy-call-verdict"]')?.getAttribute('data-verdict') ?? null, reason: (document.querySelector('[data-testid="strategy-call-reason"]')?.textContent ?? '').replace(/\s+/g, ' ').trim(), noBox: !!document.querySelector('[data-testid="strategy-call-no-box"]') }));
   const verdictRow = ((await page.locator('[data-arena-part="verdict-row"]').first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
@@ -168,4 +169,22 @@ test('E3 thirteen quick switches make no sound; the spy counts a tone when one i
     if (had) await rest(`${P}user_settings?user_id=eq.${uid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ arena_sound: was }) }).catch(() => undefined);
     else await rest(`${P}user_settings?user_id=eq.${uid}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ arena_sound: false }) }).catch(() => undefined);
   }
+});
+
+/* ---- E4: layers switched quickly (the layer part of "every switch takes effect"): after a quick run of layer presses on a picked strategy the page holds what a clean load with the same final layers holds (layer flags, every overlay kind and its count, the marks, the box, the call box, the score) ---- */
+const LAYER_RUN: Array<[ChartLayer, boolean]> = [['sr', true], ['structure', true], ['rsi', true], ['ema', false], ['sr', false], ['structure', false], ['liq', true], ['rsi', false], ['sr', true], ['ema', true], ['liq', false], ['structure', true]];
+test('E4 twelve quick layer presses end on what a clean load with the same final layers shows', async ({ browser }) => {
+  await clearSavedStrategyOfA(); const { ctx, page } = await setup(browser); const fin: Partial<Record<ChartLayer, boolean>> = {}; for (const [l, on] of LAYER_RUN) fin[l] = on;
+  try {
+    await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(5000);
+    const where: string[] = []; for (const [l, on] of LAYER_RUN) where.push(await setLayer(page, l, on)); await page.waitForTimeout(9000);
+    const quick = await fingerprint(page, 'btc', '1h');
+    await clearSavedStrategyOfA(); await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(5000);
+    for (const l of Object.keys(fin) as ChartLayer[]) await setLayer(page, l, fin[l]!); await page.waitForTimeout(9000);
+    const clean = await fingerprint(page, 'btc', '1h');
+    const problems = diff(quick, clean); const locked = where.filter((w) => w === 'disabled').length;
+    console.log(`[A2] E4: ${LAYER_RUN.length} presses (${locked} disabled); final layers ${JSON.stringify((quick.seam as { layers?: unknown } | null)?.layers ?? null)}; ${problems.length} difference(s)${problems.length ? ': ' + problems.slice(0, 5).join(' | ') : ''}`);
+    expect(locked, 'CONTROL: layer presses were refused, so the quick run proved nothing').toBeLessThan(LAYER_RUN.length / 2);
+    expect(problems, 'after quick layer presses the page differs from a clean load with the same final layers').toEqual([]);
+  } finally { await ctx.close().catch(() => undefined); }
 });
