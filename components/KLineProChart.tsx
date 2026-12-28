@@ -2161,6 +2161,28 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         };
         const LINE_LABEL_H = 14 + 2;
         const lineLabelW = (text: string) => textW(text, 10) + 8 + 2;
+        /* THE STRATEGY'S PRICE LABELS ("Wrong if", Entry, Target) AS THE LINE NAMES MUST SEE THEM (PM 2026-12-28, QA's Set A run: "Wrong if" lay over "EMA 100"):
+           each level label's drawn box, at its own level and after the same keep-apart pass the level labels use (strategyLevelLine below). The line names
+           give way to these boxes; the price labels stay at their levels. Levels outside the visible prices are left out (their labels sit at the pane edge). */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const levelLabelBoxes = (chart: any, lv: { prices: number[]; fromTss: number[]; texts: string[] } | undefined, paneH: number, W: number): PaneBox[] => {
+          if (!lv || !chart) return [];
+          const items: Array<{ k: number; y: number; x: number }> = [];
+          for (let k = 0; k < lv.prices.length; k++) {
+            const o = chart.convertToPixel?.({ timestamp: lv.fromTss[k], value: lv.prices[k] }, { paneId: 'candle_pane' });
+            const p = Array.isArray(o) ? o[0] : o;
+            if (!p || typeof p.y !== 'number' || !isFinite(p.y) || p.y < 0 || p.y > paneH) continue;
+            items.push({ k, y: p.y - 3, x: typeof p.x === 'number' && isFinite(p.x) ? Math.max(0, p.x) : 0 });
+          }
+          items.sort((a, b) => a.y - b.y || a.k - b.k);
+          const GAP = 15, LO = 10, HI = paneH - 4;
+          for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
+          for (let i = items.length - 1; i >= 0; i--) items[i].y = Math.min(items[i].y, i === items.length - 1 ? HI : items[i + 1].y - GAP);
+          return items.map(q => {
+            const cy = q.y - (LINE_LABEL_H / 2 - 1);
+            return { x: Math.min(W - 6, Math.max(6, q.x + 6)), y: cy - LINE_LABEL_H / 2, w: lineLabelW(lv.texts[q.k] ?? ''), h: LINE_LABEL_H };
+          });
+        };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const srTagBoxes = (chart: any, paneW: number, px: string): PaneBox[] => {
           const out: PaneBox[] = [];
@@ -2303,7 +2325,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           ...base, name: 'strategyPolyline',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { role, text, slot, ends, idx, series, texts, px } = overlay.extendData as { role: string; text: string; slot?: number; ends?: number[]; idx?: number; series?: Array<Array<{ timestamp: number; value: number }>>; texts?: string[]; px?: string };
+            const { role, text, slot, ends, idx, series, texts, px, levels } = overlay.extendData as { role: string; text: string; slot?: number; ends?: number[]; idx?: number; series?: Array<Array<{ timestamp: number; value: number }>>; texts?: string[]; px?: string; levels?: { prices: number[]; fromTss: number[]; texts: string[] } };
             const pts = coordinates.filter(c => c && isFinite(c.x) && isFinite(c.y));
             if (pts.length < 1) return [];
             const ink = roleInk(role);
@@ -2362,7 +2384,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               const mine = order.findIndex(q => q.k === idx);
               if (mine >= 0) labelY = Math.min(pos[mine], hi);
               /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
-              if (mine >= 0 && tags.length) {
+              const lvBoxes = mine >= 0 ? levelLabelBoxes(chart, levels, paneH, bounding?.width ?? 9999) : [];
+              if (mine >= 0 && (tags.length || lvBoxes.length)) {
                 const W = bounding?.width ?? 9999;
                 const bars = chart.getDataList?.() ?? [];
                 const fromTs: number = bars[Math.max(0, (chart.getVisibleRange?.()?.from ?? 0) - 1)]?.timestamp ?? -Infinity;
@@ -2392,7 +2415,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                   lineY: (x: number) => polylineYAt(pixOf(q.k), x),
                   get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1); },
                 }));
-                const st = stepClearOfTags(stack, srTagBoxes(chart, W, px ?? '$'), paneH)[mine];
+                const st = stepClearOfTags(stack, [...srTagBoxes(chart, W, px ?? '$'), ...lvBoxes], paneH)[mine];
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
               }
             } else if (chart && srTagsOf(chart).length) {
@@ -3772,10 +3795,11 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     const lineSeries = ov.lines.map(l => fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price })));
     const lineEnds = lineSeries.map(q => (q.length ? q[q.length - 1].value : NaN));
     const lineTexts = ov.lines.map(l => tl(l.labelKey, l.labelParams));   // the tag step measures every label of the stack (series, texts, px)
-    ov.lines.forEach((l, li) => add('strategyPolyline', lineSeries[li], { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li, ends: lineEnds, idx: li, series: lineSeries, texts: lineTexts, px }));
     const byPrice = [...ov.levels].sort((a, b) => a.price - b.price);
     const prices = byPrice.map(l => l.price);
     const levelTexts = byPrice.map(l => `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price)}`), fromTss = byPrice.map(l => l.fromTs);   // the tag step measures every label of the stack
+    /* the line names give way to the price labels (levelLabelBoxes), so each line is handed the levels too */
+    ov.lines.forEach((l, li) => add('strategyPolyline', lineSeries[li], { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li, ends: lineEnds, idx: li, series: lineSeries, texts: lineTexts, px, levels: { prices, fromTss, texts: levelTexts } }));
     ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price)}`, fromTss, texts: levelTexts, px }));
     /* The live call and the strategy's last few PAST signals on the candles in view (lib/strategies/chartDrawings.ts recentSignals), each with its word (S2)
        and its distance in candles to the nearest other strategy mark, the forming one on the live candle included, so a word that would run into the
