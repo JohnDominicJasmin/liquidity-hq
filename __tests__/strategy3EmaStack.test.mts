@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { detectEmaStack, EMA_STACK, FRESH_BARS, MIN_CANDLES, MIN_UNSTACKED } from '../lib/strategies/emaStack.ts';
 import { emaArr } from '../lib/strategyCore.ts';
+import { emaStackSignals } from '../qa/fixtures/arenaRules1228.ts';
 
 /* QA's cells for strategy 3 (#2311, rewritten for #2607): EMA 20/50/100/200 stack SIGNALLED ON ITS FORMATION ONLY. The ORACLE below is written from the new header, with its own SMA-seeded EMA (not emaArr) and its own loops:
  *   a bullish stack is EMA20 > EMA50 > EMA100 > EMA200 (bearish the reverse); "holds" on a candle = the stack is in that order AND the close is on the trend side of the 20 (above for bullish, below for bearish);
@@ -44,17 +45,7 @@ test('E1a. constants: 601 candles, FRESH_BARS 3, MIN_UNSTACKED 10; under 601 can
   assert.equal(MIN_CANDLES, 601); assert.equal(EMA_STACK.minCandles, 601); assert.equal(FRESH_BARS, 3); assert.equal(MIN_UNSTACKED, 10);
   assert.equal(detectEmaStack(trend(600, 100, 1), ctx).verdict, 'wait'); assert.equal(detectEmaStack(trend(229, 100, 1), ctx).verdict, 'wait');
 });
-test('E1b. FORMATION after a long unstacked stretch: BUY on the candle the bullish stack forms, current for 3 candles then WAIT; the mirror SELLs', () => {
-  const flat = Array.from({ length: 600 }, (_, i) => candle(i, 100, 100)); const mk = (sign: 1 | -1) => { const out: C[] = flat.slice(); let p = 100; for (let i = 0; i < 70; i++) { const c = 100 + sign * 2 * (i + 1); out.push(candle(600 + i, c, p)); p = c; } return out; };
-  for (const [sign, verdict, dir] of [[1, 'buy', 'long'], [-1, 'sell', 'short']] as const) {
-    const all = mk(sign); let first = -1; for (let k = 601; k <= all.length; k++) if (detectEmaStack(all.slice(0, k), ctx).verdict === verdict) { first = k; break; }
-    assert.ok(first > 0, `${verdict}: the stack never formed in the fixture`);
-    const r = detectEmaStack(all.slice(0, first), ctx); assert.equal(r.signalDir, dir); assert.equal(r.signalTimestamp, all[first - 1].time, 'stamped on the formation candle');
-    assert.equal(stackCall(all.slice(0, first)).verdict, verdict, 'oracle agrees'); assert.equal(stackCall(all.slice(0, first)).formationIdx, first - 1);
-    for (const k of [1, 2]) { const later = detectEmaStack(all.slice(0, first + k), ctx); assert.equal(later.verdict, verdict, `+${k}`); assert.equal(later.signalTimestamp, r.signalTimestamp, 'same identity: the page pings once'); }
-    assert.equal(detectEmaStack(all.slice(0, first + FRESH_BARS), ctx).verdict, 'wait', 'stale after FRESH_BARS');
-  }
-});
+/* E1b (the formation rule: a BUY on the candle the bullish stack forms) is REMOVED: its subject is gone, the new rule (a break after 10 quiet candles, or a pull-back to the EMA 20) is pinned by __tests__/arenaRules1228.test.mts and arenaRuleFixtures1228.test.mts. */
 test('E1c. the PULLBACK signal is gone: a candle that dips to the 20 and closes back above it in an established stack is WAIT (bullish and bearish)', () => {
   const N = 660; const up = trend(N, 100, 1); const e = (cs: C[]) => sma0Ema(cs.map((c) => c.close), 20);
   const upP = up.slice(); upP[N - 1] = { ...upP[N - 1], low: e(upP)[N - 1] - 0.05 };
@@ -86,29 +77,25 @@ function regime(seed: number, n = 1000): C[] {
   for (let i = 0; i < n; i++) { if (left <= 0) { left = 25 + Math.floor(rnd() * 90); drift = (rnd() - 0.5) * 0.012 * (rnd() < 0.25 ? 0 : 1); } left--; const c = p * (1 + drift + (rnd() - 0.5) * 0.012); out.push({ time: T0 + i * TF, open: p, close: c, high: Math.max(p, c) * (1 + rnd() * 0.002), low: Math.min(p, c) * (1 - rnd() * 0.002), volume: 100 }); p = c; }
   return out;
 }
-test('E3. the app equals the oracle on every window (601 candles and more) of 160 regime-switching series; the gap boundary (9 no, 10 yes) and both directions are exercised', () => {
-  const seen = { buy: 0, sell: 0, gap9: 0, gap10: 0, gapUnder10Wait: 0, stale: 0, windows: 0 }; const bad: string[] = [];
+test('E3. the app equals the oracle written from the build order (qa/fixtures/arenaRules1228.ts) on every window (601 candles and more) of 160 regime-switching series: the same candle, the same direction, the same stop', () => {
+  const seen = { buy: 0, sell: 0, windows: 0 }; const bad: string[] = [];
   for (let seed = 1; seed <= 160; seed++) {
-    const cs = regime(seed * 7919);
+    const cs = regime(seed * 7919); const sigs = new Map(emaStackSignals(cs as never).map((s) => [s.i, s] as const));
     for (let end = 601; end <= cs.length; end++) {
-      const w = cs.slice(0, end), o = stackCall(w), app = detectEmaStack(w, ctx); seen.windows++;
-      if (app.verdict !== o.verdict && bad.length < 6) bad.push(`seed ${seed} end ${end}: app ${app.verdict} oracle ${o.verdict} (formation ${o.formationIdx}, gap ${o.gap})`);
-      if (o.verdict !== 'wait' && app.verdict === o.verdict && app.signalTimestamp !== w[o.formationIdx].time && bad.length < 6) bad.push(`seed ${seed} end ${end}: signal stamped ${app.signalTimestamp}, oracle formation ${w[o.formationIdx].time}`);
-      if (o.verdict === 'buy') seen.buy++; if (o.verdict === 'sell') seen.sell++;
-      if (o.formationIdx >= end - 3 && o.formationIdx >= 0) { if (o.gap === 9) seen.gap9++; if (o.gap === 10) seen.gap10++; if (o.gap < 10) seen.gapUnder10Wait++; }
-      if (o.formationIdx >= 0 && o.formationIdx < end - 3 && o.gap >= 10) seen.stale++;
+      const w = cs.slice(0, end), o = sigs.get(end - 1), app = detectEmaStack(w, ctx); seen.windows++;
+      const want = o ? (o.dir === 1 ? 'buy' : 'sell') : 'wait';
+      if (app.verdict !== want && bad.length < 6) bad.push(`seed ${seed} end ${end}: app ${app.verdict} oracle ${want}`);
+      else if (o && app.verdict === want && Math.abs(((app.params as Record<string, number>).stop ?? NaN) - o.stop) > 1e-6 * Math.abs(o.stop) && bad.length < 6) bad.push(`seed ${seed} end ${end}: stop ${(app.params as Record<string, number>).stop} oracle ${o.stop}`);
+      if (o) { if (o.dir === 1) seen.buy++; else seen.sell++; }
     }
   }
   assert.deepEqual(bad, [], 'app and oracle disagree');
   assert.ok(seen.buy >= 8 && seen.sell >= 8, `CONTROL: too few signals to mean anything (buy ${seen.buy}, sell ${seen.sell})`);
-  assert.ok(seen.gapUnder10Wait >= 8, `CONTROL: no re-formations with a short gap in the sample (${seen.gapUnder10Wait}): the wobble rule is untested`);
-  assert.ok(seen.gap10 >= 1, `CONTROL: no formation with a gap of exactly 10 in the sample (${seen.gap10}): the boundary is untested`); assert.ok(seen.gap9 >= 1, `CONTROL: no formation with a gap of exactly 9 (${seen.gap9})`);
-  assert.ok(seen.stale >= 8, `CONTROL: no stale-after-3 cases (${seen.stale})`);
 });
 
 /* ── E4 reason keys and labels ── */
-test('E4. no pullback reason key is ever returned; the description and wait labels carry the new rule', () => {
-  for (const pullback of [true, false]) for (const v of ['buy', 'sell'] as const) assert.equal(EMA_STACK.reasonKeyFor ? EMA_STACK.reasonKeyFor({ verdict: v, signalTimestamp: 1, signalDir: v === 'buy' ? 'long' : 'short', params: { pullback } }) : null, null, `pullback=${pullback} ${v}`);
+test('E4. a pull-back call carries the pull-back reason key, a break call none; the description names the pull-back', () => {
+  for (const v of ['buy', 'sell'] as const) { const dir = v === 'buy' ? 'long' : 'short'; assert.ok(EMA_STACK.reasonKeyFor && /PULLBACK/.test(String(EMA_STACK.reasonKeyFor({ verdict: v, signalTimestamp: 1, signalDir: dir, params: { pullback: true } }))), `pull-back ${v} has the pull-back reason`); assert.equal(EMA_STACK.reasonKeyFor ? EMA_STACK.reasonKeyFor({ verdict: v, signalTimestamp: 1, signalDir: dir, params: { pullback: false } }) : null, null, `break ${v} has the plain reason`); }
   const labels = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>;
-  assert.ok(/10\+ candles/.test(labels.STRAT_EMASTACK_DESC) && !/pullback/i.test(labels.STRAT_EMASTACK_DESC), labels.STRAT_EMASTACK_DESC); assert.ok(!/pullback/i.test(labels.STRAT_EMASTACK_WAIT), labels.STRAT_EMASTACK_WAIT);
+  assert.ok(/pullback|pull-back/i.test(labels.STRAT_EMASTACK_DESC), labels.STRAT_EMASTACK_DESC);
 });
