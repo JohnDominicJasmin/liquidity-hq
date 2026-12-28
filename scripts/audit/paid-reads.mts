@@ -1,6 +1,7 @@
 /* PAID AI READS FOR THE STRATEGY AUDIT (PM's plan, 2026-12-28). A read makes exactly one outgoing AI request, so only that request travels:
  *
- *   record  <bodiesDir> <outDir>     LAPTOP, no AI key. Each request body QA caught is played into the real read handler (app/api/grok/route.ts) with the
+ *   record  <bodiesDir> <outDir>     (or: watch, which takes each new slot file as it appears until a file DONE)
+ *                                    LAPTOP, no AI key. Each request body QA caught is played into the real read handler (app/api/grok/route.ts) with the
  *                                    clock frozen at the body's own time and the database stubbed (one Pro test user, nothing read or written anywhere).
  *                                    Every market read is fetched for real and saved; the one outgoing AI request is caught and answered with a failure.
  *                                    Writes <outDir>/bundle.json (private, never committed).
@@ -23,7 +24,7 @@
  *                                    (its own process, so the engine choice is read fresh).
  *
  * THE PUBLIC LOG CARRIES ONLY COUNTS, COSTS AND MINUTES: the handler's own console lines are silenced; `say` is the only output. */
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, renameSync, existsSync } from 'node:fs';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import path from 'node:path';
@@ -83,15 +84,15 @@ if (cmd === 'pack') {
   say(`${slots.length} of ${b.slots.length} slots packed (${b.slots.length - slots.length} left out: dropped, no AI request or more than one), ${(sealed.length / 1e6).toFixed(2)} MB -> ${file}`);
   process.exit(0);
 }
-if (!['record', 'send', 'finish'].includes(cmd)) { say('usage: record | pack | keygen | send | finish'); process.exit(2); }
+if (!['record', 'watch', 'send', 'finish'].includes(cmd)) { say('usage: record | watch | pack | keygen | send | finish'); process.exit(2); }
 
 /* ---------- the handler's world: a stub database, a frozen clock (record and finish), every fetch through here ---------- */
 const STUB_DB = 'https://stub-db.invalid';
 process.env.NEXT_PUBLIC_SUPABASE_URL = STUB_DB;           // never a real database, whatever the environment holds
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'stub-anon';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'stub-service';
-if (cmd === 'record' || cmd === 'finish' || dry) { delete process.env.GROK_API_KEY; delete process.env.ANTHROPIC_API_KEY; }
-if (cmd === 'record' || cmd === 'finish') process.env.GROK_API_KEY = 'no-key-on-this-run';
+if (cmd === 'record' || cmd === 'watch' || cmd === 'finish' || dry) { delete process.env.GROK_API_KEY; delete process.env.ANTHROPIC_API_KEY; }
+if (cmd === 'record' || cmd === 'watch' || cmd === 'finish') process.env.GROK_API_KEY = 'no-key-on-this-run';
 if (cmd === 'finish' && haikuPass) process.env.ANTHROPIC_API_KEY = 'no-key-on-this-run';
 const USER = '00000000-0000-4000-8000-0000000000aa';
 const FLAGS = { grok: true, telegram: true, signups: true, structure_alerts: false };
@@ -141,7 +142,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (isAiHost(u.hostname)) {
     const req = { url, body: await bodyText(input, init) };
     aiSeen.push(req);
-    if (cmd === 'record' || dry) return json({ error: 'not sent on this run' }, 503);
+    if (cmd === 'record' || cmd === 'watch' || dry) return json({ error: 'not sent on this run' }, 503);
     if (cmd === 'finish') return aiReply ? aiReply(aiSeen.length, req) : json({ error: 'no answer' }, 503);
     /* send: only the app's callClaude goes through here; the checked Grok requests are sent with realFetch directly */
     if (u.hostname !== 'api.anthropic.com') throw new TypeError('refused: only the checked Grok requests leave this run');
@@ -151,7 +152,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return r;
   }
   if (cmd === 'send') throw new TypeError('refused: nothing but the AI hosts on the runner');
-  if (cmd === 'record') {
+  if (cmd === 'record' || cmd === 'watch') {
     try {
       const r = await realFetch(input, init);
       const text = await r.text();
@@ -179,23 +180,46 @@ async function runHandler(body: unknown): Promise<{ status: number; answer: unkn
 }
 
 /* ---------------- RECORD ---------------- */
-if (cmd === 'record') {
+/* RECORD takes every slot file in the folder once; WATCH takes each new one as it appears (QA writes slot-NNN.json.tmp and renames it, so a slot-*.json is
+   whole; *.tmp is ignored) until QA writes an empty file DONE there. Either way a body reached more than 10 minutes after its catch is kept, marked
+   dropped, and not played (it would read today's markets for an older body). The bundle is rewritten after every slot (temporary file, then renamed). */
+if (cmd === 'record' || cmd === 'watch') {
   const [dir, out] = args;
-  const files = readdirSync(dir).filter(f => /^slot-\d+\.json$/.test(f)).sort();
   const slots: BundleSlot[] = [];
-  for (const f of files) {
+  const seen = new Set<string>();
+  mkdirSync(out, { recursive: true });
+  const keepBundle = () => { const f = path.join(out, 'bundle.json'); writeFileSync(`${f}.tmp`, JSON.stringify({ v: 3, slots })); renameSync(`${f}.tmp`, f); };
+  const take = async (f: string) => {
+    seen.add(f);
     const s = JSON.parse(readFileSync(path.join(dir, f), 'utf8')) as { slot: number; recordedAtMs: number; body: { type?: string; locale?: string } };
     const late = (RealDate.now() - s.recordedAtMs) / 60_000;
-    frozen = s.recordedAtMs; saved = []; aiSeen = [];
-    const r = await runHandler(s.body);
     const mode: Mode = s.body.type === 'deep' ? 'deep' : 'quick';
-    slots.push({ slot: s.slot, mode, locale: s.body.locale ?? 'en', recordedAtMs: s.recordedAtMs, minutesLate: Math.round(late * 10) / 10, dropped: late > 10, body: s.body, ai: aiSeen[0] ?? null, aiCalls: aiSeen.length, responses: saved, handlerStatus: r.status });
-    const failed = saved.filter(x => x.status === 0 || x.status >= 400).length;
-    say(`slot ${s.slot}: ${saved.length} market reads (${failed} failed), ${aiSeen.length} AI request(s), ${late.toFixed(1)} min after the body${late > 10 ? ' DROPPED' : ''}`);
+    if (late > 10) {
+      slots.push({ slot: s.slot, mode, locale: s.body.locale ?? 'en', recordedAtMs: s.recordedAtMs, minutesLate: Math.round(late * 10) / 10, dropped: true, body: s.body, ai: null, aiCalls: 0, responses: [], handlerStatus: 0 });
+      say(`slot ${s.slot}: ${late.toFixed(1)} min after the body, DROPPED (not played)`);
+    } else {
+      frozen = s.recordedAtMs; saved = []; aiSeen = [];
+      const r = await runHandler(s.body);
+      slots.push({ slot: s.slot, mode, locale: s.body.locale ?? 'en', recordedAtMs: s.recordedAtMs, minutesLate: Math.round(late * 10) / 10, dropped: false, body: s.body, ai: aiSeen[0] ?? null, aiCalls: aiSeen.length, responses: saved, handlerStatus: r.status });
+      const failed = saved.filter(x => x.status === 0 || x.status >= 400).length;
+      say(`slot ${s.slot}: ${saved.length} market reads (${failed} failed), ${aiSeen.length} AI request(s), ${late.toFixed(1)} min after the body`);
+    }
+    slots.sort((x, y) => x.slot - y.slot);
+    keepBundle();
+  };
+  const fresh = () => readdirSync(dir).filter(f => /^slot-\d+\.json$/.test(f) && !seen.has(f)).sort();
+  if (cmd === 'record') { for (const f of fresh()) await take(f); }
+  else {
+    say(`watching ${dir} (an empty file DONE there ends the watch)`);
+    for (;;) {
+      const next = fresh();
+      for (const f of next) await take(f);
+      if (!next.length && existsSync(path.join(dir, 'DONE'))) { for (const f of fresh()) await take(f); break; }
+      if (!next.length) await new Promise(res => setTimeout(res, 2000));
+    }
   }
-  mkdirSync(out, { recursive: true });
-  writeFileSync(path.join(out, 'bundle.json'), JSON.stringify({ v: 3, slots }));
-  say(`bundle: ${slots.length} slots -> ${path.join(out, 'bundle.json')}`);
+  keepBundle();
+  say(`bundle: ${slots.length} slots (${slots.filter(x => x.dropped).length} dropped) -> ${path.join(out, 'bundle.json')}`);
   process.exit(0);
 }
 
