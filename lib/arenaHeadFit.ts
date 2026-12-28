@@ -23,7 +23,31 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
       const psum = pcells.reduce((a, c) => a + c.getBoundingClientRect().width, 0) * (pscale || 1);
       if (rowW > 0 && psum > 0) {
         const need = psum + C.PHONE_GAP * Math.max(0, pcells.length - 1) + 2;
-        if (need <= rowW) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vrow-h'); row.style.removeProperty('--vcols'); return; }
+        /* WHILE A STRATEGY IS PICKED, THE WORDS THE CELLS SAY NOW (#1263, PM 2026-12-29). The Strategy cell can then say "Wait, last Buy <time>" or "Wait, last Sell <time>", and the row grew the moment it did (English at
+         * 320 px: 54 to 86 px). components/ArenaVerdictRow.tsx draws a hidden copy of the row for that (.arena-vghost-l, only while a strategy is picked): the other four cells with the words they say now, Strategy with its own
+         * word and both wait phrases stacked. It is laid out for a moment like the row in its mode, and the row keeps the larger of that height and the one it would keep anyway. For the same coin, time frame, strategy, language,
+         * width and mode that height only goes up (data-fit-k, data-fit-h): a cell that gets a longer word may raise it once, it never goes back and forth. No copy (no strategy picked, or a first-paint prediction): exactly as before. */
+        const live = row.parentElement ? (row.parentElement.querySelector('.arena-vghost-l') as HTMLElement | null) : null;
+        const prediction = !!(pscale && pscale !== 1);
+        const liveH = (lay: string, cols: string) => {
+          if (!live || prediction) return 0;
+          live.style.width = (rowW - 1) + 'px'; live.setAttribute('data-lay', lay); if (cols) live.style.gridTemplateColumns = cols;
+          const lh = live.getBoundingClientRect().height;
+          live.removeAttribute('data-lay'); live.style.removeProperty('width'); live.style.removeProperty('grid-template-columns');
+          return lh;
+        };
+        const hold = (mode: string, base: number, lh: number) => {
+          const rcs = getComputedStyle(row);
+          const m = Math.max(base, lh);
+          let h = m > 0 ? Math.ceil(m + parseFloat(rcs.paddingTop) + parseFloat(rcs.paddingBottom)) : 0;
+          if (live && lh > 0) {
+            const k = (live.getAttribute('data-k') || '') + '|' + rowW + '|' + mode;
+            if (row.getAttribute('data-fit-k') === k) h = Math.max(h, Number(row.getAttribute('data-fit-h')) || 0); else row.setAttribute('data-fit-k', k);
+            row.setAttribute('data-fit-h', String(h));
+          } else { row.removeAttribute('data-fit-k'); row.removeAttribute('data-fit-h'); }
+          if (h > 0) { const v = h + 'px'; if (row.style.getPropertyValue('--vrow-h') !== v) row.style.setProperty('--vrow-h', v); } else row.style.removeProperty('--vrow-h');
+        };
+        if (need <= rowW) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vcols'); hold('line', 0, liveH('line', '')); return; }
         if (row.getAttribute('data-vfit') !== 'wrap') row.setAttribute('data-vfit', 'wrap');
         /* THE TWO ROWS' HEIGHT AND COLUMNS, MEASURED (PM, 2026-12-25: "reserve exactly what the row needs"; it was a fixed 120 px, 70 px more than Russian used at 360). The ghost is laid out for a moment exactly like the row
          * in this mode (the same width, two rows of three columns, every phrase of a cell stacked in one place) and put back before anything paints. Its height is what the row needs when every cell says its longest phrase, and
@@ -43,12 +67,8 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
           if (lh > 0 && lab > 0) gh = Math.max(gh, rows * Math.max(44, lab + 2 * lh) + Math.max(0, rows - 1) * (parseFloat(gcs.rowGap) || 0));
         }
         ghostP.removeAttribute('data-lay'); ghostP.style.removeProperty('width');
-        const rcs = getComputedStyle(row);
-        if (gh > 0) {
-          const h = Math.ceil(gh + parseFloat(rcs.paddingTop) + parseFloat(rcs.paddingBottom)) + 'px';
-          if (row.style.getPropertyValue('--vrow-h') !== h) row.style.setProperty('--vrow-h', h);
-          if (cols && cols !== 'none' && row.style.getPropertyValue('--vcols') !== cols) row.style.setProperty('--vcols', cols);
-        }
+        if (cols && cols !== 'none' && row.style.getPropertyValue('--vcols') !== cols) row.style.setProperty('--vcols', cols);
+        hold('wrap', gh, liveH('wrap', cols && cols !== 'none' ? cols : ''));
       }
     }
     return;
