@@ -558,9 +558,12 @@ export default function MarketProvider(
        * That is the entire reason this is cheap enough to do and why it walks the RESPONSE
        * rather than a list of ours.
        *
-       * WHAT THESE COINS DELIBERATELY DO NOT GET: funding, open interest, OI trend, RSI, the
-       * next-funding estimate - everything the squeeze score is built from. Those come from
-       * per-coin fan-outs and widening THOSE is the ninefold cost that was just removed.
+       * WHAT THESE COINS DELIBERATELY DO NOT GET: open interest, OI trend, RSI, the next-funding
+       * estimate. Those come from per-coin fan-outs and widening THOSE is the ninefold cost that was
+       * just removed. THE FUNDING RATE IS THE EXCEPTION (row 245, PM 2026-12-28: TSLA read "Unavailable"
+       * although the exchange has it): it is in this same bulk response, so it costs nothing, and it is
+       * put on the 8-hour basis every funding figure in the app uses (lib/fundingInterval.ts). A
+       * Binance-only universe coin still has none: that would be a per-coin request.
        *
        * So a surface showing these coins has to say so. A squeeze score of 0 computed from no
        * funding and no OI renders identically to a real neutral, and that is the failure this
@@ -594,6 +597,7 @@ export default function MarketProvider(
           ...(Number.isFinite(hiU) && hiU > 0 ? { high: hiU } : {}),
           ...(Number.isFinite(loU) && loU > 0 ? { low: loU } : {}),
           ...(Number.isFinite(volU) ? { vol24: volU } : {}),
+          ...(Number.isFinite(parseFloat(t.fundingRate ?? '')) ? { fundingRate: parseFloat(t.fundingRate as string) * fundingScaleTo8h(t.fundingIntervalHour) } : {}),
         };
       }
       updateCoins(extra);
