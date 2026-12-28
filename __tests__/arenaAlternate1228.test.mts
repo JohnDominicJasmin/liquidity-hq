@@ -47,11 +47,16 @@ test('a previous signal 499 or 500 candles back makes it a repeat; 501 back it i
   assert.equal(await isShown(fake({ [B]: 'short', [B + 501]: 'short' }), c, raw(B + 501, 'short'), opts), true, '501 candles back: none in the last 500, so it is shown');
 });
 
-test('"Last signal": the time is given when the run began within 500 candles of the newest and it is decided; left out when the run began earlier or the data ends first', async () => {
+/* RE-ANCHORED 28 Dec (b47ac4e1b, PM's list): lastShown follows a run back through ALL the loaded candles, the same joining as the marks on the chart: a signal joins the run before it when the step between them is at most 500 candles (exactly 500 is a repeat), however long the run grows. The time is the run's first signal; it is still left out when the run reaches the start of the loaded candles (the run may have begun before them). */
+test('"Last signal": the time of the run\'s first signal, followed back while each step is at most 500 candles; left out when the run reaches the start of the loaded candles', async () => {
   const near = fake({ [B]: 'short', [B + 200]: 'short' });
   assert.deepEqual(await lastShown(near, candles(B + 251), opts), { dir: 'short', ts: at(B) }, 'the run began 250 candles ago and 600 candles of history before it hold nothing: the time is given');
   const long = fake({ [B]: 'short', [B + 300]: 'short', [B + 600]: 'short' });
-  assert.deepEqual(await lastShown(long, candles(B + 651), opts), { dir: 'short', ts: null }, 'the run began 650 candles ago: no time rather than a wrong one');
+  assert.deepEqual(await lastShown(long, candles(B + 651), opts), { dir: 'short', ts: at(B) }, 'the run began 650 candles ago, every step is 300: it is ONE run and the time is its first signal');
+  const edge = fake({ [B]: 'short', [B + 500]: 'short' });
+  assert.deepEqual(await lastShown(edge, candles(B + 551), opts), { dir: 'short', ts: at(B) }, 'a step of exactly 500 candles is a repeat: one run');
+  const apart = fake({ [B]: 'short', [B + 501]: 'short' });
+  assert.deepEqual(await lastShown(apart, candles(B + 552), opts), { dir: 'short', ts: at(B + 501) }, 'a step of 501 candles is a new signal: the run began at the later one');
   /* THE OPPOSITE (PM): with the signals at 600 the window of 300 does not let the walk check 500 full candles before the run, so the data "ends" first and no time is right */
   const shallow = fake({ 600: 'short', 650: 'short' });
   assert.deepEqual(await lastShown(shallow, candles(711), opts), { dir: 'short', ts: null }, '600 candles of history, a window of 300: the walk cannot check a full 500 candles before the run: no time');
