@@ -77,6 +77,7 @@ export const TERMINAL_COLORS = {
      exactly as --txt-dash above, rather than moving --green and shifting every
      green in the light theme to fix three elements on one screen. */
   '--green-fg': '#3fb950',
+  '--page-bg':  '#06070a',   // row 233: the colour the page is painted with (body); the scroll fades end in it
   /* #684: red FOREGROUND on a composited red tint, the --green-fg counterpart.
      --red on its own 14% wash measures 4.49 over --bg1 - short by 0.01 - so the
      impact badge takes this instead. Aliased to --red everywhere it passes. */
@@ -134,6 +135,7 @@ export const TERMINAL_COLORS_LIGHT = {
   '--txt-dash':     '#4f5257',
   '--red-fg':       '#7d0f18',   // 6.52 worst of three grounds
   '--green-fg':     '#0f5a22',   // see the dark entry - 5.87 / 5.66 on the two tints
+  '--page-bg':      '#f7f6f3',   // row 233: the page colour, the same as --bg0
 } as const;
 
 /* The seventeenth value: the FLAT cell in the hours expectancy grid.

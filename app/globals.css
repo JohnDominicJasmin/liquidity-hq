@@ -57,6 +57,10 @@
   --ticker-h: 0px;
 
   /* Terminal charcoal-black - no blue tint */
+  /* THE COLOUR THE PAGE IS PAINTED WITH (row 233). The body rules below read it, so anything that must blend into the page (the scroll fades)
+     uses the same value. It is NOT --bg: the terminal design (the whole app) never sets --bg, so --bg is the old design's black here and its
+     grey-blue #E8EAED in light, while the page itself is #06070a and, in light, the terminal --bg0. */
+  --page-bg: #06070a;
   --bg0: #030405;
   --bg:  #000000;
   --bg1: #06070a;
@@ -387,7 +391,7 @@ html { background: #06070a; overflow-x: hidden; }
 
 body {
   font-family: var(--font-sans), 'Segoe UI', system-ui, sans-serif;
-  background: #06070a;
+  background: var(--page-bg);
   background-attachment: fixed;
   color: var(--txt);
   min-height: 100vh;
@@ -1599,26 +1603,23 @@ body.ticker-on { --ticker-h: var(--ticker-bar-h); }
 .news-scroll-hint  { font-size: var(--fs-caption); color: var(--txt3); flex: 1; }
 .news-toggle       { font-size: var(--fs-caption); color: var(--txt3); cursor: pointer; padding: 2px 8px; border-radius: 10px; border: 0.5px solid var(--bdr); background: none; flex-shrink: 0; }
 .news-toggle:hover { color: var(--txt); }
-/* Scroll container with right-edge fade to signal more content */
-.news-scroll-outer { position: relative; }
-.news-scroll-fade  {
-  position: absolute; top: 0; right: 0; bottom: 3px; width: 36px;
-  pointer-events: none;
-  background: linear-gradient(to right, transparent, var(--bg));
-}
 /* Shared version of the same right-edge fade, for any horizontally
    scrollable chip/tab row (audit item #7: News tab bar + coin buzz,
    Arena coin row, Grok coin/quick-prompt rows all clipped chips with no
-   affordance that there was more to scroll to). .hscroll-fade defaults to
-   the page background; add .hscroll-fade-panel on top when the scroll row
-   sits on a card/panel background (var(--bg1)) instead of the page. */
+   affordance that there was more to scroll to). Its colour is --fade-to, the
+   page colour unless the panel holding the row sets its own (row 233). */
 .hscroll-fade-outer { position: relative; }
+/* ROW 233: SHOWN ONLY WHILE THE ROW REALLY HAS MORE TO THE RIGHT (lib/useMoreToRight.ts sets .more on the outer box), and in the colour of what is
+   behind the row: --fade-to, the page colour by default; a panel that holds a scroll row sets --fade-to to its own colour (.gchat-panel). Before,
+   it stood at the end of every row even when everything fitted, and in light mode it was a grey-blue patch (var(--bg) is not the page colour). */
 .hscroll-fade {
   position: absolute; top: 0; right: 0; bottom: 0; width: 28px;
   pointer-events: none;
-  background: linear-gradient(to right, transparent, var(--bg));
+  background: linear-gradient(to right, transparent, var(--fade-to, var(--page-bg)));
+  opacity: 0; transition: opacity .15s ease;
 }
-.hscroll-fade-panel { background: linear-gradient(to right, transparent, var(--bg1)); }
+.hscroll-fade-outer.more .hscroll-fade { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .hscroll-fade { transition: none; } }
 .news-scroll  { overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; }
 .news-row     { display: flex; gap: 8px; min-width: max-content; }
 .nc { border-radius: 12px; padding: 10px 12px; min-width: 175px; max-width: 210px; border: 0.5px solid; flex-shrink: 0; }
@@ -2042,7 +2043,6 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
 @media (max-width: 640px) {
   .news-status-line { display: flex; gap: 8px; min-height: 1.5em; line-height: 1.5; white-space: nowrap; }
   .news-status-line > span { margin-left: 0; }
-  .news-status-sources { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .news-status-count { flex: none; }
 }
 .ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 6px; border-radius: 0; background: var(--red-bg); border: 0.5px solid var(--red-bdr); color: var(--red-fg); line-height: 1.4; }
@@ -2530,6 +2530,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
   width: 360px; height: 560px;
   max-height: calc(100dvh - 86px - 12px);   /* G1: the header with its close button stays on screen in a short window */
   background: var(--bg1); border: 0.5px solid var(--bdr);
+  --fade-to: var(--bg1);   /* row 233: the quick-prompt row's fade ends in the panel's colour */
   border-radius: var(--radius-card); display: flex; flex-direction: column; overflow: hidden;
   box-shadow: 0 8px 48px rgba(0,0,0,0.9), 0 0 0 0.5px rgba(26,122,255,0.12);
   transform: scale(0.92) translateY(16px); opacity: 0; pointer-events: none;
@@ -3054,6 +3055,7 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 /* ── LIGHT THEME - Paper ─────────────────────────────────────────── */
 [data-theme="light"] {
   /* Clean neutral - white cards on light gray canvas */
+  --page-bg: #E8EAED;   /* the page colour of this (older) light design; the terminal light block below sets its own */
   --bg:  #E8EAED;
   /* --bg0 DECLARED HERE AT LAST (#783). It was the one background token the
      current design's light block did not set, so `var(--bg0)` in a light,
@@ -3236,11 +3238,11 @@ html[data-theme="light"] { background: var(--bg0); }
    two terminal blocks are) - reading it there would fall through to root's
    dark value and blacken the current design's light body. */
 [data-theme="light"]:not([data-design="terminal"]) body {
-  background: #E8EAED;
+  background: var(--page-bg);
   background-attachment: fixed;
 }
 [data-design="terminal"][data-theme="light"] body {
-  background: var(--bg0);
+  background: var(--page-bg);
   background-attachment: fixed;
 }
 [data-theme="light"] body::after { opacity: 0; }
@@ -3298,6 +3300,7 @@ html[data-theme="light"] { background: var(--bg0); }
 [data-theme="light"] .gchat-panel {
   background-color: #F5F2EB;   /* a solid base under the gradient: a contrast check reads the colour, not the gradient (QA: icon buttons measured 1:1) */
   background-image: linear-gradient(180deg, #F5F2EB 0%, #F0EDE4 100%);
+  --fade-to: #F0EDE4;   /* row 233: the quick-prompt row sits at the bottom of the panel, where its gradient ends in this colour */
   border-color: rgba(0,0,0,0.12);
   box-shadow: 0 8px 48px rgba(0,0,0,0.18);
 }
@@ -4003,9 +4006,12 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .corr-grid-outer { position: relative; }
 .corr-grid-outer::after {
   content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 32px;
-  background: linear-gradient(to right, transparent, var(--bg1));
+  background: linear-gradient(to right, transparent, var(--bg1));   /* the panel's own colour (CorrelationTerminal TPanel is var(--bg1)) */
   pointer-events: none;
+  opacity: 0; transition: opacity .15s ease;   /* row 233: shown only while the grid has more to the right (.more, lib/useMoreToRight.ts) */
 }
+.corr-grid-outer.more::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .corr-grid-outer::after { transition: none; } }
 .corr-grid-wrap  { overflow-x: auto; margin-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.15) transparent; }
 .corr-scroll-hint { font-size: var(--fs-caption); color: var(--txt3); text-align: right; margin-bottom: 8px; display: none; }
 @media (max-width: 600px) { .corr-scroll-hint { display: block; } }
@@ -6820,6 +6826,7 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
    source order (this block sits after [data-theme="light"] in the file,
    so without the guard terminal's black --bg1 always won). */
 [data-design="terminal"]:not([data-theme="light"]) {
+  --page-bg: #06070a;   /* row 233: the colour the body paints the page with (the body rule's own value), declared here like every terminal token */
   --bg0:  #08090a;   /* canvas */
   --bg1:  #141517;   /* raised region - lifted from #0c0d0f (#512 bug 2): that
                          was only 13 hex units off --bg (#000), imperceptible
@@ -7019,6 +7026,7 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
    because the dark values measure under 2.6:1 on a light ground (spec's own
    before-numbers); every light value here clears WCAG AA against --bg0. */
 [data-design="terminal"][data-theme="light"] {
+  --page-bg: #f7f6f3;   /* row 233: the page colour in the terminal light theme: the same value as --bg0 below, which painted it before */
   --bg0:  #f7f6f3;
   --bg1:  #ebe9e6;
   --bg2:  #e3e1dd;
