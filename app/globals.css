@@ -7855,6 +7855,11 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
     background: var(--bg0); border-bottom: 1px solid var(--bdr);
   }
   [data-design="terminal"] .tnav-mlogo { flex-shrink: 0; }
+  /* ROW 247 (QA run 52210875347): in Russian, Free, at 375 to 412 px the page name "Арена" (46 px) got 22 px, because the plan badge beside it
+     ("БЕСПЛАТНО", the way to Upgrade) and the bar's gaps took the room. The badge gives way, not the name: less padding in it (10 -> 4 px a side)
+     and smaller gaps in the bar (10 -> 6 px), about 36 px freed for 24 needed. Russian phones only; the badge's 44 px touch target is its ::after. */
+  html[data-design="terminal"]:lang(ru) .tnav-mhead { gap: 6px; }
+  html[data-design="terminal"]:lang(ru) .tnav-mhead .plan-badge { padding-left: 4px; padding-right: 4px; }
   /* SCREEN NAME - the one element in this bar allowed to shrink (#1094). It's
      the only thing here the user already knows, having just navigated to it;
      the status and the plan badge both carry information available nowhere
@@ -10397,6 +10402,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-verdict:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 }
 
+/* ROW 246 (QA run 52210875347): in Russian from 1200 to 1301 px the line needs 938 px and has 914, so the Funding value at its right end was cut.
+   Tighter spaces in Russian at those widths only (26 -> 16 px between items, 6 -> 4 px between a label and its value); the type size stays. */
+@media (min-width: 1200px) and (max-width: 1301px) {
+  html:lang(ru) .arena-mkt-strip .cms-strip { gap: 16px; }
+  html:lang(ru) .arena-mkt-strip .cms-strip-item { gap: 4px; }
+}
 /* THE MARKET LINE above the chart (VWAP, open interest, funding rate): one row, about 28 px, 12 px text. Not drawn below 981 px (the Market tab's cards carry the same numbers there). */
 .arena-mkt-strip { display: none; }
 @media (min-width: 981px) {
