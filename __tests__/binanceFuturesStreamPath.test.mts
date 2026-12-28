@@ -20,7 +20,7 @@ test('N1. every fstream.binance.com socket URL in code uses the /market path', (
 });
 
 test('N2. no source file under app/components/lib builds a retired fstream /stream or /ws URL', () => {
-  const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+  const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith('.')).flatMap((e) =>
     e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${d}/${e.name}`] : []);
   const bad = ['app', 'components', 'lib'].flatMap(walk).filter((f) =>
     /fstream\.binance\.com\/(stream|ws)\b/.test(fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')));

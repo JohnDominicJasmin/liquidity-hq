@@ -316,7 +316,7 @@ test('U12-draw. draw-structure: midnight passes DURING the reserve RPC: incremen
 test('S1. every incrementToolUsage / incrementUsageColumn caller passes the day it refunds against, except grok-chat (the documented exception)', () => {
   const root = new URL('../app/api/', import.meta.url);
   const files: string[] = [];
-  const walk = (d: URL) => { for (const e of readdirSync(d, { withFileTypes: true })) { const u = new URL(e.name + (e.isDirectory() ? '/' : ''), d); if (e.isDirectory()) walk(u); else if (e.name === 'route.ts') files.push(u.pathname); } };
+  const walk = (d: URL) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const u = new URL(e.name + (e.isDirectory() ? '/' : ''), d); if (e.isDirectory()) walk(u); else if (e.name === 'route.ts') files.push(u.pathname); } };
   walk(root);
   const missing: string[] = [];
   for (const f of files) {
