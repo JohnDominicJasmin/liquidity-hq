@@ -86,7 +86,8 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
   const trend1h = !oi1h.loading ? oiTrend1h(oi1h.pct, oi1h.pricePct) : null;
   const oiMeta = trend1h ? OI_TREND_META[trend1h] : null;
 
-  const fr     = d?.fundingRate;
+  /* a coin outside the 50 has a display-only funding rate (row 245, lib/marketStore.ts fundingRateShown); nothing else reads it */
+  const fr     = d?.fundingRate ?? d?.fundingRateShown ?? null;
   const frPct  = fr != null ? fr * 100 : null;
   const frBand = frPct == null ? null : fundingBandOf(frPct / 100);   // the one band set (lib/fundingBands.ts)
   const frCol  = frBand == null ? 'var(--txt3)'
