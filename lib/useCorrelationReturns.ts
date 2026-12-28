@@ -1,9 +1,12 @@
 'use client';
-/* THE CORRELATION PAGE'S PRICE READS, as one hook (the coin view, feature/correlation-coin-view). The rules are the ones the matrix page has carried
- * (components/CorrelationTerminal.tsx): every coin is read on its own with its own deadline and lands when it arrives; the newest, still-forming candle
- * is dropped before returns are taken; every coin failing is read again every 30 seconds; some coins missing are read again in 2 minutes; the whole set
- * is read again every 10 minutes while the tab is visible, on coming back after a minute away, and when a frozen timer wakes; a re-read never blanks
- * the page, and a coin whose re-read fails keeps its last returns. */
+/* THE CORRELATION PAGE'S PRICE READS, as one hook (the coin view, feature/correlation-coin-view). The reading rules are the ones the matrix page has
+ * carried (components/CorrelationTerminal.tsx): every coin is read on its own with its own deadline and lands when it arrives; every coin failing is
+ * read again every 30 seconds; some coins missing are read again in 2 minutes; the whole set is read again every 10 minutes while the tab is visible,
+ * on coming back after a minute away, and when a frozen timer wakes; a re-read never blanks the page, and a coin whose re-read fails keeps its last
+ * returns.
+ * RETURNS CARRY THEIR CANDLE TIME (PM 2026-12-28, row 250): each return is kept with the open time of the candle it ends on, the forming candle is
+ * dropped by its time, pairs are compared only on the times both coins have (lib/correlationMath.ts pearsonByTime), and a coin whose newest closed
+ * candle is more than one candle behind counts as missing, not as old. */
 import { useEffect, useRef, useState } from 'react';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { COINS, BINANCE_SYMS, BYBIT_SYMS, type CoinId } from '@/lib/marketStore';
@@ -11,12 +14,13 @@ import { binanceKlineSource } from '@/lib/coins';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { wakeWhenOverdue } from '@/lib/candleWake';
-import { closedCloses, pctReturns } from '@/lib/correlationMath';
+import { useNow } from '@/lib/useNow';
+import { closedByTime, timedReturns, type TimedReturns } from '@/lib/correlationMath';
 
 export const CORRELATION_RANGES = [
-  { key: '24h', interval: '1h', limit: 25 },
-  { key: '7d', interval: '1h', limit: 169 },
-  { key: '30d', interval: '4h', limit: 181 },
+  { key: '24h', interval: '1h', ms: 3_600_000, limit: 25 },
+  { key: '7d', interval: '1h', ms: 3_600_000, limit: 169 },
+  { key: '30d', interval: '4h', ms: 14_400_000, limit: 181 },
 ] as const;
 export type CorrelationRangeKey = typeof CORRELATION_RANGES[number]['key'];
 
@@ -25,7 +29,8 @@ const COIN_DEADLINE_MS = 10_000;
 const withDeadline = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
   Promise.race([p.catch(() => fallback), new Promise<T>(res => setTimeout(() => res(fallback), ms))]);
 
-async function fetchCloses(id: CoinId, interval: string, limit: number): Promise<number[]> {
+type Candle = { t: number; c: number };
+async function fetchCandles(id: CoinId, interval: string, limit: number): Promise<Candle[]> {
   const binSym = (BINANCE_SYMS as Record<string, string>)[id];
   const bbSym = (BYBIT_SYMS as Record<string, string>)[id];
   if (binSym) {
@@ -34,24 +39,28 @@ async function fetchCloses(id: CoinId, interval: string, limit: number): Promise
       const res = await fetch(`/api/market/klines?source=${binanceKlineSource(id)}&symbol=${binSym}&interval=${interval}&limit=${limit}`, { signal: deadlineSignal(FETCH_DEADLINE_MS) });
       if (!res.ok) throw new Error(`binance klines ${res.status}`);   // a refused read falls through to Bybit, never parsed as data
       const data = await res.json() as Array<unknown[]>;
-      return data.map(c => parseFloat(c[4] as string));
+      return data.map(k => ({ t: Number(k[0]), c: parseFloat(k[4] as string) }));   // k[0] = the candle's open time
     } catch { /* fall through */ }
   }
   if (bbSym) {
     const d = await fetchBybitKlinesRetry(bbSym, interval === '1h' ? '60' : '240', limit, { attemptTimeoutMs: FETCH_DEADLINE_MS });
     if (d === null) return [];
-    return ((d.result?.list ?? []) as string[][]).map(c => parseFloat(c[4])).reverse();
+    return ((d.result?.list ?? []) as string[][]).map(k => ({ t: Number(k[0]), c: parseFloat(k[4]) }));   // Bybit: [start, open, high, low, close, ...], newest first
   }
   return [];
 }
 
 export interface CorrelationReturns {
-  /** per coin, the percentage returns of its closed candles; a coin without usable data is absent */
-  rets: Partial<Record<CoinId, number[]>>;
-  /** coins whose read has settled (with or without data) in the current round */
+  /** per coin, its returns with their candle times; a coin without usable or current data is absent */
+  rets: Partial<Record<CoinId, TimedReturns>>;
+  /** coins whose read has settled (with or without data) in the first round */
   done: ReadonlySet<CoinId>;
   /** true while any coin of the first round is still being read */
   loading: boolean;
+  /** true while a round (the first or a re-read) still has coins being read */
+  reading: boolean;
+  /** coins settled in the current round */
+  settled: number;
   /** every coin settled and none has data */
   allFailed: boolean;
   /** when the newest returns arrived */
@@ -61,29 +70,40 @@ export interface CorrelationReturns {
 }
 
 export function useCorrelationReturns(rangeKey: CorrelationRangeKey): CorrelationReturns {
-  const { interval, limit } = CORRELATION_RANGES.find(r => r.key === rangeKey)!;
-  const [rets, setRets] = useState<Partial<Record<CoinId, number[]>>>({});
+  const { interval, ms, limit } = CORRELATION_RANGES.find(r => r.key === rangeKey)!;
+  const [all, setAll] = useState<Partial<Record<CoinId, TimedReturns>>>({});
   const [done, setDone] = useState<ReadonlySet<CoinId>>(() => new Set());
+  const [pending, setPending] = useState(0);
   const [readAt, setReadAt] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const again = useRef(false);   // the next round is a re-read of the same range: keep what is on screen
+  const now = useNow(60_000);
+
+  /* a coin more than one candle behind the newest closed candle (by the clock, or by the newest any coin has) is missing, not old */
+  const newest = Math.max(-Infinity, ...Object.values(all).map(x => (x && x.ts.length ? x.ts[x.ts.length - 1] : -Infinity)));
+  const due = Math.floor(now / ms) * ms - ms;   // open time of the newest candle closed by now
+  const edge = Math.max(newest, due);
+  const rets: Partial<Record<CoinId, TimedReturns>> = {};
+  for (const id of COINS) { const x = all[id]; if (x && x.ts.length && x.ts[x.ts.length - 1] >= edge - ms) rets[id] = x; }
 
   const loading = done.size < COINS.length;
   const allFailed = !loading && Object.keys(rets).length === 0;
 
   useEffect(() => {
     let cancelled = false;
-    if (!again.current) { setDone(new Set()); setRets({}); }
+    if (!again.current) { setDone(new Set()); setAll({}); }
     again.current = false;
+    setPending(COINS.length);
     COINS.forEach(async id => {
-      const closes = await withDeadline(fetchCloses(id, interval, limit), COIN_DEADLINE_MS, [] as number[]);
+      const rows = await withDeadline(fetchCandles(id, interval, limit), COIN_DEADLINE_MS, [] as Candle[]);
       if (cancelled) return;
-      const r = pctReturns(closedCloses(closes));
-      if (r.length > 0) { setRets(prev => ({ ...prev, [id]: r })); setReadAt(Date.now()); }
+      const r = timedReturns(closedByTime(rows, ms, Date.now()), ms);
+      if (r.r.length > 0) { setAll(prev => ({ ...prev, [id]: r })); setReadAt(Date.now()); }
       setDone(prev => new Set(prev).add(id));
+      setPending(n => Math.max(0, n - 1));
     });
     return () => { cancelled = true; };
-  }, [interval, limit, tick]);
+  }, [interval, ms, limit, tick]);
 
   const dueRef = useRef<number>(Infinity);   // set on mount (an impure Date.now() is not called during render)
   useEffect(() => { dueRef.current = Date.now() + 10 * 60_000; }, []);
@@ -96,12 +116,12 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
     return () => clearTimeout(id);
   }, [allFailed, tick]);
   /* some coins missing: again in 2 minutes */
+  const have = Object.keys(rets).length;
   useEffect(() => {
-    const have = Object.keys(rets).length;
     if (loading || have === 0 || have >= COINS.length) return;
     const id = setTimeout(() => { again.current = true; setTick(n => n + 1); }, 120_000);
     return () => clearTimeout(id);
-  }, [loading, rets, tick]);
+  }, [loading, have, tick]);
   /* every 10 minutes while visible, on coming back after a minute away, and when a frozen timer wakes: one read per return (readAgain moves the due time first) */
   useEffect(() => {
     const id = setInterval(() => { if (!document.hidden && Date.now() >= dueRef.current - 30_000) readAgain(); }, 10 * 60_000);
@@ -110,5 +130,5 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
   useRefetchOnResume(() => { if (Date.now() >= dueRef.current - 9 * 60_000) readAgain(); }, 60_000);
   useEffect(() => wakeWhenOverdue(() => dueRef.current, () => { if (!document.hidden) readAgain(); }), []);   // eslint-disable-line react-hooks/exhaustive-deps -- as above
 
-  return { rets, done, loading, allFailed, readAt, retry: () => { again.current = true; setTick(n => n + 1); } };
+  return { rets, done, loading, reading: pending > 0, settled: COINS.length - pending, allFailed, readAt, retry: () => { again.current = true; setTick(n => n + 1); } };
 }

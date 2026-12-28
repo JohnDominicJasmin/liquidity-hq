@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import styles from './CorrelationCoinView.module.css';
 import { COINS, COIN_LABELS, type CoinId } from '@/lib/marketStore';
-import { pearson } from '@/lib/correlationMath';
+import { pearsonByTime } from '@/lib/correlationMath';
 import { useLabels } from '@/lib/labels';
 import { dateLocale } from '@/lib/dateLocale';
 import { useKeptChoice } from '@/lib/useKeptChoice';
@@ -20,6 +20,8 @@ const RANGE_LABEL: Record<CorrelationRangeKey, LabelKey> = { '24h': 'CORRELATION
 const RANGE_SAY: Record<CorrelationRangeKey, LabelKey> = { '24h': 'CORR_SAY_RANGE_24H', '7d': 'CORR_SAY_RANGE_7D', '30d': 'CORR_SAY_RANGE_30D' };
 /** fewer coins than this to compare with the picked one is "too few to say how it moves" */
 const MIN_COMPARED = 5;
+/** the page shows before every coin is read once the picked one and this many coins have prices */
+const EARLY_COINS = 40;
 
 /** a correlation as the picture prints it: two decimals, a true minus sign */
 const fmt = (r: number) => (r < 0 ? '−' : '') + Math.abs(r).toFixed(2);
@@ -34,7 +36,7 @@ export default function CorrelationCoinView() {
   const { t, locale } = useLabels();
   const [rangeKey, setRangeKey] = useKeptChoice<CorrelationRangeKey>('corr-range', '7d', RANGE_KEYS);
   const [sel, setSel] = useKeptChoice<CoinId>('corr-coin', COINS[0], COINS);
-  const { rets, done, loading, allFailed, readAt, retry } = useCorrelationReturns(rangeKey);
+  const { rets, loading, reading, settled, allFailed, readAt, retry } = useCorrelationReturns(rangeKey);
   const [hot, setHot] = useState<CoinId | null>(null);
   const [cell, setCell] = useState<[CoinId, CoinId] | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -53,7 +55,7 @@ export default function CorrelationCoinView() {
     for (let i = 0; i < COINS.length; i++) for (let j = i + 1; j < COINS.length; j++) {
       const a = rets[COINS[i]], b = rets[COINS[j]];
       if (!a || !b) continue;
-      const r = pearson(a, b);
+      const r = pearsonByTime(a, b);   // only on the candle times both coins have (row 250)
       if (r != null && Number.isFinite(r)) m.set(`${COINS[i]}|${COINS[j]}`, r);
     }
     return m;
@@ -69,8 +71,13 @@ export default function CorrelationCoinView() {
   const haveSel = !!rets[sel];
   const withData = COINS.filter(id => rets[id]).length;
   /* which state the coin side is in (the grid and the pairs are market-wide and show whenever there are pairs) */
+  /* THE PAGE SHOWS ONCE THE PICKED COIN AND MOST OF THE REST ARE IN (PM 2026-12-28): one slow coin used to hold everything back for up to 10 s; with the
+     picked coin and at least EARLY_COINS of the 50 read, the page shows and the note says how many have prices while the rest arrive. Try again
+     shows the loading line while it reads. */
+  const early = haveSel && withData >= EARLY_COINS;
   const state: 'loading' | 'failed' | 'missing' | 'few' | 'ready' =
-    allFailed ? 'failed' : loading ? 'loading' : !haveSel ? 'missing' : list.length < MIN_COMPARED ? 'few' : 'ready';
+    allFailed ? (reading ? 'loading' : 'failed') : loading && !early ? 'loading' : !haveSel ? 'missing' : list.length < MIN_COMPARED ? 'few' : 'ready';
+  const marketShown = !allFailed && (!loading || withData >= EARLY_COINS);
 
   const pairs: Pair[] = [];
   corr.forEach((r, k) => { const [a, b] = k.split('|') as [CoinId, CoinId]; pairs.push({ a, b, r }); });
@@ -211,9 +218,9 @@ export default function CorrelationCoinView() {
 
           {state === 'ready' && avg != null && word && <>
             <p className={styles.say}><b>{t(word, { coin: n })}</b> {t(RANGE_SAY[rangeKey])} {t('CORR_SAY_AVG', { avg: fmt(avg) })}</p>
-            <div ref={plotRef} className={styles.plot} style={{ height: dots.h }} tabIndex={0} role="img" aria-label={t('CORR_PLOT_ARIA')} onClick={plotClick} onKeyDown={plotKey}>
+            <div ref={plotRef} className={styles.plot} style={{ height: dots.h }} tabIndex={0} role="listbox" aria-label={t('CORR_PLOT_ARIA')} aria-activedescendant={hot ? `cv-dot-${hot}` : undefined} onClick={plotClick} onKeyDown={plotKey}>
               {dots.neg && <div className={styles.zero} style={{ left: '50%' }} />}
-              {dots.dots.map(d => <div key={d.id} className={`${styles.dot}${hot === d.id ? ` ${styles.dotOn}` : ''}`} style={{ left: d.x, bottom: d.y, width: d.s, height: d.s, background: tint(d.r) }} />)}
+              {dots.dots.map(d => <div key={d.id} id={`cv-dot-${d.id}`} role="option" aria-selected={hot === d.id} aria-label={`${label(d.id)} ${fmt(d.r)}`} className={`${styles.dot}${hot === d.id ? ` ${styles.dotOn}` : ''}`} style={{ left: d.x, bottom: d.y, width: d.s, height: d.s, background: tint(d.r) }} />)}
             </div>
             <div className={styles.axis}>
               {dots.neg && <span>{t('CORR_AXIS_OPPOSITE')}</span>}<span>{t('CORR_AXIS_NONE')}</span><span>{t('CORR_AXIS_SAME')}</span>
@@ -229,7 +236,7 @@ export default function CorrelationCoinView() {
             {showAll && <div className={styles.all}>{list.map(coinRow)}</div>}
           </>}
 
-          {state === 'loading' && <div className={styles.state} role="status"><p>{t('CORR_LOADING', { n: done.size, m: COINS.length })}</p></div>}
+          {state === 'loading' && <div className={styles.state} role="status"><p>{t('CORR_LOADING', { n: settled, m: COINS.length })}</p></div>}
           {state === 'failed' && <div className={styles.state} role="alert">
             <p>{t('CORRELATION_LOAD_FAILED')}</p>
             <button className={styles.stateBtn} onClick={retry}>{t('COMMON_TRY_AGAIN')}</button>
@@ -238,12 +245,12 @@ export default function CorrelationCoinView() {
           {state === 'few' && <div className={styles.state}><p><b>{t('CORR_FEW_TITLE', { coin: n })}</b> {t('CORR_FEW_BODY', { n: list.length, m: COINS.length - 1 })}</p></div>}
         </section>
 
-        {!allFailed && !loading && pairs.length > 0 && <section className={styles.right}>
+        {marketShown && pairs.length > 0 && <section className={styles.right}>
           <details className={styles.box} open={gridOpen} onToggle={e => { if (!wide) setGridOpen((e.currentTarget as HTMLDetailsElement).open); }}>
             <summary tabIndex={wide ? -1 : 0}>{t('CORR_GRID_TITLE')}</summary>
             <div>
-              <canvas ref={gridRef} tabIndex={0} aria-label={t('CORR_GRID_ARIA')} onPointerMove={gridPoint} onPointerDown={gridPoint} onKeyDown={gridKey} />
-              <p className={styles.read} aria-live="polite">
+              <canvas ref={gridRef} tabIndex={0} role="application" aria-label={t('CORR_GRID_ARIA')} aria-describedby="cv-grid-read" onPointerMove={gridPoint} onPointerDown={gridPoint} onKeyDown={gridKey} />
+              <p id="cv-grid-read" className={styles.read} aria-live="polite">
                 {cell && cellV != null ? <><b>{t('CORR_PAIR_NAME', { a: label(cell[0]), b: label(cell[1]) })}</b> {fmt(cellV)}</> : <span className={styles.hint}>{t(big ? 'CORR_GRID_HINT_POINT' : 'CORR_GRID_HINT_TAP')}</span>}
               </p>
             </div>
@@ -258,7 +265,7 @@ export default function CorrelationCoinView() {
       </div>
       {readAt != null && !allFailed && <p className={styles.note}>
         {t('CORR_PRICES_READ', { time: new Date(readAt).toLocaleString(dateLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }) })}
-        {!loading && withData < COINS.length && <> {t('CORR_COINS_READ', { n: withData, m: COINS.length })}</>}
+        {withData < COINS.length && <> {t('CORR_COINS_READ', { n: withData, m: COINS.length })}</>}
       </p>}
     </div>
   );
