@@ -169,6 +169,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const loadedComplete = historyEnds(loaded.length, fetchN);
           const ctxAt = (k: number) => ({ ...ctx, historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcCandles?.filter(c => c.time <= loaded[k].time) });
           const walk: WalkOptions = { window: wanted, ctxAt, cache: pastCache, isCancelled: () => cancelled };
+          const loadedIndex = new Map(loaded.map((c, i) => [c.time, i]));
           const raw = def.detect(closed, ctx);
           let standingDir: 'long' | 'short' | null = raw.verdict !== 'wait' && raw.signalDir ? raw.signalDir : null;
           const altKey = `${coin}|${tf}|${def.id}|${closed[closed.length - 1].time}`;
@@ -211,7 +212,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             if (cancelled) return;
             const older = carried.filter(h => h.ts < workedFrom && !past.some(p => p.ts === h.ts && p.dir === h.dir));
             /* alternated (lib/strategyAlternate.ts alternateMarks): on screen Buy and Sell always alternate; the oldest loaded raw signal is drawn (PM). */
-            const history = alternateMarks([...past, ...older]).slice(0, PAST_MARKS_CAP);
+            const history = alternateMarks([...past, ...older], ts => loadedIndex.get(ts) ?? -1).slice(0, PAST_MARKS_CAP);
             const key = history.map(h => h.dir + h.ts).join(',');
             if (key === shownKey) return;
             shownKey = key;
