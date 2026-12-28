@@ -44,6 +44,16 @@ const candleAt = (base, t, iv) => {
 
 const f = (n) => n.toPrecision(10);
 
+/* QA_CVD_CASES (QA, 27 Dec; #3657 pictures): a JSON object { SYMBOL: { pct, net } } that shapes the LAST 4 CLOSED 15-minute candles of that symbol on the klines routes: the price moves `pct` percent from the first open to the last close in
+ * four equal steps, and the takers buy (net = 1) or sell (net = -1) on balance (30% or 70% of each candle's quote volume is taker buys). Unset = nothing changes. Used only by the local-database runs that set it. */
+const cvdCases = () => { try { return process.env.QA_CVD_CASES ? JSON.parse(process.env.QA_CVD_CASES) : {}; } catch { return {}; } };
+const shapeCvd = (bars, cs, nowMs, iv) => {
+  const closed = []; for (let i = 0; i < bars.length; i++) if (bars[i].t + iv <= nowMs) closed.push(i);
+  const last4 = closed.slice(-4); if (last4.length < 4 || last4[0] === 0) return;
+  const p0 = bars[last4[0] - 1].c; const target = p0 * (1 + cs.pct / 100);
+  last4.forEach((idx, k) => { const o = p0 + (target - p0) * k / 4, c = p0 + (target - p0) * (k + 1) / 4; const b = bars[idx]; b.o = o; b.c = c; b.hi = Math.max(o, c) * 1.0005; b.lo = Math.min(o, c) * 0.9995; b.tbq = b.vol * c * (cs.net > 0 ? 0.7 : 0.3); });
+};
+
 /** The REST body a venue would return for this URL, in that venue's shape, or null for an endpoint
  *  we do not synthesize (the caller then serves its own empty-array fallback). */
 export const synthUpstream = (url) => {
@@ -64,7 +74,8 @@ export const synthUpstream = (url) => {
     bars.push({ t, ...candleAt(base, t, iv) });
   }
   if (/\/klines$/.test(p)) {
-    return JSON.stringify(bars.map(b => [b.t, f(b.o), f(b.hi), f(b.lo), f(b.c), f(b.vol), b.t + iv - 1, f(b.vol * b.c), 100, f(b.vol / 2), f(b.vol * b.c / 2), '0']));
+    const cs = cvdCases()[String(sym).toUpperCase()]; if (cs && ivKey === '15m') shapeCvd(bars, cs, nowMs, iv);
+    return JSON.stringify(bars.map(b => [b.t, f(b.o), f(b.hi), f(b.lo), f(b.c), f(b.vol), b.t + iv - 1, f(b.vol * b.c), 100, f(b.tbq != null ? b.tbq / b.c : b.vol / 2), f(b.tbq != null ? b.tbq : b.vol * b.c / 2), '0']));
   }
   if (/\/v5\/market\/kline$/.test(p)) {
     const list = bars.slice().reverse().map(b => [String(b.t), f(b.o), f(b.hi), f(b.lo), f(b.c), f(b.vol), f(b.vol * b.c)]);

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { FIXTURES, AUTH_READY, AUTH_SKIP_REASON, signedInContext } from './_auth';
 import { installPaidAiFence, assertNoUnstubbedPaidAi } from './_no-paid-ai';
+import { takePlaces, givePlacesBack } from './_placesLock';
 
 /* #1742 / #1740: THE AUTH GATES - DOES THE COPY REACH A CRAWLER, AND CAN A SUBSCRIBER REACH A BUY BUTTON?
  *
@@ -36,8 +37,12 @@ import { installPaidAiFence, assertNoUnstubbedPaidAi } from './_no-paid-ai';
  * usage: E2E_BASE_URL=https://liquidity-hq-qa.onrender.com npx playwright test auth-gate-render --project=desktop
  *        (desktop only - the cells set their own viewports) */
 
-const REVEAL = 'button[aria-controls="billing-choices"]';
-const BILLING = '#billing-choices';
+/* 27 Dec (#3654): the reveal button ("Get Pro", then the plan list) is gone. /upgrade now shows the two plan rows and ONE buy button from the start; the button is DISABLED until the account
+ * state is known (purchaseReady) and the prices are in, and the checkout panel opens only after a press. The rules this spec guards are the same, on the new controls:
+ *   - a Pro account never has an ENABLED buy button and never has the checkout panel, at any sample from navigation (step 5);
+ *   - nobody has an enabled buy button before the account read has answered; after it, a signed-in free account can press it and the panel opens, a signed-out visitor is sent to /login (steps 3-4). */
+const REVEAL = '[data-testid="upgrade-buy"]';
+const BILLING = '[data-testid="checkout-method-panel"]';
 /* #2305: while auth or the entitlement read is outstanding the slot is a quiet PLACEHOLDER, not a disabled button, so the undecided window now reads `pending` (this selector), not `disabled`. A cell that only looked for `disabled` stopped exercising the gate and failed as NOT EXERCISED (release run 43595134120). */
 const PENDING = '[data-testid="upgrade-plans-pending"]';
 
@@ -86,7 +91,7 @@ const NO_CHECKOUT_REASON =
 const SAMPLE_MS = 40;
 const SAMPLE_WINDOW_MS = 6000;
 
-interface Shot { t: number; reveal: 'absent' | 'disabled' | 'enabled' | 'pending'; billing: boolean; buyButtons: number; url: string }
+interface Shot { t: number; reveal: 'absent' | 'disabled' | 'enabled' | 'pending'; billing: boolean; buyButtons: number; offer: boolean; url: string }
 
 async function sampleUntilSettled(page: import('@playwright/test').Page): Promise<Shot[]> {
   const shots: Shot[] = [];
@@ -101,6 +106,7 @@ async function sampleUntilSettled(page: import('@playwright/test').Page): Promis
           t: 0,
           reveal: !r ? (document.querySelector(pendingSel) ? 'pending' as const : 'absent' as const) : r.disabled ? 'disabled' as const : 'enabled' as const,
           billing: !!billing,
+          offer: !!document.querySelector('.uo-top'),
           /* Any element inside the billing choices that would start a payment. Counted rather than asserted
              present/absent, so a partial render shows up as a number instead of a boolean. */
           buyButtons: billing ? billing.querySelectorAll('button, a[href]').length : 0,
@@ -161,9 +167,9 @@ test('#1742 step 5: a Pro account never has a buy button in the DOM on /upgrade,
     /* THE CELL MUST PROVE IT SAW THE UNDECIDED STATE, or it fails as NOT EXERCISED rather than passing as NOT
        BREACHED. A reveal that is `absent` throughout means the page went straight to the redirect and the gate
        was never put to the question - which is exactly the pass this cell returned before the delay existed. */
-    const sawGate = shots.filter((s) => s.reveal === 'disabled' || s.reveal === 'pending');
+    const sawGate = shots.filter((s) => s.url === '/upgrade' && s.offer && s.reveal !== 'enabled');
     expect(sawGate.length,
-      `the undecided window was never observed: reveal was ${[...new Set(shots.map((s) => s.reveal))].join('/')} `
+      `the undecided window was never observed: the offer was on /upgrade with the buy button not enabled in 0 samples (button ${[...new Set(shots.map((s) => s.reveal))].join('/')}, offer ${[...new Set(shots.map((s) => s.offer))].join('/')}) `
       + `across ${shots.length} samples, so this cell did not exercise the gate. Raise ENTITLEMENT_DELAY_MS, or `
       + 'check that the user_subscriptions route pattern still matches.')
       .toBeGreaterThan(0);
@@ -177,7 +183,7 @@ test('#1742 step 5: a Pro account never has a buy button in the DOM on /upgrade,
        distribution is the evidence: `disabled` appearing at all is what says the gate was put to the
        question, and the reader should not have to infer it from the absence of a failure. */
     const dist = shots.reduce<Record<string, number>>((a, s) => ({ ...a, [s.reveal]: (a[s.reveal] ?? 0) + 1 }), {});
-    const firstDisabled = shots.find((s) => s.reveal === 'disabled' || s.reveal === 'pending');
+    const firstDisabled = shots.find((s) => s.url === '/upgrade' && s.offer && s.reveal !== 'enabled');
     // eslint-disable-next-line no-console
     console.log(`PRO /upgrade: ${shots.length} samples over ${shots[shots.length - 1].t}ms | `
       + `reveal states ${JSON.stringify(dist)} | billing present in ${withBilling.length} | `
@@ -201,11 +207,12 @@ test('#1742 step 5: a Pro account never has a buy button in the DOM on /upgrade,
 /* WITHOUT THIS, STEP 5 IS SATISFIED BY A PERMANENTLY BROKEN BUTTON. A reveal that is disabled for everybody
    forever passes the Pro invariant perfectly and takes the product's only purchase path with it. */
 for (const [who, label] of [[null, 'signed out'], ['b', 'signed in, not Pro']] as const) {
-  test(`#1742 steps 3-4: the reveal becomes enabled and opens the billing choices (${label})`, async ({ browser, page: plainPage }) => {
+  test(`#1742 steps 3-4: the buy button becomes enabled and opens the checkout (${label})`, async ({ browser, page: plainPage }) => {
     test.skip(test.info().project.name !== 'desktop', 'sets its own viewport');
     test.skip(who === 'b' && (!FIXTURES.bEmail || !FIXTURES.bPassword), 'no credentials for the free account');
     test.skip(!(await checkoutConfigured()), NO_CHECKOUT_REASON);
 
+    if (who === 'b') await takePlaces();   /* the free account B is read here: not while whop-2962-proof or settings-real-pro-3654 make it Pro (see _placesLock.ts) */
     let page = plainPage;
     let ctx: Awaited<ReturnType<typeof browser.newContext>> | null = null;
     if (who) {
@@ -216,21 +223,34 @@ for (const [who, label] of [[null, 'signed out'], ['b', 'signed in, not Pro']] a
     }
     await installPaidAiFence(page);
 
+    /* THE ACCOUNT READ IS SLOWED for the signed-in free account (the same injection as step 5), so "no enabled buy button before the answer" is sampled in a window that exists. */
+    let readAnswered = false;
+    if (who) await page.route('**/rest/v1/*user_subscriptions*', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); readAnswered = true; });
     try {
-      await page.goto('/upgrade', { waitUntil: 'domcontentloaded' });
-
-      const reveal = page.locator(REVEAL);
-      await expect(reveal, 'the reveal button is not on the page').toHaveCount(1);
+      await page.goto('/upgrade', { waitUntil: 'commit' });
+      const buy = page.locator(REVEAL);
+      const before: string[] = []; let beforeSamples = 0; const t0 = Date.now();
+      while (Date.now() - t0 < 6000) {
+        const st = await page.evaluate((sel) => { const e = document.querySelector(sel) as HTMLButtonElement | null; return e ? (e.disabled ? 'disabled' : 'enabled') : 'absent'; }, REVEAL).catch(() => 'gone');
+        if (who && !readAnswered) { beforeSamples += 1; if (st === 'enabled') before.push(`${Date.now() - t0}ms`); }
+        if (st === 'enabled' && (!who || readAnswered)) break;
+        await page.waitForTimeout(40);
+      }
+      if (who) {
+        expect(beforeSamples, 'the window before the account answered was never sampled').toBeGreaterThan(3);
+        expect(before, 'the buy button was ENABLED before the account read had answered (a Pro account could press it)').toEqual([]);
+      }
       /* It may start disabled - that is the gate working. It must not STAY disabled. */
-      await expect(reveal, 'the reveal never became enabled, so nobody can buy anything').toBeEnabled({ timeout: 20_000 });
-
-      /* The billing choices must not be in the server render or before the click - `plansOpen` starts false. */
-      await expect(page.locator(BILLING), 'the billing choices were present before any click').toHaveCount(0);
-      await reveal.click();
-      await expect(page.locator(BILLING), 'the reveal did not open the billing choices').toHaveCount(1);
+      await expect(buy, 'the buy button never became enabled, so nobody can buy anything').toBeEnabled({ timeout: 20_000 });
+      /* The checkout panel must not be in the server render or before the press. */
+      await expect(page.locator(BILLING), 'the checkout panel was present before any press').toHaveCount(0);
+      await buy.click();
+      if (who) await expect(page.locator(BILLING), 'the buy button did not open the checkout panel').toHaveCount(1, { timeout: 30_000 });
+      else await page.waitForURL(/\/login/, { timeout: 30_000 });
     } finally {
       assertNoUnstubbedPaidAi(page, `/upgrade ${label}`);
       await ctx?.close();
+      if (who === 'b') givePlacesBack();
     }
   });
 }

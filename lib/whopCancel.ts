@@ -38,8 +38,13 @@ export function canCancelHere(env: Env = process.env): boolean {
 
 /** The API host follows the checkout link's host: a link on sandbox.whop.com means the sandbox API. Read from the link's HOST alone, so a link without a plan id in its path
  *  (which getWhopEmbed needs) still picks the right host. */
+/* #1630: the seven plans' links, the three sold before and the four new ones (lib/checkoutPlan.ts WHOP_CHECKOUT_*), so the host is right for a member on
+   any of them. Before this it read only the old three, so with those unset on release day a sandbox site would call the live API. A membership is
+   cancelled by its own id; the plan only decides which Whop (sandbox or live) is asked. */
+const NEW_PLAN_LINK_KEYS = ['WHOP_CHECKOUT_FOUNDING_MONTHLY', 'WHOP_CHECKOUT_FOUNDING_ANNUAL', 'WHOP_CHECKOUT_STANDARD_MONTHLY', 'WHOP_CHECKOUT_STANDARD_ANNUAL'] as const;
 export function whopApiBase(env: Env = process.env): string {
-  const link = whopCheckoutBase('monthly', env) ?? whopCheckoutBase('annual', env) ?? whopCheckoutBase('fortnightly', env);
+  const link = whopCheckoutBase('monthly', env) ?? whopCheckoutBase('annual', env) ?? whopCheckoutBase('fortnightly', env)
+    ?? NEW_PLAN_LINK_KEYS.map(k => (env[k] ?? '').trim()).find(Boolean) ?? null;
   let host = '';
   try { host = link ? new URL(link).hostname : ''; } catch { host = ''; }
   return host === 'sandbox.whop.com' ? 'https://sandbox-api.whop.com/api/v1' : 'https://api.whop.com/api/v1';
@@ -142,5 +147,28 @@ export async function billingWhopMembershipsByEmail(email: string, env: Env = pr
     return found;
   } catch {
     return null;
+  }
+}
+
+/* #1630 N4: HIDE THE TWO FOUNDING PLANS ON WHOP once the 50th founding place is taken (PM, 25 Dec 2026). Hidden, NOT stock 0: a running founding
+   member must still be able to switch between monthly and yearly at the founding price (the Terms promise it), and a hidden plan still sells
+   through its checkout, which our server opens only for such a member. Each plan's id comes from WHOP_PLAN_ID_FOUNDING_MONTHLY / _ANNUAL. True
+   only when Whop accepted both; false when there is no API key, no plan id, or Whop refused, and the caller then alerts so a person hides them
+   by hand. It never touches a membership: everyone who already paid keeps their plan and renews on it. */
+export async function hideFoundingPlans(env: Env = process.env): Promise<boolean> {
+  const key = whopApiKey(env);
+  const ids = [env.WHOP_PLAN_ID_FOUNDING_MONTHLY, env.WHOP_PLAN_ID_FOUNDING_ANNUAL].map(s => (s ?? '').trim());
+  if (!key || ids.some(id => !/^plan_[A-Za-z0-9]+$/.test(id))) return false;
+  try {
+    const results = await Promise.all(ids.map(id => fetch(`${whopApiBase(env)}/plans/${id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${key}`, 'Api-Version-Date': API_VERSION_DATE, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visibility: 'hidden' }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })));
+    return results.every(r => r.ok);
+  } catch {
+    return false;
   }
 }

@@ -217,8 +217,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const rpc = p.match(/^\/rest\/v1\/rpc\/(.+)$/);
   if (rpc) {
     if (rpc[1] === 'increment_ai_usage') { db.reservations++; try { db.reservedLimits.push(Number((await req.clone().json() as { p_limit?: number }).p_limit)); } catch { db.reservedLimits.push(NaN); } return json(200, 1); }
-    if ((rpc[1] === 'lhq_ai_spend_user_since' || rpc[1] === 'lhq_ai_spend_all_since') && db.failLedger) return json(500, { code: 'XX000', message: 'ledger read boom' });
-    if (rpc[1] === 'lhq_ai_spend_user_since' || rpc[1] === 'lhq_ai_spend_all_since') return json(200, [{ cost: 0, null_search: 0, null_other: 0 }]);
+    /* #3654: the free and trial month pool (lhq_ai_spend_unpaid_since) is a third read; in these cells it is empty (the pool's own rules are in aiSpendCap M1-M8) */
+    if ((rpc[1] === 'lhq_ai_spend_user_since' || rpc[1] === 'lhq_ai_spend_all_since' || rpc[1] === 'lhq_ai_spend_unpaid_since') && db.failLedger) return json(500, { code: 'XX000', message: 'ledger read boom' });
+    if (rpc[1] === 'lhq_ai_spend_user_since' || rpc[1] === 'lhq_ai_spend_all_since' || rpc[1] === 'lhq_ai_spend_unpaid_since') return json(200, [{ cost: 0, null_search: 0, null_other: 0 }]);
     if (/record_api_health/.test(rpc[1])) return json(200, null); // lib/xai.ts reports the outcome of every AI request (only reached when an AI request was made)
     throw new Error(`stand-in does not know rpc ${rpc[1]}`);
   }

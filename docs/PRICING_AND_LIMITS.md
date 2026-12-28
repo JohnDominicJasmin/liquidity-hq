@@ -6,6 +6,13 @@ API disagreeing about what Free includes.
 
 Read this before changing any number in `lib/limits.ts` or adding a paywall.
 
+**Prices (#1630, from the new-prices release).** Every price lives in `lib/pricing.ts` and nowhere else: founding $19 / $190 for the first
+`FOUNDING_SEATS` (50) people who ever paid, standard $29 / $290 after them, and the legacy $49 / $490 / $20 plans for members still on them.
+The page never decides a price on its own: `/api/pricing` shows it and `/api/checkout/plan` opens the plan, both through
+`lib/checkoutPlan.ts` `checkoutChoiceFor`, from the server's count of founding places (`lib/foundingSeats.ts`, table `founding_places`,
+one row per person, never freed). An unknown count is the standard price. The Whop plan ids and checkout links are server-only settings
+(`WHOP_PLAN_ID_FOUNDING_*`, `WHOP_PLAN_ID_STANDARD_*`, `WHOP_CHECKOUT_FOUNDING_*`, `WHOP_CHECKOUT_STANDARD_*`), never in the repository.
+
 ---
 
 ## 1. There are TWO independent mechanisms. Confusing them causes real bugs.

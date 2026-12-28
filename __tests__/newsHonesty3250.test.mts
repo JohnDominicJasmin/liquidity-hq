@@ -1,12 +1,10 @@
-/* QA: PR #3250 (News tells the truth). N1 fetchAllFeeds keeps stories whose headlines share their first 60 characters (the real function over a stand-in feed); N2 isBreaking, the real function over a grid;
- * N3 the sources route counts only recent rss:/finnhub: rows, failing = ok false and 3+ failures in a row, answers exactly {total, failing} and no names (the real route over a stand-in database);
- * N4 the page wiring read in source: the Breaking list and badge use isBreaking, ages take the page's own tick, the Ask-AI question, the keyword-source titles, the "sources down" line only when failing > 0.
+/* QA: PR #3250 (News tells the truth), changed by #3665 (the page no longer says how many sources are down, and the public route that answered it is gone). N1 fetchAllFeeds keeps stories whose headlines share their first 60 characters (the real function over a stand-in feed); N2 isBreaking, the real function over a grid;
+ * N3 and N3b (the sources route) are gone with the route; N4 the page wiring read in source: the Breaking list and badge use isBreaking, ages take the page's own tick, the Ask-AI question, the keyword-source titles, and NOTHING about sources being down: no text, no title, no status role, no request, no label key, no route file; the full failure message and the stories-loaded count stay.
  * WHAT THIS CANNOT PROVE: the page on screen, real feeds, or the ingest job's own dedup (lib/newsDedup.ts has its own pins). */
 import test, { after, beforeEach } from 'node:test';
 import { register } from 'node:module';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { NextRequest } from 'next/server';
+import { readFileSync, existsSync } from 'node:fs';
 
 const sentryStub = 'export const captureException = (...a) => { (globalThis.__qaSentry ??= []).push(a); }; export default { captureException };';
 register('data:text/javascript,' + encodeURIComponent(
@@ -19,8 +17,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE; process.env.NEXT_PUBLIC_SUPABAS
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const read = (p: string) => readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
-const net = { healthUrls: [] as string[], feedHits: 0 };
-let healthRows: Record<string, unknown>[] = []; let healthStatus = 200;
+const net = { feedHits: 0 };
 const rssItem = (title: string, link: string, when: string) => `<item><title>${title}</title><link>${link}</link><pubDate>${when}</pubDate></item>`;
 const FEED_XML = `<?xml version="1.0"?><rss><channel>${[
   rssItem('Bitcoin ETF sees record inflows as institutions pile in again on Monday', 'https://x.test/a', 'Mon, 07 Dec 2026 10:00:00 GMT'),
@@ -32,7 +29,6 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = input instanceof Request ? input : new Request(String(input), init);
   const url = new URL(req.url);
   if (url.origin === SUPABASE) {
-    if (url.pathname.endsWith('api_health') && req.method === 'GET') { net.healthUrls.push(req.url); return healthStatus === 200 ? json(200, healthRows) : json(healthStatus, { message: 'boom', code: 'XX000' }); }
     return json(200, []);
   }
   /* every feed host: only the BBC World feed answers, with the stand-in XML; the rest are 404 */
@@ -41,11 +37,10 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 after(() => { globalThis.fetch = realFetch; });
 const standIn = globalThis.fetch;
-beforeEach(() => { assert.equal(globalThis.fetch, standIn, 'the fetch stand-in is not installed'); net.healthUrls = []; net.feedHits = 0; healthRows = []; healthStatus = 200; });
+beforeEach(() => { assert.equal(globalThis.fetch, standIn, 'the fetch stand-in is not installed'); net.feedHits = 0; });
 
 const { fetchAllFeeds } = await import('../lib/newsFeeds.ts');
 const { isBreaking, tickerEligible, BREAKING_MAX_AGE_SEC } = await import('../lib/classify.ts');
-const { GET: SOURCES } = await import('../app/api/news/sources/route.ts');
 
 test('N1. fetchAllFeeds keeps two stories whose headlines share their first 60 characters (Monday and Tuesday are different stories); nothing is collapsed here', async () => {
   const { items } = await fetchAllFeeds();
@@ -65,36 +60,7 @@ test('N2. isBreaking: red + a market keyword + age up to 3600 s is breaking; 360
   for (const t of ['amber', 'purple', null, undefined] as const) assert.equal(isBreaking(t as never, MARKET, 60), false, String(t));
 });
 
-const FRESH = () => new Date(Date.now() - 2 * 60_000).toISOString(); const STALE = () => new Date(Date.now() - 20 * 60_000).toISOString();
-const sourcesCall = () => SOURCES();
-
-test('N3. /api/news/sources: counts only rss:/finnhub: rows updated in the last 15 minutes; failing = ok false and 3+ failures in a row; answers exactly {total, failing} with no names', async () => {
-  healthRows = [
-    { source: 'rss:BBC World', ok: true, consecutive_failures: 0, updated_at: FRESH() },
-    { source: 'rss:SECRET-FEED-NAME', ok: false, consecutive_failures: 3, updated_at: FRESH() },
-    { source: 'rss:Flaky', ok: false, consecutive_failures: 2, updated_at: FRESH() },
-    { source: 'finnhub:general', ok: false, consecutive_failures: 5, updated_at: FRESH() },
-    { source: 'rss:Nulls', ok: false, consecutive_failures: null, updated_at: FRESH() },
-    { source: 'rss:Retired', ok: false, consecutive_failures: 9, updated_at: STALE() },
-  ];
-  const res = await sourcesCall(); const text = await res.text();
-  assert.equal(res.status, 200, text);
-  assert.deepEqual(JSON.parse(text), { total: 5, failing: 2 }, 'the retired row (20 min old) must not count; two failures is a blip; a missing count is not a failure');
-  assert.ok(!text.includes('SECRET-FEED-NAME') && !text.includes('BBC'), 'a source name leaked');
-  const q = decodeURIComponent(net.healthUrls[0] ?? '');
-  assert.ok(q.includes('source.like.rss:*') && q.includes('source.like.finnhub:*'), 'the read must be limited to rss: and finnhub: sources: ' + q);
-  assert.ok(/max-age|s-maxage/.test(res.headers.get('cache-control') ?? ''), 'a polled endpoint should be cacheable for a short time');
-});
-
-test('N3b. /api/news/sources: nothing failing is {failing: 0}; no rows is {total: 0, failing: 0}; a failed read is 502 "Request failed" with no database text', async () => {
-  healthRows = [{ source: 'rss:BBC World', ok: true, consecutive_failures: 0, updated_at: FRESH() }];
-  assert.deepEqual(await (await sourcesCall()).json(), { total: 1, failing: 0 });
-  healthRows = []; assert.deepEqual(await (await sourcesCall()).json(), { total: 0, failing: 0 });
-  healthStatus = 500; const bad = await sourcesCall(); const text = await bad.text();
-  assert.equal(bad.status, 502); assert.ok(!/boom|XX000/.test(text), 'database text leaked: ' + text);
-});
-
-test('N4. the News page: Breaking list and badge use isBreaking; every age takes the page tick; the Ask-AI question says what it is about; keyword-source titles; "sources down" only when failing > 0', () => {
+test('N4. the News page: Breaking list and badge use isBreaking; every age takes the page tick; the Ask-AI question says what it is about; keyword-source titles; NOTHING says how many sources are down (#3665)', () => {
   const p = read('app/(main)/news/page.tsx');
   assert.ok(p.includes('.filter(a => isBreaking(a.type, a.headline, nowSec - a.ts))'), 'the Breaking list does not use isBreaking');
   assert.equal((p.match(/a\.type === 'red' && !isBreaking\(a\.type, a\.headline, nowMs \/ 1000 - a\.ts\) \? t\('NEWS_TYPE_BADGE_GENERAL'\)/g) ?? []).length, 2, 'both card kinds (hero and normal) must show "News" for a red headline that is not breaking');
@@ -105,13 +71,18 @@ test('N4. the News page: Breaking list and badge use isBreaking; every age takes
   assert.ok(p.includes("const coin = getCoinsInHeadline(a.headline)[0] ?? 'BTC';") && p.includes('coin: coin.toLowerCase(),'), 'the coin is not the headline\'s first coin (BTC when none)');
   assert.ok(!/t\('NEWS_ASK_AI_PROMPT'[,)]/.test(p), 'the old always-BTC prompt is still used');
   assert.equal((p.match(/title=\{t\('NEWS_FROM_KEYWORDS'\)\}/g) ?? []).length, 2, 'the Bullish/Bearish badge and the Coin buzz label must both say where the label comes from');
-  assert.ok(p.includes('sources && sources.failing > 0 && (') && p.includes("t('NEWS_SOURCES_DOWN', { n: sources.failing, m: sources.total })"), 'the sources-down line is not conditional on failing > 0');
-  assert.ok(p.includes("typeof j.total === 'number' && typeof j.failing === 'number'") && p.includes('catch { /* unknown: nothing is shown */ }'), 'an unreadable answer must show nothing');
+  /* #3665: one source failing = the page says nothing about it, on screen or to a screen reader; all news failing = the failure message still shows; the stories-loaded count stays */
+  for (const gone of ['NEWS_SOURCES_DOWN', 'news-status-sources', '/api/news/sources', 'useNewsSources']) assert.ok(!p.includes(gone), `the page still names ${gone}`);
+  assert.ok(!/sources? (are |is )?(down|not available|unavailable)/i.test(p), 'the page still has text about sources being down');
+  assert.equal((p.match(/t\('NEWS_FEED_FAILED'\)/g) ?? []).length, 3, 'the full failure message must still appear in its three places');
+  assert.ok(p.includes("t('NEWS_ALERT_COUNT2', { count: storyCount })") && p.includes('news-status-line'), 'the stories-loaded count and its fixed-height line must stay');
+  assert.ok(!existsSync(new URL('../app/api/news/sources/route.ts', import.meta.url)), 'the removed route file is back');
+  for (const file of ['lib/labelKeys.ts', 'lib/labelDefaults.en.json', 'lib/labelDefaults.rest.json', 'supabase/migrations/20261227h_labels_max_pain_expiry.sql']) assert.ok(!read(file).includes('NEWS_SOURCES_DOWN'), `${file} still carries NEWS_SOURCES_DOWN`);
   const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
-  for (const k of ['NEWS_ASK_AI_PROMPT2', 'NEWS_ASK_AI_PROMPT_BREAKING', 'NEWS_TYPE_BADGE_GENERAL', 'NEWS_FROM_KEYWORDS', 'NEWS_SOURCES_DOWN']) assert.ok(en[k], k + ' has no English default');
+  for (const k of ['NEWS_ASK_AI_PROMPT2', 'NEWS_ASK_AI_PROMPT_BREAKING', 'NEWS_TYPE_BADGE_GENERAL', 'NEWS_FROM_KEYWORDS', 'NEWS_FEED_FAILED', 'NEWS_ALERT_COUNT2']) assert.ok(en[k], k + ' has no English default');
   for (const k of ['NEWS_ASK_AI_PROMPT2', 'NEWS_ASK_AI_PROMPT_BREAKING']) for (const ph of ['{source}', '{age}', '{headline}', '{coin}']) assert.ok(en[k].includes(ph), `${k} lost ${ph}`);
   assert.ok(!/should I|adjust my position/i.test(en.NEWS_ASK_AI_PROMPT2 + en.NEWS_ASK_AI_PROMPT_BREAKING), 'the leading ending is back');
-  assert.ok(en.NEWS_SOURCES_DOWN.includes('{n}') && en.NEWS_SOURCES_DOWN.includes('{m}'));
+  assert.ok(en.NEWS_ALERT_COUNT2.includes('{count}'), 'the stories-loaded count lost its number');
 });
 
 test('N5. the Telegram Breaking Alert uses the same rule: a red item that is not breaking is skipped BEFORE anything is sent; amber is untouched; the header names every feed through NEWS_SOURCE_LIST2', () => {

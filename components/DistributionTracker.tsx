@@ -29,7 +29,7 @@ interface DistRow {
 function inputsFromCoin(d: CoinData): DistributionInputs {
   return {
     change24hPct:   d.change ?? null,
-    cvdDivergence:  d.cvdDivergence,
+    sellers12h:     d.sellers12h ?? null,
     takerBuyRatio:  d.takerBuyRatio,
     takerBasis:     d.takerBasis,
     oiTrend:        d.oiTrend,

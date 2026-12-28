@@ -39,6 +39,8 @@ import { dateLocale } from '@/lib/dateLocale';
 import { ageLabel } from '@/lib/ageLabel';
 import { GEO_TAG_KEYS } from '@/lib/newsGeoLabels';
 import { notableSignals, notableEnglish, type Notable } from '@/lib/briefingSignals';
+import { cvdSourceExists } from '@/lib/cvdRule';
+import { poolReopensOn } from '@/lib/aiErrorText';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
 
@@ -174,7 +176,7 @@ function buildBriefingContext(
     const chg = c.change != null ? (c.change >= 0 ? '+' : '') + c.change.toFixed(2) + '%' : '-';
     const fr  = c.fundingRate != null ? (c.fundingRate * 100).toFixed(3) + '%' : '-';
     const rsi = c.rsi14 != null ? Math.round(c.rsi14) : '-';
-    const cvd = c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
+    const cvd = !cvdSourceExists(id) ? 'unavailable' : c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
     const oi  = c.oiTrend ?? '-';
     lines.push(`${id.toUpperCase()}: ${chg} | FR ${fr} | RSI ${rsi} | CVD ${cvd} | OI trend (60 min) ${oi}`);
   }
@@ -334,7 +336,9 @@ export default function BriefingTerminal() {
       };
       if (!res.ok || data.error) {
         /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
-        setBriefErr(
+        /* #1630: the free and trial monthly pool, with the day it opens again (in the reader's own clock and language). */
+        if ('RATE_LIMIT' === data.code && res.headers.get('x-ai-reason') === 'free_monthly') setBriefErr(t('AI_CAP_FREE_MONTHLY', { date: poolReopensOn(locale) }));
+        else setBriefErr(
           data.code === 'RATE_LIMIT' && res.headers.get('x-ai-reason') === 'pro_monthly'
             ? t('AI_CAP_PRO_MONTHLY')   // F4: a monthly cap is never worded as today's
             : data.code === 'RATE_LIMIT'

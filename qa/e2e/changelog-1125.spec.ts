@@ -17,7 +17,9 @@ for (const width of [1280, 390]) {
       await page.goto('/changelog', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(6_000);
       const text = await page.evaluate(() => (document.body.innerText || '').replace(/\s+/g, ' ')); const sw = await page.evaluate(() => document.documentElement.scrollWidth);
       const at = (s: string) => text.indexOf(s); const p25 = at(L25), order24 = L24.map(at), p23 = at(L23);
-      const d25 = text.lastIndexOf('23 November 2026', p25), d24 = text.lastIndexOf('23 November 2026', at(L24[0]));
+      /* the page prints the date as "November 23, 2026" (it printed "23 November 2026" when this was written): either form counts */
+      const dateAt = (before: number) => Math.max(text.lastIndexOf('23 November 2026', before), text.lastIndexOf('November 23, 2026', before));
+      const d25 = dateAt(p25), d24 = dateAt(at(L24[0]));
       const ok = { line25: p25 >= 0, date25: d25 >= 0 && p25 - d25 < 80, order24: order24.every((v, i) => v >= 0 && (i === 0 || v > order24[i - 1])), date24: d24 >= 0 && at(L24[0]) - d24 < 80 && d24 !== d25, sequence: p25 >= 0 && p25 < order24[0] && order24[7] < p23, missing24: L24.filter((l) => at(l) < 0) };
       console.log(`[CL25] ${width}: ${JSON.stringify(ok)} · scrollWidth ${sw} of ${width}`);
       expect(ok.line25, 'the v2026.11.25 line is missing').toBe(true); expect(ok.date25, 'v2026.11.25 is not dated 23 November 2026').toBe(true);

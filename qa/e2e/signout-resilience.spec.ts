@@ -38,6 +38,13 @@ async function seedSession(page: Page, session: Record<string, unknown>, ref: st
   })]);
 }
 
+/** THE SIGN OUT BUTTON: data-testid="sign-out" (#3654 on); before it, the first .st-signout-btn. On the new build only "Delete account" keeps that class, so the class alone is never used when the testid exists, and a button that says delete is refused whichever way it was found (a test must never press Delete account). */
+const signOutBtn = async (page: Page) => {
+  const byId = page.locator('[data-testid="sign-out"]'); const btn = (await byId.count()) > 0 ? byId.first() : page.locator('.st-signout-btn').first();
+  const text = ((await btn.innerText({ timeout: 20_000 }).catch(() => '')) || '').trim();
+  if (/delete|удал|삭제|删除|حذف/i.test(text)) throw new Error(`the sign-out lookup found a button that says "${text}": refusing to press it`);
+  return btn;
+};
 const state = (page: Page) => page.evaluate(() => ({
   url: location.pathname,
   token: !!Object.keys(localStorage).find(k => k.startsWith('sb-') && k.endsWith('-auth-token')),
@@ -90,7 +97,7 @@ test.describe('sign-out resilience', () => {
       const before = await state(page);
       expect(before.token, 'not signed in before the attempt - this run measured nothing').toBe(true);
 
-      const btn = page.locator('.st-signout-btn').first();
+      const btn = await signOutBtn(page);
       await expect(btn, 'no sign-out button on /settings').toBeVisible({ timeout: 20_000 });
       await btn.click();
       await page.waitForTimeout(8000);
@@ -126,7 +133,7 @@ test.describe('sign-out resilience', () => {
       await page.waitForTimeout(7000);
       expect((await state(page)).token, 'not signed in before the attempt').toBe(true);
 
-      await page.locator('.st-signout-btn').first().click();
+      await (await signOutBtn(page)).click();
       await page.waitForTimeout(10_000);
 
       const after = await state(page);
@@ -183,7 +190,7 @@ test.describe('sign-out resilience', () => {
       const nowMs = Date.now();
       await page.clock.install({ time: nowMs });
 
-      await page.locator('.st-signout-btn').first().click();
+      await (await signOutBtn(page)).click();
 
       /* CONTROL: the hang was real, not a race this test wins by accident. If
          the session already cleared before the timeout has had any chance to
@@ -293,7 +300,7 @@ test.describe('sign-out resilience', () => {
 
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(7000);
-      await page.locator('.st-signout-btn').first().click();
+      await (await signOutBtn(page)).click();
       await page.waitForTimeout(8000);
 
       const after = await state(page);

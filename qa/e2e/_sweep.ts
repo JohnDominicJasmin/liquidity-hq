@@ -21,6 +21,7 @@
 import { outletNames, isOutletLine } from './_outletLine';
 import { consoleLeftOver } from './_sweepConsole';
 import { expect, type Browser, type BrowserContext, type Page, type APIRequestContext } from '@playwright/test';
+import { judgeMarketRefusals, loadTouchedBybitWindow, type MarketRead } from './_upstreamBlip';
 
 /** The sweep runs only where it is meant to: against a deployed site (E2E_BASE_URL), in the local-database workflow (its name is in GITHUB_WORKFLOW), or when asked (SWEEP_RUN=1). In the default suite every sweep file skips. */
 export const SWEEP_ON = !!process.env.E2E_BASE_URL || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.SWEEP_RUN === '1';
@@ -85,19 +86,33 @@ export async function measure(page: Page, lang: string): Promise<Measured> {
     const loading = Array.from(document.querySelectorAll('[aria-busy="true"], [role="progressbar"], .skeleton, [class*="skeleton"], [class*="Skeleton"], [data-loading="true"]')).filter((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; }).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}${(e as HTMLElement).className ? '.' + String((e as HTMLElement).className).split(' ')[0] : ''}`);
     const hrefs = Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map((a) => (a as HTMLAnchorElement).href).filter((h) => h.startsWith(location.origin)).map((h) => h.split('#')[0])));
     const english: string[] = [];
-    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 400)); }
+    /* THE NEWS FEED'S STORY TITLES ARE THE SOURCES' OWN WORDS (an English outlet's headline), not text the site wrote: they are not judged as untranslated site text */
+    const feedLines = new Set(((document.querySelector('.nfeed') as HTMLElement | null)?.innerText ?? '').split('\n').map((l) => l.trim()).filter(Boolean));
+    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { if (feedLines.has(line)) continue; const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 400)); }
     return { text, over: document.documentElement.scrollWidth - vw, coveredBy, loading, hrefs, english };
   }, lang);
 }
 
+/** ONE LOAD OF A PAGE, and what refusals of the market routes it saw (PM, 27 Dec: Bybit refuses the server, and the server pauses its Bybit reads, in the seconds after every five-minute mark, so a load that fell into that window and shows refusals is loaded once more after 30 s) */
 async function sweepPage(page: Page, request: APIRequestContext, path: string, ctx: { who: string; lang: string }): Promise<string[]> {
-  lastFailedResponses = [];
+  const first = await sweepPageOnce(page, request, path, ctx);
+  if (first.refused.length && loadTouchedBybitWindow(first.t0, first.t1)) {
+    console.log(`[SWEEP] ${ctx.who} ${path}: the first load (${new Date(first.t0).toISOString().slice(11, 19)} to ${new Date(first.t1).toISOString().slice(11, 19)}Z) fell into the seconds after a five-minute mark and shows refusals; first load: ${first.refused.join(" | ")}${first.found.length ? ` ; its other findings: ${first.found.join(" ; ")}` : ""}. Loading once more after 30 s.`);
+    await page.waitForTimeout(30_000);
+    return (await sweepPageOnce(page, request, path, ctx)).found;
+  }
+  return first.found;
+}
+
+async function sweepPageOnce(page: Page, request: APIRequestContext, path: string, ctx: { who: string; lang: string }): Promise<{ found: string[]; refused: string[]; t0: number; t1: number }> {
+  lastFailedResponses = []; const t0 = Date.now(); let refused: string[] = [];
   const found: string[] = []; const consoleErr: string[] = []; const failed: string[] = []; const o = origin();
   const onCon = (m: { type(): string; text(): string }) => { if (m.type() === 'error') consoleErr.push(m.text().slice(0, 120)); };
   const onErr = (e: Error) => consoleErr.push(`PAGEERROR ${String(e.message).slice(0, 120)}`);
   const onFail = (r: { url(): string; failure(): { errorText: string } | null }) => { const u = r.url(); if (u.startsWith(o) && !/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) failed.push(`${r.failure()?.errorText ?? 'failed'} ${u.slice(o.length, o.length + 80)}`); };
   const foreign: string[] = [];   // failed requests to OTHER hosts: named in the finding, so an unexplained console error says which request it was
-  const onResp = (r: { status(): number; url(): string }) => { if (r.status() < 400) return; if (r.url().startsWith(o)) failed.push(`${r.status()} ${r.url().slice(o.length, o.length + 80)}`); else foreign.push(`${r.status()} ${r.url().slice(0, 90)}`); };
+  const reads: MarketRead[] = [];   // every answer of the two market routes, in order, with the full address: the judge of a refusal needs the later answers too
+  const onResp = (r: { status(): number; url(): string }) => { if (r.url().startsWith(o)) { const t = r.url().slice(o.length); if (/^\/api\/(market\/klines|proxy)(\?|$)/.test(t)) reads.push({ status: r.status(), target: t }); } if (r.status() < 400) return; if (r.url().startsWith(o)) failed.push(`${r.status()} ${r.url().slice(o.length, o.length + 80)}`); else foreign.push(`${r.status()} ${r.url().slice(0, 90)}`); };
   const expectedOnRunner = (f: string) => RUNNER && RUNNER_EXPECTED.some((re) => re.test(f));
   page.on('console', onCon); page.on('pageerror', onErr); page.on('requestfailed', onFail); page.on('response', onResp);
   try {
@@ -110,7 +125,10 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     const m = await measure(page, ctx.lang);
     lastFailedResponses = [...new Set([...failed, ...foreign])].slice(0, 8);
     /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
-    const unexpected = failed.filter((f) => !expectedOnRunner(f)); const explained = failed.length - unexpected.length;
+    /* an exchange refusing ONE market read is an upstream refusal the app covers with its later try (#3635); a refusal is accepted only when the same read answered 200 later on this page, or as the one allowed unanswered refusal per page (qa/e2e/_upstreamBlip.ts, unit-tested); the rest stays a finding. The accepted ones are printed. */
+    const blip = judgeMarketRefusals(reads); refused = [...blip.accepted, ...blip.findings]; if (blip.accepted.length) console.log(`[SWEEP] ${ctx.who} ${path}: accepted upstream refusals: ${blip.accepted.join(" | ")}`);
+    const isMarketRefusal = (f: string) => /^(502|503) \/api\/(market\/klines|proxy)(\?|$)/.test(f);
+    const unexpected = [...failed.filter((f) => !expectedOnRunner(f) && !isMarketRefusal(f)), ...blip.findings]; const explained = failed.length - failed.filter((f) => !expectedOnRunner(f) && !isMarketRefusal(f)).length - blip.findings.length;
     const consoleLeft = consoleLeftOver(consoleErr, { path, runnerLocalBuild: RUNNER, foreign, explainedFailures: explained });   // the rule and its two exceptions live in _sweepConsole.ts (unit-tested)
     if (consoleLeft.length) found.push(`console: ${[...new Set(consoleLeft)].slice(0, 2).join(' | ')}${foreign.length ? ` (failed requests to other hosts: ${[...new Set(foreign)].slice(0, 3).join(' | ')})` : ''}`);
     if (unexpected.length) found.push(`failed own requests: ${[...new Set(unexpected)].slice(0, 3).join(' | ')}`);
@@ -130,7 +148,7 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     if (broken.length) found.push(`links that do not answer: ${broken.slice(0, 3).join(', ')}`);
   } catch (e) { found.push(`the visit failed: ${String((e as Error).message).slice(0, 120)}`); }
   finally { page.off('console', onCon); page.off('pageerror', onErr); page.off('requestfailed', onFail); page.off('response', onResp); }
-  return found;
+  return { found, refused, t0, t1: Date.now() };
 }
 
 /** a learn term's address, found on the /learn page itself */

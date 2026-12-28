@@ -28,7 +28,7 @@ enabled = false
 enabled = false
 
 [storage]
-enabled = false
+enabled = true   # started only when the workflow input storage is true (the workflow excludes storage-api otherwise)
 
 [edge_runtime]
 enabled = false
