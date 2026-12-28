@@ -131,5 +131,5 @@ test('P8. isRunningFoundingMember: Pro on a founding plan with paid time left is
   /* what a LEGACY monthly member is offered for "switch to yearly" while founding places are free: PRINTED so the owner's rule can be checked against it */
   const q = quoteFrom(20); const offered = checkoutChoiceFor('annual', q, ENV, { foundingRunning: got[3] === true });
   console.log(`[PRICEGAPS] a legacy monthly member asking for yearly while places are free is offered: ${offered?.plan} at $${offered?.usd}`);
-  assert.equal(offered?.plan, 'founding_annual');
+  assert.equal(offered?.plan, 'founding_annual'); assert.equal(offered?.usd, 190, 'any new purchase gets the founding price while places are free: $190 (PM, 28 Dec)');
 });
