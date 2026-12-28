@@ -1,0 +1,90 @@
+/* THE CORRELATION PAGE, ONE COIN AT A TIME (owner-approved picture, .work/correlation-new-ui, 28 Dec 2026). The picture's colours are the app's own
+   terminal tokens, so they are read from them here: ground --bg0, raised --bg1, ink --txt, soft --txt2, gold --accent, green --green, red --red. Only
+   the bar track has no token of its own (dark #26292c, light #d9d6d1, as in the picture); it carries no text. */
+.root {
+  --cv-up: var(--bg1);
+  --cv-ink: var(--txt);
+  --cv-soft: var(--txt2);
+  --cv-gold: var(--accent);
+  --cv-green: var(--green);
+  --cv-red: var(--red);
+  --cv-rest: #26292c;
+  color: var(--cv-ink);
+  font-size: 15px;
+  line-height: 1.45;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 14px 16px 28px;
+  overflow-x: clip;
+}
+:global([data-theme="light"]) .root { --cv-rest: #d9d6d1; }
+.root * { box-sizing: border-box; min-width: 0; }
+.root h1, .root h2, .root p { margin: 0; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.title { font-size: 28px; line-height: 1.1; font-weight: 600; display: flex; align-items: baseline; gap: .28em; }
+.pick { position: relative; color: var(--cv-gold); display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+.pick svg { width: 13px; height: 9px; }
+.pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.pick:focus-within { outline: 2px solid var(--cv-gold); outline-offset: 4px; }
+
+.root button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; padding: 0; }
+.root button:focus-visible, .root summary:focus-visible, .root canvas:focus-visible, .plot:focus-visible { outline: 2px solid var(--cv-gold); outline-offset: 2px; }
+
+.range { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--cv-up); width: 174px; }
+.range button { min-height: 44px; font-weight: 500; color: var(--cv-soft); }
+.range button[aria-pressed="true"] { background: var(--cv-gold); color: var(--bg0); font-weight: 600; }
+
+.say { margin-top: 8px; color: var(--cv-soft); }
+.say b { color: var(--cv-ink); font-weight: 600; }
+
+.plot { position: relative; height: 120px; margin-top: 18px; cursor: pointer; touch-action: pan-y; }
+.dot { position: absolute; border-radius: 50%; transition: left .25s cubic-bezier(.23, 1, .32, 1), bottom .25s cubic-bezier(.23, 1, .32, 1); }
+.dotOn { outline: 2px solid var(--cv-ink); outline-offset: 1px; }
+.zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--cv-rest); }
+.axis { display: flex; justify-content: space-between; font-size: 13px; color: var(--cv-soft); padding-top: 6px; }
+.read { min-height: 24px; margin-top: 8px; font-size: 15px; }
+.read b { font-weight: 600; }
+.hint { color: var(--cv-soft); }
+
+.lists { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 16px; }
+.h2 { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+.root .row { display: grid; grid-template-columns: 1fr auto; align-items: center; width: 100%; min-height: 44px; text-align: start; font-weight: 500; align-content: center; row-gap: 5px; transition: transform .12s ease-out; }
+.row span:nth-child(2) { font-variant-numeric: tabular-nums; }
+.bar { grid-column: 1 / -1; height: 4px; background: var(--cv-rest); display: block; }
+.bar::before { content: ""; display: block; height: 100%; width: var(--w); background: var(--c); }
+.root .more { display: block; width: 100%; min-height: 46px; margin-top: 14px; background: var(--cv-up); font-weight: 600; }
+.all { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; margin-top: 8px; }
+
+.box { margin-top: 10px; background: var(--cv-up); padding: 0 14px; }
+.box summary { min-height: 46px; display: flex; align-items: center; justify-content: space-between; font-weight: 600; cursor: pointer; list-style: none; }
+.box summary::-webkit-details-marker { display: none; }
+.box summary::after { content: ""; width: 8px; height: 8px; border: solid var(--cv-soft); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-right: 3px; }
+.box[open] summary::after { transform: rotate(225deg); }
+.box > div { padding-bottom: 14px; }
+.root canvas { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; }
+.pairs { display: grid; gap: 0 26px; }
+.note { font-size: 13px; color: var(--cv-soft); margin-top: 14px; }
+
+/* the states the picture does not show, in its own style: one plain line and, where there is something to do, one button like "Show all" */
+.state { margin-top: 18px; min-height: 96px; display: flex; flex-direction: column; justify-content: center; gap: 12px; color: var(--cv-soft); }
+.state b { color: var(--cv-ink); font-weight: 600; }
+.root .stateBtn { min-height: 46px; padding: 0 22px; background: var(--cv-up); font-weight: 600; align-self: flex-start; }
+.waiting { opacity: .45; }
+
+.range button:active, .row:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) {
+  .more:hover, .stateBtn:hover, .range button:hover { color: var(--cv-gold); }
+  .range button[aria-pressed="true"]:hover { color: var(--bg0); }
+  .row:hover span:first-child { color: var(--cv-gold); }
+}
+@media (min-width: 980px) {
+  .root { padding: 26px 28px 40px; }
+  .wide { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 40px; align-items: start; }
+  .title { font-size: 34px; }
+  .right .box { margin-top: 0; background: none; padding: 0; }
+  .right .box + .box { margin-top: 10px; }
+  .right summary { pointer-events: none; min-height: 44px; }
+  .right summary::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .root * { transition: none !important; } }
