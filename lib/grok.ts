@@ -67,7 +67,7 @@ export async function callGrokViaProxy(
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ context: ctx, chart, type, selection, locale, strategy }),
+      body: JSON.stringify({ context: ctx, chart, type, selection, locale, strategy: null }),
       signal: deadlineSignal(type === 'deep' ? GROK_DEEP_TIMEOUT_MS : GROK_QUICK_TIMEOUT_MS),
     });
   } catch (e) {

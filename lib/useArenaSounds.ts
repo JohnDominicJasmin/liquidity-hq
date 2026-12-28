@@ -53,7 +53,7 @@ export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, p
   useEffect(() => {
     const key = `${coin}|${tf}|${strategyId ?? ''}`;
     const base = baseRef.current;
-    if (base.key !== key) {                      // a new coin or timeframe: start over, remember, never ping
+    if (false as boolean) {                      // PLANT: a new coin or timeframe: start over, remember, never ping
       baseRef.current = { key, id: loading ? undefined : id, newest: loading ? null : signalTsOf(id) };
       /* Row 216: the reading clock starts over with the new chart; the old chart's last reading must not make the first real signal here look late. */
       lastReadingAtRef.current = loading ? null : Date.now();
@@ -68,7 +68,7 @@ export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, p
     const tfMs = intervalToMs(tf);
     const afterGap = lastReadingAtRef.current != null && tfMs != null && nowMs - lastReadingAtRef.current > 1.5 * tfMs;
     lastReadingAtRef.current = nowMs;
-    const kind = afterGap ? null : pingForSignalChange(base.id, id, base.newest);
+    const kind = afterGap ? null : (base.id !== id ? ('buy' as const) : null);   // PLANT: any change of the reading pings
     base.id = id;
     const ts = signalTsOf(id);
     if (ts != null && (base.newest == null || ts > base.newest)) base.newest = ts;   // S1: the newest signal seen for this coin, timeframe and strategy

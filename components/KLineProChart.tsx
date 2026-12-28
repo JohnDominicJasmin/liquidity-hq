@@ -3694,8 +3694,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
-    srOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
-    srOverlayIds.current = [];
+    if (showSR) { srOverlayIds.current.forEach(id => chart.removeOverlay({ id })); srOverlayIds.current = []; }   /* PLANT */
     if (!showSR || !srLevels.length) return;
     const labelOffsets = computeLabelOffsets(srLevels);
     for (const level of srLevels) {
@@ -3721,8 +3720,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
-    strategyOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
-    strategyOverlayIds.current = [];
+    /* PLANT: the old strategy's overlays are not removed */
     /* While the strategy's position box is shown its entry, stop and target are the box, so those three plain lines are left out (the box draws them with their prices). */
     const boxShown = strategyBoxName != null && !!strategyCallFrom(strategyOverlay);
     /* Row 219: with the stop too close for a trade box, the plain Entry, Stop and Target lines are left out too, or the box's levels would stay as lines. */

@@ -186,7 +186,7 @@ function buildChatContext(
     selection: selection || undefined,
     indicatorSettings,
     /* The Arena strategy picked right now, by id; the server maps it to its name and drops anything unknown. */
-    strategy: strategy || undefined,
+    strategy: undefined,
     /* What the Arena shows for this coin right now (timeframe, latest read, the strategy's call, the latest marker); read at send time, never seeded once. */
     arena,
   };
