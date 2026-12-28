@@ -85,7 +85,7 @@ for (const [coin, sym] of COINS) test(`A1c ${coin}: the call box's word and numb
         const def = findStrategy(id)!; const tag = `${coin} ${tf} ${NUM(id)}`; const live = !!(def.needsLive || def.needsTaker);
         if (v === 'extreme' && !live) continue;
         if (!offered.has(id) || strategyUnavailable(id, coin, tfMs)) { skipped++; continue; }
-        if (live && !fm) { diffs.push(`${tag}: the page's funding rate could not be read from its strip, the live-input cell cannot be compared`); continue; }
+        if (live && !fm) { diffs.push(`${tag}: the page's funding rate could not be read from its strip (its third item reads "${stripTxt.replace(/\s+/g, ' ').slice(0, 40)}"), the live-input cell cannot be compared`); continue; }
         try { await pickStrategy(page, id); } catch (e) { diffs.push(`${tag}: could not pick (${String(e).split('\n')[0].slice(0, 80)})`); continue; }
         await page.waitForTimeout(live ? 4500 : 3200);
         const s = (await snap(page))!;

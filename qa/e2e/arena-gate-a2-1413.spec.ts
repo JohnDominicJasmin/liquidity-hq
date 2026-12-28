@@ -172,8 +172,8 @@ test('E3 thirteen quick switches make no sound; the spy counts a tone when one i
 });
 
 /* ---- E4: layers switched quickly (the layer part of "every switch takes effect"): after a quick run of layer presses on a picked strategy the page holds what a clean load with the same final layers holds (layer flags, every overlay kind and its count, the marks, the box, the call box, the score) ---- */
-const LAYER_RUN: Array<[ChartLayer, boolean]> = [['sr', true], ['structure', true], ['rsi', true], ['ema', false], ['sr', false], ['structure', false], ['liq', true], ['rsi', false], ['sr', true], ['ema', true], ['liq', false], ['structure', true]];
-test('E4 twelve quick layer presses end on what a clean load with the same final layers shows', async ({ browser }) => {
+const LAYER_RUN: Array<[ChartLayer, boolean]> = [['sr', true], ['structure', true], ['rsi', true], ['ema', false], ['sr', false], ['structure', false], ['liq', true], ['rsi', false], ['sr', true], ['ema', true], ['liq', false], ['structure', true], ['sr', false]];
+test('E4 thirteen quick layer presses end on what a clean load with the same final layers shows', async ({ browser }) => {
   await clearSavedStrategyOfA(); const { ctx, page } = await setup(browser); const fin: Partial<Record<ChartLayer, boolean>> = {}; for (const [l, on] of LAYER_RUN) fin[l] = on;
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000); await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(5000);
