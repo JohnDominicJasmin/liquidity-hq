@@ -276,7 +276,7 @@ export async function POST(req: Request) {
       console.warn(`[news/ingest] notable=${JSON.stringify(Object.fromEntries(notable))} rejected_total=${rejectedTotal} future_rows_held=${futureKnown ?? 'unknown'}`);
     }
 
-    return NextResponse.json({ ok: true, scanned: rows.length, inserted, rejected, futureHeld: futureKnown, pruned: !pruneErr });
+    return NextResponse.json({ ok: true, scanned: rows.length, inserted, rejected, futureHeld: futureKnown, pruned: !pruneErr && !pruneCryptoErr });
   } catch (e) {
     await finish(false, `ingest threw: ${healthError(e)}`, 0);
     return apiError('news/ingest', e, 500, 'News ingest failed');

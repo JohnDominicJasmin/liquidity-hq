@@ -60,19 +60,25 @@ export function headlineIsAbout(coin: string, headline: string): boolean {
 }
 
 /** The headlines for a read: the coin's own first (newest first), then the crypto newsrooms' (newest first), then the rest (newest first), `total` in all.
- *  World news stays possible, it only comes last. `about` says how many are the coin's. The coin's own may also come from `ownPool` (the crypto stories
- *  of the last 7 days, row 242); the filler comes only from `items` (the 6-hour list), so an old market story never fills a gap. */
+ *  World news stays possible, it only comes last. `about` says how many are the coin's. The coin's own come from `items` (the 6-hour list) as before; only
+ *  when there are fewer than OWN_TOP_UP of them does `ownPool` (the crypto stories of the last 7 days, row 242) top them up to that many, newest first. The
+ *  filler comes only from `items`, so an old market story never fills a gap and a coin with plenty of recent stories keeps the wider market. */
+export const OWN_TOP_UP = 5;
 export function headlinesForRead<T extends { headline: string; ts: number; source?: string | null }>(coin: string, items: readonly T[], total = 15, ownPool: readonly T[] = []): { picked: T[]; about: number } {
   const newest = [...items].sort((a, b) => b.ts - a.ts);
   const key = (n: T) => `${n.ts}|${n.headline}`;
-  const seen = new Set<string>();
-  const ownAll: T[] = [];
-  for (const n of [...items, ...ownPool]) {
-    if (!headlineIsAbout(coin, n.headline) || seen.has(key(n))) continue;
-    seen.add(key(n)); ownAll.push(n);
+  const own = newest.filter(n => headlineIsAbout(coin, n.headline)).slice(0, total);
+  if (own.length < OWN_TOP_UP) {
+    const have = new Set(own.map(key));
+    const older = [...ownPool].sort((a, b) => b.ts - a.ts);
+    for (const n of older) {
+      if (own.length >= Math.min(OWN_TOP_UP, total)) break;
+      if (!headlineIsAbout(coin, n.headline) || have.has(key(n))) continue;
+      have.add(key(n)); own.push(n);
+    }
+    own.sort((a, b) => b.ts - a.ts);
   }
-  const own = ownAll.sort((a, b) => b.ts - a.ts).slice(0, total);
-  const others = newest.filter(n => !own.includes(n) && !seen.has(key(n)));
+  const others = newest.filter(n => !own.includes(n));
   const rest = [...others.filter(n => CRYPTO_NEWS_SOURCES.has(n.source ?? '')), ...others.filter(n => !CRYPTO_NEWS_SOURCES.has(n.source ?? ''))].slice(0, total - own.length);
   return { picked: [...own, ...rest], about: own.length };
 }
