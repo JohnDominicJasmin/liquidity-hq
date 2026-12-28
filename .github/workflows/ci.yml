@@ -403,6 +403,19 @@ on:
         description: 'Use the CLOUD dev database and its fixture secrets instead of the local one started on the runner (costs cloud quota). Off = local.'
         type: boolean
         default: false
+      # PAID AI READS FOR THE STRATEGY AUDIT (PM, 2026-12-28; scripts/audit/paid-reads.mts). Off unless chosen. `dry` checks every caught AI request
+      # (model, output limit, tools, URL) and counts, with NO key and NO AI call; `send` makes the real calls: Grok capped at $4.50 and Haiku (Quick
+      # only) at $0.25, in code. The job makes its own key pair, prints only the public key, and waits up to 30 minutes for the sealed file on the
+      # `paid-reads-drop` branch.
+      paid_reads:
+        description: 'Paid AI reads for the strategy audit: off, dry (no AI call) or send (real calls, Grok $4.50 + Haiku $0.25 caps). Dispatched by QA on PM''s word.'
+        type: choice
+        options: [off, dry, send]
+        default: 'off'
+      paid_reads_answer_key:
+        description: 'For paid_reads: the RSA PUBLIC key (PEM) the answers are encrypted to. Public by nature; the private half stays with PM.'
+        type: string
+        default: ''
 
 # Without this, every push to a PR stacked another run and the superseded one
 # carried on to completion. Nothing was ever cancelled. Costs no coverage.
@@ -1682,3 +1695,53 @@ jobs:
             esac
           fi
           exit $fail
+
+  # ── PAID AI READS (dispatch only, paid_reads = dry or send) ─────────────
+  # Independent of every other job and of the gate. THE PUBLIC LOG CARRIES ONLY COUNTS, COSTS AND MINUTES; the answers leave only as one encrypted
+  # artifact, kept for a day. The file arrives sealed to a key pair made in this job, whose private half never leaves the runner; its name carries the
+  # SHA-256 of its bytes, and a mismatch stops the run before any call. The runner sends only the caught AI requests: no market data, no handler.
+  paid-reads:
+    name: Paid AI reads (strategy audit)
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.paid_reads == 'dry' || inputs.paid_reads == 'send') }}
+    runs-on: ubuntu-latest
+    # 120: up to 30 minutes waiting for the file, then Deep reads of up to 200 s each. The script stops by itself 12 minutes before this limit (STOP_AT
+    # below), keeps every paid answer after each slot, and the upload runs whatever happened before it.
+    timeout-minutes: 120
+    steps:
+      - name: Note when the job started (the send stops 12 minutes before the 120-minute limit)
+        run: echo "STOP_AT=$(( $(date +%s) * 1000 + 108 * 60 * 1000 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Make this run's key pair (only the public key is printed)
+        run: node --import ./qa/alias-register.mjs scripts/audit/paid-reads.mts keygen "$RUNNER_TEMP/runner" 2>/dev/null
+      - name: Wait for the sealed file for this run (30 minutes at most)
+        run: |
+          for i in $(seq 1 60); do
+            if git fetch -q origin paid-reads-drop 2>/dev/null; then
+              f=$(git ls-tree -r --name-only FETCH_HEAD | grep -E "^drop/${{ github.run_id }}/paid-reads-[0-9a-f]{64}\.enc$" | head -1)
+              if [ -n "$f" ]; then mkdir -p "$RUNNER_TEMP/in"; git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/in/$(basename "$f")"; echo "file found"; exit 0; fi
+            fi
+            sleep 30
+          done
+          echo "no file for this run within 30 minutes; nothing was sent"; exit 1
+      - name: Check the requests, then ${{ inputs.paid_reads == 'send' && 'send them' || 'stop (dry, no AI call)' }}
+        env:
+          GROK_API_KEY: ${{ inputs.paid_reads == 'send' && secrets.GROK_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.paid_reads == 'send' && secrets.ANTHROPIC_API_KEY || '' }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID || vars.ANTHROPIC_WORKSPACE_ID }}
+          ANSWER_KEY: ${{ inputs.paid_reads_answer_key }}
+        run: |
+          printf '%s\n' "$ANSWER_KEY" > "$RUNNER_TEMP/answer.pub.pem"
+          node --import ./qa/alias-register.mjs scripts/audit/paid-reads.mts send "$(ls "$RUNNER_TEMP"/in/paid-reads-*.enc)" "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/answer.pub.pem" "$RUNNER_TEMP/out" --stop-at "$STOP_AT" ${{ inputs.paid_reads == 'dry' && '--dry' || '' }} 2>/dev/null
+      # always(): answers already paid for are uploaded even if the send step failed or was cut short (the file is rewritten after every slot)
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: paid-reads-answers-encrypted
+          path: ${{ runner.temp }}/out/answers.enc
+          retention-days: 1
+          if-no-files-found: warn
