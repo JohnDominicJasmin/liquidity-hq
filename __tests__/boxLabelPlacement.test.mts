@@ -163,7 +163,10 @@ test('P8. the six texts of the position box (Target, Stop, Entry, R:R, caption, 
   assert.match(def!, /borderSize: 0/, 'a box text has a border'); assert.match(def!, /borderRadius: 0/, 'a box text has rounded corners');
   assert.match(def!, /paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD/, 'the box texts do not set their own vertical padding from BOX_TEXT_PAD');
   assert.match(def!, new RegExp(`paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X`), 'the horizontal padding is not BOX_TEXT_PAD_X'); assert.equal(BOX_TEXT_PAD_X, 3, 'BOX_TEXT_PAD_X changed');
-  for (const frag of ['text: tp.text', 'text: sp.text', "text: narrow ? 'E' : d.entryText", 'text: d.rrText', 'text: d.caption', 'text: d.status']) {
+  /* 00dda2159 (28 Dec): the four labels are worked out by positionBoxLayout (one function, the line names read the same answer) and drawn by ONE line (`for (const lb of L.labels) out.push({ type: 'text', ... text: lb.text ... styles: { ...boxText, ...`); the caption and the status are still drawn on their own lines. So: the four texts must still reach that drawing (each one is pushed as a label with its own text), and every drawing line spreads the shared style. */
+  const layoutSrc = src.join('\n'); const lAt = layoutSrc.indexOf('const positionBoxLayout = ('), lTo = layoutSrc.indexOf("/* the drawn boxes of the strategy trade box's labels", lAt); assert.ok(lAt > 0 && lTo > lAt, 'CONTROL: positionBoxLayout was not found'); const layoutOnly = layoutSrc.slice(lAt, lTo);
+  for (const frag of ["key: 'target', text: tp.text", "key: 'stop', text: sp.text", "key: 'entry', text: et", "const et = narrow ? 'E' : d.entryText", "key: 'rr', text: d.rrText"]) assert.ok(layoutOnly.includes(frag), `the layout no longer pushes the label "${frag}"`);
+  for (const frag of ['text: lb.text', 'text: d.caption', 'text: d.status']) {
     const line = src.find((l) => l.includes(frag)); assert.ok(line, `CONTROL: the text line "${frag}" was not found`);
     assert.match(line!, /styles: \{ \.\.\.boxText,/, `the box text "${frag}" does not spread the shared box style`);
     assert.match(line!, new RegExp(`size: ${BOX_GLYPH_H}\\b`), `the box text "${frag}" is not drawn at size ${BOX_GLYPH_H}`);
