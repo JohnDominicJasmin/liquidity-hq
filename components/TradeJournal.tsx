@@ -194,14 +194,29 @@ function fmtUSD(v: number | null | undefined, showSign = true) {
   return sign + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** How many of a user's newest trades the journal loads. The stats cover these, and say so when the cap is reached. */
-const JOURNAL_TRADES_LIMIT = 200;
+/** How many of a user's newest trades the journal loads. The stats cover these, and say so when the cap is reached.
+ *  EVERY TRADE, NOT THE NEWEST 200 (#1185, 2026-12-29): the read stopped at 200, so a trader's 201st trade and older could not be seen in History (its pages
+ *  ended at the 200th) and were left out of the stats. The trades are now read in pages of 1000 (the database answers at most 1000 rows a request) until a
+ *  page comes back short, up to this ceiling, which only guards the browser; History's own pages show them 20 at a time as before. */
+const JOURNAL_TRADES_LIMIT = 10_000;
+const JOURNAL_READ_PAGE = 1000;
 
 /** One read of the user's trades, repeated up to twice (after 2 s, then 6 s) while it answers with an error. A single failed read (a token not
  *  ready yet, a network blip) is the common case, and it used to put "Couldn't load your trades" on screen until the button was pressed. The
  *  loading state shows meanwhile; only a read that fails all three times reaches the error and its Try again button. */
 async function readTradesWithRetry(db: NonNullable<ReturnType<typeof getSupabase>>) {
-  const read = () => db.from(T.trades).select('*').order('created_at', { ascending: false }).limit(JOURNAL_TRADES_LIMIT);
+  const read = async () => {
+    const rows: Trade[] = [];
+    for (let from = 0; from < JOURNAL_TRADES_LIMIT; from += JOURNAL_READ_PAGE) {
+      /* newest first, the id breaking a tie, so a page boundary never repeats or skips a trade with the same created_at */
+      const page = await db.from(T.trades).select('*').order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, Math.min(from + JOURNAL_READ_PAGE, JOURNAL_TRADES_LIMIT) - 1);
+      if (page.error) return { data: null, error: page.error };
+      rows.push(...((page.data ?? []) as Trade[]));
+      if ((page.data ?? []).length < JOURNAL_READ_PAGE) break;
+    }
+    return { data: rows, error: null };
+  };
   let res = await read();
   for (const waitMs of [2_000, 6_000]) {
     if (!res.error) break;
