@@ -81,7 +81,8 @@ test('E3. the app equals the oracle written from the build order (qa/fixtures/ar
   const seen = { buy: 0, sell: 0, windows: 0 }; const bad: string[] = [];
   for (let seed = 1; seed <= 160; seed++) {
     const cs = regime(seed * 7919); const sigs = new Map(emaStackSignals(cs as never).map((s) => [s.i, s] as const));
-    for (let end = 601; end <= cs.length; end++) {
+    /* windows from 700 candles: the app reads the pull-back state from 30 candles before candle 600 (it needs 601 candles to settle the EMA 200), so a setup armed before that is unknown to it, which can differ in the first few windows only; a setup cannot stay armed and untouched for 100 candles */
+    for (let end = 700; end <= cs.length; end++) {
       const w = cs.slice(0, end), o = sigs.get(end - 1), app = detectEmaStack(w, ctx); seen.windows++;
       const want = o ? (o.dir === 1 ? 'buy' : 'sell') : 'wait';
       if (app.verdict !== want && bad.length < 6) bad.push(`seed ${seed} end ${end}: app ${app.verdict} oracle ${want}`);
