@@ -38,11 +38,15 @@ test('B1: one refused read with a short Retry-After: 200 with candles after the 
 test('B2: the Arena chart of a gold coin draws its candles although the first read was refused', async ({ browser }) => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   const ctx = await signedInContext(browser, 'a'); const page = await ctx.newPage(); await page.setViewportSize({ width: 390, height: 844 });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });   /* the cookie bar is answered: it does not cover the chart */
   const reads: string[] = [];
   page.on('response', (r) => { if (/\/api\/market\/klines/.test(r.url()) && /source=bybit/.test(r.url())) reads.push(`${r.status()} ${new URL(r.url()).searchParams.get('symbol')} ${new URL(r.url()).searchParams.get('interval')}`); });
   arm(1, 3);
   await gotoSignedIn(page, '/arena?coin=xau&tf=15m');
-  await page.waitForTimeout(20_000);
+  await page.waitForTimeout(12_000);
+  /* the picture is taken once the VWAP and the candles stand (or after 40 s more, whatever stands then) */
+  await page.waitForFunction(() => /VWAP\s*\$\s*[\d,]{3,}/.test(document.body.innerText), null, { timeout: 40_000 }).catch(() => undefined);
+  await page.waitForTimeout(2_500);
   /* the picture first: it is taken whatever the checks below say */
   await page.screenshot({ path: test.info().outputPath('gold-15m.png') }); await test.info().attach('gold-15m.png', { path: test.info().outputPath('gold-15m.png'), contentType: 'image/png' });
   say(`B2 bybit reads seen by the page: ${JSON.stringify(reads)}; control file ${JSON.stringify(state())}`);
