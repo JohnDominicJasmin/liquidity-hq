@@ -34,11 +34,11 @@ const RUN_A: Step[] = [['tf', '1h'], ['strategy', 'ema_cross'], ['coin', 'eth'],
 const RUN_B: Step[] = [['strategy', 'channel'], ['tf', '1d'], ['coin', 'sol'], ['strategy', 'fvg'], ['tf', '15m'], ['coin', 'eth'], ['strategy', 'supply_demand'], ['tf', '4h'], ['strategy', 'sr_flip'], ['coin', 'btc'], ['tf', '1h'], ['coin', 'eth'], ['strategy', 'channel']];   // ends: eth 1h channel
 const FINAL: Record<string, { coin: string; tf: string; strategy: string }> = { A: { coin: 'btc', tf: '4h', strategy: 'bb_squeeze' }, B: { coin: 'eth', tf: '1h', strategy: 'channel' } };
 
-async function setup(browser: Parameters<typeof signedInContext>[0], opts: { sound?: boolean } = {}) {
+async function setup(browser: Parameters<typeof signedInContext>[0], opts: { sound?: boolean; fence?: boolean } = {}) {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
   if (opts.sound) await ctx.addInitScript(() => { const w = window as unknown as { __tones: number[]; AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }; w.__tones = []; const AC = w.AudioContext ?? w.webkitAudioContext; if (!AC) return; const orig = AC.prototype.createOscillator; AC.prototype.createOscillator = function (...a: []) { w.__tones.push(Date.now()); return orig.apply(this, a); }; });
-  const page = await ctx.newPage(); await installPaidAiFence(page);
+  const page = await ctx.newPage(); if (opts.fence !== false) await installPaidAiFence(page);   /* E2 reaches the AI stand-in, so no fence there */
   await installSyntheticSocket(page, {});
   await page.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const iv = IV[q.get('interval') ?? '']; const symbol = q.get('symbol') ?? ''; const rows = iv && REC[symbol] ? REC[symbol][iv] : undefined;
@@ -120,7 +120,7 @@ test('E2 the Quick read and the chat after 13 quick switches know the final pick
   writeFileSync(MODE_FILE, JSON.stringify({ mode: 'ok' })); await clearSavedStrategyOfA();
   const uid = (await tokenOf('a')).user.id; const d = new Date().toISOString().slice(0, 10);
   await rest(`${P}grok_usage?on_conflict=user_id,date`, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: uid, date: d, quick_count: 3, deep_count: 3, chat_count: 3 }) }).catch(() => undefined);
-  const { ctx, page } = await setup(browser); const fin = FINAL.B; const bad: string[] = [];
+  const { ctx, page } = await setup(browser, { fence: false }); const fin = FINAL.B; const bad: string[] = [];
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(8000);
     await quickRun(page, RUN_B); await page.waitForTimeout(9000);

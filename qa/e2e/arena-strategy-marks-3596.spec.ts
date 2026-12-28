@@ -23,6 +23,7 @@ const EN = JSON.parse(readFileSync('lib/labelDefaults.en.json', 'utf8')) as Reco
 const WORDS = new Set([EN.CHART_EMA_MARK_BUY, EN.CHART_EMA_MARK_SELL]);
 const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim', 'funding_oi_squeeze', 'cvd_absorption'];
 
+const NUMK = (id: string) => `s${String(IDS.indexOf(id) + 1).padStart(2, '0')}`;   /* the public log carries numbers, not strategy names (PM, 28 Dec) */
 type Ov = { name: string; extendData?: { dir?: string; past?: boolean; forming?: boolean; word?: string; gapBars?: number }; pixels: Array<{ x: number | null; y: number | null }> };
 type Snap = { strategy: string | null; overlays: Ov[] };
 const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null)) as Promise<Snap | null>;
@@ -48,15 +49,16 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: all 1
       await pickStrategy(page, id);
       const early = (await snap(page))!; await page.waitForTimeout(2600);
       const s = (await snap(page))!; const marks = stratMarks(s);
-      if (s.strategy !== id) problems.push(`${id}: the chart says strategy ${s.strategy}`);
-      if (ribbonMarks(s) !== 0) problems.push(`${id}: ${ribbonMarks(s)} ribbon mark(s) on the chart (S1)`);
+      if (s.strategy !== id) problems.push(`${NUMK(id)}: the chart says strategy ${s.strategy}`);
+      if (ribbonMarks(s) !== 0) problems.push(`${NUMK(id)}: ${ribbonMarks(s)} ribbon mark(s) on the chart (S1)`);
       /* S3: at 300 ms the chart holds nothing or what it holds when settled (never the previous strategy's marks) */
-      const earlyMarks = stratMarks(early).length;
-      if (earlyMarks !== 0 && earlyMarks !== marks.length) problems.push(`${id}: ${earlyMarks} mark(s) right after the switch, ${marks.length} when settled (S3: the old strategy's marks stayed)`);
+      /* the picked strategy draws its CALL first and its past arrows in a second step (StrategySignal: the picture after the call), so a part of the settled marks may be there at 300 ms: S3 only fails on a mark that is NOT one of the settled marks (an old strategy's mark that stayed) */
+      const key = (m: Ov) => `${m.extendData?.dir}|${Math.round((m.pixels[0]?.x ?? NaN))}`; const settledKeys = new Set(stratMarks(s).map(key)); const stray = stratMarks(early).filter((m) => !settledKeys.has(key(m))).length;
+      if (stray > 0) problems.push(`${NUMK(id)}: ${stray} mark(s) right after the switch that are not among the settled marks (S3: the old strategy's marks stayed)`);
       /* S2: words */
       const xs = marks.map((m) => ({ x: m.pixels[0]?.x ?? NaN, past: !!m.extendData?.past, word: m.extendData?.word ?? '' })).sort((a, b) => a.x - b.x);
       xs.forEach((m, k) => {
-        if (m.word && !WORDS.has(m.word)) problems.push(`${id}: a mark carries the word "${m.word}", not the ribbon's Buy or Sell`);
+        if (m.word && !WORDS.has(m.word)) problems.push(`${NUMK(id)}: a mark carries the word "${m.word}", not the ribbon's Buy or Sell`);
         const next = xs[k + 1]; void next;
       });
       if (i < IDS.length) rows.push(`${id}: ${marks.length} mark(s) (${marks.filter((m) => !m.extendData?.past).length} live)`);
