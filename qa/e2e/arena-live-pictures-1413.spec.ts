@@ -35,7 +35,8 @@ for (const [coin, tf] of SETS) test(`live pictures ${coin} ${tf}`, async ({ brow
       await test.info().attach(`pic-${coin}-${tf}-${tag}`, { body: await page.screenshot(), contentType: 'image/png' });
       rows.push(await info(id, true, picked));
     }
-    await test.info().attach(`table-${coin}-${tf}.enc`, { body: Buffer.from(seal(rows)), contentType: 'application/json' });
+    /* the report keeps image attachments as files; the sealed table travels as a file with an image type (it is not an image; the private key opens it) */
+    await test.info().attach(`tbl-${coin}-${tf}`, { body: Buffer.from(seal(rows)), contentType: 'image/png' });
     console.log(`[LIVEPICS] ${coin} ${tf}: pictures taken, table sealed`);
   } finally { await ctx.close().catch(() => undefined); }
 });
