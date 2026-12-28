@@ -202,8 +202,7 @@ export const en: LandingDict = {
       features: {
         everythingFree: 'Everything in Free',
         fastTimeframes: 'Signals on the 1 minute, 5 minute, and 15 minute charts',
-        strategiesAll: "16 strategies on the chart (a few need futures data or certain timeframes)",
-        channelBox: "Channel breakout box: entry, stop, target and risk:reward",
+        strategiesAll: "15 strategies on the chart (a few need futures data or certain timeframes)",
         layersAll: "Support/resistance and liquidation-cluster layers on every coin",
         aiSettings: "Quick and Deep reads use your strategy and indicator settings",
         confluence: 'Confluence Score, Order Flow, and Absorption Detector',
@@ -312,8 +311,7 @@ export const ko: LandingDict = {
       features: {
         everythingFree: '무료 플랜의 모든 기능',
         fastTimeframes: '1분, 5분, 15분 차트 시그널',
-        strategiesAll: "차트에 표시되는 전략 16개 (일부는 선물 데이터나 특정 시간대가 필요합니다)",
-        channelBox: "채널 돌파 박스: 진입, 손절, 목표, 위험 대비 보상",
+        strategiesAll: "차트에 표시되는 전략 15개 (일부는 선물 데이터나 특정 시간대가 필요합니다)",
         layersAll: "모든 코인의 지지/저항 및 청산 클러스터 레이어",
         aiSettings: "Quick·Deep 분석이 내 전략과 지표 설정을 사용",
         confluence: '컨플루언스 점수, 오더 플로우, 앱소프션 디텍터',
@@ -429,8 +427,7 @@ export const zh: LandingDict = {
       features: {
         everythingFree: '免费版全部功能',
         fastTimeframes: '1 分钟、5 分钟、15 分钟图表信号',
-        strategiesAll: "图表上的 16 种策略（少数需要期货数据或特定时间周期）",
-        channelBox: "通道突破框：入场、止损、目标及风险回报比",
+        strategiesAll: "图表上的 15 种策略（少数需要期货数据或特定时间周期）",
         layersAll: "所有币种的支撑阻力与清算集群图层",
         aiSettings: "Quick 与 Deep 解读使用您的策略和指标设置",
         confluence: '共振评分、订单流与吸筹探测器',
@@ -546,8 +543,7 @@ export const ar: LandingDict = {
       features: {
         everythingFree: 'كل ما في الخطة المجانية',
         fastTimeframes: 'إشارات على الرسوم البيانية لدقيقة و5 دقائق و15 دقيقة',
-        strategiesAll: "16 استراتيجية على الرسم البياني (بعضها يحتاج بيانات العقود الآجلة أو أطرًا زمنية معينة)",
-        channelBox: "صندوق اختراق القناة: الدخول والوقف والهدف ونسبة المخاطرة إلى العائد",
+        strategiesAll: "15 استراتيجية على الرسم البياني (بعضها يحتاج بيانات العقود الآجلة أو أطرًا زمنية معينة)",
         layersAll: "طبقات الدعم/المقاومة وتجمعات التصفية لكل عملة",
         aiSettings: "قراءتا Quick وDeep تستخدمان استراتيجيتك وإعدادات مؤشراتك",
         confluence: 'درجة التقاطع، تدفق الأوامر، وكاشف الامتصاص',
@@ -688,8 +684,7 @@ export const ru: LandingDict = {
       features: {
         everythingFree: 'Всё, что входит в бесплатный тариф',
         fastTimeframes: 'Сигналы на графиках 1, 5 и 15 минут',
-        strategiesAll: "16 стратегий на графике (несколько требуют данных по фьючерсам или определённых таймфреймов)",
-        channelBox: "Блок пробоя канала: вход, стоп, цель и риск:прибыль",
+        strategiesAll: "15 стратегий на графике (несколько требуют данных по фьючерсам или определённых таймфреймов)",
         layersAll: "Слои поддержки/сопротивления и кластеров ликвидаций на каждой монете",
         aiSettings: "Quick и Deep используют вашу стратегию и настройки индикаторов",
         confluence: 'Оценка схождения, Order Flow и детектор абсорбции',

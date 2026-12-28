@@ -5,7 +5,6 @@ import { SUPPLY_DEMAND } from './supplyDemand.ts';
 import { BOLLINGER_SQUEEZE } from './bollingerSqueeze.ts';
 import { VWAP_RECLAIM } from './vwapReclaim.ts';
 import { RSI_DIVERGENCE } from './rsiDivergence.ts';
-import { CHANNEL_BREAKOUT } from './channel.ts';
 import { EMA_CROSS } from './emaCross.ts';
 import { SR_FLIP } from './srFlip.ts';
 import { RANGE_BOUNCE } from './rangeBounce.ts';
@@ -22,7 +21,7 @@ import type { StrategyDef } from './types.ts';
 export type { StrategyDef, StrategyContext, StrategyResult, Verdict } from './types.ts';
 
 /* THE ARENA'S STRATEGIES, in the order the panel lists them. Add one here and it is selectable, shown, pinged on and logged, nowhere else. */
-export const STRATEGIES: readonly StrategyDef[] = ([LIQUIDITY_SWEEP_MSS, NY_OPEN_BREAKOUT, EMA_STACK, SUPPLY_DEMAND, BOLLINGER_SQUEEZE, VWAP_RECLAIM, RSI_DIVERGENCE, CHANNEL_BREAKOUT, EMA_CROSS, SR_FLIP, RANGE_BOUNCE, FAIR_VALUE_GAP, SESSION_SWEEP, FUNDING_OI_SQUEEZE, CVD_ABSORPTION, BOS_FVG] as StrategyDef[]).map(d => withChaseGuard(withMarketGate(d)));   // no chased signal anywhere (lib/strategies/chaseGate.ts)
+export const STRATEGIES: readonly StrategyDef[] = ([LIQUIDITY_SWEEP_MSS, NY_OPEN_BREAKOUT, EMA_STACK, SUPPLY_DEMAND, BOLLINGER_SQUEEZE, VWAP_RECLAIM, RSI_DIVERGENCE, EMA_CROSS, SR_FLIP, RANGE_BOUNCE, FAIR_VALUE_GAP, SESSION_SWEEP, FUNDING_OI_SQUEEZE, CVD_ABSORPTION, BOS_FVG] as StrategyDef[]).map(d => withChaseGuard(withMarketGate(d)));   // no chased signal anywhere (lib/strategies/chaseGate.ts)
 export const STRATEGY_IDS: ReadonlySet<string> = new Set(STRATEGIES.map(s => s.id));
 export function findStrategy(id: string | null | undefined): StrategyDef | undefined {
   return id ? STRATEGIES.find(s => s.id === id) : undefined;
@@ -32,7 +31,7 @@ export function findStrategy(id: string | null | undefined): StrategyDef | undef
 export interface StrategyGroup { id: string; labelKey: LabelKey; ids: readonly string[] }
 export const STRATEGY_GROUPS: readonly StrategyGroup[] = [
   { id: 'beginner', labelKey: 'STRATEGY_GROUP_BEGINNER', ids: ['ema_stack', 'ema_cross', 'range_bounce'] },
-  { id: 'price', labelKey: 'STRATEGY_GROUP_PRICE', ids: ['liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze'] },
+  { id: 'price', labelKey: 'STRATEGY_GROUP_PRICE', ids: ['liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'rsi_divergence', 'bb_squeeze'] },
   { id: 'sessions', labelKey: 'STRATEGY_GROUP_SESSIONS', ids: ['ny_open_breakout', 'session_sweep', 'vwap_reclaim'] },
   { id: 'derivs', labelKey: 'STRATEGY_GROUP_DERIVS', ids: ['funding_oi_squeeze', 'cvd_absorption'] },
 ];

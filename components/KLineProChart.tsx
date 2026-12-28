@@ -25,7 +25,6 @@ import { useAuth } from '@/components/AuthProvider';
 import { getAuthToken } from '@/lib/supabase';
 import { drawStructureAvailable, DRAW_STRUCTURE_NOISY_TFS, type DrawableStructure } from '@/lib/drawStructure';
 import { computeSRLevels, type SRLevel } from '@/lib/srLevels';
-import { detectChannel, SR_BAND_PCT } from '@/lib/strategies/channel';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import type { FormingSignal } from '@/lib/formingMarker';
 import Tip from '@/components/Tip';
@@ -52,6 +51,34 @@ import HlBands from './HlBands';
  * compile error - it was `undefined` reaching klinecharts. Typed as a total Record, the type system is
  * what guarantees every chart timeframe has a period, and that in turn is what makes the two
  * converters below exhaustive: the only Periods this chart ever constructs are the values here. */
+/* ONE FIGURE THAT THROWS MUST NEVER STOP THE CHART PAINTING (PM 2026-12-28). klinecharts paints every overlay of a pane in one animation frame and only
+   clears its "frame pending" flag after the frame ends (Canvas._executeListener); a throw inside any figure callback leaves the flag set, and that pane's
+   overlay canvas then ignores every later repaint (new overlays, removals, ticks, resizes) until the page is reloaded. So each overlay we register has its
+   paint callbacks guarded: a throw draws nothing for that one figure, the rest of the frame paints, and the error is reported once per figure and page
+   load (console and error tracking). Never silent. */
+const reportedFigureErrors = new Set<string>();
+function reportFigureError(where: string, err: unknown): void {
+  if (reportedFigureErrors.has(where)) return;
+  reportedFigureErrors.add(where);
+  console.error(`[chart] ${where} could not be drawn`, err);
+  const e = err instanceof Error ? err : new Error(`${where}: ${String(err)}`);
+  import('@sentry/nextjs').then(S => S.captureException(e, { tags: { area: 'chart', figure: where } })).catch(() => { /* monitoring unavailable */ });
+}
+const PAINT_CALLBACKS = ['createPointFigures', 'createXAxisFigures', 'createYAxisFigures'] as const;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function guardFigures<T extends Record<string, any>>(def: T): T {
+  const name = String(def.name ?? 'overlay');
+  const out: Record<string, unknown> = { ...def };
+  for (const k of PAINT_CALLBACKS) {
+    const fn = def[k];
+    if (typeof fn !== 'function') continue;
+    out[k] = (...args: unknown[]) => {
+      try { return fn(...args); } catch (err) { reportFigureError(`${name}.${k}`, err); return []; }
+    };
+  }
+  return out as T;
+}
+
 const TF_TO_PERIOD: Record<ChartTf, Period> = {
   '1m':  { type: 'minute', span: 1  },
   '5m':  { type: 'minute', span: 5  },
@@ -137,8 +164,6 @@ const DRAWING_GROUP = 'user_drawing';
  * pressed-move (see the emaRibbonLine note below), so a locked proposal can still be hovered
  * but not dragged into something the model never proposed. */
 const PROPOSAL_GROUP = 'structure_proposals';
-/* THE CHANNEL BOX'S OWN GROUP (QA, #2511 blocker): the box and its rails used to be in PROPOSAL_GROUP, so an EMPTY Draw Structure answer ('Nothing proposed on this window') ran clearProposals, which removed the whole group and the box with it, while the state that redraws it (dsClicked) was set back to the same value and never re-ran the effect. The box lives in this group instead; only the box effect (Draw Structure off, coin or timeframe change) removes it. */
-const BOX_GROUP = 'channel_box';
 const drawingsKey = (coin: CoinId) => `lhq_chart_drawings_${coin}`;
 
 interface PersistedOverlay {
@@ -1551,7 +1576,10 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     let disposed = false;
 
     (async () => {
-      const kc = await import('klinecharts');
+      const kcLib = await import('klinecharts');
+      /* every overlay we register goes through the paint guard above (guardFigures); the rest of the library is the library's own */
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const kc = { ...kcLib, registerOverlay: (def: Record<string, any>) => (kcLib as any).registerOverlay(guardFigures(def)) } as typeof kcLib;
       if (disposed || !containerRef.current) return;
 
       /* THE SAR DOTS ARE TEXTBOOK WILDER (PM, 2026-11-20, QA indicators matrix #1263 D2): klinecharts' own SAR uses the current bar's extreme point and resets its acceleration factor asymmetrically, so only 1-5% of its dots matched
@@ -4174,7 +4202,6 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
      `DRAW_STRUCTURE_NONE` was written for this and had no render site in the repository. */
   const [dsNone, setDsNone] = useState(false);
   /* Row 219: the channel setup box was left out because its stop is too close to cover trading costs; the Draw structure menu says so, so the button never seems to do nothing. */
-  const [dsBoxTooClose, setDsBoxTooClose] = useState(false);
   const proposalIds = useRef<string[]>([]);
 
   /* THE DRAW STRUCTURE MENU HAS AN OPEN STATE (#1263). It used to render whenever there was something to
@@ -4191,7 +4218,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
      effect empty the content without touching it), and aria-expanded must describe the screen. */
   const [dsMenuOpen, setDsMenuOpen] = useState(false);
   const dsWrapRef = useRef<HTMLDivElement>(null);
-  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone || dsBoxTooClose);
+  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone);
   useEffect(() => {
     if (!dsMenuShown) return;
     const onKey = (e: KeyboardEvent) => {
@@ -4227,63 +4254,6 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
        effect, which is most of what this chart does. */
     setDsNone(prev => (prev === false ? prev : false));
   }, []);
-
-  // ── The Channel strategy's risk box on Draw Structure (owner decision 2026-11-17, #1263) ───────────────
-  // When the user clicks DRAW STRUCTURE AND the Channel strategy has a live BUY / SELL call on the candles, draw the strategy's own channel rails and the position box (reward, risk, Target / Entry / Stop with price and percent, R:R) and the chart's support /
-  // resistance levels as bands, with one caption. No live call: the channel and nothing else (this effect draws nothing). NO PREDICTED PATH OR ARROW, ever. Levels come from the strategy's own rules
-  // (lib/strategies/channel.ts), which is why this does not break the 2026-10-31 "no target, no entry" rule of lib/drawStructure.ts: that rule is about the model's proposals, and this is not one.
-  const boxIds = useRef<string[]>([]);
-  useEffect(() => {
-    const chart = chartRef.current;
-    if (!chart || !chartReady) return;
-    boxIds.current.forEach(id => chart.removeOverlay({ id }));
-    boxIds.current = [];
-    chart.removeOverlay({ groupId: BOX_GROUP });
-    setDsBoxTooClose(false);   // row 219: every run starts clear, so an early return never keeps the previous chart's line
-    if (!dsClicked) return;
-    const list = chart.getDataList();
-    if (!list || list.length < 60) return;
-    const candles: OHLCV[] = list.map(b => ({ time: b.timestamp, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume ?? 0 }));
-    const res = detectChannel(candles, { coin: coinRef.current, tf, tfMs: TF_MS[tf] ?? 0 });
-    if (res.verdict === 'wait' || res.signalTimestamp == null) return;
-    const p = res.params as { entry: number; stop: number; target?: number; rr?: number };
-    if (![p.entry, p.stop].every(Number.isFinite)) return;
-    const tooClose = stopTooClose(p.entry, p.stop);   // row 219: the rails are still drawn; the box is not
-    if (tooClose) setDsBoxTooClose(true);
-    // The STRATEGY's own channel rails (what it measured), drawn with the box; whatever the model proposes is drawn as before. NOT when the picked Channel strategy already draws the same rails: both were drawn, so every "Channel top" / "Channel bottom" chip stood twice (PM 2026-12-24, 390 px picture).
-    const strategyDrawsRails = !!strategyOverlay?.lines.some(l => l.labelKey === 'STRAT_OV_CHANNEL_TOP');
-    for (const l of strategyDrawsRails ? [] : res.overlay?.lines ?? []) {
-      const pts = l.points.map(pt => ({ timestamp: pt.ts, value: pt.price }));
-      if (pts.length >= 2 && pts.every(pt => Number.isFinite(pt.timestamp) && Number.isFinite(pt.value))) {
-        const id = chart.createOverlay({ name: 'strategyPolyline', groupId: BOX_GROUP, lock: true, points: pts, extendData: { role: l.role, text: tl(l.labelKey, l.labelParams) } } as OverlayCreate);
-        if (typeof id === 'string') boxIds.current.push(id);
-      }
-    }
-    const px = currencyPrefix(coinRef.current);
-    const pct = (v: number) => { const x = (v - p.entry) / p.entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
-    const entryTs = res.signalTimestamp;
-    const hasTarget = typeof p.target === 'number' && Number.isFinite(p.target);
-    const create = (o: Record<string, unknown>) => { const id = chart.createOverlay(o as OverlayCreate); if (typeof id === 'string') boxIds.current.push(id); };
-    // S/R levels as bands, across the loaded candles
-    const first = candles[0].time, last = candles[candles.length - 1].time;
-    for (const l of srLevels) {
-      create({ name: 'strategyZone', groupId: BOX_GROUP, lock: true,
-        points: [{ timestamp: first, value: l.price * (1 + SR_BAND_PCT) }, { timestamp: last, value: l.price * (1 - SR_BAND_PCT) }],
-        extendData: { kind: l.type === 'resistance' ? 'supply' : 'demand', text: '' } });
-    }
-    const sameAsStrategyBox = !!strategyCall && Math.abs(strategyCall.entry - p.entry) <= Math.abs(p.entry) * 1e-9 && Math.abs(strategyCall.stop - p.stop) <= Math.abs(p.stop) * 1e-9;   // the strategy's own box already draws this call
-    if (!sameAsStrategyBox && !tooClose) create({ name: 'positionBox', groupId: BOX_GROUP, lock: true, zLevel: BOX_Z_LEVEL,
-      points: [{ timestamp: entryTs, value: p.entry }, { timestamp: entryTs, value: hasTarget ? p.target! : p.entry }, { timestamp: entryTs, value: p.stop }],
-      extendData: {
-        hasTarget,
-        targetText: hasTarget ? `${tl('STRAT_OV_TARGET')} ${px}${fmtPx(p.target!)} (${pct(p.target!)})` : '',
-        entryText: `${tl('STRAT_OV_ENTRY')} ${px}${fmtPx(p.entry)}`,
-        entryLabelled: !!strategyOverlay?.levels.some(l => l.labelKey === 'STRAT_OV_ENTRY'),
-        stopText: `${tl('STRAT_OV_STOP')} ${px}${fmtPx(p.stop)} (${pct(p.stop)})`,
-        rrText: hasTarget && typeof p.rr === 'number' ? tl('CHANNEL_BOX_RR', { rr: p.rr.toFixed(1) }) : '',
-        caption: tl('DRAW_STRUCTURE_LEVELS_CAPTION'),
-      } });
-  }, [dsClicked, chartReady, srLevels, barsTick, themeInk, tf, strategyOverlay]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Proposals are about ONE window. Changing coin or timeframe makes every index they were
      built from meaningless, so they go rather than being redrawn against candles they were
@@ -4563,7 +4533,6 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
   const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
   /* The Draw structure menu's content and the chart labels' lines, shared by the toolbar's own menus and the phone's Layers list, so the two can never say different things. */
   const dsMenuBody = (<>
-    {dsBoxTooClose && !dsError && <div className="klc-draw-item">{tl('STRAT_NO_BOX_STOP_TOO_CLOSE')}</div>}
     {dsError
                   ? <div className="klc-draw-item">{dsError}</div>
                   : dsNone

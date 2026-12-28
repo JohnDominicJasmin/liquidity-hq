@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/patch-klinecharts.mjs",
     "build": "next build",
     "start": "next start",
     "test": "node --import ./qa/alias-register.mjs --test __tests__/*.test.mts",
@@ -15,7 +16,7 @@
     "typecheck": "tsc --noEmit",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "prepare": "git config core.hooksPath .githooks || true",
-    "postinstall": "node scripts/check-deps.mjs",
+    "postinstall": "node scripts/check-deps.mjs && node scripts/patch-klinecharts.mjs",
     "labels:regen": "node scripts/regen-label-defaults.mjs",
     "labels:critical": "node scripts/gen-critical-labels.mjs"
   },

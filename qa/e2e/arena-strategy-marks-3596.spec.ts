@@ -21,7 +21,7 @@ const SHA = (() => { try { return execFileSync('git', ['rev-parse', '--short=9',
 const DIR = 'qa/pictures'; mkdirSync(DIR, { recursive: true });
 const EN = JSON.parse(readFileSync('lib/labelDefaults.en.json', 'utf8')) as Record<string, string>;
 const WORDS = new Set([EN.CHART_EMA_MARK_BUY, EN.CHART_EMA_MARK_SELL]);
-const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim', 'funding_oi_squeeze', 'cvd_absorption'];
+const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim', 'funding_oi_squeeze', 'cvd_absorption'];
 
 type Ov = { name: string; extendData?: { dir?: string; past?: boolean; forming?: boolean; word?: string; gapBars?: number }; pixels: Array<{ x: number | null; y: number | null }> };
 type Snap = { strategy: string | null; overlays: Ov[] };
@@ -35,7 +35,7 @@ async function open(browser: Parameters<typeof signedInContext>[0], w: number, h
   return { ctx, page };
 }
 
-for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: all 16 strategies in a row, forwards and backwards (BTC 1h)`, async ({ browser }) => {
+for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: every strategy of the registry in a row, forwards and backwards (BTC 1h)`, async ({ browser }) => {
   const { ctx, page } = await open(browser, w, h); const problems: string[] = []; const rows: string[] = [];
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(9000);
