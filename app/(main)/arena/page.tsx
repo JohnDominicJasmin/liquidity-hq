@@ -15,6 +15,7 @@ import { REASONING_SPLIT, emphasisInner } from '@/lib/reasoningMarkup';
 import { plainSummary } from '@/lib/plainSummary';
 import { readDrawingFrom } from '@/lib/readOnChart';
 import { coinNewsText } from '@/lib/coinNews';
+import { useCryptoWeek } from '@/lib/useCryptoWeek';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { noCascadeLine } from '@/lib/liqWatch';
 import { staleAtFromHeaders } from '@/lib/staleAnswer';
@@ -336,6 +337,8 @@ function ArenaContent() {
   const nowMs = useNow(30_000);
   const { store } = useMarket();
   const { latestNews, econEvents, whaleAlerts, eventsLoaded, alertsLoaded, econStale } = useNews();
+  /* the crypto stories of the last 7 days, for the read's "about this coin" headlines only (row 242); the News feed itself is unchanged */
+  const cryptoWeek = useCryptoWeek();
   const { user, loading: authLoading, entitlementStatus, entitlementsLoading, retryEntitlements, isPro } = useAuth();
   const { settings, settingsLoadStatus, update, refresh: refreshSettings } = useSettings();
   const searchParams = useSearchParams();
@@ -1884,7 +1887,7 @@ function ArenaContent() {
       /* THE PICKED COIN'S HEADLINES FIRST, THEN THE MARKET'S NEWEST, 15 IN ALL (row 242; lib/coinNews.ts says what counts as "about" a coin). No headline
          about the coin is said plainly, so the read cannot make one up. */
       news: latestNews.length > 0
-        ? coinNewsText(selectedCoin, latestNews, now)
+        ? coinNewsText(selectedCoin, latestNews, now, 15, cryptoWeek)
         : alertsLoaded ? 'No recent alerts' : 'News feed unavailable (not loaded) - do not assume there is no news',
       oilPrice, bonds10y, real10y, upcomingEvents: upcoming,
       etfFlows: etfDaysText(store.etfFlowDays), ethEtfFlows: etfDaysText(store.ethEtfFlowDays),
@@ -2411,7 +2414,7 @@ function ArenaContent() {
        #814 exists to fix, reproduced silently and indistinguishable from a
        browser that has genuinely watched no liquidations. It changes at most
        once per LIQ_CLUSTER_REFRESH_MS, so the identity churn is bounded. */
-  }, [selectedCoin, readTf, store, latestNews, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale, emaSignal, settingsSig]);
+  }, [selectedCoin, readTf, store, latestNews, cryptoWeek, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale, emaSignal, settingsSig]);
 
   /* #996: the one place QUICK/DEEP/ASK AI run from, so the toolbar buttons
      below and StrategyPanel's own copies of the same three buttons cannot
