@@ -8,6 +8,7 @@ import Tip from '@/components/Tip';
 import EmptyState from '@/components/EmptyState';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { ALERT_OUTCOME_RULES } from '@/lib/alertOutcomeRules';
 
 interface FireRow {
   rule_key: string;
@@ -21,7 +22,7 @@ interface FireRow {
   resolved_48h: boolean;
 }
 
-const RULE_ORDER = ['squeeze', 'ema_cross', 'distribution', 'rsi', 'whales'];
+const RULE_ORDER: readonly string[] = ALERT_OUTCOME_RULES;
 
 function fmtPct(n: number): string { return (n >= 0 ? '+' : '') + n.toFixed(2) + '%'; }
 
