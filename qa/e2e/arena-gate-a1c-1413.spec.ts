@@ -79,7 +79,7 @@ for (const [coin, sym] of COINS) test(`A1c ${coin}: the call box's word and numb
       await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await page.waitForTimeout(9000);   /* a fresh page per input set: the funding history is cached in the page for half an hour */
       const offered = new Set(await enabledStrategyIds(page));
       /* the funding rate the page itself holds (its market strip), so the history is built around it and the detector gets the very same rate */
-      const stripTxt = await page.locator('[data-arena-part="market-strip"]').first().innerText().catch(() => ''); const fm = /Funding\s*([+-]?\d+(?:\.\d+)?)\s*%/i.exec(stripTxt); if (fm) pageRate = Number(fm[1]) / 100;
+      const stripTxt = await page.locator('[data-arena-part="market-strip"] .cms-strip-item').nth(2).locator('.cms-strip-val').first().innerText().catch(() => ''); const fm = /([+-]?\d+(?:\.\d+)?)\s*%/.exec(stripTxt);   /* the strip's third item is the funding rate (VWAP, open interest, funding) */ if (fm) pageRate = Number(fm[1]) / 100;
       for (const id of IDS) {
         const def = findStrategy(id)!; const tag = `${coin} ${tf} ${NUM(id)}`; const live = !!(def.needsLive || def.needsTaker);
         if (v === 'extreme' && !live) continue;
