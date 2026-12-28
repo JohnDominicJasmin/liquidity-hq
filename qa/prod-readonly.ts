@@ -267,6 +267,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'failing-text-2731': 'signs in with a DEV-project fixture (not a production account) and drives a journal read that is route-stubbed to fail; its stand-in answers the one trade POST so nothing reaches the database, but a missed route match would write a real journal row. Also forces kline reads to fail, which against production would show a failure to real visitors.',
   'feed-down-notice': 'blocks every price source and signs in the Pro fixture; a local-build check (AUD-15)',
   'grokchat-selection-without-arena-visit': 'writes on purpose: PATCHes strategy_selection',
+  'hidden-pages-1229': 'signs in as the A fixture on the throwaway local database and opens the Journal and the Scanner; the trades read is answered by a stub; writes nothing; local-database runs only.',
   'hotfix-three': 'writes on purpose: PATCHes the fixture account saved selection to set up and restore the strategy menu cells',
   'indicator-param-canvas': 'writes on purpose: PATCHes indicator params',
   'label-length-390': 'injects production label values into the /api/labels response to measure layout under copy that only exists on production (#675). Pointless against production, which already serves those strings, and it signs in as the Pro fixture. A layout probe rather than a regression test',
