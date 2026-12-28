@@ -4,6 +4,8 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { loadLocalLocale, useLabels } from '@/lib/labels';
 import { sentenceCase } from '@/lib/sentenceCase';
 import { fitHeadPure, HEAD_FIT } from '@/lib/arenaHeadFit';
+import { dateLocale } from '@/lib/dateLocale';
+import { VERDICT_TIME_OPTS } from '@/components/ArenaVerdictRow';
 
 /* THE ARENA HEADER'S FIT (desktop, from 981 px; #1263: "Timeframes: Mixed Signals" pushed "How this page works" past a 1280 window).
  *
@@ -28,6 +30,17 @@ const KEYS: Record<CellId, LabelKey[]> = {
   strategy: ['ARENA_LINE_LONG', 'ARENA_LINE_SHORT', 'ARENA_LINE_WAIT', 'ARENA_VERDICT_AUTO', 'STRATEGY_PANEL_SET_CUSTOM', ...SHARED],
 };
 const ORDER: CellId[] = ['ai', 'confluence', 'ema', 'timeframes', 'strategy'];
+/* THE WAIT WITH ITS LAST SIGNAL (#1263, 2026-12-29): since the Strategy cell can say "Wait, last Buy <time>" (PM 2026-12-28) it is the longest thing that cell says, and it was not in these lists, so the fit was made for words
+ * shorter than the cell's: in Russian at 320 and 360 px the phone row grew 32 to 36 px the moment a wait with a last signal came in, and on a desktop the header could run out the way "Mixed Signals" once did. Both phrases are
+ * measured with the longest time this reader's clock can write (day 28, 22:55, the longest month name), in the cell's own format (VERDICT_TIME_OPTS). */
+const WAIT_LAST: LabelKey[] = ['ARENA_LINE_WAIT_LAST_BUY', 'ARENA_LINE_WAIT_LAST_SELL'];
+export function longestVerdictTime(loc: string | undefined): string {
+  let best = '';
+  for (let m = 0; m < 12; m++) { const s = new Date(2026, m, 28, 22, 55).toLocaleString(loc, VERDICT_TIME_OPTS); if (s.length > best.length) best = s; }
+  return best;
+}
+type TV = (k: LabelKey, v?: Record<string, string | number>) => string;
+const waitLast = (t: TV, time: string | undefined) => (time ? WAIT_LAST.map(k => t(k, { time })) : []);
 /* THE PHONE ROW (up to 980 px) says the SHORT words where the panels publish one (Lean long, Strong bull, Mixed ...) and the phone tab names as labels. Its cells wrap their words, so what must fit in the row is the longest single WORD of each cell:
  * the phone ghost cell is as wide as that word (min-content), and when the five do not fit side by side in this language and width the cells go on two rows of three columns (data-vfit="wrap").
  * THE GHOST CELL HOLDS EVERY PHRASE OF ITS CELL STACKED IN ONE PLACE (PM, 2026-12-25: Russian at 360 px reserved 120 px for a row that used 53, a 70 px empty strip above the market line). Stacked, the cell is as wide as its longest word and as tall
@@ -39,27 +52,27 @@ const PHONE_KEYS: Record<CellId, LabelKey[]> = {
 };
 /* "Loading" and "Unavailable" are left out of the phone worst case: a cell says them while its source loads or fails, all five at once only in an outage or at the first second, and "Unavailable" cannot wrap. */
 const PHONE_LABEL: Record<CellId, LabelKey> = { ai: 'ARENA_TAB_AI', confluence: 'ARENA_TAB_SIGNALS', ema: 'ARENA_TAB_RIBBON', timeframes: 'ARENA_TAB_TIMES', strategy: 'ARENA_TAB_STRATEGY' };
-export function phoneWords(t: (k: LabelKey) => string, id: CellId): string[] {
-  return PHONE_KEYS[id].map(k => {
+export function phoneWords(t: TV, id: CellId, time?: string): string[] {
+  return [...PHONE_KEYS[id].map(k => {
     let w = t(k);
     if (id === 'ai' && (WITH_CONFIDENCE.has(k) || k === 'ARENA_VSHORT_LEAN_LONG' || k === 'ARENA_VSHORT_LEAN_SHORT')) w += ' 100%';
     if (id === 'ema') w = w.replace(/^[^\p{L}\p{N}]+/u, '').trim();
     if (id === 'ema' || id === 'confluence') w = sentenceCase(w);
     /* a leading mark ("▼ Bearish") stays on the line of its word, as it does in the row (components/ArenaVerdictRow.tsx) */
     return w.replace(/^([^\p{L}\p{N}\s]+)\s+/u, '$1 ');
-  });
+  }), ...(id === 'strategy' ? waitLast(t, time) : [])];
 }
 const LABEL: Record<CellId, LabelKey> = { ai: 'ARENA_VERDICT_AI', confluence: 'ARENA_VERDICT_CONFLUENCE', ema: 'ARENA_VERDICT_EMA', timeframes: 'ARENA_VERDICT_TIMEFRAMES', strategy: 'ARENA_VERDICT_STRATEGY' };
 const WITH_CONFIDENCE = new Set<LabelKey>(['ARENA_VERDICT_LONG', 'ARENA_VERDICT_LEAN_LONG', 'ARENA_VERDICT_SHORT', 'ARENA_VERDICT_LEAN_SHORT', 'ARENA_VERDICT_WAIT']);
 
-export function ghostWords(t: (k: LabelKey) => string, id: CellId): string[] {
-  return KEYS[id].map(k => {
+export function ghostWords(t: TV, id: CellId, time?: string): string[] {
+  return [...KEYS[id].map(k => {
     let w = t(k);
     if (id === 'ai' && WITH_CONFIDENCE.has(k)) w += ' 100%';
     if (id === 'ema') w = w.replace(/^[^\p{L}\p{N}]+/u, '').trim();
     if (id === 'ema' || id === 'confluence') w = sentenceCase(w);
     return w;
-  });
+  }), ...(id === 'strategy' ? waitLast(t, time) : [])];
 }
 
 function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null) { fitHeadPure(ghost, ghostP, HEAD_FIT); }
@@ -88,14 +101,15 @@ export default function ArenaHeadFit() {
     const head = ghostRef.current?.closest<HTMLElement>('.arena-head'); const row = head?.querySelector<HTMLElement>('.arena-verdicts');
     return () => { head?.removeAttribute('data-hfit'); head?.style.removeProperty('--vgap'); row?.removeAttribute('data-vfit'); };
   }, []);
+  const time = longestVerdictTime(dateLocale(locale));
   /* the words are in data attributes (drawn by CSS), not in the DOM text: nothing that looks for a word on the page can find the ghost */
   return (
     <>
       <div className="arena-vghost" aria-hidden="true" ref={ghostRef}>
-        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id).join('\n')} />)}
+        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id, time).join('\n')} />)}
       </div>
       <div className="arena-vghost-p" aria-hidden="true" ref={ghostPRef}>
-        {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])}><span className="arena-vghost-ps">{phoneWords(t, id).map((w, i) => <span key={i} className="arena-vghost-pw" data-m={w} />)}</span></span>)}
+        {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])}><span className="arena-vghost-ps">{phoneWords(t, id, time).map((w, i) => <span key={i} className="arena-vghost-pw" data-m={w} />)}</span></span>)}
       </div>
     </>
   );
