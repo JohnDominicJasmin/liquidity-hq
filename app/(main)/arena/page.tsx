@@ -1189,6 +1189,10 @@ function ArenaContent() {
     return { key, name: key && key !== clearedDraw.call && sdef ? t(sdef.nameKey) : null };
   })();
   const selectionChanged = (() => {
+    /* A READ FOR ANOTHER TIMEFRAME IS A CHANGED READ (row 238, PM 2026-12-28): after a timeframe switch the read stayed, with its lines, and nothing
+       said it was worked out on the old timeframe, while a strategy or indicator change says so. The read records its timeframe (`result.tf`, the
+       chart's at the time), so this is a real comparison, not a guess. */
+    if (result?.tf && result.tf !== readTf) return true;
     /* #1347 item 9: two "we cannot tell" cases must read as NOT changed, not as changed. (1) the selection
        has not been seeded yet (cold load), (2) the entry predates `selectionAtAnalysis` - it was NOT computed
        with "no selection", it recorded nothing. Only a real comparison may say the trader changed it. */
