@@ -88,13 +88,15 @@ test('C2. CHANNEL_DETECT is exactly the four settings the PR states', () => {
 });
 
 test('C3. the rails the channel draws are the ones it judged: end prices on the judged fit, start at the rail\'s first pivot', () => {
+  assert.equal(CH.OWN_WINDOW, 300, 'the channel reads its own 300 candles (PM 2026-12-28)');
   let watched = 0, broke = 0;
   for (const s of SERIES) {
     const c = toC(s.rows); const n = c.length;
     for (let end = n; end > n - 300 && (watched < 40 || broke < 3); end -= 7) {
-      const win = c.slice(0, end); const ctx = { coin: s.sym.replace('usdt', ''), tf: s.tf, tfMs: TF_MS[s.tf] }; const r = CH.detectChannel(win, ctx); if (!r.overlay || r.overlay.lines.length !== 2) continue;
+      /* RE-ANCHORED 28 Dec (PM 2026-12-28, the channel reads its OWN window: lib/strategies/channel.ts OWN_WINDOW, the newest 300 candles wherever it runs): the strategy draws and judges on the newest OWN_WINDOW candles of what it is given, so the judge is asked on the SAME candles. Asked on a longer window (as this test did before) it can see no channel where the strategy, on its own window, draws one: that is the window, not a fault; on the same window the two must agree on EVERY candle, and the assertion below says so. */
+      const full = c.slice(0, end); const win = full.length > CH.OWN_WINDOW ? full.slice(-CH.OWN_WINDOW) : full; const ctx = { coin: s.sym.replace('usdt', ''), tf: s.tf, tfMs: TF_MS[s.tf] }; const r = CH.detectChannel(full, ctx); if (!r.overlay || r.overlay.lines.length !== 2) continue;
       const m = win.length; const isWait = r.verdict === 'wait'; const k = isWait ? m - 1 : win.findIndex((x) => x.time === (r as unknown as { signalTimestamp: number }).signalTimestamp);
-      const fit = CH.findChannel(isWait ? win : win.slice(0, k), s.tf); assert.ok(fit, `${s.id} end ${end}: a drawn channel with no judged channel`);
+      const fit = CH.findChannel(isWait ? win : win.slice(0, k), s.tf); assert.ok(fit, `${s.id} end ${end}: a drawn channel with no judged channel on the strategy's own ${CH.OWN_WINDOW} candles`);
       const [top, bottom] = r.overlay.lines; const first = (rail: Rail) => Math.max(0, Math.min(...rail.pivots.map((p) => p.index), k));
       assert.ok(Math.abs(top.points[1].price - CS.lineValueAt(fit!.upper.fit, k)) < 1e-6 && Math.abs(bottom.points[1].price - CS.lineValueAt(fit!.lower.fit, k)) < 1e-6, `${s.id} end ${end}: a drawn rail ends off the rail the strategy judged`);
       assert.ok(top.points[0].ts === win[first(fit!.upper)].time && bottom.points[0].ts === win[first(fit!.lower)].time, `${s.id} end ${end}: a drawn rail starts away from its first pivot`);
