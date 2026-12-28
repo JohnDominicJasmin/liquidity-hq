@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { FIXTURES, AUTH_READY, AUTH_SKIP_REASON, signedInContext } from './_auth';
 import { installPaidAiFence, assertNoUnstubbedPaidAi } from './_no-paid-ai';
-import { takePlaces, givePlacesBack } from './_placesLock';
 
 /* #1742 / #1740: THE AUTH GATES - DOES THE COPY REACH A CRAWLER, AND CAN A SUBSCRIBER REACH A BUY BUTTON?
  *
@@ -212,7 +211,6 @@ for (const [who, label] of [[null, 'signed out'], ['b', 'signed in, not Pro']] a
     test.skip(who === 'b' && (!FIXTURES.bEmail || !FIXTURES.bPassword), 'no credentials for the free account');
     test.skip(!(await checkoutConfigured()), NO_CHECKOUT_REASON);
 
-    if (who === 'b') await takePlaces();   /* the free account B is read here: not while whop-2962-proof or settings-real-pro-3654 make it Pro (see _placesLock.ts) */
     let page = plainPage;
     let ctx: Awaited<ReturnType<typeof browser.newContext>> | null = null;
     if (who) {
@@ -250,7 +248,6 @@ for (const [who, label] of [[null, 'signed out'], ['b', 'signed in, not Pro']] a
     } finally {
       assertNoUnstubbedPaidAi(page, `/upgrade ${label}`);
       await ctx?.close();
-      if (who === 'b') givePlacesBack();
     }
   });
 }
