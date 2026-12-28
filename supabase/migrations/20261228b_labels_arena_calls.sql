@@ -1,6 +1,6 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- Arena strategy texts (rows 240 and 241): a call skipped because its stop would sit at the entry; the NY open, session sweep and VWAP wait texts without
--- the "Needs" clause the time frame already guarantees, and the VWAP variant for the first candles of the UTC day; the channel text on 1h and slower; the
+-- the "Needs" clause the time frame already guarantees, and the VWAP variant for the first candles of the UTC day; the
 -- ribbon's value zone said to be at the last close.
 -- ar, en, ko, ru, zh; upserts only. md5 of each value:
 --   STRAT_WAIT_STOP_AT_ENTRY ar 78f4caa9c3a0e05e707efbc343bc78d9
@@ -28,11 +28,6 @@
 --   STRAT_VWAP_WAIT_EARLY ko 77335da46cb12df6d1050b7dac88a9bd
 --   STRAT_VWAP_WAIT_EARLY ru e122d5ef35b0dae686bc97e290f3f033
 --   STRAT_VWAP_WAIT_EARLY zh df81f0e07a0748435436b96284316aa8
---   STRAT_CHANNEL_WAIT_NONE_SLOW ar e966b342a4077cf11efe87b203d833b0
---   STRAT_CHANNEL_WAIT_NONE_SLOW en 911a6b11b3f08938ad97b72a81085107
---   STRAT_CHANNEL_WAIT_NONE_SLOW ko 826250bdfbb66f4fc108e74d7ac39cea
---   STRAT_CHANNEL_WAIT_NONE_SLOW ru 4bde29816a95ac7497f7db7f90618c8c
---   STRAT_CHANNEL_WAIT_NONE_SLOW zh d3f1c5d3fddeeae7f6a2b22f5ce5631e
 --   EMA_PHASE_VALUE_ZONE_LONG ar 263b99fb6785ef4701a84272acc98ca4
 --   EMA_PHASE_VALUE_ZONE_LONG en ba2d04f789c545f1022d7a640a830a9a
 --   EMA_PHASE_VALUE_ZONE_LONG ko 5e4646734a597ed9f97ffb6ccd9160fb
@@ -71,11 +66,6 @@ insert into lhq_labels (key, locale, value) values
   ('STRAT_VWAP_WAIT_EARLY','ko','새로운 VWAP 교차 없음. UTC 하루 6개 이상 캔들 필요.'),
   ('STRAT_VWAP_WAIT_EARLY','ru','Нет свежего пересечения VWAP. Нужно 6+ свечей с начала дня UTC.'),
   ('STRAT_VWAP_WAIT_EARLY','zh','没有新的 VWAP 穿越。需要已进入 UTC 日 6 根以上K线。'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','ar','لم يتم العثور على قناة في الشموع الأخيرة. القنوات نادرة على الرسوم البيانية لساعة واحدة والأطول.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','en','No channel found on the last candles. Channels are rare on 1h and slower charts.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','ko','최근 캔들에서 채널이 발견되지 않았습니다. 1시간 이상 차트에서는 채널이 드뭅니다.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','ru','На последних свечах канал не найден. На графиках от 1 часа и выше каналы встречаются редко.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','zh','最近的K线中未发现通道。在1小时及更长周期的图表上，通道很少见。'),
   ('EMA_PHASE_VALUE_ZONE_LONG','ar','منطقة القيمة عند آخر إغلاق - السعر ارتد إلى EMA 20'),
   ('EMA_PHASE_VALUE_ZONE_LONG','en','In Value Zone at the last close - price pulled back to 20 EMA'),
   ('EMA_PHASE_VALUE_ZONE_LONG','ko','직전 종가 기준 밸류 존 - 가격이 20 EMA로 되돌림'),
@@ -115,11 +105,6 @@ insert into lhq_dev_labels (key, locale, value) values
   ('STRAT_VWAP_WAIT_EARLY','ko','새로운 VWAP 교차 없음. UTC 하루 6개 이상 캔들 필요.'),
   ('STRAT_VWAP_WAIT_EARLY','ru','Нет свежего пересечения VWAP. Нужно 6+ свечей с начала дня UTC.'),
   ('STRAT_VWAP_WAIT_EARLY','zh','没有新的 VWAP 穿越。需要已进入 UTC 日 6 根以上K线。'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','ar','لم يتم العثور على قناة في الشموع الأخيرة. القنوات نادرة على الرسوم البيانية لساعة واحدة والأطول.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','en','No channel found on the last candles. Channels are rare on 1h and slower charts.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','ko','최근 캔들에서 채널이 발견되지 않았습니다. 1시간 이상 차트에서는 채널이 드뭅니다.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','ru','На последних свечах канал не найден. На графиках от 1 часа и выше каналы встречаются редко.'),
-  ('STRAT_CHANNEL_WAIT_NONE_SLOW','zh','最近的K线中未发现通道。在1小时及更长周期的图表上，通道很少见。'),
   ('EMA_PHASE_VALUE_ZONE_LONG','ar','منطقة القيمة عند آخر إغلاق - السعر ارتد إلى EMA 20'),
   ('EMA_PHASE_VALUE_ZONE_LONG','en','In Value Zone at the last close - price pulled back to 20 EMA'),
   ('EMA_PHASE_VALUE_ZONE_LONG','ko','직전 종가 기준 밸류 존 - 가격이 20 EMA로 되돌림'),
