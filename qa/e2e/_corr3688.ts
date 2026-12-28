@@ -30,11 +30,11 @@ export function negativeRows(symbol: string, ms: number, limit: number, nowMs: n
 /* ---- real candles, read by the test process; a small cache so thirty tests read each series once ----
  * ONLY the two public sources a GitHub runner can reach (QA probe, run 52270927990): Binance SPOT through data-api.binance.vision, then OKX (www.okx.com). Bybit answers 403 and Binance api/fapi 451 from a runner and the workflow's interceptor stubs them, so no series is ever taken from them.
  * A coin with no series from either is NOT filled with made-up prices in a real picture: it is answered 503 (the page shows it as missing), and the source of every coin is recorded in realStats.source. */
-const cache = new Map<string, Row[] | null>(); export const realStats = { real: 0, walk: 0, failed: [] as string[], source: new Map<string, string>() };
+const cache = new Map<string, Row[] | null>(); const srcCache = new Map<string, string>(); export const realStats = { real: 0, walk: 0, failed: [] as string[], source: new Map<string, string>() };
 async function getJson(url: string): Promise<unknown | null> { try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) return null; return await r.json(); } catch { return null; } }
 const binIv = (iv: string) => (iv === '60' || iv === '1h' ? '1h' : '4h'), okxIv = (iv: string) => (iv === '60' || iv === '1h' ? '1H' : '4H');
 async function realRows(symbol: string, interval: string, limit: number): Promise<Row[] | null> {
-  const key = `${symbol}|${interval}|${limit}`; if (cache.has(key)) return cache.get(key)!;
+  const key = `${symbol}|${interval}|${limit}`; if (cache.has(key)) { realStats.source.set(symbol, srcCache.get(key) ?? 'none'); return cache.get(key)!; }
   const ms = IVMS[interval]; const stripped = symbol.replace(/^1000/, '');
   const fromBin = (j: unknown): Row[] | null => (Array.isArray(j) && j.length > 5 ? (j as unknown[][]).map((k) => [Number(k[0]), String(k[1]), String(k[2]), String(k[3]), String(k[4]), String(k[5]), Number(k[0]) + ms - 1] as Row) : null);
   const fromOkx = (j: unknown): Row[] | null => { const l = (j as { data?: string[][] } | null)?.data; return Array.isArray(l) && l.length > 5 ? l.slice().reverse().map((k) => [Number(k[0]), k[1], k[2], k[3], k[4], k[5], Number(k[0]) + ms - 1] as Row) : null; };
@@ -42,8 +42,8 @@ async function realRows(symbol: string, interval: string, limit: number): Promis
     ['binance spot', async () => fromBin(await getJson(`https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${binIv(interval)}&limit=${limit}`))],
     ['okx', async () => fromOkx(await getJson(`https://www.okx.com/api/v5/market/candles?instId=${stripped.replace(/USDT$/, '')}-USDT&bar=${okxIv(interval)}&limit=${Math.min(limit, 300)}`))],
   ];
-  for (const [name, t] of tries) { const rows = await t(); if (rows) { cache.set(key, rows); realStats.source.set(symbol, name); return rows; } }
-  cache.set(key, null); realStats.source.set(symbol, 'none'); return null;
+  for (const [name, t] of tries) { const rows = await t(); if (rows) { cache.set(key, rows); srcCache.set(key, name); realStats.source.set(symbol, name); return rows; } }
+  cache.set(key, null); srcCache.set(key, 'none'); realStats.source.set(symbol, 'none'); return null;
 }
 
 /** Installs the klines route for one state and one kind of series. Returns what it served (symbols asked, how many real). */
