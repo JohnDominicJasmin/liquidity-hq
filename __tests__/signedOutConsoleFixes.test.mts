@@ -42,7 +42,7 @@ test('K1. binanceKlineSource: spot-listed coins read binance, futures-only coins
   for (const id of Object.keys(BINANCE_SYMS).filter((i) => !BINANCE_SPOT_EXCLUDED.includes(i))) assert.equal(binanceKlineSource(id), 'binance', `${id} is spot-listed`);
 });
 test('K2. every klines URL built from the futures symbol map takes its source from binanceKlineSource; only the two named callers keep a literal source=binance', () => {
-  const walk = (d: string): string[] => readdirSync(new URL(`../${d}/`, import.meta.url), { withFileTypes: true }).flatMap((e) =>
+  const walk = (d: string): string[] => readdirSync(new URL(`../${d}/`, import.meta.url), { withFileTypes: true }).filter((e) => !e.name.startsWith('.')).flatMap((e) =>
     e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${d}/${e.name}`] : []);
   const files = ['app', 'components', 'lib'].flatMap(walk);
   const literal = files.filter((f) => /\/api\/market\/klines\?source=binance&/.test(code(read(f)))).sort();
