@@ -1072,3 +1072,12 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 - His example. Question: what is this program in the background for? Answer: "The team is using it, for testing."
 - A warning is given once. A request he has already heard is not repeated in every message.
 - More detail only when he asks for it.
+
+## 40. ASK BEFORE STOPPING A RUNNING TEST OR JOB (SET 2026-12-28)
+
+> *"If you think I want you to stop a test, you ask a question."*
+
+- Nobody stops, kills or cancels a running test, job or program because of something they read into the owner's words. A complaint is not an order.
+- PM asks him one short question ("The test slows your laptop. Stop it, yes or no?") and waits. Dev and QA ask PM.
+- His last clear decision stands until he changes it in words.
+- Heavy work runs on GitHub from the start, never on his laptop.
