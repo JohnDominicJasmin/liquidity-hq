@@ -60,11 +60,14 @@ test('C1. the ribbon: marks with the rule = old marks minus the chased ones, on 
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const c = series(seed * 97 + tf.length, TF_MS[tf]);
       const old = detectEMASignals(c, tf, undefined, Infinity); const now = detectEMASignals(c, tf);
+      /* THE RIBBON ALTERNATES TOO (PM, 28 Dec): a mark is kept when the raw mark before it (the old marks minus the chased ones, both directions together) has the other direction or is more than 500 candles older; the first one is always kept. Written out here. */
+      const rawKept = (['long', 'short'] as const).flatMap((d) => (d === 'long' ? old.signalLongs : old.signalShorts).filter((s) => { const m = moveRef(c, s.index, d); return !(m != null && m > 3); }).map((s) => ({ s, d }))).sort((a, b) => a.s.index - b.s.index);
+      const shownRaw = rawKept.filter((r, i) => i === 0 || rawKept[i - 1].d !== r.d || r.s.index - rawKept[i - 1].s.index > 500);
       for (const dir of ['long', 'short'] as const) {
         const o = dir === 'long' ? old.signalLongs : old.signalShorts; const n = dir === 'long' ? now.signalLongs : now.signalShorts;
-        const expected = o.filter((s) => { const m = moveRef(c, s.index, dir); return !(m != null && m > 3); });
-        seen.chased += o.length - expected.length; seen.kept += expected.length; seen.perTf[tf] = (seen.perTf[tf] ?? 0) + (o.length - expected.length);
-        assert.deepEqual(n.map(keyOf), expected.map(keyOf), `${tf} seed ${seed} ${dir}: the marks are not the old marks minus the chased ones`);
+        const expected = shownRaw.filter((r) => r.d === dir).map((r) => r.s);
+        const rawOfDir = rawKept.filter((r) => r.d === dir).length; seen.chased += o.length - rawOfDir; seen.kept += expected.length; seen.perTf[tf] = (seen.perTf[tf] ?? 0) + (o.length - rawOfDir);
+        assert.deepEqual(n.map(keyOf), expected.map(keyOf), `${tf} seed ${seed} ${dir}: the marks are not the old marks minus the chased ones, alternated`);
         assert.deepEqual(n, expected, `${tf} seed ${seed} ${dir}: a kept mark changed (levels, fill, pending)`);
       }
     }
