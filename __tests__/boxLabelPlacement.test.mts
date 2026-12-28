@@ -18,7 +18,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeEntryAndRr, BOX_TEXT_H as B, BOX_TEXT_PAD, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD_X, type BoxLabel } from '../lib/boxLabelPlacement.ts';
+import { placeEntryAndRr as placeRaw, BOX_TEXT_H as B, BOX_TEXT_PAD, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD_X, type BoxLabel } from '../lib/boxLabelPlacement.ts';
+/* 8977463af (28 Dec): placeEntryAndRr can leave Entry / R:R out (null) only when it is given the entry line's y (7th argument). Every case in this file gives none, so nothing may be left out: the wrapper pins that ("without lineY it behaves as before") and keeps the numbers typed as numbers. The 30 px limit is tested in entryRrLimit1228.test.mts. */
+const placeEntryAndRr = (...a: Parameters<typeof placeRaw>): { entry: number; rr: number } => { const o = placeRaw(...a); assert.ok(a[6] !== undefined || (o.entry !== null && o.rr !== null), 'without the entry line\x27s y nothing may be left out'); return { entry: o.entry as number, rr: o.rr as number }; };
 
 const GLYPH = B;   /* the drawn box of one text (see the header) */
 const glyphTopOfLabel = (l: BoxLabel) => (l.hang ? l.y : l.y - B);
