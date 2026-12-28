@@ -13,13 +13,20 @@ import * as nodeModule from 'node:module';
 const strip = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 const K = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const noComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
-const regs = [...K.matchAll(/\(kc as any\)\.registerOverlay\(\{/g)].map((m) => m.index!);
+/* RE-ANCHORED 28 Dec (#3695, PM): every registration now goes through one local wrapper, `const registerOverlay = (def) => (kc as any).registerOverlay(guardFigures(def))`, so that a figure that throws while it paints cannot stop the chart painting for good. The registrations are the calls `registerOverlay({ ... })` of that wrapper (a call that is not preceded by `.` or a word character); the rule pinned is unchanged. */
+const regs = [...K.matchAll(/(?<![.\w])registerOverlay\(\{/g)].map((m) => m.index!);
 
 test('Y1. no registered overlay callback reads a component ref', () => {
   assert.ok(regs.length >= 12, `CONTROL: found ${regs.length} registerOverlay calls`);
   const end = K.indexOf('// DataLoader', regs[regs.length - 1]); assert.ok(end > regs[regs.length - 1], 'CONTROL: the end of the registration block');
   const block = noComments(K.slice(regs[0], end)); const bad = [...block.matchAll(/\b(chartRef|coinRef|srTagPricesRef)\b/g)].map((m) => m[1]);
   assert.deepEqual(bad, [], 'a registered callback reads a component ref: ' + bad.join(', '));
+});
+
+test('Y1b. every registration goes through the paint guard: no registerOverlay call with its own object that bypasses guardFigures (#3695)', () => {
+  const code = noComments(K);
+  assert.match(code, /const registerOverlay = \(def: Record<string, any>\) => \(kc as any\)\.registerOverlay\(guardFigures\(def\)\);/, 'the wrapper that guards every registration changed or is gone');
+  assert.deepEqual([...code.matchAll(/\(kc as any\)\.registerOverlay\((?!guardFigures\(def\))[^)]{0,40}/g)].map((m) => m[0]), [], 'an overlay is registered without the paint guard');
 });
 
 test('Y2. srTagsOf gives each chart its own tag prices', () => {
