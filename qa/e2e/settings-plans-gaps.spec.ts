@@ -45,9 +45,10 @@ test('S1-S6: Settings > Subscription for the standard, two-week, founding and ol
     try {
       await gotoSignedIn(page, '/settings'); await page.waitForSelector('[data-testid="settings-sub-price"]', { timeout: 40_000 }); await page.waitForTimeout(2_500);
       const price = (await page.locator('[data-testid="settings-sub-price"]').first().innerText()).replace(/\s+/g, ' ').trim();
-      const card = await page.evaluate(() => { const e = document.querySelector('[data-testid="settings-sub-price"]') as HTMLElement; let n: HTMLElement | null = e; for (let i = 0; i < 4 && n?.parentElement; i++) n = n.parentElement; return (n?.innerText ?? '').replace(/\s+/g, ' ').trim(); });
+      /* the subscription card: climb from the price line to the smallest ancestor that also holds the renewal or paid-until line */
+      const card = await page.evaluate(() => { const e = document.querySelector('[data-testid="settings-sub-price"]') as HTMLElement; let n: HTMLElement | null = e; for (let i = 0; i < 6 && n?.parentElement; i++) { if (/(Renews|Paid until) /.test(n.innerText)) break; n = n.parentElement; } return (n?.innerText ?? '').replace(/\s+/g, ' ').replace(/[\w.+-]+@[\w.-]+/g, '(address)').trim(); });
       const sw = page.getByRole('button', { name: /^switch to yearly/i }); const swCount = await sw.count();
-      say(`${name}: price line "${price}"; card: ${card.slice(0, 220)}; Switch to yearly offered: ${swCount > 0}`);
+      say(`${name}: price line "${price}"; card: ${card.slice(0, 260)}; Switch to yearly offered: ${swCount > 0}`);
       if (!want.price.test(price)) bad.push(`${name}: price line "${price}"`);
       if (/\$\s?(49|490|20)(?![\d,.])/.test(card.replace(price, '')) ) bad.push(`${name}: an old price in the card outside the price line`);
       if (plan !== 'fortnightly' && !/Renews\s+\S+/.test(card)) bad.push(`${name}: no renewal line ("Renews <date>") in the card: ${card.slice(0, 160)}`);
