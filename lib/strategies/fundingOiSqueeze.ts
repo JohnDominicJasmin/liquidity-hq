@@ -17,7 +17,7 @@ import { WAIT, type StrategyContext, type StrategyDef, type StrategyResult } fro
  *  Entry  = that close.
  *  Stop   = the swing extreme on the crowded side: the last swing HIGH for a SELL, the last swing LOW for a BUY.
  *  Target = the liquidation cluster beyond the entry in the trade's direction if it is at least one risk distance away; else the first support / resistance level at least one risk distance away; else none (no R:R).
- *  No prediction wording: it says what funding, open interest and the candles did. The live values exist only for NOW, so past candles are never marked and the server fire log does not run this strategy (it has no liquidation estimates). Missing live values answer wait with "needs live data". */
+ *  No prediction wording: it says what funding, open interest and the candles did. The live values exist only for NOW, so past candles are never marked; the signal log runs it going forward, on the newest closed candle only (row 240). The log has no liquidation estimates, so its target falls back to the support / resistance level and can differ from the one on the page. Missing live values answer wait with "needs live data". */
 
 export const MIN_CANDLES = 40;
 const CLUSTER_PCT = 0.015;
@@ -68,6 +68,8 @@ export const FUNDING_OI_SQUEEZE: StrategyDef = {
   needsLive: true,
   minCandles: MIN_CANDLES,
   chips: [],
-  logTfs: [],
+  /* LOGGED GOING FORWARD (row 240, PM 2026-12-28): its funding and open interest exist only as live readings, so no past candle can be replayed; the signal
+     log reads them at each run and logs a signal on the newest closed candle only (app/api/strategies/track/route.ts). */
+  logTfs: ['1h', '4h'],
   detect: detectFundingOiSqueeze,
 };
