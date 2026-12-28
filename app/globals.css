@@ -10806,7 +10806,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-verdict-text { font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--txt); overflow-wrap: break-word; }
   .arena-verdict-text[data-short] { font-size: 0; }
   .arena-verdict-text[data-short]::after { content: attr(data-short); font-size: 13px; line-height: 1.25; }
-  .arena-head > .arena-verdicts { min-height: 54px; }   /* two lines of words, so a wrapped word never changes the height (it was 52, and 53.3 when a cell wrapped) */
+  .arena-head > .arena-verdicts { min-height: max(54px, var(--vrow-h, 54px)); }   /* two lines of words, so a wrapped word never changes the height (it was 52, and 53.3 when a cell wrapped); more when the longest phrases need it (--vrow-h, lib/arenaHeadFit.ts) */
   /* THE PHONE GHOST (components/ArenaHeadFit.tsx): each cell as wide as the longest single word it can say; never shown, never in the layout */
   .arena-vghost-p { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; contain: layout style; }
   .arena-vghost-pc { display: flex; flex-direction: column; width: min-content; }
@@ -10819,6 +10819,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* for one measurement (lib/arenaHeadFit.ts): the ghost laid out exactly like the row below */
   .arena-vghost-p[data-lay="wrap"] { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 4px 6px; }
   .arena-vghost-p[data-lay="wrap"] > .arena-vghost-pc { width: auto; min-height: 44px; }
+  /* and exactly like the one line: the cells share the width the way the row's cells do (.arena-verdict) */
+  .arena-vghost-p[data-lay="line"] { justify-content: space-between; gap: 6px; }
+  .arena-vghost-p[data-lay="line"] > .arena-vghost-pc { flex: 1 1 auto; width: auto; min-width: min-content; min-height: 44px; }
   /* THE FIVE CELLS DO NOT FIT SIDE BY SIDE in this language and width (Russian up to 360 px): two rows of three columns, the cells in the same places whatever they say, so the row never goes back to one line and leaves its second
    * row empty (PM, 2026-12-25: a 70 px strip at 360 px when the row reserved 120 px and the words took one line). The height kept is the ghost's, measured with the longest phrase of every cell in these columns (--vrow-h, --vcols);
    * 120 px only if the fit has not run. Columns as wide as the longest WORD, not the whole phrase (the phrase width made a third row on wide system fonts). */

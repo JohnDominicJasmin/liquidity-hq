@@ -7,6 +7,8 @@ import { useVerdict, type VerdictEntry, type VerdictTone } from '@/lib/arenaVerd
  * `buildVerdictCells` is pure so a test can run it: every state is spelled out and none shows a guess. Loading, not run yet, unavailable, signed out and Pro-only each say so in plain words. The Confluence
  * cell shows its verdict WORDS only (owner, 2026-12-22: a bare "-38" was confusing); the number and its scale stay in the Confluence score panel. */
 type T = (k: LabelKey, v?: Record<string, string | number>) => string;
+/** How the Strategy cell writes the time of its last signal ("Wait, last Buy <time>"): the Arena page and the header's fit (components/ArenaHeadFit.tsx) both use it, so the fit measures the words the cell really says. */
+export const VERDICT_TIME_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 export type VerdictCell = { id: 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy'; label: string; text: string; tone: VerdictTone | 'muted'; target: string; tab?: 'signals'; /** The phone's shorter words (the row's text on a phone). Absent: the text is short already. */ short?: string };
 
 export interface VerdictInputs {

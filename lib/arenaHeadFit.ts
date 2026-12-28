@@ -23,7 +23,21 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
       const psum = pcells.reduce((a, c) => a + c.getBoundingClientRect().width, 0) * (pscale || 1);
       if (rowW > 0 && psum > 0) {
         const need = psum + C.PHONE_GAP * Math.max(0, pcells.length - 1) + 2;
-        if (need <= rowW) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vrow-h'); row.style.removeProperty('--vcols'); return; }
+        if (need <= rowW) {
+          row.removeAttribute('data-vfit'); row.style.removeProperty('--vcols');
+          /* THE ONE LINE'S HEIGHT, MEASURED THE SAME WAY (#1263, 2026-12-29: in English at 320 px the row grew from 54 to 86 px the moment the Strategy cell said "Wait, last Sell <time>", at 360 px and in Korean
+           * at 320 px to 70: the one line kept a fixed two lines of words, and the wait phrase takes three or four once the other four cells have their width). The ghost is laid out for a moment like the one line (the same
+           * width, the cells sharing it the way the row's cells do, every phrase of a cell stacked in one place); its height, never less than the two lines, is what the row keeps, so no phrase makes it taller. */
+          ghostP.style.width = rowW + 'px'; ghostP.setAttribute('data-lay', 'line');
+          const lh0 = ghostP.getBoundingClientRect().height;
+          ghostP.removeAttribute('data-lay'); ghostP.style.removeProperty('width');
+          const lcs = getComputedStyle(row);
+          if (lh0 > 0) {
+            const lh = Math.ceil(lh0 + parseFloat(lcs.paddingTop) + parseFloat(lcs.paddingBottom)) + 'px';
+            if (row.style.getPropertyValue('--vrow-h') !== lh) row.style.setProperty('--vrow-h', lh);
+          } else row.style.removeProperty('--vrow-h');
+          return;
+        }
         if (row.getAttribute('data-vfit') !== 'wrap') row.setAttribute('data-vfit', 'wrap');
         /* THE TWO ROWS' HEIGHT AND COLUMNS, MEASURED (PM, 2026-12-25: "reserve exactly what the row needs"; it was a fixed 120 px, 70 px more than Russian used at 360). The ghost is laid out for a moment exactly like the row
          * in this mode (the same width, two rows of three columns, every phrase of a cell stacked in one place) and put back before anything paints. Its height is what the row needs when every cell says its longest phrase, and
