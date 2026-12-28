@@ -20,9 +20,10 @@ test('Z1. BOX_Z_LEVEL is a z level above the default 0 and large enough to clear
   const others = [...SRC.matchAll(/zLevel:\s*(\d+)/g)].map((x) => Number(x[1])).filter((v) => v !== z);
   assert.ok(others.every((v) => v < z), `another overlay has a zLevel at or above the box's (${JSON.stringify(others)}): it would paint over the box`);
 });
-test('Z2. BOTH creations of the positionBox overlay carry zLevel BOX_Z_LEVEL', () => {
+/* RE-ANCHORED 28 Dec (owner's decision via PM): the Channel breakout strategy is removed (#3700): Draw Structure's own position box (and the effect that created it) went with the strategy, so ONE creation of the positionBox overlay is left, the strategy's box; the layer rule is unchanged. */
+test('Z2. the positionBox overlay is created once (the strategy\'s box) and carries zLevel BOX_Z_LEVEL', () => {
   const creations = LINES.filter((l) => /name: 'positionBox', groupId:/.test(l));
-  assert.equal(creations.length, 2, `CONTROL: expected the strategy box and Draw Structure's box, found ${creations.length} creations`);
+  assert.equal(creations.length, 1, `CONTROL: expected the strategy's box only, found ${creations.length} creations (a second box would need its layer too)`);
   for (const l of creations) assert.match(l, /zLevel: BOX_Z_LEVEL/, `a positionBox creation has no zLevel: ${l.trim().slice(0, 120)}`);
 });
 test('E1. every figure of the positionBox overlay is marked ignoreEvent right before it is returned', () => {
@@ -32,7 +33,4 @@ test('E1. every figure of the positionBox overlay is marked ignoreEvent right be
   const tail = SRC.slice(Math.max(c, r - 900), r);
   assert.match(tail, /out\.forEach\(\(f\) => \{ f\.ignoreEvent = true; \}\);\s*$/, 'the figures are not all marked ignoreEvent right before `return out;`');
 });
-test('R1. Draw Structure draws the strategy\'s channel rails only when the picked strategy does not already draw them', () => {
-  assert.match(SRC, /const strategyDrawsRails = !!strategyOverlay\?\.lines\.some\(l => l\.labelKey === 'STRAT_OV_CHANNEL_TOP'\);/, 'the "the strategy already draws the rails" test changed or went');
-  assert.match(SRC, /for \(const l of strategyDrawsRails \? \[\] : res\.overlay\?\.lines \?\? \[\]\) \{/, 'Draw Structure draws the rails even when the strategy already did');
-});
+/* R1 (Draw Structure skipped the strategy's channel rails when the picked strategy drew them) went with the strategy: there are no strategy rails any more. */
