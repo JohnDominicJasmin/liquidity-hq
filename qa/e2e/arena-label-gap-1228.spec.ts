@@ -1,7 +1,7 @@
 /* THE LINE NAMES GIVE WAY TO "WRONG IF", ENTRY AND TARGET (PM, 28 Dec; Dev's fix in the new-rules PR): with the new EMA 20/50/100/200 rule the stack has a signal much more often, and its price labels ("Wrong if", and for the cross Entry / Stop / Target) land next to the line names (EMA 20, 50, 100, 200). Hand-made candles (qa/fixtures/arenaRulesCases1228.ts) put a level within a few pixels of a line name; the page is opened with them (recorded stand-in, no network), the strategy picked, and the texts the chart REALLY drew (window.__lhqTexts, qa/e2e/_labelOverlap.ts) must not hide each other, at 1280 and 390, Buy and Sell.
  * Cases (each also mirrored): the pull-back whose stop is the EMA 50 (the "Wrong if" sits ON the EMA 50 line), the break just beyond the slowest line (the call's price next to that line's name), the pull-back turning close to the EMA 20, and the cross signalled at once (Entry next to the EMA 50 name). A CONTROL asserts the labels are on the chart at all (a page that draws neither the names nor the price labels proves nothing). Dispatch-only, local build, Pro fixture, no AI. Prints one line per case without strategy names. */
 import { test, expect } from '@playwright/test';
-import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, setLayer, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { overlapProblems, isTag, type Drawn } from './_labelOverlap';
@@ -17,7 +17,9 @@ const ALL = buyCases().filter((c) => WANTED.includes(c.id)).flatMap((c) => [c, m
 const STRAT: Record<string, string> = { ema_stack: 'ema_stack', ema_cross: 'ema_cross' };
 const LABEL = /^(EMA\s?\d+|Wrong if.*|Entry.*|Stop.*|Target.*|Golden.*|Death.*)$/i;
 
-for (const vw of [1280, 390]) for (const c of ALL) test(`label gap ${c.id} at ${vw}`, async ({ browser }) => {
+/* each case with the layers as they are, and one variant (the break, Buy and Sell) with the S/R layer switched OFF (PM, 28 Dec: if the S/R tag step is what moves the price label a second time, that variant is green already) */
+const RUNS = [...ALL.map((c) => ({ c, srOff: false })), ...ALL.filter((c) => c.id.startsWith('1a-signal')).map((c) => ({ c, srOff: true }))];
+for (const vw of [1280, 390]) for (const { c, srOff } of RUNS) test(`label gap ${c.id}${srOff ? ' (S/R layer off)' : ''} at ${vw}`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: vw, height: vw < 500 ? 844 : 900 }, theme: 'dark', context: vw < 500 ? { hasTouch: true, isMobile: true } : undefined });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
   await ctx.addInitScript(textRecorderInit);   /* the matrix's drawn-text recorder, before the page loads */
@@ -37,14 +39,17 @@ for (const vw of [1280, 390]) for (const c of ALL) test(`label gap ${c.id} at ${
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(9000);
     const id = STRAT[c.rule]; if (!(await enabledStrategyIds(page)).includes(id)) throw new Error('the strategy is not offered');
     await pickStrategy(page, id); await page.waitForTimeout(6000);
+    if (srOff) { const where = await setLayer(page, 'sr', false); if (where === 'disabled') throw new Error('CONTROL: the S/R layer cannot be switched off for this account'); await page.waitForTimeout(3000); }
     const vh = vw < 500 ? 844 : 900;
     await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, unknown> }).__lhqTexts; m?.clear(); }); await page.setViewportSize({ width: vw, height: vh + 1 }); await page.waitForTimeout(500); await page.setViewportSize({ width: vw, height: vh }); await page.waitForTimeout(1200);
     const rec = await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, Drawn> }).__lhqTexts; return m ? [...m.values()] : []; });
     const items = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text));
     const names = items.filter((d) => /^EMA\s?\d+$/i.test(d.text.trim())).length; const prices = items.filter((d) => /^(Wrong if|Entry|Stop|Target)/i.test(d.text.trim())).length;
     const probs = overlapProblems(items);
+    /* the drawn boxes (left, top, width, height) of the line names, "Wrong if", Entry / Stop / Target and every S/R or liquidation tag */
+    const boxes = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text) || /^Realized /.test(d.text.trim())).map((d) => `${d.text.trim().slice(0, 22)}@${Math.round(d.x0)},${Math.round(d.y0)},${Math.round(d.x1 - d.x0)}x${Math.round(d.y1 - d.y0)}`);
     const verdict = await page.locator('[data-testid="strategy-call-verdict"]').first().getAttribute('data-verdict').catch(() => null); const boxText = ((await page.locator('[data-testid="strategy-call-box"]').first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').slice(0, 140);
-    console.log(`[LABELGAP] ${c.id} ${vw}: line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}; the page says ${verdict}: ${boxText}`);
+    console.log(`[LABELGAP] ${c.id}${srOff ? ' srOff' : ''} ${vw}: boxes ${boxes.join(' | ')}; line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}; the page says ${verdict}: ${boxText}`);
     expect(names, 'CONTROL: the EMA line names are not on the chart').toBeGreaterThan(0); expect(prices, 'CONTROL: the strategy draws no price label').toBeGreaterThan(0);
     expect(probs, 'drawn texts hide each other').toEqual([]);
     void P0;
