@@ -8,14 +8,14 @@ import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, fundingPerEight, ne
 import { candlesWanted } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
 import { strategyUnavailable } from './strategies/availability.ts';
-import { ALTERNATE_LOOKBACK, shownResult } from './strategyAlternate.ts';
+import { ALTERNATE_LOOKBACK, sharedRawCache, shownResult } from './strategyAlternate.ts';
 import type { StrategyDef } from './strategies/types.ts';
 import type { OHLCV } from './strategyCore.ts';
 
 /** The strategies among `defs` whose newest signal repeats the last shown direction (lib/strategyAlternate.ts): each read on its own window, then walked
  *  back. Only a strategy that HAS a signal on the newest candle walks, so a quiet read costs one detector call per strategy. */
 /* ONE WALK PER STRATEGY, COIN, TIMEFRAME AND CLOSED CANDLE, SHARED (security review of #3684): the answer cannot change until a new candle closes, so it is
-   kept in the process and every request on that candle, including the concurrent ones and any sent before the usage gate answers, shares the one walk.
+   kept in the process and every request on that candle, including the concurrent ones, shares the one walk.
    The walk has a total time limit; past it the signal is treated as shown (the bounded fallback). */
 const REPEAT_CACHE_MAX = 600;
 /** One deadline per AI read for its waits together (security review of #3684): past it the read stops waiting and treats the signal as shown. */
@@ -76,7 +76,7 @@ async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): P
       const key = `${def.id}|${inp.coin}|${inp.tf}|${candles[k].time}|${sig.dir}:${sig.ts}`;
       if (Date.now() > deadline) break;   // past this read's deadline: no further walk is started for it
       const repeated = await repeatedOnce(key, deadline, async budgetEnd => {
-        const r = await shownResult(def, candles, sig, { window: wanted, ctxAt, isCancelled: () => Date.now() > budgetEnd() });
+        const r = await shownResult(def, candles, sig, { window: wanted, ctxAt, cache: sharedRawCache(def.id, inp.coin, inp.tf), isCancelled: () => Date.now() > budgetEnd() });
         return { repeated: !r.shown, final: !r.cancelled };
       });
       if (repeated) out.add(def.id);

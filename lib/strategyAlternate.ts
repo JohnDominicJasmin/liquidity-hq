@@ -180,3 +180,18 @@ export function alternateMarks<T extends RawSignal>(marks: readonly T[], indexOf
 export function repeatedAsWait(r: StrategyResult): StrategyResult {
   return { ...WAIT, params: { ...r.params, repeat: true }, overlay: waitOverlay(r.overlay) };
 }
+
+/* THE WALK'S PROGRESS IS KEPT ON THE SERVER (PM, 2026-12-28): an earlier cut-off's answer never changes, so the answers per strategy, coin and timeframe are
+   kept across requests and runs (the AI read and the fire log share them). A walk that ran out of time goes on from there next time instead of starting
+   again. Bounded: at most SHARED_SERIES series, least recently used, each holding its newest SHARED_PER_SERIES answers. */
+const SHARED_SERIES = 300, SHARED_PER_SERIES = 3000;
+const sharedRaw = new Map<string, Map<number, RawSignal | null>>();
+/** The kept answers for one strategy, coin and timeframe (server side). */
+export function sharedRawCache(strategyId: string, coin: string, tf: string): Map<number, RawSignal | null> {
+  const key = `${strategyId}|${coin}|${tf}`;
+  let m = sharedRaw.get(key);
+  if (m) { sharedRaw.delete(key); sharedRaw.set(key, m); }
+  else { m = new Map(); sharedRaw.set(key, m); if (sharedRaw.size > SHARED_SERIES) { const oldest = sharedRaw.keys().next().value; if (oldest !== undefined) sharedRaw.delete(oldest); } }
+  if (m.size > SHARED_PER_SERIES) { const drop = [...m.keys()].sort((a, b) => a - b).slice(0, m.size - SHARED_PER_SERIES); for (const t of drop) m.delete(t); }
+  return m;
+}
