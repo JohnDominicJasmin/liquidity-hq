@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Arena strategy texts for the new rules of EMA 20/50/100/200, the golden / death cross and CVD absorption, and for the alternating Buy / Sell rule
+-- Arena strategy texts for the new rules of EMA 20/50/100/200, the golden / death cross, and for the alternating Buy / Sell rule
 -- (the repeated-direction wait and the "Last signal" line; owner's yes 2026-12-28).
 -- en, ko, ru, zh (no Arabic rows, PM's build order); upserts only. md5 of each value:
 --   STRAT_EMASTACK_DESC en 7842da1c1672d9d53c190b2bbdd9f609
@@ -42,10 +42,6 @@
 --   STRAT_CROSS_SELL_PULLBACK ko e1670b7d0f00895eefe5ae74cd4c4cd4
 --   STRAT_CROSS_SELL_PULLBACK ru a140553430aad500152a25aaff588c8d
 --   STRAT_CROSS_SELL_PULLBACK zh f4716346e9aaf7e1b03855435687ff11
---   STRAT_CVD_DESC en 2800e8ab6cae4120da41e966cc7468ee
---   STRAT_CVD_DESC ko 4b71ece0de7c0fd8d7b8d0b354abc4d4
---   STRAT_CVD_DESC ru 1117a5d71a926167515fb86212dc8b3a
---   STRAT_CVD_DESC zh 257b7d78deffa3f63195010ca789594c
 --   STRAT_WAIT_REPEAT en c9a4d3bbd0ca47f1c1a19521f7233ec9
 --   STRAT_WAIT_REPEAT ko 53c4e263848750eac810e268eb1494c3
 --   STRAT_WAIT_REPEAT ru d41eab183f5e598bdb72bf66da499e22
@@ -109,10 +105,6 @@ insert into lhq_labels (key, locale, value) values
   ('STRAT_CROSS_SELL_PULLBACK','ko','50 EMA가 200 아래로 교차한 뒤, 20 EMA까지 되돌림 후 그 아래({ema20})에서 다시 마감.'),
   ('STRAT_CROSS_SELL_PULLBACK','ru','После пересечения EMA 50 ниже 200 откат к EMA 20 закрылся снова ниже неё ({ema20}).'),
   ('STRAT_CROSS_SELL_PULLBACK','zh','50 EMA 下穿 200 后，回调至 20 EMA 并重新收于其下方（{ema20}）。'),
-  ('STRAT_CVD_DESC','en','One-sided taker flow that price held against, then within 3 candles a close past the previous candle''s range.'),
-  ('STRAT_CVD_DESC','ko','가격이 버텨낸 한쪽 방향의 테이커 흐름, 이후 3개 캔들 안에 직전 캔들 범위를 넘어선 종가.'),
-  ('STRAT_CVD_DESC','ru','Односторонний поток тейкеров, который цена выдержала, затем в течение 3 свечей закрытие за диапазоном прошлой свечи.'),
-  ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。'),
   ('STRAT_WAIT_REPEAT','en','Same direction as the last signal, so it is not shown again.'),
   ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향이라 다시 표시하지 않음.'),
   ('STRAT_WAIT_REPEAT','ru','То же направление, что и у последнего сигнала, поэтому он не показан снова.'),
@@ -177,10 +169,6 @@ insert into lhq_dev_labels (key, locale, value) values
   ('STRAT_CROSS_SELL_PULLBACK','ko','50 EMA가 200 아래로 교차한 뒤, 20 EMA까지 되돌림 후 그 아래({ema20})에서 다시 마감.'),
   ('STRAT_CROSS_SELL_PULLBACK','ru','После пересечения EMA 50 ниже 200 откат к EMA 20 закрылся снова ниже неё ({ema20}).'),
   ('STRAT_CROSS_SELL_PULLBACK','zh','50 EMA 下穿 200 后，回调至 20 EMA 并重新收于其下方（{ema20}）。'),
-  ('STRAT_CVD_DESC','en','One-sided taker flow that price held against, then within 3 candles a close past the previous candle''s range.'),
-  ('STRAT_CVD_DESC','ko','가격이 버텨낸 한쪽 방향의 테이커 흐름, 이후 3개 캔들 안에 직전 캔들 범위를 넘어선 종가.'),
-  ('STRAT_CVD_DESC','ru','Односторонний поток тейкеров, который цена выдержала, затем в течение 3 свечей закрытие за диапазоном прошлой свечи.'),
-  ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。'),
   ('STRAT_WAIT_REPEAT','en','Same direction as the last signal, so it is not shown again.'),
   ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향이라 다시 표시하지 않음.'),
   ('STRAT_WAIT_REPEAT','ru','То же направление, что и у последнего сигнала, поэтому он не показан снова.'),
