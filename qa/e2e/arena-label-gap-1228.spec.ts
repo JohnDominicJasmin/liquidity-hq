@@ -50,6 +50,7 @@ for (const vw of [1280, 390]) for (const { c, srOff } of RUNS) test(`label gap $
     const boxes = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text) || /^Realized /.test(d.text.trim())).map((d) => `${d.text.trim().slice(0, 22)}@${Math.round(d.x0)},${Math.round(d.y0)},${Math.round(d.x1 - d.x0)}x${Math.round(d.y1 - d.y0)}`);
     const verdict = await page.locator('[data-testid="strategy-call-verdict"]').first().getAttribute('data-verdict').catch(() => null); const boxText = ((await page.locator('[data-testid="strategy-call-box"]').first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').slice(0, 140);
     console.log(`[LABELGAP] ${c.id}${srOff ? ' srOff' : ''} ${vw}: boxes ${boxes.join(' | ')}; line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}; the page says ${verdict}: ${boxText}`);
+    await test.info().attach(`chart-${c.id}${srOff ? '-sroff' : ''}-${vw}`, { body: await page.screenshot(), contentType: 'image/png' });   /* the picture: below 460 px of chart width the box writes only the letters E, S and T (single letters are not in the text record) */
     expect(names, 'CONTROL: the EMA line names are not on the chart').toBeGreaterThan(0); expect(prices, 'CONTROL: the strategy draws no price label').toBeGreaterThan(0);
     expect(probs, 'drawn texts hide each other').toEqual([]);
     void P0;
