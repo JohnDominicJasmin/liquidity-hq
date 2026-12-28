@@ -125,7 +125,9 @@ export function cvdSignals(c: readonly C[], off: Off = []): CvdSig[] {
       /* the trigger candle k closes beyond the previous candle's extreme and is the FIRST such candle after a window that ended 1 to 3 candles before it */
       const prevExt = d > 0 ? c[k - 1]?.high : c[k - 1]?.low; if (prevExt == null || !(d * (c[k].close - prevExt) > 0)) continue;
       let found: CvdSig | null = null;
-      for (let gap = 0; gap < (on('triggerWindow') ? L.TRIGGER_CANDLES : L.TRIGGER_CANDLES + 1) && !found; gap++) {
+      /* several windows can qualify for one trigger (a window shifted by one candle still has a large sum); the rule does not say which: the app takes the EARLIEST window that arms (PM asked 28 Dec), so the gaps are walked from the largest down */
+      const gaps = Array.from({ length: on('triggerWindow') ? L.TRIGGER_CANDLES : L.TRIGGER_CANDLES + 1 }, (_, g) => g).reverse();
+      for (const gap of gaps) { if (found) break;
         const end = k - 1 - gap; if (end - HISTORY - WIN + 1 < 0 || end - WIN - PRIOR + 1 < 0) continue;
         /* first one only: no candle between the window's end and k closed beyond its previous candle's extreme in this direction */
         let firstOnly = true; for (let m = end + 1; m < k; m++) { const pe = d > 0 ? c[m - 1].high : c[m - 1].low; if (d * (c[m].close - pe) > 0) { firstOnly = false; break; } }

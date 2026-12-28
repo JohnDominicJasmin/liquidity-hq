@@ -186,13 +186,15 @@ function oracleSignals(c: OHLCV[]): Sig[] {
 }
 
 test('S1. detectEMASignals (DEFAULT mode) gives exactly the oracle\'s signals on 40 random series: same candles, direction, stop and target', () => {
-  let total = 0, skipped = 0;
+  let total = 0, skipped = 0, repeatsHidden = 0;
   for (let s = 1; s <= 40; s++) {
     const c = candles(300, 1000 + s);
     const { signalLongs, signalShorts } = detectEMASignals(c, '1h', DEFAULT_FILTER_PARAMS);
     const got = [...signalLongs, ...signalShorts].sort((a, b) => a.armIndex - b.armIndex || a.index - b.index);
     const given = oracleSignals(c).sort((a, b) => a.armIndex - b.armIndex || a.index - b.index);
-    const want = given.filter((s) => !s.chased); skipped += given.length - want.length;
+    /* BUY AND SELL ALTERNATE ON THE RIBBON TOO (owner's order 2026-12-28, the strategies' 500-candle rule; PM's list A): among the signals that are given (the chased ones are hidden and the rest stand), one whose PREVIOUS given signal, within 500 candles, has the same direction is not shown. Written here from those words: the previous one is the previous drawn signal, shown or not, so a chain of three in one direction shows only the first. It can only happen when a chased signal was hidden between two of one direction. */
+    const drawn = given.filter((s) => !s.chased).sort((a, b) => a.index - b.index);
+    const want = drawn.filter((s, j) => !(j > 0 && drawn[j - 1].dir === s.dir && s.index - drawn[j - 1].index <= 500)); skipped += given.length - want.length; repeatsHidden += drawn.length - want.length;
     assert.equal(got.length, want.length, `seed ${1000 + s}: ${got.length} signals, the rule gives ${want.length}`);
     want.forEach((w, j) => {
       const g = got[j];
@@ -204,6 +206,7 @@ test('S1. detectEMASignals (DEFAULT mode) gives exactly the oracle\'s signals on
     total += got.length;
   }
   assert.ok(total >= 40, `only ${total} signals drawn over 40 series: the generator no longer exercises the rule`);
+  assert.ok(repeatsHidden >= 1, `CONTROL: no repeated direction was hidden over 40 series (${total} drawn): the alternation of the ribbon is not exercised`);
   assert.ok(skipped >= 3, `CONTROL: only ${skipped} chased signals (${total} drawn) over 40 series: the skip rule is not exercised`);
 });
 
