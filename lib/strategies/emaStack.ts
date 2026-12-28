@@ -1,37 +1,65 @@
-import { emaArr, type OHLCV } from '../strategyCore.ts';
-import type { LabelKey } from '../labelKeys.ts';
+import { emaArr, atrArr, type OHLCV } from '../strategyCore.ts';
 import { WAIT, type StrategyContext, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 
-/* EMA 20 / 50 / 100 / 200 STACK, SIGNALLED ON ITS FORMATION (owner-requested 2026-11-14 as a pullback strategy; PM, 2026-11-19: the pullback signal and a stack that re-armed on every wobble fired on 15-20% of candles at 1h / 2h / 4h in a
- * real-data audit, too noisy to trade). Deterministic rules, closed candles only.
- *
- *  A BULLISH STACK is EMA20 > EMA50 > EMA100 > EMA200 in that order; a BEARISH STACK is the reverse.
- *  FORMATION (the only signal): the closed candle where the full stack forms, with the close on the right side of the 20 (above it for a bullish stack, below it for a bearish one), and only if the stack had been OUT of that order for
- *    at least MIN_UNSTACKED = 10 candles before it. A stack that breaks for a candle or two and re-forms is the same stack and is not a new signal. BUY for a bullish stack, SELL for a bearish one.
- *  The signal is stamped on the formation candle and stays current for FRESH_BARS candles after it while the stack still holds. Needs enough history for a settled EMA200 (MIN_CANDLES).
- *  DETAILS THE RULE HIDES: the four EMAs are SMA-SEEDED (each starts at the plain average of its first `period` closes, lib/strategyCore.ts emaArr), unlike the cross strategy's first-close seed. "Formation" means the FIRST candle of the
- *    current unbroken run of 'stack in order with the close on the trend side of the 20'.
- *  Measured on 30 days of BTC / ETH / SOL (the audit script): signals per cell 15m 302/377/380 -> 33/35/29 (before the change this also signalled the pullbacks), 1h 108/104/109 -> 7/5/3, 4h 14/19/18 -> 1/1/0. The 10-candle gap is what
- *    cuts it: with no gap the same formation rule gave 137/169/175 at 15m; gaps of 1, 3 and 10 candles give about the same counts, so the stack re-arming is the order breaking and re-forming, not a long absence.
+/* EMA 20 / 50 / 100 / 200 (owner's yes, 2026-12-28, PM's build order). Two ways to signal, closed candles only; a Sell mirrors a Buy. ATR = ATR(14).
+ *  PULLBACK (checked first): the trend is EMA 20 above EMA 50 with the close above EMA 100 and EMA 200. It is ARMED once the trend has held 5+ candles in a
+ *    row and a close is at least 1 ATR above the EMA 20. A TOUCH is an armed candle whose low reaches the EMA 20. Within 6 candles of the touch, a close
+ *    above the EMA 20 and above the previous candle's high, with the trend still true, is the signal, if it is at most 2 ATR above the EMA 20. The EMA 20
+ *    crossing back under the EMA 50 resets it; after such a close (shown or too far) or 6 candles without one, it must arm again.
+ *    Stop: the lowest low since the touch, or the EMA 50 if that is lower.
+ *  BREAK: the first close above all four EMAs after 10 candles in a row that did not close above all four, with the EMA 20 higher than 3 candles before
+ *    and the close at most 1 ATR above the highest of the four. Stop: the lowest low of the last 6 candles.
+ *  The signal is on the last closed candle. The four EMAs are SMA-seeded (lib/strategyCore.ts emaArr) on the reader's 1,000 candles.
  *  Signals, not predictions: this says how price sits against the averages, not where it goes next. */
-
-export const FRESH_BARS = 3;
-/* THE SAME WINDOW AS THE GOLDEN / DEATH CROSS (PM, 25 Dec 2026): the EMA 200 is seeded at its start, and on the default 300 candles that seed still
-   weighed about 37% after 99 more candles: PM measured the EMA 200 up to 11.9% off (PEPE 1d) and 128 of 309 stack signals on another candle or
-   another side than with 999 candles; the drawn EMA 200 line was wrong too. After 600 candles (3 x its length) the seed has faded, so a shorter
-   view says it needs more candles (the existing line), and the reader asks for 1000. */
 export const MIN_CANDLES = 601;
 export const CANDLE_LIMIT = 1000;
-export const MIN_UNSTACKED = 10;   // candles the stack must have been out of order before its formation candle
 const EMA_BARS = 120; // how many of the latest bars each drawn EMA line covers
+/* The OLD rule's two numbers, no longer read by the rule. Kept exported only so __tests__/strategy3EmaStack.test.mts (QA's, pinning the old rule) still
+   compiles until QA replaces it; remove both with that test. */
+export const FRESH_BARS = 3;
+export const MIN_UNSTACKED = 10;
+const SCAN_FROM = 600, LEAD_IN = 30, HOLD = 5, TOUCH_WAIT = 6, QUIET = 10;
 
-type Side = 'long' | 'short';
+type Dir = 1 | -1;
 
-function orderSide(e20: number, e50: number, e100: number, e200: number): Side | null {
-  if (![e20, e50, e100, e200].every(Number.isFinite)) return null;
-  if (e20 > e50 && e50 > e100 && e100 > e200) return 'long';
-  if (e20 < e50 && e50 < e100 && e100 < e200) return 'short';
-  return null;
+/** The pullback signal on the last candle for direction d, with its stop; null when none. */
+function pullbackAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: number[], e100: number[], e200: number[], a: number[], d: Dir): { stop: number } | null {
+  const n = c.length;
+  let held = 0, armed = false, touch = -1, hit: { stop: number } | null = null;
+  for (let i = SCAN_FROM - LEAD_IN; i < n; i++) {
+    const C = d * cl[i], E20 = d * e20[i], E50 = d * e50[i];
+    const L = d === 1 ? c[i].low : -c[i].high;
+    const trend = E20 > E50 && C > d * e100[i] && C > d * e200[i];
+    held = trend ? held + 1 : 0;
+    if (i < SCAN_FROM) continue;
+    if (!(E20 > E50)) { armed = false; touch = -1; continue; }
+    if (touch < 0) { if (armed && L <= E20) touch = i; else if (held >= HOLD && C >= E20 + a[i]) armed = true; }
+    if (touch >= 0) {
+      if (i - touch > TOUCH_WAIT) { touch = -1; armed = false; continue; }
+      const pH = d === 1 ? c[i - 1].high : -c[i - 1].low;
+      if (trend && C > E20 && C > pH) {
+        if (i === n - 1 && C - E20 <= 2 * a[i]) {
+          let ext = Infinity;
+          for (let j = touch; j <= i; j++) ext = Math.min(ext, d === 1 ? c[j].low : -c[j].high);
+          hit = { stop: d * Math.min(ext, E50) };
+        }
+        touch = -1; armed = false;
+      }
+    }
+  }
+  return hit;
+}
+
+/** The break signal on the last candle for direction d, with its stop; null when none. */
+function breakAt(c: readonly OHLCV[], cl: number[], E: number[][], a: number[], d: Dir): { stop: number } | null {
+  const n = c.length, k = n - 1;
+  const out = (i: number) => E.every(e => d * cl[i] > d * e[i]);
+  if (!out(k) || !(d * E[0][k] > d * E[0][k - 3])) return null;
+  for (let i = k - QUIET; i < k; i++) if (out(i)) return null;
+  if (d * cl[k] - Math.max(...E.map(e => d * e[k])) > a[k]) return null;
+  let ext = Infinity;
+  for (let j = k - 5; j <= k; j++) ext = Math.min(ext, d === 1 ? c[j].low : -c[j].high);
+  return { stop: d * ext };
 }
 
 export function detectEmaStack(candles: readonly OHLCV[], _ctx: StrategyContext): StrategyResult {
@@ -39,39 +67,45 @@ export function detectEmaStack(candles: readonly OHLCV[], _ctx: StrategyContext)
   if (n < MIN_CANDLES) return WAIT;
   const closes = candles.map(c => c.close);
   const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), e200 = emaArr(closes, 200);
-  const order = (i: number) => orderSide(e20[i], e50[i], e100[i], e200[i]);
-  /* The four EMAs themselves (the last EMA_BARS of each), labelled at their right end, whatever the verdict: they are what this strategy reads. */
-  /* ALL FOUR ARE DRAWN, whatever the chart's own EMA ribbon layer is set to (owner, 2026-12-10: picking a strategy must draw everything it reads; it used to draw only the 100 and leave 20, 50 and 200 as
-     labels, to avoid doubling the ribbon, #2372). The ribbon stays a manual extra. */
+  const a = atrArr(candles as OHLCV[], 14);
+  /* The four EMAs themselves (the last EMA_BARS of each), labelled at their right end, whatever the verdict: they are what this strategy reads (owner, 2026-12-10). */
   const emaLine = (arr: number[], period: number): StrategyOverlay['lines'][number] => ({
-    points: candles.slice(-EMA_BARS).map((c, k, a) => ({ ts: c.time, price: arr[n - a.length + k] })).filter(p => Number.isFinite(p.price)),
+    points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
     role: 'ref', labelKey: 'STRAT_OV_EMA', labelParams: { n: String(period) },
   });
   const lines = [emaLine(e20, 20), emaLine(e50, 50), emaLine(e100, 100), emaLine(e200, 200)];
-  const now = order(n - 1);
-  if (!now) return { ...WAIT, overlay: { levels: [], zones: [], lines, marker: null } };
-  const up = now === 'long';
-  const params = (i: number, pullback: boolean, tag: number, inv: number) => ({ pullback, tag, ema20: e20[i], ema50: e50[i], ema100: e100[i], ema200: e200[i], inv });
-  const result = (i: number, pullback: boolean, tag: number, inv: number): StrategyResult => ({
-    verdict: up ? 'buy' : 'sell', signalTimestamp: candles[i].time, signalDir: now, params: params(n - 1, pullback, tag, inv),
-    overlay: { levels: [{ price: inv, role: 'invalid', fromTs: candles[i].time, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines, marker: { ts: candles[i].time, dir: now } },
-  });
-
-  // FRESH FORMATION: the first candle of the current unbroken stack-with-close-on-the-right-side run.
-  const holds = (i: number) => order(i) === now && (up ? closes[i] > e20[i] : closes[i] < e20[i]);
-  if (holds(n - 1)) {
-    let first = n - 1;
-    while (first - 1 >= 0 && holds(first - 1)) first--;
-    /* A ONE-CANDLE WOBBLE DOES NOT RE-ARM IT (PM, 2026-11-19; a real-data audit found 15-20% of candles signalling at 1h / 2h / 4h): the stack must have been OUT of this order for at least MIN_UNSTACKED candles before
-       the formation candle. A stack that breaks for a candle or two and re-forms is the same stack. */
-    const quietFrom = first - MIN_UNSTACKED;
-    if (quietFrom >= 0) {
-      let quiet = true;
-      for (let q = quietFrom; q < first; q++) if (order(q) === now) { quiet = false; break; }
-      if (quiet && first >= n - FRESH_BARS) return result(first, false, 0, e50[n - 1]);
-    }
+  const k = n - 1;
+  /* PM's reference (quiet/pic-alt.mts): the pullback rule first, then the break; of the two directions the later one checked (Sell) stands if both fire. */
+  let found: { d: Dir; stop: number; pullback: boolean } | null = null;
+  for (const d of [1, -1] as const) { const p = pullbackAt(candles, closes, e20, e50, e100, e200, a, d); if (p) found = { d, stop: p.stop, pullback: true }; }
+  if (!found) for (const d of [1, -1] as const) { const b = breakAt(candles, closes, [e20, e50, e100, e200], a, d); if (b) found = { d, stop: b.stop, pullback: false }; }
+  if (!found || !Number.isFinite(found.stop)) {
+    /* THE WAIT SAYS WHICH IS TRUE NOW (PM 2026-12-28: "EMAs mixed, or the stack formed too long ago" while the four lines stood in clean bearish order):
+       the four in bullish order (20 > 50 > 100 > 200) or bearish order (the reverse) on the last candle, and the candle that order began on, read back
+       while it holds; otherwise mixed. An order that began before the four EMAs exist on these candles gives no time (the plain wait text). Text only:
+       the call is not touched. */
+    /* order: 1 = bullish (20 > 50 > 100 > 200), -1 = bearish (the reverse), 0 = mixed (params hold numbers and booleans only) */
+    const ord = (i: number): 1 | -1 | 0 => {
+      const v = [e20[i], e50[i], e100[i], e200[i]];
+      if (!v.every(Number.isFinite)) return 0;
+      return v[0] > v[1] && v[1] > v[2] && v[2] > v[3] ? 1 : v[0] < v[1] && v[1] < v[2] && v[2] < v[3] ? -1 : 0;
+    };
+    const order = ord(k);
+    /* the first candle on which all four EMAs exist: a run that reaches it began at an unknown moment, so it gets no time (QA, 28 Dec) */
+    let first = 0;
+    while (first < n && ![e20[first], e50[first], e100[first], e200[first]].every(Number.isFinite)) first++;
+    let j = k;
+    if (order !== 0) while (j > first && ord(j - 1) === order) j--;
+    const orderSince = order !== 0 && j > first ? candles[j].time : null;
+    return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
-  return { ...WAIT, overlay: { levels: [], zones: [], lines, marker: null } };
+  const dir = found.d === 1 ? 'long' : 'short';
+  const ts = candles[k].time;
+  return {
+    verdict: found.d === 1 ? 'buy' : 'sell', signalTimestamp: ts, signalDir: dir,
+    params: { pullback: found.pullback, tag: 20, ema20: e20[k], ema50: e50[k], ema100: e100[k], ema200: e200[k], stop: found.stop, inv: found.stop },
+    overlay: { levels: [{ price: found.stop, role: 'invalid', fromTs: ts, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines, marker: { ts, dir } },
+  };
 }
 
 export const EMA_STACK: StrategyDef = {
@@ -81,6 +115,14 @@ export const EMA_STACK: StrategyDef = {
   reasonBuyKey: 'STRAT_EMASTACK_BUY',
   reasonSellKey: 'STRAT_EMASTACK_SELL',
   reasonWaitKey: 'STRAT_EMASTACK_WAIT',
+  reasonKeyFor: (r, lastDir) => (r.params.pullback === true ? (r.verdict === 'buy' ? 'STRAT_EMASTACK_BUY_PULLBACK' : r.verdict === 'sell' ? 'STRAT_EMASTACK_SELL_PULLBACK' : null)
+    /* THE WAIT SAYS WHAT IS TRUE BESIDE THE LAST SIGNAL (PM 2026-12-28), with no time of its own (the last-signal line carries the one time): the order
+       still matching the last signal says "still"; an order against it, or with none, names what the next signal needs. */
+    : r.verdict === 'wait' ? (r.params.order === 0 ? 'STRAT_EMASTACK_WAIT_MIXED'
+      : r.params.order === -1 ? (lastDir === 'short' ? 'STRAT_EMASTACK_STILL_BEAR' : 'STRAT_EMASTACK_WAIT_BEAR')
+      : r.params.order === 1 ? (lastDir === 'long' ? 'STRAT_EMASTACK_STILL_BULL' : 'STRAT_EMASTACK_WAIT_BULL')
+      : null)
+    : null),
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
   chips: [],

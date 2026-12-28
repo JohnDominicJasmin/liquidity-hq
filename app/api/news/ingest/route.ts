@@ -1,3 +1,4 @@
+import { CRYPTO_WEEK_DAYS } from '@/lib/newsCryptoWeek';
 import { NextResponse } from 'next/server';
 import { judgeTs, notableOf, MAX_AGE_SEC, MAX_FUTURE_SEC, type TsVerdict } from '@/lib/newsTs';
 import { checkCronAuth } from '@/lib/cronAuth';
@@ -228,11 +229,21 @@ export async function POST(req: Request) {
 
     // Rows older than the client's display window are unreachable - prune so
     // the table stays a rolling buffer rather than growing forever.
+    /* CRYPTO STORIES ARE KEPT 7 DAYS (row 242, PM 2026-12-28): the AI read takes a coin's own headlines from the last week (lib/newsCryptoWeek.ts).
+       Every other story keeps the 12 hours it had. Every customer-facing reader has its own time window (the 6-hour list), so none shows a week-old story.
+       A row with no category is pruned as before (`cat.is.null`). */
     const { error: pruneErr } = await sb
       .from(T.news)
       .delete()
+      .or('cat.is.null,cat.neq.crypto')
       .lt('published_at', new Date((cutoff - MAX_AGE_SEC) * 1000).toISOString());
+    const { error: pruneCryptoErr } = await sb
+      .from(T.news)
+      .delete()
+      .eq('cat', 'crypto')
+      .lt('published_at', new Date((nowSec - CRYPTO_WEEK_DAYS * 86_400) * 1000).toISOString());
     if (pruneErr) console.warn(`[news/ingest] prune failed: ${pruneErr.message}`);   // N3: the table only grows until a later run succeeds; reported, never silent
+    if (pruneCryptoErr) console.warn(`[news/ingest] crypto prune failed: ${pruneCryptoErr.message}`);
 
     /* ALREADY-STORED FUTURE ROWS ARE COUNTED AND REPORTED, NEVER DELETED, AND THAT IS DELIBERATE.
 
@@ -265,7 +276,7 @@ export async function POST(req: Request) {
       console.warn(`[news/ingest] notable=${JSON.stringify(Object.fromEntries(notable))} rejected_total=${rejectedTotal} future_rows_held=${futureKnown ?? 'unknown'}`);
     }
 
-    return NextResponse.json({ ok: true, scanned: rows.length, inserted, rejected, futureHeld: futureKnown, pruned: !pruneErr });
+    return NextResponse.json({ ok: true, scanned: rows.length, inserted, rejected, futureHeld: futureKnown, pruned: !pruneErr && !pruneCryptoErr });
   } catch (e) {
     await finish(false, `ingest threw: ${healthError(e)}`, 0);
     return apiError('news/ingest', e, 500, 'News ingest failed');

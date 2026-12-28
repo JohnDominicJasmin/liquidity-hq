@@ -4140,6 +4140,17 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .strat-call-dyn { min-height: var(--strat-call-dyn); }
 .strat-call-reason-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 .strat-call-levels { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ON A PHONE AND A TABLET THE REASON AND THE LEVELS WRAP TOO (PM 2026-12-28: at 390 the "Watching: EMA 20 ..., EMA 50 ..., EMA 10..." line lost the EMA 100 and
+   200 values, which are what the customer asked for). Same look as above 980 px, where they already wrap; the reserve stays a minimum height. */
+@media (max-width: 980px) {
+  .strat-call-box .strat-call-reason-clamp { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+  .strat-call-box .strat-call-levels { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+}
+/* THE PHONE'S RESERVE IS THE WRAPPED TEXT'S USUAL HEIGHT (PM 2026-12-28): three lines of reason and three of Watching at 390, so the call arriving moves
+   nothing under the thumb; a longer text may still grow. */
+@media (max-width: 767px) {
+  :root { --strat-call-dyn: calc(var(--fs-label) * 1.3 + 4px + var(--fs-label) * 1.4 * 3 + 4px + var(--fs-caption) * 1.35 * 3); }
+}
 /* MEASURED (QA, deployed qa 5b9d1ad, run 43687675270: the tallest possible call, every reason of every strategy at a 7-digit price, en/ru/ko/zh): above 980 px ru 193 (ema_stack BUY), 981-1280; 641-980 px ru 134 at
    641 (114 from 768); at 390 px 155 in every language. Each reserve is that maximum + 8 px. Widths 391-640 (text wraps less) and 1281+ were not measured. */
 /* PROVISIONAL (PM, 2026-11-15): the call block is now verdict + reason at body size + invalidation + liquidity note only (about 19 + 102 + 36 + gaps 18 = 175 px); these three numbers are an
@@ -7844,6 +7855,11 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
     background: var(--bg0); border-bottom: 1px solid var(--bdr);
   }
   [data-design="terminal"] .tnav-mlogo { flex-shrink: 0; }
+  /* ROW 247 (QA run 52210875347): in Russian, Free, at 375 to 412 px the page name "Арена" (46 px) got 22 px, because the plan badge beside it
+     ("БЕСПЛАТНО", the way to Upgrade) and the bar's gaps took the room. The badge gives way, not the name: less padding in it (10 -> 4 px a side)
+     and smaller gaps in the bar (10 -> 6 px), about 36 px freed for 24 needed. Russian phones only; the badge's 44 px touch target is its ::after. */
+  html[data-design="terminal"]:lang(ru) .tnav-mhead { gap: 6px; }
+  html[data-design="terminal"]:lang(ru) .tnav-mhead .plan-badge { padding-left: 4px; padding-right: 4px; }
   /* SCREEN NAME - the one element in this bar allowed to shrink (#1094). It's
      the only thing here the user already knows, having just navigated to it;
      the status and the plan badge both carry information available nowhere
@@ -10386,6 +10402,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-verdict:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 }
 
+/* ROW 246 (QA run 52210875347): in Russian from 1200 to 1301 px the line needs 938 px and has 914, so the Funding value at its right end was cut.
+   Tighter spaces in Russian at those widths only (26 -> 16 px between items, 6 -> 4 px between a label and its value); the type size stays. */
+@media (min-width: 1200px) and (max-width: 1301px) {
+  html:lang(ru) .arena-mkt-strip .cms-strip { gap: 16px; }
+  html:lang(ru) .arena-mkt-strip .cms-strip-item { gap: 4px; }
+}
 /* THE MARKET LINE above the chart (VWAP, open interest, funding rate): one row, about 28 px, 12 px text. Not drawn below 981 px (the Market tab's cards carry the same numbers there). */
 .arena-mkt-strip { display: none; }
 @media (min-width: 981px) {
@@ -10685,6 +10707,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .ema-chip-plain { display: inline; }
   .arena-ws-body [data-testid="strategy-call-verdict"] { text-transform: lowercase; font-size: 15px !important; font-weight: 600 !important; }
   .arena-ws-body [data-testid="strategy-call-verdict"]::first-letter { text-transform: uppercase; }
+  /* the last-signal line keeps its own case (PM 2026-12-28: "Last signal: Sell, Dec 28, 01:15 AM", not "Last signal: sell, dec 28, 01:15 am"): only the bare verdict word is sentence-cased */
+  .arena-ws-body [data-testid="strategy-call-last-signal"] { text-transform: none; }
   /* 10  one 6 px gap under the chart; the Timeframes panel ends level with the tabs panel */
   .arena-ws .klc-wrap { margin-bottom: 0; }
   .arena-ws-chart { align-items: stretch; }
@@ -10715,7 +10739,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-below-chart { display: contents; }
   .arena-term-wrap .arena-below-chart > * { order: 12; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="price-alert-form"] { order: 11; }
-  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; }
+  /* 8 px between the counts box and the "?" of "How this page works" beside it (row 253): the phone grid has no column gap (the four buttons sit side by side), so the box ended on the pixel where the "?" starts */
+  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; margin-right: 8px; }
   .arena-term-wrap[data-ptab] .arena-below-chart:has([data-arena-part="read-result"]) > .arena-read-empty { display: none !important; }
   .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); margin-top: 12px; }
   /* THE READ COMES FIRST IN THE READ TAB (PM, 2026-12-23): the sign-in note, then the read (or the line that says what it will show), then the sound question and the browser-alerts link */

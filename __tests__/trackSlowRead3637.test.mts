@@ -36,11 +36,23 @@ test('W1. withinLimit: a read inside 4 s is returned, a slower one is a SlowRead
   assert.match(route, /async function withinLimit<T>\(p: Promise<T>, what: string\): Promise<T> \{\n\s*const t0 = Date\.now\(\);\n\s*p\.catch\(\(\) => \{\}\);/, 'the late failure of the read is swallowed where the limit is taken (the runner may not report an unhandled rejection, so this is pinned by its text too)');
 });
 
-test('W2. each of the three waits in a unit is held to the limit', () => {
-  assert.match(route, /const set = await withinLimit\(getClosedCandles\(\{ coin, tf: tf as EMASignalTF, limit: wanted \}\), `\$\{coin\} \$\{tf\}`\);/, 'the unit\'s candles');
-  assert.match(route, /await withinLimit\(getClosedCandles\(\{ coin: 'btc', tf: tf as EMASignalTF \}\), `btc \$\{tf\} \(for \$\{coin\}\)`\)/, 'the BTC candles');
-  assert.match(route, /const raw = await withinLimit\(\(async \(\) => \{\n\s*const res = await exchangeFetch\(`https:\/\/fapi\.binance\.com\/fapi\/v1\/klines\?symbol=\$\{sym\}&interval=\$\{tf\}&limit=300`, \{ cache: 'no-store', signal: AbortSignal\.timeout\(UNIT_READ_LIMIT_MS \+ 1_000\) \}\);[\s\S]*?\}\)\(\), `taker \$\{coin\} \$\{tf\}`\);/, 'the taker read is inside the limit and its request is cut a second after it');
-  const code = route.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); assert.equal((code.match(/withinLimit\(/g) ?? []).length, 3, 'exactly the three waits (the definition is withinLimit<T>(, comments left out)');
+/* RE-ANCHORED 28 Dec (fix/signal-log-funding-squeeze c45b8c601, row 240, PM): a live-data strategy (funding + open interest) reads its live figures with the unit's other reads, so a unit has FOUR waits, all held to the limit; the fourth only for def.needsLive. */
+test('W2. each of the four waits in a unit is held to the limit', () => {
+  assert.match(route, /const set = await withinLimit\(getClosedCandles\(\{ coin, tf: tf as EMASignalTF, limit: wanted \+ ALTERNATE_LOOKBACK \}\), `\$\{coin\} \$\{tf\}`\);/, 'the unit\'s candles');   /* RE-ANCHORED 28 Dec: wanted plus the alternation lookback */
+  assert.match(route, /await withinLimit\(getClosedCandles\(\{ coin: 'btc', tf: tf as EMASignalTF, limit: wanted \+ ALTERNATE_LOOKBACK \}\), `btc \$\{tf\} \(for \$\{coin\}\)`\)/, 'the BTC candles');
+  assert.match(route, /const raw = await withinLimit\(\(async \(\) => \{\n\s*const res = await exchangeFetch\(`https:\/\/fapi\.binance\.com\/fapi\/v1\/klines\?symbol=\$\{sym\}&interval=\$\{tf\}&limit=\$\{Math\.min\(1500, wanted \+ ALTERNATE_LOOKBACK\)\}`, \{ cache: 'no-store', signal: AbortSignal\.timeout\(UNIT_READ_LIMIT_MS \+ 1_000\) \}\);[\s\S]*?\}\)\(\), `taker \$\{coin\} \$\{tf\}`\);/, 'the taker read is inside the limit and its request is cut a second after it');
+  assert.match(route, /const live = def\.needsLive \? await withinLimit\(liveFor\(coin, tf as EMASignalTF\), `live \$\{coin\} \$\{tf\}`\) : null;/, 'the live read of a live-data strategy, held to the limit and read only when the strategy needs it');
+  const code = route.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); assert.equal((code.match(/withinLimit\(/g) ?? []).length, 4, 'exactly the four waits (the definition is withinLimit<T>(, comments left out)');
+});
+
+/* row 240 (PM 2026-12-28): a live-data strategy is logged GOING FORWARD ONLY: only the newest closed candle is judged, a signal is logged only when it is ON that candle (dated at its close), missing live data is a failed read of the unit, never "no signal" */
+test('W2b. a live-data strategy is logged forward only: the newest candle, a signal on it, missing live data is an error', () => {
+  const code = route.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); const at = code.indexOf('if (def.needsLive) {'); assert.ok(at > 0, 'CONTROL: the live-data branch was found'); const branch = code.slice(at, code.indexOf('return;', code.indexOf('persistAlertFires', at)) + 7);
+  assert.match(branch, /const k = closed\.length - 1, at = closed\[k\]\.time;/, 'only the newest closed candle is judged');
+  assert.match(branch, /if \(missingData\(r\.params\)\) \{ errors\.push\(`\$\{def\.id\}\/\$\{coin\}\/\$\{tf\}: no live funding \/ open interest`\); return; \}/, 'missing live data is an error of the unit, not "no signal"');
+  assert.match(branch, /r\.verdict !== 'wait' && r\.signalDir && r\.signalTimestamp === at/, 'a signal counts only when it is ON the newest candle');
+  assert.match(branch, /firedAt: new Date\(at \+ tfMs\)\.toISOString\(\)/, 'dated at its close');
+  assert.doesNotMatch(branch, /recentSignals|walkSignals|for \(let k/, 'no walk back over earlier candles: no earlier reading exists');
 });
 
 test('W3. a unit is counted as evaluated only after all its reads came back', () => {

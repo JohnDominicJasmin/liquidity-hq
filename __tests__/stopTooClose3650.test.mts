@@ -39,12 +39,10 @@ test('T3. the call box swaps "Wrong if beyond" for the sentence when too close, 
   const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>; assert.equal(en.STRAT_NO_BOX_STOP_TOO_CLOSE, 'No trade box: stop too close to cover costs.', 'the English line'); assert.ok(/STRAT_NO_BOX_STOP_TOO_CLOSE/.test(read('lib/labelKeys.ts')), 'the key is registered');
 });
 
-test('T4. the chart: no plain Entry/Stop/Target lines, no channel box, the rails stay, the menu line shows once and starts clear', () => {
-  assert.match(CHART, /const ov = \(boxShown \|\| callTooClose\(strategyOverlay\)\) && strategyOverlay \? \{ \.\.\.strategyOverlay, levels: strategyOverlay\.levels\.filter\(l => l\.labelKey !== 'STRAT_OV_ENTRY' && l\.labelKey !== 'STRAT_OV_STOP' && l\.labelKey !== 'STRAT_OV_TARGET'\) \} : strategyOverlay;/, 'the plain lines are left out for a too-close call');
-  assert.match(CHART, /const tooClose = stopTooClose\(p\.entry, p\.stop\);/); assert.match(CHART, /if \(tooClose\) setDsBoxTooClose\(true\);/); assert.match(CHART, /if \(!sameAsStrategyBox && !tooClose\) create\(\{ name: 'positionBox'/, 'the channel box is not drawn when too close');
-  const code = strip(CHART); const run = code.indexOf('setDsBoxTooClose(false);'); assert.ok(run > 0, 'the line is cleared at the start of a run'); assert.ok(run < code.indexOf('setDsBoxTooClose(true);'), 'cleared BEFORE it can be set, so every early return starts clear');
-  assert.equal([...code.matchAll(/setDsBoxTooClose\(true\)/g)].length, 1, 'set in one place only'); assert.equal([...code.matchAll(/\{dsBoxTooClose && !dsError && <div className="klc-draw-item">\{tl\('STRAT_NO_BOX_STOP_TOO_CLOSE'\)\}<\/div>\}/g)].length, 1, 'the sentence is drawn once');
-  assert.match(CHART, /const dsMenuShown = dsMenuOpen && \(proposals\.length > 0 \|\| !!dsError \|\| dsNone \|\| dsBoxTooClose\);/, 'the menu opens for the sentence alone');
+test('T4. the chart: no plain Entry/Stop/Target lines for a too-close strategy call; Draw Structure has no box and no too-close sentence any more (#3700)', () => {
+  assert.match(CHART, /const ov = \(boxShown \|\| callTooClose\(strategyOverlay\)\) && strategyOverlay \? \{ \.\.\.strategyOverlay, levels: strategyOverlay\.levels\.filter\(l => l\.labelKey !== 'STRAT_OV_ENTRY' && l\.labelKey !== 'STRAT_OV_STOP' && l\.labelKey !== 'STRAT_OV_TARGET'\) \} : strategyOverlay;/, 'the plain lines are kept for a too-close call');
+  /* 28 Dec (#3700, Channel breakout removed): Draw Structure's position box, its stopTooClose test and the menu sentence were part of that strategy and are gone; they must not come back unnoticed. */
+  const code = strip(CHART); for (const gone of ['setDsBoxTooClose', 'dsBoxTooClose', 'STRAT_NO_BOX_STOP_TOO_CLOSE']) assert.ok(!code.includes(gone), `${gone} is back in the chart`);
 });
 
 test('T5. the AI read carries the instruction sentence, never levels, for a too-close call; the strategies log is untouched', () => {

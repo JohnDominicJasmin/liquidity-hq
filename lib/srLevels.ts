@@ -1,13 +1,16 @@
-/* THE CHART'S OWN SUPPORT / RESISTANCE LEVELS, pure (moved out of components/KLineProChart.tsx so the Channel strategy reads the SAME levels the chart draws: a target the strategy names must be a line the trader can see).
+/* THE CHART'S OWN SUPPORT / RESISTANCE LEVELS, pure (moved out of components/KLineProChart.tsx so a strategy reads the SAME levels the chart draws (first for the Channel strategy, removed 2026-12-28): a target the strategy names must be a line the trader can see).
  * Swing highs and lows (3 bars each side) over the last 200 bars, clustered within 0.3%, the three most-touched on each side of the current price. */
 export interface SRLevel { price: number; type: 'support' | 'resistance'; touches: number; }
+
+/** The levels read only the last SR_LEVEL_BARS bars they are given (and the price): two calls whose last SR_LEVEL_BARS bars and price are the same give the same levels. */
+export const SR_LEVEL_BARS = 200;
 
 export function computeSRLevels(
   bars: { high: number; low: number; close: number }[],
   currentPrice: number,
 ): SRLevel[] {
   const lookback = 3;
-  const recent = bars.slice(-200);
+  const recent = bars.slice(-SR_LEVEL_BARS);
   const CLUSTER_PCT = 0.003;
 
   const swingHighs: number[] = [];

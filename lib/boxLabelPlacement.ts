@@ -68,7 +68,16 @@ const WRONG_ORDER_COST = 1e6, OVERLAP_COST = 1e3, TAG_COST = 5;
 /** `entryNatural` / `rrNatural`: the attrs.y each text has after clearOfSrTags. `H`: the pane height. `tagCentres`: the S/R tag centres clearOfSrTags used (a small cost only). Returns the attrs.y of the Entry and R:R texts.
  *  A small search: candidate places are the pane edges, the natural places and the exact touching places around every Stop/Target box (Entry: just under or just above it; R:R: likewise; and +-1),
  *  with R:R also right under the Entry candidate; every pair is scored (wrong order 1,000,000, each overlapping pair 1,000, each S/R tag within 14 px 5, one pixel moved 1) and the cheapest wins. */
-export function placeEntryAndRr(entryNatural: number, rrNatural: number, others: BoxLabel[], H: number, withEntry = true, tagCentres: number[] = []): { entry: number; rr: number } {
+/** The farthest an Entry or R:R text may sit from its entry line (glyph centre to line), when the line's y is given (PM 2026-12-28). */
+export const ENTRY_RR_MAX_FROM_LINE = 30;
+/** Leaving a text out costs less than an overlap and more than any move within ENTRY_RR_MAX_FROM_LINE. */
+const DROP_COST = 500;
+
+/* NEVER FAR FROM ITS LINE (PM 2026-12-28, QA's cross cell at 1280: "Entry $9986.72" printed at y 1 with its line at about y 232): the pane edges were
+   always candidates and an overlap cost more than any distance, so with no room near the line the top of the chart won. With `lineY` given, Entry
+   and R:R stay within ENTRY_RR_MAX_FROM_LINE px of it; a text with no free, in-order place there is left out (null) - the card beside the chart names
+   the entry anyway, and a missing label says nothing wrong where a far one does. A case that is fine at its natural place is returned unchanged. */
+export function placeEntryAndRr(entryNatural: number, rrNatural: number, others: BoxLabel[], H: number, withEntry = true, tagCentres: number[] = [], lineY?: number): { entry: number | null; rr: number | null } {
   if (!others.length || (!boxOrderWrong(entryNatural, rrNatural, others, withEntry) && boxOverlaps(entryNatural, rrNatural, others, withEntry) === 0)) return { entry: entryNatural, rr: rrNatural };
   /* Both texts stay inside the pane as BOXES: Entry box y-H .. y within 0..pane, R:R box y .. y+H within 0..pane. A natural place outside that (the tag walk keeps labels in 10 .. pane-4) is a candidate as it is. */
   const eLo = BOX_TEXT_H, eHi = H, rLo = 0, rHi = H - BOX_TEXT_H;
@@ -80,17 +89,31 @@ export function placeEntryAndRr(entryNatural: number, rrNatural: number, others:
     for (const v of [labelBottom(l) + BOX_TEXT_H, labelTop(l), l.y]) addIn(entries, v, eLo, eHi);   // Entry box just under / just above the label's box
     for (const v of [labelBottom(l), labelTop(l) - BOX_TEXT_H, l.y]) addIn(rrs, v, rLo, rHi);   // R:R box just under / just above it
   }
-  const entryList = withEntry ? [...entries] : [entryNatural];
+  const nearE = (e: number) => lineY === undefined || Math.abs(entryCentre(e) - lineY) <= ENTRY_RR_MAX_FROM_LINE;
+  const nearR = (r: number) => lineY === undefined || Math.abs(rrCentre(r) - lineY) <= ENTRY_RR_MAX_FROM_LINE;
+  const entryList: Array<number | null> = withEntry ? [...entries].filter(nearE) : [entryNatural];
+  const rrList: Array<number | null> = [...rrs].filter(nearR);
+  if (lineY !== undefined) { if (withEntry) entryList.push(null); rrList.push(null); }   // leaving a text out is a choice only with the limit
   const tagHits = (y: number, dy: number): number => tagCentres.reduce((n, tc) => n + (Math.abs(y + dy - tc) < TAG_APART_PX ? 1 : 0), 0);
-  let best = { entry: entryNatural, rr: rrNatural, score: Infinity };
-  const consider = (e: number, r: number): void => {
-    const score = (boxOrderWrong(e, r, others, withEntry) ? WRONG_ORDER_COST : 0) + OVERLAP_COST * boxOverlaps(e, r, others, withEntry)
-      + TAG_COST * ((withEntry ? tagHits(e, -6) : 0) + tagHits(r, 6)) + (withEntry ? Math.abs(e - entryNatural) : 0) + Math.abs(r - rrNatural);
-    if (score < best.score) best = { entry: e, rr: r, score };
+  /* the boxes and the order, for any of the two texts present or left out */
+  const glyph = (top: number): [number, number] => [top, top + BOX_TEXT_H];
+  const scoreOf = (e: number | null, r: number | null): number => {
+    const showE = withEntry && e !== null;
+    const boxes: Array<[number, number]> = [...(showE ? [glyph(gTop(e as number, false))] : []), ...(r !== null ? [glyph(gTop(r, true))] : []), ...others.map(l => glyph(labelTop(l)))];
+    let overlaps = 0;
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (boxes[i][0] < boxes[j][1] && boxes[j][0] < boxes[i][1]) overlaps++;
+    let wrong = false;
+    if (showE) for (const l of others) { const c = labelCentre(l), ec = entryCentre(e as number); if (l.above ? ec <= c : ec >= c) wrong = true; }
+    if (showE && r !== null && rrCentre(r) < entryCentre(e as number)) wrong = true;
+    return (wrong ? WRONG_ORDER_COST : 0) + OVERLAP_COST * overlaps
+      + TAG_COST * ((showE ? tagHits(e as number, -6) : 0) + (r !== null ? tagHits(r, 6) : 0))
+      + (withEntry ? (e === null ? DROP_COST : Math.abs(e - entryNatural)) : 0) + (r === null ? DROP_COST : Math.abs(r - rrNatural));
   };
+  let best: { entry: number | null; rr: number | null; score: number } = { entry: entryNatural, rr: rrNatural, score: lineY === undefined ? Infinity : (nearE(entryNatural) && nearR(rrNatural) ? scoreOf(entryNatural, rrNatural) : Infinity) };
+  const consider = (e: number | null, r: number | null): void => { const score = scoreOf(e, r); if (score < best.score) best = { entry: e, rr: r, score }; };
   for (const e of entryList) {
-    for (const r of rrs) consider(e, r);
-    if (withEntry) for (const r of [e, e + 1]) if (r >= rLo && r <= rHi) consider(e, r);   // R:R box right under the Entry box
+    for (const r of rrList) consider(e, r);
+    if (withEntry && e !== null) for (const r of [e, e + 1]) if (r >= rLo && r <= rHi && nearR(r)) consider(e, r);   // R:R box right under the Entry box
   }
   return { entry: best.entry, rr: best.rr };
 }

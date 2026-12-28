@@ -87,13 +87,24 @@ function compile<F>(params: string[], body: string, label: string): F {
 /* ══ Item 9: the stale-selection banner ═════════════════════════════════════════════════════════════════ */
 
 type CacheEntryLike = { selectionAtAnalysis?: readonly string[] } | null;
-type SelectionChanged = (selectionSeeded: boolean, cacheEntry: CacheEntryLike, strategySelection: readonly string[]) => boolean;
+type SelectionChanged = (selectionSeeded: boolean, cacheEntry: CacheEntryLike, strategySelection: readonly string[], result?: { tf?: string } | null, readTf?: string) => boolean;
 
-/** The page-level `selectionChanged` IIFE body, run as a function of the three values it reads. */
+/** The page-level `selectionChanged` IIFE body, run as a function of the values it reads (the three of #1347, and since row 238 / #3690 also the read's timeframe: `result` and `readTf`, both optional here: a read with no timeframe, as every case below, is judged by the selection alone). */
 function selectionChanged(): SelectionChanged {
   const body = between(read(ARENA), 'const selectionChanged = (() => {', '\n  })();', 'the page-level selectionChanged IIFE');
-  return compile<SelectionChanged>(['selectionSeeded', 'cacheEntry', 'strategySelection'], body, 'the selectionChanged IIFE');
+  const inner = compile<(a: boolean, b: CacheEntryLike, c: readonly string[], d: { tf?: string } | null, e: string) => boolean>(['selectionSeeded', 'cacheEntry', 'strategySelection', 'result', 'readTf'], body, 'the selectionChanged IIFE');
+  return (a, b, c, d = null, e = '') => inner(a, b, c, d, e);
 }
+
+/* B6 (row 238, PM 2026-12-28; #3690): a read made on another timeframe is a CHANGED read, even before the selection is seeded or when the entry predates selectionAtAnalysis; a read on the same timeframe, or with none recorded, is judged by the selection as before. */
+test('B6. a read for another timeframe is a changed read; the same timeframe or none recorded falls through to the selection check', () => {
+  const changed = selectionChanged();
+  assert.equal(changed(false, null, [], { tf: '4h' }, '1h'), true, 'a 4h read on a 1h chart is not marked changed');
+  assert.equal(changed(false, { selectionAtAnalysis: ['ema'] }, [], { tf: '1h' }, '1h'), false, 'the same timeframe, unseeded selection: not changed');
+  assert.equal(changed(true, { selectionAtAnalysis: ['ema'] }, [], { tf: '1h' }, '1h'), true, 'the same timeframe, a real selection change, is still changed');
+  assert.equal(changed(true, { selectionAtAnalysis: [] }, [], { tf: '1h' }, '1h'), false, 'the same timeframe and selection: not changed');
+  assert.equal(changed(false, null, [], {}, '1h'), false, 'a read with no timeframe recorded is not marked changed on that ground');
+});
 
 test('B1. cold load: before the saved selection is read, a cached read made WITH indicators does not claim the trader changed them', () => {
   const changed = selectionChanged();
