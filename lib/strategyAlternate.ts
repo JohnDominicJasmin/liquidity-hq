@@ -39,19 +39,35 @@ export interface WalkOptions {
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const giveBack = () => new Promise<void>(res => setTimeout(res, 0));
 
-/** The raw signal the strategy answers at cut-off `k`, read on its own window; null on a wait or a failed read. */
-export function rawAt(def: StrategyDef, candles: readonly OHLCV[], k: number, o: WalkOptions): RawSignal | null {
+/** What a cut-off answers: a raw signal, none (a real wait on the data it needed), or UNKNOWN (PM, 2026-12-28): the read threw, or the strategy said its
+ *  data was missing (no taker data, no live funding / open interest, no BTC reading). An unknown answer is never kept and stops a walk, like the end of the
+ *  data, so one short read of a side input cannot hide an earlier signal for as long as the answers are kept. */
+export const UNKNOWN = 'unknown' as const;
+export type RawAnswer = RawSignal | null | typeof UNKNOWN;
+/** True when a strategy's wait means its data was missing, not that nothing happened. */
+export function missingData(params: Record<string, unknown>): boolean {
+  return params.noTaker === true || params.noLive === true || params.btcUnknown === true;
+}
+
+/** The answer at cut-off `k`, read on the strategy's own window (see RawAnswer). Only known answers are kept in `cache`. */
+export function rawRead(def: StrategyDef, candles: readonly OHLCV[], k: number, o: WalkOptions): RawAnswer {
   const at = candles[k].time;
   const from = Math.max(0, k + 1 - o.window);
   const cacheable = from > 0;
   if (cacheable) { const hit = o.cache?.get(at); if (hit !== undefined) return hit; }
-  let sig: RawSignal | null = null;
+  let ans: RawAnswer;
   try {
     const r = def.detect(candles.slice(from, k + 1), o.ctxAt(k));
-    if (r.verdict !== 'wait' && r.signalTimestamp != null && r.signalDir) sig = { ts: r.signalTimestamp, dir: r.signalDir };
-  } catch { sig = null; }
-  if (cacheable) o.cache?.set(at, sig);
-  return sig;
+    ans = r.verdict !== 'wait' && r.signalTimestamp != null && r.signalDir ? { ts: r.signalTimestamp, dir: r.signalDir } : missingData(r.params) ? UNKNOWN : null;
+  } catch { ans = UNKNOWN; }
+  if (cacheable && ans !== UNKNOWN) o.cache?.set(at, ans);
+  return ans;
+}
+
+/** The raw signal at cut-off `k`, or null (a wait or an unknown answer). */
+export function rawAt(def: StrategyDef, candles: readonly OHLCV[], k: number, o: WalkOptions): RawSignal | null {
+  const a = rawRead(def, candles, k, o);
+  return a === UNKNOWN ? null : a;
 }
 
 /** The index of the candle at time `ts`, or -1. */
@@ -64,7 +80,7 @@ function indexAt(candles: readonly OHLCV[], ts: number): number {
 /** Walks back from cut-off `startK` (inclusive) and calls `visit` with each distinct raw signal older than `beforeTs`, newest first, until `visit`
  *  returns true, the walk passes `lookback` candles before `anchorK`, or the data ends. Returns whether it stopped at the lookback limit. */
 async function walkBack(def: StrategyDef, candles: readonly OHLCV[], startK: number, anchorK: number, beforeTs: number, o: WalkOptions,
-  visit: (s: RawSignal) => boolean): Promise<{ hitLimit: boolean; cancelled: boolean }> {
+  visit: (s: RawSignal) => boolean): Promise<{ hitLimit: boolean; cancelled: boolean; undecided?: boolean }> {
   const lookback = o.lookback ?? ALTERNATE_LOOKBACK, sliceMs = o.sliceMs ?? ALTERNATE_SLICE_MS;
   const floor = Math.max(def.minCandles - 1, anchorK - lookback);
   const seen = new Set<string>();
@@ -75,7 +91,8 @@ async function walkBack(def: StrategyDef, candles: readonly OHLCV[], startK: num
       if (o.isCancelled?.()) return { hitLimit: false, cancelled: true };
       t0 = nowMs();
     }
-    const s = rawAt(def, candles, k, o);
+    const s = rawRead(def, candles, k, o);
+    if (s === UNKNOWN) return { hitLimit: false, cancelled: false, undecided: true };   // an unknown answer ends the walk like the end of the data
     if (!s || s.ts >= beforeTs) continue;
     const id = `${s.dir}:${s.ts}`;
     if (seen.has(id)) continue;
@@ -133,7 +150,8 @@ export async function lastShown(def: StrategyDef, candles: readonly OHLCV[], o: 
   const seen = new Set<string>();
   for (let k = n - 1; k >= Math.max(0, n - 1 - lookback); k--) {
     if (!(await step())) return null;
-    const s = rawAt(def, candles, k, o);
+    const s = rawRead(def, candles, k, o);
+    if (s === UNKNOWN) return null;   // undecided, like the end of the data
     if (!s) continue;
     dir = s.dir; first = s; firstIdx = indexAt(candles, s.ts); seen.add(`${s.dir}:${s.ts}`);
     break;
@@ -146,7 +164,8 @@ export async function lastShown(def: StrategyDef, candles: readonly OHLCV[], o: 
     for (let k = firstIdx - 1; k >= firstIdx - lookback; k--) {
       if (k < 0 || !readable(k)) { undecided = true; break; }
       if (!(await step())) return null;
-      const s = rawAt(def, candles, k, o);
+      const s = rawRead(def, candles, k, o);
+      if (s === UNKNOWN) { undecided = true; break; }
       if (!s || s.ts >= first.ts) continue;
       const id = `${s.dir}:${s.ts}`;
       if (seen.has(id)) continue;
@@ -181,17 +200,22 @@ export function repeatedAsWait(r: StrategyResult): StrategyResult {
   return { ...WAIT, params: { ...r.params, repeat: true }, overlay: waitOverlay(r.overlay) };
 }
 
-/* THE WALK'S PROGRESS IS KEPT ON THE SERVER (PM, 2026-12-28): an earlier cut-off's answer never changes, so the answers per strategy, coin and timeframe are
-   kept across requests and runs (the AI read and the fire log share them). A walk that ran out of time goes on from there next time instead of starting
-   again. Bounded: at most SHARED_SERIES series, least recently used, each holding its newest SHARED_PER_SERIES answers. */
-const SHARED_SERIES = 300, SHARED_PER_SERIES = 3000;
+/* THE WALK'S PROGRESS IS KEPT ON THE SERVER (PM, 2026-12-28): a known answer at an earlier cut-off never changes, so the answers per strategy, coin and
+   timeframe are kept across requests and runs (the AI read and the fire log share them), and a walk that ran out of time goes on from there next time.
+   A series is made only when a walk really starts. Bounded by the TOTAL number of answers (SHARED_TOTAL_MAX), least recently used series first, and each
+   series keeps its newest SHARED_PER_SERIES answers (500 for the walk, 500 before it, and room). */
+const SHARED_TOTAL_MAX = 200_000, SHARED_PER_SERIES = 1100;
 const sharedRaw = new Map<string, Map<number, RawSignal | null>>();
-/** The kept answers for one strategy, coin and timeframe (server side). */
+/** The kept answers for one strategy, coin and timeframe (server side). Call it only when a walk starts. */
 export function sharedRawCache(strategyId: string, coin: string, tf: string): Map<number, RawSignal | null> {
   const key = `${strategyId}|${coin}|${tf}`;
   let m = sharedRaw.get(key);
-  if (m) { sharedRaw.delete(key); sharedRaw.set(key, m); }
-  else { m = new Map(); sharedRaw.set(key, m); if (sharedRaw.size > SHARED_SERIES) { const oldest = sharedRaw.keys().next().value; if (oldest !== undefined) sharedRaw.delete(oldest); } }
-  if (m.size > SHARED_PER_SERIES) { const drop = [...m.keys()].sort((a, b) => a - b).slice(0, m.size - SHARED_PER_SERIES); for (const t of drop) m.delete(t); }
+  if (m) {
+    sharedRaw.delete(key); sharedRaw.set(key, m);
+    if (m.size > SHARED_PER_SERIES) { const drop = [...m.keys()].sort((x, y) => x - y).slice(0, m.size - SHARED_PER_SERIES); for (const t of drop) m.delete(t); }
+  } else { m = new Map(); sharedRaw.set(key, m); }
+  let total = 0;
+  for (const v of sharedRaw.values()) total += v.size;
+  for (const [k2, v] of sharedRaw) { if (total <= SHARED_TOTAL_MAX) break; if (k2 === key) continue; total -= v.size; sharedRaw.delete(k2); }
   return m;
 }

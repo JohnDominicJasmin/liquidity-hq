@@ -8,6 +8,7 @@ import { bollingerBandsArr, emaArr, type OHLCV } from '../strategyCore.ts';
 import { priceText } from '../numberFormat.ts';
 import type { LabelKey } from '../labelKeys.ts';
 import type { OverlayLevel, OverlayLine, OverlayZone, StrategyContext, StrategyDef, StrategyOverlay, StrategyResult } from './types.ts';
+import { missingData } from '../strategyAlternate.ts';
 
 /* WHAT A STRATEGY DRAWS WHEN IT HAS NO CALL (owner, 2026-11-19: "we must show something ON THE CHART, not text alone"). Pure, from the SAME closed candles as the verdict. A strategy that says WAIT still has
  * something it is WATCHING, and the trader sees it on the chart: the channel's rails, the support / resistance levels a flip is waiting on, the open gap boxes, the session's high and low, the Bollinger
@@ -336,7 +337,8 @@ export async function pastSignals(
         btcCandles: ctx.btcCandles?.filter(c => c.time <= at),
       });
       const sig: PastSignal | null = r.verdict !== 'wait' && r.signalTimestamp != null && r.signalDir ? { ts: r.signalTimestamp, dir: r.signalDir } : null;
-      if (cacheable) opts.cache?.set(at, sig);
+      /* a wait whose data was missing (no taker data, no live inputs, no BTC reading) is not an answer to keep (lib/strategyAlternate.ts missingData) */
+      if (cacheable && !(sig == null && missingData(r.params))) opts.cache?.set(at, sig);
       take(sig);
       worked++;
       k--;
