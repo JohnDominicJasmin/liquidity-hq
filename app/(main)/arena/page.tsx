@@ -3115,7 +3115,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) },
         }}
       />
       <ArenaHeadFit />
