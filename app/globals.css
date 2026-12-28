@@ -10715,7 +10715,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-below-chart { display: contents; }
   .arena-term-wrap .arena-below-chart > * { order: 12; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="price-alert-form"] { order: 11; }
-  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; }
+  /* 8 px between the counts box and the "?" of "How this page works" beside it (row 253): the phone grid has no column gap (the four buttons sit side by side), so the box ended on the pixel where the "?" starts */
+  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; margin-right: 8px; }
   .arena-term-wrap[data-ptab] .arena-below-chart:has([data-arena-part="read-result"]) > .arena-read-empty { display: none !important; }
   .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); margin-top: 12px; }
   /* THE READ COMES FIRST IN THE READ TAB (PM, 2026-12-23): the sign-in note, then the read (or the line that says what it will show), then the sound question and the browser-alerts link */
