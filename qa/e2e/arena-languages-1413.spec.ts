@@ -19,7 +19,7 @@ const LANGS = ['en', 'ko', 'zh', 'ru'] as const;
 const measure = (page: Page) => page.evaluate(() => {
   const out: string[] = [];
   for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) {
-    if (out.length >= 12 || e.children.length > 3 || e.classList.contains('sr-only') || e.closest('.sr-only, .nav-drawer') || e.matches('[data-testid="strategy-call-desc"]')) continue;
+    if (out.length >= 12 || e.children.length > 3 || e.classList.contains('sr-only') || e.closest('.sr-only, .nav-drawer') || e.matches('[data-testid="strategy-call-desc"]') || e.matches('.strat-call-levels, .strat-call-reason-clamp'))   /* a line that ends in an ellipsis ON PURPOSE and opens in place (StrategyCallBox.tsx: the watched levels and the clamped reason) */ continue;
     const t = (e.innerText ?? '').trim(); if (!t) continue; const cs = getComputedStyle(e); const r = e.getBoundingClientRect();
     if (r.width <= 2 || r.height <= 2 || cs.visibility === 'hidden' || cs.display === 'none') continue;
     if (e.scrollWidth > e.clientWidth + 1 && (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis')) out.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 28)} ${e.scrollWidth}/${e.clientWidth} "${t.slice(0, 40)}"`);
@@ -64,6 +64,7 @@ for (const who of ['a', 'b', 'out'] as const) for (const lang of LANGS) test(`A1
       const m = await measure(page); const eng = lang === 'en' ? [] : await englishLeft(page, english); states.push(`${tag}: width ${m.width}, cut ${m.cut.length}, english ${eng.length}`);
       if (m.sideways > 0) bad.push(`L2 ${tag}: the page is ${m.width} wide in the window (${m.sideways} px sideways)`);
       for (const c of m.cut) bad.push(`L3 ${tag}: cut text: ${c}`);
+      if (m.cut.length) await test.info().attach(`cut-${who}-${lang}-${tag.replace(/\W+/g, '_')}`, { body: await page.screenshot({ timeout: 8000 }).catch(() => Buffer.from('')), contentType: 'image/png' });
       for (const e of eng) if (!seenEnglish.has(e)) { seenEnglish.add(e); bad.push(`L4 ${tag}: English left over: "${e.slice(0, 60)}"`); }
     };
     if (who === 'a') {

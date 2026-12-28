@@ -22,7 +22,7 @@ const LANGS = ['ru', 'ko'];
 const measure = (page: Page) => page.evaluate(() => {
   const out: string[] = [];
   for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) {
-    if (out.length >= 12 || e.children.length > 3 || e.classList.contains('sr-only') || e.closest('.sr-only, .nav-drawer') || e.matches('[data-testid="strategy-call-desc"]')) continue;
+    if (out.length >= 12 || e.children.length > 3 || e.classList.contains('sr-only') || e.closest('.sr-only, .nav-drawer') || e.matches('[data-testid="strategy-call-desc"]') || e.matches('.strat-call-levels, .strat-call-reason-clamp'))   /* a line that ends in an ellipsis ON PURPOSE and opens in place (StrategyCallBox.tsx: the watched levels and the clamped reason) */ continue;
     const t = (e.innerText ?? '').trim(); if (!t) continue; const cs = getComputedStyle(e); const r = e.getBoundingClientRect();
     if (r.width <= 2 || r.height <= 2 || cs.visibility === 'hidden' || cs.display === 'none') continue;
     if (e.scrollWidth > e.clientWidth + 1 && (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis')) out.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 28)} ${e.scrollWidth}/${e.clientWidth} "${t.slice(0, 40)}"`);
