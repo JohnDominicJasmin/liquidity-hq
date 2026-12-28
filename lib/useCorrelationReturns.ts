@@ -7,14 +7,15 @@
  * RETURNS CARRY THEIR CANDLE TIME (PM 2026-12-28, row 250): each return is kept with the open time of the candle it ends on, the forming candle is
  * dropped by its time, pairs are compared only on the times both coins have (lib/correlationMath.ts pearsonByTime), and a coin whose newest closed
  * candle is more than one candle behind counts as missing, not as old. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { COINS, BINANCE_SYMS, BYBIT_SYMS, type CoinId } from '@/lib/marketStore';
 import { binanceKlineSource } from '@/lib/coins';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { wakeWhenOverdue } from '@/lib/candleWake';
-import { useNow } from '@/lib/useNow';
+import { useServerNow } from '@/lib/useNow';
+import { noteServerDateHeader, serverNow } from '@/lib/serverClock';
 import { closedByTime, timedReturns, type TimedReturns } from '@/lib/correlationMath';
 
 export const CORRELATION_RANGES = [
@@ -37,6 +38,7 @@ async function fetchCandles(id: CoinId, interval: string, limit: number): Promis
     try {
       /* a coin listed on Binance futures only has no spot market: its klines come from the futures source (lib/coins.ts) */
       const res = await fetch(`/api/market/klines?source=${binanceKlineSource(id)}&symbol=${binSym}&interval=${interval}&limit=${limit}`, { signal: deadlineSignal(FETCH_DEADLINE_MS) });
+      noteServerDateHeader(res.headers.get('date'));   // our own route's clock: the forming candle and the missing-coin edge use it, not the visitor's clock
       if (!res.ok) throw new Error(`binance klines ${res.status}`);   // a refused read falls through to Bybit, never parsed as data
       const data = await res.json() as Array<unknown[]>;
       return data.map(k => ({ t: Number(k[0]), c: parseFloat(k[4] as string) }));   // k[0] = the candle's open time
@@ -77,14 +79,21 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
   const [readAt, setReadAt] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const again = useRef(false);   // the next round is a re-read of the same range: keep what is on screen
-  const now = useNow(60_000);
+  /* THE SERVER'S CLOCK, NOT THE VISITOR'S (PM 2026-12-28): a computer clock hours fast put `due` ahead and every coin counted as missing; hours slow
+     kept the forming candle. lib/serverClock.ts corrects by the skew learned from our own responses. */
+  const now = useServerNow(60_000);
 
   /* a coin more than one candle behind the newest closed candle (by the clock, or by the newest any coin has) is missing, not old */
   const newest = Math.max(-Infinity, ...Object.values(all).map(x => (x && x.ts.length ? x.ts[x.ts.length - 1] : -Infinity)));
   const due = Math.floor(now / ms) * ms - ms;   // open time of the newest candle closed by now
-  const edge = Math.max(newest, due);
-  const rets: Partial<Record<CoinId, TimedReturns>> = {};
-  for (const id of COINS) { const x = all[id]; if (x && x.ts.length && x.ts[x.ts.length - 1] >= edge - ms) rets[id] = x; }
+  /* ONE OBJECT WHILE THE READS AND THE CANDLE HAVE NOT CHANGED (PM 2026-12-28): a new object on every render made the page work out all 1,225 pairs
+     again on every pointer move over the grid. `due` moves once a candle, `all` when a read lands. */
+  const rets = useMemo(() => {
+    const edge = Math.max(newest, due);
+    const out: Partial<Record<CoinId, TimedReturns>> = {};
+    for (const id of COINS) { const x = all[id]; if (x && x.ts.length && x.ts[x.ts.length - 1] >= edge - ms) out[id] = x; }
+    return out;
+  }, [all, newest, due, ms]);
 
   const loading = done.size < COINS.length;
   const allFailed = !loading && Object.keys(rets).length === 0;
@@ -97,7 +106,7 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
     COINS.forEach(async id => {
       const rows = await withDeadline(fetchCandles(id, interval, limit), COIN_DEADLINE_MS, [] as Candle[]);
       if (cancelled) return;
-      const r = timedReturns(closedByTime(rows, ms, Date.now()), ms);
+      const r = timedReturns(closedByTime(rows, ms, serverNow()), ms);
       if (r.r.length > 0) { setAll(prev => ({ ...prev, [id]: r })); setReadAt(Date.now()); }
       setDone(prev => new Set(prev).add(id));
       setPending(n => Math.max(0, n - 1));

@@ -79,9 +79,11 @@ export default function CorrelationCoinView() {
     allFailed ? (reading ? 'loading' : 'failed') : loading && !early ? 'loading' : !haveSel ? 'missing' : list.length < MIN_COMPARED ? 'few' : 'ready';
   const marketShown = !allFailed && (!loading || withData >= EARLY_COINS);
 
-  const pairs: Pair[] = [];
-  corr.forEach((r, k) => { const [a, b] = k.split('|') as [CoinId, CoinId]; pairs.push({ a, b, r }); });
-  pairs.sort((x, y) => y.r - x.r);
+  const pairs = useMemo(() => {
+    const out: Pair[] = [];
+    corr.forEach((r, k) => { const [a, b] = k.split('|') as [CoinId, CoinId]; out.push({ a, b, r }); });
+    return out.sort((x, y) => y.r - x.r);
+  }, [corr]);
 
   /* wide screen: both boxes open and not foldable; a phone or tablet starts folded */
   useEffect(() => {
