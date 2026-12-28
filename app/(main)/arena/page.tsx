@@ -14,6 +14,7 @@ import { isSafeHttpUrl } from '@/lib/safeUrl';
 import { REASONING_SPLIT, emphasisInner } from '@/lib/reasoningMarkup';
 import { plainSummary } from '@/lib/plainSummary';
 import { readDrawingFrom } from '@/lib/readOnChart';
+import { coinNewsText } from '@/lib/coinNews';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { noCascadeLine } from '@/lib/liqWatch';
 import { staleAtFromHeaders } from '@/lib/staleAnswer';
@@ -1880,9 +1881,10 @@ function ArenaContent() {
       btcDominance: btcDomTrend,
       session, clusters: '-',
       // #1631 A: each headline with its UTC time, age and source, newest first - a catalyst taken from it can be dated and attributed.
+      /* THE PICKED COIN'S HEADLINES FIRST, THEN THE MARKET'S NEWEST, 15 IN ALL (row 242; lib/coinNews.ts says what counts as "about" a coin). No headline
+         about the coin is said plainly, so the read cannot make one up. */
       news: latestNews.length > 0
-        ? [...latestNews].sort((a, b) => b.ts - a.ts).slice(0, 15)
-            .map(n => `- [${utcStamp(n.ts * 1000)}, ${ageText(now - n.ts * 1000)} | ${n.source || 'news feed'}] ${n.headline}`).join('\n')
+        ? coinNewsText(selectedCoin, latestNews, now)
         : alertsLoaded ? 'No recent alerts' : 'News feed unavailable (not loaded) - do not assume there is no news',
       oilPrice, bonds10y, real10y, upcomingEvents: upcoming,
       etfFlows: etfDaysText(store.etfFlowDays), ethEtfFlows: etfDaysText(store.ethEtfFlowDays),

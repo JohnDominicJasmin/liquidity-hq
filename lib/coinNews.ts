@@ -10,6 +10,7 @@
  *    Jupiter, Render, Near, Curve, Fetch); the ticker or a longer phrase ("Render Network", "NEAR Protocol", "Curve Finance") stands in for it.
  *  - A coin outside this table is matched by its ticker only. */
 import { COIN_LABELS } from './coins.ts';
+import { ageText, utcStamp } from './promptTime.ts';
 
 /** Names a headline may use for each of the 50 (whole words or phrases, any case). */
 export const COIN_NEWS_NAMES: Readonly<Record<string, readonly string[]>> = {
@@ -60,4 +61,17 @@ export function headlinesForRead<T extends { headline: string; ts: number }>(coi
   const own = newest.filter(n => headlineIsAbout(coin, n.headline)).slice(0, total);
   const rest = newest.filter(n => !own.includes(n)).slice(0, total - own.length);
   return { picked: [...own, ...rest], about: own.length };
+}
+
+/** The read's news field: the coin's headlines first under "About X (n):", then the market's newest under "Market, newest first:", 15 in all, each line
+ *  with its UTC time, age and source; with no headline about the coin it says so plainly and that none may be invented. `ts` is in seconds. */
+export function coinNewsText(coin: string, items: ReadonlyArray<{ headline: string; ts: number; source?: string | null }>, nowMs: number, total = 15): string {
+  const tk = coinTicker(coin);
+  const { picked, about } = headlinesForRead(coin, items, total);
+  const line = (n: { headline: string; ts: number; source?: string | null }) => `- [${utcStamp(n.ts * 1000)}, ${ageText(nowMs - n.ts * 1000)} | ${n.source || 'news feed'}] ${n.headline}`;
+  return [
+    about > 0 ? `About ${tk} (${about}):` : `No headline in the feed is about ${tk}. Do not invent one.`,
+    ...picked.slice(0, about).map(line),
+    ...(picked.length > about ? ['Market, newest first:', ...picked.slice(about).map(line)] : []),
+  ].join('\n');
 }
