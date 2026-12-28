@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crossFixture, crossCall, flipFixture, flipCall, flipLevelFromChart, srLevels, rangeFixture, rangeCall, fvgFixture, fvgCall, sessionFixture, sessionCall, rrOf, type C, type Call } from '../qa/fixtures/strategyFixtures.ts';
 import { detectEmaCross } from '../lib/strategies/emaCross.ts';
+import { buyCases, mirrored } from '../qa/fixtures/arenaRulesCases1228.ts';
 import { detectSrFlip } from '../lib/strategies/srFlip.ts';
 import { detectRangeBounce } from '../lib/strategies/rangeBounce.ts';
 import { detectFairValueGap } from '../lib/strategies/fairValueGap.ts';
@@ -31,14 +32,15 @@ const same = (label: string, app: Call, oracle: Call) => {
 };
 const zonesOf = (c: C[], price: number) => srLevels(c, price).map((l) => ({ price: l.price }));
 
-test('AO1. golden / death cross: the app equals the oracle at the cross and says WAIT one candle earlier', () => {
-  for (const dir of ['golden', 'death'] as const) {
-    const at = crossFixture(dir, 'atCross'), before = crossFixture(dir, 'beforeCross');
-    const z = zonesOf(at, at[at.length - 1].close);
-    same(`${dir} at cross`, appCall(detectEmaCross(toApp(at), ctx('4h', 14_400_000))), crossCall(at, z));
-    same(`${dir} one candle before`, appCall(detectEmaCross(toApp(before), ctx('4h', 14_400_000))), crossCall(before, zonesOf(before, before[before.length - 1].close)));
-    assert.equal(appCall(detectEmaCross(toApp(at), ctx('4h', 14_400_000))).verdict, dir === 'golden' ? 'BUY' : 'SELL');
-    assert.equal(appCall(detectEmaCross(toApp(before), ctx('4h', 14_400_000))).verdict, 'WAIT');
+/* RE-ANCHORED 28 Dec (the new cross rule, owner's yes 2026-12-28; PM's list A): the old fixture (crossFixture: a smooth trend that ends the candle AFTER the true EMA cross) has the price far beyond one ATR from the lines at the cross, so under the new rule (a cross is a call only while the close is within 1 ATR of the EMA 50, or after a pull-back) the app says WAIT there, as the written rule does; the old expectation (BUY at that candle) was the old rule. The same two claims are now made on the hand-made case "2-now" of qa/fixtures/arenaRulesCases1228.ts (proven by arenaRuleFixtures1228.test.mts, written from the build order's words): on the cross candle the app calls the direction, with the entry on the close and the stop the case names; one candle earlier it says WAIT. Mirrored for the death cross. The target and R:R of this call are not compared here (they are covered by the S/R tests). */
+test('AO1. golden / death cross (new rule): the app calls the cross candle with the stated stop, and says WAIT one candle earlier', () => {
+  const base = buyCases().find((c) => c.id === '2-now')!; assert.ok(base, 'CONTROL: the case 2-now exists');
+  for (const c of [base, mirrored(base)]) {
+    const dir = c.expect!.dir > 0 ? 'golden' : 'death'; const cs = toApp(c.candles as unknown as C[]);
+    const at = detectEmaCross(cs, ctx('1h', 3_600_000)), p = at.params as Record<string, number>;
+    assert.equal(at.verdict, c.expect!.dir > 0 ? 'buy' : 'sell', `${dir} at the cross: the app says ${at.verdict}`); assert.equal(at.signalTimestamp, c.candles[c.candles.length - 1].time, `${dir}: the signal is not on the cross candle`);
+    assert.ok(Math.abs(p.entry - c.candles[c.candles.length - 1].close) <= 1e-9 * Math.max(1, Math.abs(p.entry)), `${dir}: the entry is not the close of the cross candle`); assert.ok(Math.abs(p.stop - c.expect!.stop) <= 1e-6 * Math.max(1, Math.abs(c.expect!.stop)), `${dir}: stop ${p.stop}, the case names ${c.expect!.stop}`);
+    assert.equal(detectEmaCross(cs.slice(0, -1), ctx('1h', 3_600_000)).verdict, 'wait', `${dir} one candle before the cross: the app must say WAIT`);
   }
 });
 

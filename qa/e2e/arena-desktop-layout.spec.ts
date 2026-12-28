@@ -11,7 +11,7 @@
  * Personas: Pro (A) and Free (B). Free: Confluence says Pro, never a score. */
 import { test, expect, type Page } from '@playwright/test';
 import { STRATEGIES } from '../../lib/strategies';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, pickStrategy } from './_auth';
+import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, pickStrategy, openStrategyPanel } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
@@ -100,7 +100,11 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       // a strategy change (the row): Range bounce, then back to Auto
       const via = await pickStrategy(page, 'range_bounce'); expect(via, 'the strategy row is the picker at this width').toBe('row'); await page.waitForTimeout(5000);
       const sWord = norm(await cell(page, 'strategy').innerText());
-      expect(sWord, 'the Strategy cell says Long, Short, Wait or Loading after a pick').toMatch(/^(Long|Short|Wait|Loading|Unavailable)$/i);
+      /* 28 Dec (#3684, PM): a wait that follows a signal says it in the header, "Wait, last Sell Dec 28, 08:00 AM" */
+      expect(sWord, 'the Strategy cell says Long, Short, Wait (with the last signal and its time) or Loading after a pick').toMatch(/^(Long|Short|Wait(, last (Buy|Sell) [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M)?|Loading|Unavailable)$/i);
+      /* the header's last signal (direction and time) is the box's "Last signal" line: one fact, two places */
+      const hdr = /^Wait, last (Buy|Sell) ([A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M)$/i.exec(sWord);
+      if (hdr) { const callBox = page.getByTestId('strategy-call-box').first(); if (!(await callBox.isVisible().catch(() => false))) await openStrategyPanel(page).catch(() => undefined); await expect(callBox, 'the call box is there to compare with the header').toBeVisible({ timeout: 15_000 }); const boxText = norm(await callBox.innerText()); expect(boxText, `the box's Last signal line equals the header (${hdr[1]}, ${hdr[2]})`).toContain(`Last signal: ${hdr[1]}, ${hdr[2]}`); }
       expect(await page.locator('[data-arena-strategy="range_bounce"]').first().getAttribute('aria-pressed'), 'the picked strategy reads pressed').toBe('true');
       await pickStrategy(page, 'auto'); await page.waitForTimeout(3000); expect(norm(await cell(page, 'strategy').innerText()), 'back to Let the read choose').toMatch(/auto/i);
       // a COIN change: sample the row against its panels every 150 ms for 5 s; the row may say Loading, but never a verdict its panel does not show

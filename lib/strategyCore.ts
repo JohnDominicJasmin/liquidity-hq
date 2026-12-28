@@ -389,12 +389,12 @@ export function judgeRibbon(i: {
   let verdict: RibbonVerdict = 'FREEZE';
   let phase = 'No clear setup';
   if (ribbonBull) {
-    if (inVZoneLong) { verdict = 'LONG_SETUP'; phase = 'In Value Zone - price pulled back to 20 EMA'; }
+    if (inVZoneLong) { verdict = 'LONG_SETUP'; phase = 'In Value Zone at the last close - price pulled back to 20 EMA'; }
     else if (price > ema9) { verdict = 'TRENDING_LONG'; phase = 'Trending long - above 9 EMA'; }
     else if (price < ema50) { verdict = 'FREEZE'; phase = 'Price below 50 EMA'; }
     else { verdict = 'TRENDING_LONG'; phase = 'Between 20 and 50 EMA - ribbon aligned, not yet in entry zone'; }
   } else if (ribbonBear) {
-    if (inVZoneShort) { verdict = 'SHORT_SETUP'; phase = 'In Value Zone - price bounced to 20 EMA'; }
+    if (inVZoneShort) { verdict = 'SHORT_SETUP'; phase = 'In Value Zone at the last close - price bounced to 20 EMA'; }
     else if (price < ema9) { verdict = 'TRENDING_SHORT'; phase = 'Trending short - below 9 EMA'; }
     else if (price > ema50) { verdict = 'FREEZE'; phase = 'Price above 50 EMA - bearish breakdown not confirmed yet'; }
     else { verdict = 'TRENDING_SHORT'; phase = 'Between 20 and 50 EMA - ribbon aligned bearish, not in entry zone'; }
@@ -406,6 +406,9 @@ export function judgeRibbon(i: {
   if (counterTrend && verdict !== 'FREEZE') phase += ' - counter-trend vs the daily 200 SMA';
   return { verdict, phase, setupDir, counterTrend, judgeLong };
 }
+
+/** How far back the ribbon looks for the signal before one, in candles: the strategies' lookback (lib/strategyAlternate.ts ALTERNATE_LOOKBACK). */
+export const RIBBON_ALTERNATE_LOOKBACK = 500;
 
 export interface DetectedSignals {
   signalLongs:  SignalEvent[];
@@ -545,5 +548,15 @@ export function detectEMASignals(
     }
   }
 
+  /* BUY AND SELL ALTERNATE ON THE RIBBON TOO (owner's order 2026-12-28; the strategies' rule, lib/strategyAlternate.ts): a signal given here (after the
+     chase rule above) whose previous given signal, within RIBBON_ALTERNATE_LOOKBACK candles, has the same direction is not shown. That happens only when
+     a chased signal was hidden between them. One place, so the chart, the EMA signal card, the alerts and the signal log agree. */
+  const given = [...signalLongs, ...signalShorts].sort((a, b) => a.index - b.index);
+  const repeated = new Set<SignalEvent>();
+  for (let j = 1; j < given.length; j++) {
+    const prev = given[j - 1], cur = given[j];
+    if (prev.dir === cur.dir && cur.index - prev.index <= RIBBON_ALTERNATE_LOOKBACK) repeated.add(cur);
+  }
+  if (repeated.size) return { signalLongs: signalLongs.filter(x => !repeated.has(x)), signalShorts: signalShorts.filter(x => !repeated.has(x)) };
   return { signalLongs, signalShorts };
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { SQUEEZE_SCORE_MAX } from '@/lib/alertThresholdRanges';
 import { isValidSummaryHour } from '@/lib/dailySummaryPrefs';
+import { readStrategyChips } from '@/lib/strategyChips';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,8 @@ export interface UserSettings {
   /* The Arena strategy the trader picked (lib/strategies), or null for none. Separate from strategy_selection: that is indicator chips, this is a rule set that
      gives a buy/sell/wait verdict. An unknown id is treated as none on read. */
   arena_strategy:     string | null;
+  /** Row 243: the chips the picked strategy switched on, and on a Free account the chip it replaced (lib/strategyChips.ts); null = none. Written with arena_strategy. */
+  strategy_chips:     { added: string[]; replaced: string[] } | null;
   /* Telegram alert controls (owner sweep 2026-11-18), all null = not set. Quiet hours are whole hours 0-23 in `timezone` (end not included; start > end crosses
      midnight); snooze is a time before which nothing is sent; paused is set by /pause in the bot or cleared by Resume. The cron reads them through lib/alertQuiet.ts. */
   alert_quiet_start:  number | null;
@@ -102,6 +105,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   arena_sound:        null,
   arena_sound_prefs:  null,
   arena_strategy:     null,
+  strategy_chips:     null,
   alert_quiet_start:  null,
   alert_quiet_end:    null,
   alert_snooze_until: null,
@@ -383,6 +387,7 @@ export function rowToSettings(row: Record<string, unknown>): UserSettings {
     arena_sound: typeof row.arena_sound === 'boolean' ? row.arena_sound : null,
     arena_sound_prefs: row.arena_sound_prefs && typeof row.arena_sound_prefs === 'object' && !Array.isArray(row.arena_sound_prefs) ? row.arena_sound_prefs as Record<string, unknown> : null,
     arena_strategy: typeof row.arena_strategy === 'string' && row.arena_strategy ? row.arena_strategy : null,
+    strategy_chips: readStrategyChips(row.strategy_chips),
     alert_quiet_start: isHour(row.alert_quiet_start) ? row.alert_quiet_start : null,
     alert_quiet_end: isHour(row.alert_quiet_end) ? row.alert_quiet_end : null,
     alert_snooze_until: typeof row.alert_snooze_until === 'string' && row.alert_snooze_until ? row.alert_snooze_until : null,

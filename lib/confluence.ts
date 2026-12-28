@@ -83,11 +83,15 @@ export function gexRegimeFactor(netGex: number | null): PenaltyFactor {
 
 /* ── Multi-TF RSI alignment (15m/1h/4h) → confluence factor. This is now the
    sole home for this signal - the standalone MultiTFAlignment card on
-   Dashboard was removed since it was a full-card duplicate of this factor. ── */
+   Dashboard was removed since it was a full-card duplicate of this factor.
+   ALIGNED MEANS IT (row 241, PM 2026-12-28): the factor votes only when at least two timeframes agree and none is against. One timeframe alone, or two
+   against one, is a neutral vote: its 20 stays in the denominator like every other neutral directional factor (the caller still drops it when no RSI
+   arrived at all). It used to vote the sign of the sum, so a single 15m RSI above 57 counted as "alignment". ── */
 export function multiTfRsiFactor(rsi14: number | null, rsi1h: number | null, rsi4h: number | null): DirectionalFactor {
   const dir = (r: number | null) => r == null ? 0 : r > 57 ? 1 : r < 43 ? -1 : 0;
-  const sum = dir(rsi14) + dir(rsi1h) + dir(rsi4h);
-  return { kind: 'directional', label: 'Multi-TF RSI Alignment', dir: sum > 0 ? 'bull' : sum < 0 ? 'bear' : 'neutral', weight: 20 };
+  const votes = [dir(rsi14), dir(rsi1h), dir(rsi4h)];
+  const bull = votes.filter(v => v === 1).length, bear = votes.filter(v => v === -1).length;
+  return { kind: 'directional', label: 'Multi-TF RSI Alignment', dir: bull >= 2 && bear === 0 ? 'bull' : bear >= 2 && bull === 0 ? 'bear' : 'neutral', weight: 20 };
 }
 
 export interface ReasonPart { key: LabelKey; vars?: Record<string, string | number>; whenKey?: LabelKey; whenN?: number }

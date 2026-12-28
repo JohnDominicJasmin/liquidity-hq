@@ -12,8 +12,10 @@ import { detectEmaCross } from '../lib/strategies/emaCross.ts';
 const T0 = 1_700_000_000_000, TF = 3_600_000;
 type C = { time: number; open: number; high: number; low: number; close: number; volume: number };
 const N = 1600, PERIOD = 480, AMP = 10;
+/* RE-ANCHORED 28 Dec (the new cross rule, owner's yes 2026-12-28): a cross is a signal only while the price is within 1 ATR of the lines (cross now) or after a pull-back; with the old wicks of 0.05 the ATR of this sine is about 0.2 while the price is several units from the lines at every cross, so the rule gives NO signal on it at all and every check below would be vacuous (wait everywhere, equal everywhere). Wicks of 3 make the ATR large enough that the crosses at 694, 934, 1174 and 1414 are signalled by the whole history (checked against qa/fixtures/arenaRules1228.ts crossSignals, written from the rule). */
+const WICK = 3;
 const closes = Array.from({ length: N }, (_, i) => 100 + AMP * Math.sin((2 * Math.PI * i) / PERIOD));
-const candles: C[] = closes.map((c, i) => { const p = i ? closes[i - 1] : c; return { time: T0 + i * TF, open: p, close: c, high: Math.max(p, c) + 0.05, low: Math.min(p, c) - 0.05, volume: 100 }; });
+const candles: C[] = closes.map((c, i) => { const p = i ? closes[i - 1] : c; return { time: T0 + i * TF, open: p, close: c, high: Math.max(p, c) + WICK, low: Math.min(p, c) - WICK, volume: 100 }; });
 const ctx = { coin: 'btc', tf: '1h', tfMs: TF };
 const idOf = (r: ReturnType<typeof detectEmaCross>) => `${r.verdict}@${r.signalTimestamp === null ? '-' : (r.signalTimestamp - T0) / TF}`;
 

@@ -336,7 +336,7 @@ export interface DetectOptions {
   minExtraTouches?: number;
   /** Touches a derived rail must collect - see MIN_DERIVED_TOUCHES. */
   minDerivedTouches?: number;
-  /** Count a rail's touches only from its own first pivot on (row 201, PM 2026-12-26). Passed by the channel strategy only; the chart's structure layer and
+  /** Count a rail's touches only from its own first pivot on (row 201, PM 2026-12-26). Passed by the channel strategy only (removed 2026-12-28; nothing passes it now); the chart's structure layer and
    *  Draw structure keep counting over the whole window. */
   touchesFromFirstPivot?: boolean;
 }

@@ -4,6 +4,8 @@ import type { LabelKey } from './labelKeys.ts';
 import { STRATEGIES, findStrategy, type StrategyDef, type StrategyContext } from './strategies/index.ts';
 import { strategyReasonText } from './strategies/reason.ts';
 import { currencyPrefix } from './coins.ts';
+import { candlesWanted } from './strategies/types.ts';
+import { repeatedAsWait } from './strategyAlternate.ts';
 
 /* THE ARENA STRATEGY'S CALL, AS THE AI READ IS GIVEN IT (owner order 2026-11-19: "ALL INDICATORS ... MUST BE CONNECTED TO QUICK AND DEEP
  * RESEARCH"). Pure: closed candles and live inputs in, one reading per strategy out. The network half (which candles, which live values) is
@@ -51,6 +53,9 @@ export interface StrategyInputs {
   oiChange6Pct?: number | null;
   /** The open-interest change is in the top 20% of the coin's own changes (liveInputs.ts oiRelative); null = no reading. */
   oiExtreme?: boolean | null;
+  /** The strategies whose newest signal repeats the last shown direction (lib/strategyAlternate.ts, worked out by lib/arenaStrategyServer.ts): their
+   *  reading is the wait that says so, as on the page. */
+  repeated?: ReadonlySet<string>;
 }
 
 type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
@@ -68,13 +73,17 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
   if (inp.candles.length < def.minCandles) return none(`only ${inp.candles.length} closed candles, it needs ${def.minCandles}`);
   const wantsBtc = !!def.needsBtc && inp.coin !== 'btc';
   if (wantsBtc && (inp.btcCandles?.length ?? 0) < MIN_BTC_CANDLES) return none('the BTC candles it compares against could not be read');
+  /* EACH STRATEGY ON ITS OWN WINDOW (row 237; prerequisite of the alternation): the newest `candlesWanted` candles, as the page and the fire log read it,
+     whatever the reader fetched for the other strategies. The venue's "no older history" holds only when that window begins at the first candle. */
+  const wanted = candlesWanted(def, inp.tfMs, Date.now());
+  const own = inp.candles.length > wanted ? inp.candles.slice(-wanted) : inp.candles;
   let r: ReturnType<StrategyDef['detect']>;
   try {
-    r = def.detect(inp.candles, {
+    r = def.detect(own, {
       coin: inp.coin, tf: inp.tf, tfMs: inp.tfMs,
       ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles } : {}),
       ...(inp.taker ? { taker: inp.taker } : {}),
-      ...(inp.historyComplete !== undefined ? { historyComplete: inp.historyComplete } : {}),
+      ...(inp.historyComplete !== undefined ? { historyComplete: own === inp.candles ? inp.historyComplete : false } : {}),
       ...(inp.fundingClass ? { fundingClass: inp.fundingClass, fundingPct: inp.fundingPct } : {}),
       oiChange6Pct: inp.oiChange6Pct ?? null,
       oiExtreme: inp.oiExtreme ?? null,
@@ -85,6 +94,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
   /* A detector that answered WAIT because its live input was missing (the derivatives strategies) has no reading: its "needs ... data" WAIT is
      an unknown, not a call. */
   if (r.params.noLive === true || r.params.noTaker === true) return none(strategyReasonText(def, r, t, currencyPrefix(inp.coin)).replace(/\.$/, ''));
+  if (r.verdict !== 'wait' && inp.repeated?.has(def.id)) r = repeatedAsWait(r);
   const num = (k: string) => (typeof r.params[k] === 'number' && Number.isFinite(r.params[k]) ? (r.params[k] as number) : null);
   const last = inp.candles[inp.candles.length - 1];
   return {
