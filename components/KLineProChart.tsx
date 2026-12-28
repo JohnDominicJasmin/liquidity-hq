@@ -52,6 +52,34 @@ import HlBands from './HlBands';
  * compile error - it was `undefined` reaching klinecharts. Typed as a total Record, the type system is
  * what guarantees every chart timeframe has a period, and that in turn is what makes the two
  * converters below exhaustive: the only Periods this chart ever constructs are the values here. */
+/* ONE FIGURE THAT THROWS MUST NEVER STOP THE CHART PAINTING (PM 2026-12-28). klinecharts paints every overlay of a pane in one animation frame and only
+   clears its "frame pending" flag after the frame ends (Canvas._executeListener); a throw inside any figure callback leaves the flag set, and that pane's
+   overlay canvas then ignores every later repaint (new overlays, removals, ticks, resizes) until the page is reloaded. So each overlay we register has its
+   paint callbacks guarded: a throw draws nothing for that one figure, the rest of the frame paints, and the error is reported once per figure and page
+   load (console and error tracking). Never silent. */
+const reportedFigureErrors = new Set<string>();
+function reportFigureError(where: string, err: unknown): void {
+  if (reportedFigureErrors.has(where)) return;
+  reportedFigureErrors.add(where);
+  console.error(`[chart] ${where} could not be drawn`, err);
+  const e = err instanceof Error ? err : new Error(`${where}: ${String(err)}`);
+  import('@sentry/nextjs').then(S => S.captureException(e, { tags: { area: 'chart', figure: where } })).catch(() => { /* monitoring unavailable */ });
+}
+const PAINT_CALLBACKS = ['createPointFigures', 'createXAxisFigures', 'createYAxisFigures'] as const;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function guardFigures<T extends Record<string, any>>(def: T): T {
+  const name = String(def.name ?? 'overlay');
+  const out: Record<string, unknown> = { ...def };
+  for (const k of PAINT_CALLBACKS) {
+    const fn = def[k];
+    if (typeof fn !== 'function') continue;
+    out[k] = (...args: unknown[]) => {
+      try { return fn(...args); } catch (err) { reportFigureError(`${name}.${k}`, err); return []; }
+    };
+  }
+  return out as T;
+}
+
 const TF_TO_PERIOD: Record<ChartTf, Period> = {
   '1m':  { type: 'minute', span: 1  },
   '5m':  { type: 'minute', span: 5  },
@@ -1551,7 +1579,10 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     let disposed = false;
 
     (async () => {
-      const kc = await import('klinecharts');
+      const kcLib = await import('klinecharts');
+      /* every overlay we register goes through the paint guard above (guardFigures); the rest of the library is the library's own */
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const kc = { ...kcLib, registerOverlay: (def: Record<string, any>) => (kcLib as any).registerOverlay(guardFigures(def)) } as typeof kcLib;
       if (disposed || !containerRef.current) return;
 
       /* THE SAR DOTS ARE TEXTBOOK WILDER (PM, 2026-11-20, QA indicators matrix #1263 D2): klinecharts' own SAR uses the current bar's extreme point and resets its acceleration factor asymmetrically, so only 1-5% of its dots matched
