@@ -1081,3 +1081,11 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 - PM asks him one short question ("The test slows your laptop. Stop it, yes or no?") and waits. Dev and QA ask PM.
 - His last clear decision stands until he changes it in words.
 - Heavy work runs on GitHub from the start, never on his laptop.
+
+## 41. WHERE A TEST RUNS (SET 2026-12-28)
+
+> *"You have three choices when running a test: GitHub, the cloud environment, or this laptop. The least priority is running the long background test on this laptop. That's why we have it. That's why we have a monthly subscription on it."*
+
+1. GitHub first. 2. Claude's cloud for long tests with private results. 3. The owner's laptop last: short, and only with his yes for that test.
+- The place is decided before the test starts and written in the order for it.
+- This replaces every older line in this file that allows long tests on the laptop.
