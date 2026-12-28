@@ -754,10 +754,11 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* CHANNEL BREAKOUT LEAVES THE LIST (owner's decision 2026-12-28; PM's wording). PENDING until PM tags it. If it ships with the chart repaint fix (#3695), the two lines are one entry. */
+    /* THE CHART REPAINT FIX (#3695) AND CHANNEL BREAKOUT LEAVING THE LIST (owner's decision), one release (PM's wording 2026-12-28). PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts. */
     date: '2026-12-28',
     tag: 'v2026.12.28.3',
     items: [
+      "The chart no longer stops updating after the page changes size.",
       "Channel breakout is no longer in the strategy list. It gave very few signals.",
     ],
   },
