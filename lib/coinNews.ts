@@ -11,6 +11,10 @@
  *  - A coin outside this table is matched by its ticker only. */
 import { COIN_LABELS } from './coins.ts';
 import { ageText, utcStamp } from './promptTime.ts';
+import { FEEDS } from './newsFeeds.ts';
+
+/** The news sources that are crypto newsrooms (lib/newsFeeds.ts cat 'crypto'). */
+export const CRYPTO_NEWS_SOURCES: ReadonlySet<string> = new Set(FEEDS.filter(f => f.cat === 'crypto').map(f => f.source));
 
 /** Names a headline may use for each of the 50 (whole words or phrases, any case). */
 export const COIN_NEWS_NAMES: Readonly<Record<string, readonly string[]>> = {
@@ -55,15 +59,17 @@ export function headlineIsAbout(coin: string, headline: string): boolean {
   return patterns(coin).some(re => re.test(headline));
 }
 
-/** The headlines for a read: the coin's own first (newest first), then the market's newest, `total` in all. `about` says how many are the coin's. */
-export function headlinesForRead<T extends { headline: string; ts: number }>(coin: string, items: readonly T[], total = 15): { picked: T[]; about: number } {
+/** The headlines for a read: the coin's own first (newest first), then the crypto newsrooms' (newest first), then the rest (newest first), `total` in all.
+ *  World news stays possible, it only comes last. `about` says how many are the coin's. */
+export function headlinesForRead<T extends { headline: string; ts: number; source?: string | null }>(coin: string, items: readonly T[], total = 15): { picked: T[]; about: number } {
   const newest = [...items].sort((a, b) => b.ts - a.ts);
   const own = newest.filter(n => headlineIsAbout(coin, n.headline)).slice(0, total);
-  const rest = newest.filter(n => !own.includes(n)).slice(0, total - own.length);
+  const others = newest.filter(n => !own.includes(n));
+  const rest = [...others.filter(n => CRYPTO_NEWS_SOURCES.has(n.source ?? '')), ...others.filter(n => !CRYPTO_NEWS_SOURCES.has(n.source ?? ''))].slice(0, total - own.length);
   return { picked: [...own, ...rest], about: own.length };
 }
 
-/** The read's news field: the coin's headlines first under "About X (n):", then the market's newest under "Market, newest first:", 15 in all, each line
+/** The read's news field: the coin's headlines first under "About X (n):", then the market's under "Market, crypto sources first:", 15 in all, each line
  *  with its UTC time, age and source; with no headline about the coin it says so plainly and that none may be invented. `ts` is in seconds. */
 export function coinNewsText(coin: string, items: ReadonlyArray<{ headline: string; ts: number; source?: string | null }>, nowMs: number, total = 15): string {
   const tk = coinTicker(coin);
@@ -72,6 +78,6 @@ export function coinNewsText(coin: string, items: ReadonlyArray<{ headline: stri
   return [
     about > 0 ? `About ${tk} (${about}):` : `No headline in the feed is about ${tk}. Do not invent one.`,
     ...picked.slice(0, about).map(line),
-    ...(picked.length > about ? ['Market, newest first:', ...picked.slice(about).map(line)] : []),
+    ...(picked.length > about ? ['Market, crypto sources first:', ...picked.slice(about).map(line)] : []),
   ].join('\n');
 }

@@ -366,9 +366,10 @@ export async function POST(req: NextRequest) {
   }
 
   /* THE USAGE CHECK COMES BEFORE ANY OTHER WORK OF THE READ. Today's count against the plan's cap for this read; at the cap the read is refused here, as the
-     reservation below refuses it. The reservation stays where it is. */
-  const usageNow = await usageRowP;
-  {
+     reservation below refuses it. The reservation stays where it is. A row that cannot be read refuses nothing here: the reservation decides, as it does
+     today (a read error gives zeros; a failed read is awaited again below, as before). */
+  const usageNow = await usageRowP.catch(() => null);
+  if (usageNow) {
     const tierNow: UsageTier = plan.failed ? 'pro' : plan.tier;
     const capNow = type === 'deep' ? AI_LIMITS[tierNow].deep : AI_LIMITS[tierNow].quick;
     if ((type === 'deep' ? usageNow.deepUsed : usageNow.quickUsed) >= capNow) {

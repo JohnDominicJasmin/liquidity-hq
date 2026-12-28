@@ -618,7 +618,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '(CRITICAL: Any central bank decision - FOMC, BOJ, ECB, BOE - or tier-1 data released in the last 24h MUST anchor your macro bias. Do not let 1–2 weak technical signals override a confirmed Fed hold/hike or BOJ policy shift. For BOJ specifically: a rate hike = JPY strengthens = global carry trade unwind = risk-off across all assets including crypto. If the current BOJ stance is not in the data above, say it is not available rather than assuming it.)',
     ctx.upcomingEvents || 'No events in window',
     '',
-    '=== LIVE NEWS FEED (up to 15 alerts: the headlines about this coin first, then the market\'s newest; UTC time, age and source on each line) ===',
+    '=== LIVE NEWS FEED (up to 15 alerts: the headlines about this coin first, then the market\'s, crypto sources first; UTC time, age and source on each line) ===',
     /* The page's own unloaded-feed wording, verbatim (app/(main)/arena/page.tsx:1263), which
        __tests__/aiFeedsUnknownNotEmpty.test.mts U3 asserts says "unavailable" and tells the model
        not to assume. An empty string here would bypass that cell entirely - it reads the page's
@@ -835,8 +835,8 @@ function factsFirst(lines: string[], isBtc: boolean, ticker: string): string[] {
   const rest = lines.filter((_, i) => !spans.some(([a, b]) => i >= a && i < b));
   const [, pb] = sectionAt(rest.indexOf(lines[priceAt]));
   const note = isBtc
-    ? 'BTC moves most on liquidity: read the liquidation clusters and funding first (just below), then the rest.'
-    : `${ticker} moves most on news and attention: read the news about ${ticker} first (just below), then the rest. If no headline is about ${ticker}, say so; never invent one.`;
+    ? 'For BTC, read the liquidation clusters and funding first (just below), then the rest.'
+    : `For ${ticker}, read the news about ${ticker} first (just below), then the rest. If no headline is about ${ticker}, say so; never invent one.`;
   return [...rest.slice(0, pb), note, '', ...moved, ...rest.slice(pb)];
 }
 
