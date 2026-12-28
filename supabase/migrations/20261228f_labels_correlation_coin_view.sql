@@ -142,6 +142,40 @@
 --   CORR_FEW_BODY ru 4db2aff462980fb057936769d22046f6
 --   CORR_FEW_BODY zh c9672666586e8d26ce89973496b2f0c9
 
+-- The help text under the page (SEO_CORRELATION_*) rewritten for this page (PM 2026-12-28); md5 of each value:
+--   SEO_CORRELATION_TITLE en 991d9bd1c09900d2ab2ee713828d3488
+--   SEO_CORRELATION_TITLE ko 7258c17d61b5be2562e3a7fa9281fac8
+--   SEO_CORRELATION_TITLE ru 438bca51e51eefd48e194019e0e3a0d0
+--   SEO_CORRELATION_TITLE zh 4954d935397f1addf68dba46f80abfb8
+--   SEO_CORRELATION_P1 en 5edd8cf234a02d44a897a90530763ca5
+--   SEO_CORRELATION_P1 ko 7547327ff75965372527de8c880556c0
+--   SEO_CORRELATION_P1 ru f92bca4a4448cd1ec4eedba0c9fdbe8b
+--   SEO_CORRELATION_P1 zh 8659fc293b77e4a392efbd8e570fcd48
+--   SEO_CORRELATION_P2 en 736922cebfea52e586f36eb1c62bca54
+--   SEO_CORRELATION_P2 ko 9abe209a83397ee6350b8ed65f8250ef
+--   SEO_CORRELATION_P2 ru 9bb97c258ac84703874257085cf8e574
+--   SEO_CORRELATION_P2 zh 2527bf382a9db3a54cd4b557d0ed982a
+--   SEO_CORRELATION_Q2 en b7fe79f25d8d37368bee61ca32b8f957
+--   SEO_CORRELATION_Q2 ko a279a1adc6cca2dd7edf9707de82ab9d
+--   SEO_CORRELATION_Q2 ru 25ed5e39a0852bfbd76454703bee5cc0
+--   SEO_CORRELATION_Q2 zh 061ae892bf108ccaea1caad8ea67b5aa
+--   SEO_CORRELATION_Q3 en 3ed65037967f0abf43894aeffcfd88da
+--   SEO_CORRELATION_Q3 ko 99bc55d20eb8ccbfd386f86b0d74be4b
+--   SEO_CORRELATION_Q3 ru d639dc82bfa3852b043813b171664aff
+--   SEO_CORRELATION_Q3 zh 6d600d27b881ff8663ae0155f9533ed8
+--   SEO_CORRELATION_A3 en a6ddb5f604ebc4231c37307b049d6050
+--   SEO_CORRELATION_A3 ko c364c1fc1735eef302695d77d1ed4330
+--   SEO_CORRELATION_A3 ru ea35f0f4d8d974e3e51c422c45e5fd72
+--   SEO_CORRELATION_A3 zh 6b1117ac5aaf94f639fecb263af3c830
+--   SEO_CORRELATION_Q4 en 8b656f8bcac9a8d106c06b7472ce4d6e
+--   SEO_CORRELATION_Q4 ko e5ec71323785613d3aeb61995f79e16b
+--   SEO_CORRELATION_Q4 ru 12feb4d2fcb78f36e39d7d0b440d3947
+--   SEO_CORRELATION_Q4 zh c975b0a7003f4d5ba939c2dc400defff
+--   SEO_CORRELATION_A4 en 9eae2800014759504fbb7e0ba162d75c
+--   SEO_CORRELATION_A4 ko 54c02ab4a1ac30f75f7a963429d77b74
+--   SEO_CORRELATION_A4 ru 74fb38cf4cdcad582845303192484bf7
+--   SEO_CORRELATION_A4 zh c40de3130fd3f88f784b36d9c9b7493f
+
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
   ('CORR_MOVES_WITH','en','Moves with'),
@@ -283,7 +317,39 @@ insert into lhq_labels (key, locale, value) values
   ('CORR_FEW_BODY','en','{n} of {m} have prices for this range. This page reads them again by itself.'),
   ('CORR_FEW_BODY','ko','이 기간에 가격이 있는 코인은 {m}개 중 {n}개입니다. 이 페이지는 자동으로 다시 읽습니다.'),
   ('CORR_FEW_BODY','ru','Цены за этот период есть у {n} из {m}. Страница сама прочитает их снова.'),
-  ('CORR_FEW_BODY','zh','此时间范围内 {m} 个中有 {n} 个有价格。本页会自动重新读取。')
+  ('CORR_FEW_BODY','zh','此时间范围内 {m} 个中有 {n} 个有价格。本页会自动重新读取。'),
+  ('SEO_CORRELATION_TITLE','en','How to read the Correlation page'),
+  ('SEO_CORRELATION_TITLE','ko','상관관계 페이지 보는 법'),
+  ('SEO_CORRELATION_TITLE','ru','Как читать страницу корреляций'),
+  ('SEO_CORRELATION_TITLE','zh','如何阅读相关性页面'),
+  ('SEO_CORRELATION_P1','en','Pick a coin and a range of 24 hours, 7 days or 30 days. The page compares that coin with every other coin it tracks and places each one as a dot by how closely the two moved: to the right when they moved together, to the left when they moved in opposite directions. Below the dots are the five coins most alike and the five least alike for the coin you picked, and you can list them all. Tap any of them to compare everything with that coin instead.'),
+  ('SEO_CORRELATION_P1','ko','코인 하나와 24시간, 7일 또는 30일 기간을 고르세요. 페이지는 그 코인을 추적하는 다른 모든 코인과 비교해, 두 코인이 얼마나 비슷하게 움직였는지에 따라 각 코인을 점으로 놓습니다. 함께 움직였으면 오른쪽, 반대로 움직였으면 왼쪽입니다. 점 아래에는 고른 코인과 가장 비슷한 코인 다섯 개와 가장 다른 코인 다섯 개가 있고, 전부 펼쳐 볼 수도 있습니다. 그중 하나를 누르면 모든 코인을 그 코인과 비교합니다.'),
+  ('SEO_CORRELATION_P1','ru','Выберите монету и период: 24 часа, 7 дней или 30 дней. Страница сравнивает эту монету со всеми остальными отслеживаемыми монетами и ставит каждую точкой по тому, насколько похоже они двигались: правее, если вместе, левее, если в разные стороны. Под точками пять самых похожих и пять наименее похожих на выбранную монету, весь список можно раскрыть. Нажмите на любую, чтобы сравнить все монеты с ней.'),
+  ('SEO_CORRELATION_P1','zh','选择一个币种和 24 小时、7 天或 30 天的时间范围。页面把该币种与其追踪的其他每个币种比较，并按两者走势的接近程度把每个币种放成一个点：同向变动靠右，反向变动靠左。点的下方列出与所选币种最相似和最不相似的各五个币种，也可以展开全部。点任意一个，即改为把所有币种与它比较。'),
+  ('SEO_CORRELATION_P2','en','The grid shows every pair of coins at once, brighter green for pairs that moved more closely, and the closest pairs in the whole market are listed beside it. Each number is a correlation of the two coins'' percentage price changes, from hourly candles (4-hour candles for 30 days), worked out only on the candles both coins have, from +1 for the same moves to -1 for opposite moves. It describes the window you picked and says nothing certain about what happens next.'),
+  ('SEO_CORRELATION_P2','ko','격자는 모든 코인 쌍을 한 번에 보여 주며, 더 비슷하게 움직인 쌍일수록 초록색이 밝습니다. 그 옆에는 시장 전체에서 가장 가까운 쌍이 나옵니다. 각 숫자는 두 코인의 가격 변동률 사이의 상관계수로, 1시간 캔들(30일은 4시간 캔들)에서 두 코인 모두에 있는 캔들만으로 계산하며, 같은 움직임은 +1, 반대 움직임은 -1입니다. 고른 기간을 설명할 뿐, 앞으로의 움직임에 대해 확실한 것은 말하지 않습니다.'),
+  ('SEO_CORRELATION_P2','ru','Сетка показывает сразу все пары монет: чем ярче зелёный, тем ближе двигалась пара, а рядом перечислены самые близкие пары всего рынка. Каждое число это корреляция процентных изменений цены двух монет по часовым свечам (по 4-часовым для 30 дней), посчитанная только по свечам, которые есть у обеих монет: +1 одинаковое движение, -1 противоположное. Оно описывает выбранный период и ничего не говорит наверняка о том, что будет дальше.'),
+  ('SEO_CORRELATION_P2','zh','网格一次显示所有币对，走势越接近的币对绿色越亮，旁边列出整个市场中最接近的币对。每个数字是两个币种价格变动百分比之间的相关系数，基于 1 小时 K 线（30 天为 4 小时 K 线），只用两个币种都有的 K 线计算，同向变动为 +1，反向变动为 -1。它描述的是你选择的时间段，对之后的走势不作任何确定的判断。'),
+  ('SEO_CORRELATION_Q2','en','Why do the numbers change when I change the range?'),
+  ('SEO_CORRELATION_Q2','ko','기간을 바꾸면 숫자가 왜 달라지나요?'),
+  ('SEO_CORRELATION_Q2','ru','Почему числа меняются, когда я меняю период?'),
+  ('SEO_CORRELATION_Q2','zh','为什么切换时间范围后数字会变？'),
+  ('SEO_CORRELATION_Q3','en','What does the average under the coin''s name mean?'),
+  ('SEO_CORRELATION_Q3','ko','코인 이름 아래의 평균은 무엇을 뜻하나요?'),
+  ('SEO_CORRELATION_Q3','ru','Что значит среднее под названием монеты?'),
+  ('SEO_CORRELATION_Q3','zh','币种名称下方的平均值是什么意思？'),
+  ('SEO_CORRELATION_A3','en','It is the average correlation between the coin you picked and every other coin with prices in that range. A high value means most coins moved with it; a low value means most moved on their own.'),
+  ('SEO_CORRELATION_A3','ko','고른 코인과 그 기간에 가격이 있는 다른 모든 코인 사이의 평균 상관계수입니다. 값이 높으면 대부분의 코인이 함께 움직였고, 낮으면 대부분 따로 움직였다는 뜻입니다.'),
+  ('SEO_CORRELATION_A3','ru','Это средняя корреляция выбранной монеты со всеми остальными монетами, у которых есть цены за этот период. Высокое значение значит, что большинство монет двигалось вместе с ней; низкое, что большинство двигалось само по себе.'),
+  ('SEO_CORRELATION_A3','zh','它是所选币种与该时间范围内有价格的其他所有币种之间的平均相关系数。数值高表示多数币种与它同向变动；数值低表示多数币种各自变动。'),
+  ('SEO_CORRELATION_Q4','en','Are both coins compared over the same time?'),
+  ('SEO_CORRELATION_Q4','ko','두 코인은 같은 시간으로 비교되나요?'),
+  ('SEO_CORRELATION_Q4','ru','Сравниваются ли обе монеты за одно и то же время?'),
+  ('SEO_CORRELATION_Q4','zh','两个币种是在同一时间段上比较的吗？'),
+  ('SEO_CORRELATION_A4','en','Yes. A pair is compared only on the candles both coins have, matched by their time, so a coin whose prices arrived a candle late is not paired with the wrong hour. A coin without enough history in the range is left out.'),
+  ('SEO_CORRELATION_A4','ko','네. 한 쌍은 두 코인 모두에 있는 캔들만, 시간을 맞춰 비교합니다. 그래서 가격이 캔들 하나 늦게 들어온 코인도 엉뚱한 시간과 짝지어지지 않습니다. 그 기간에 이력이 충분하지 않은 코인은 빠집니다.'),
+  ('SEO_CORRELATION_A4','ru','Да. Пара сравнивается только по свечам, которые есть у обеих монет, сопоставленным по времени, поэтому монета, чьи цены пришли на свечу позже, не попадает в пару с чужим часом. Монета без достаточной истории за период не учитывается.'),
+  ('SEO_CORRELATION_A4','zh','是的。一对币种只按时间对齐、用两者都有的 K 线比较，因此价格晚到一根 K 线的币种不会与错误的时段配对。该时间范围内历史不足的币种会被排除。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -427,5 +493,37 @@ insert into lhq_dev_labels (key, locale, value) values
   ('CORR_FEW_BODY','en','{n} of {m} have prices for this range. This page reads them again by itself.'),
   ('CORR_FEW_BODY','ko','이 기간에 가격이 있는 코인은 {m}개 중 {n}개입니다. 이 페이지는 자동으로 다시 읽습니다.'),
   ('CORR_FEW_BODY','ru','Цены за этот период есть у {n} из {m}. Страница сама прочитает их снова.'),
-  ('CORR_FEW_BODY','zh','此时间范围内 {m} 个中有 {n} 个有价格。本页会自动重新读取。')
+  ('CORR_FEW_BODY','zh','此时间范围内 {m} 个中有 {n} 个有价格。本页会自动重新读取。'),
+  ('SEO_CORRELATION_TITLE','en','How to read the Correlation page'),
+  ('SEO_CORRELATION_TITLE','ko','상관관계 페이지 보는 법'),
+  ('SEO_CORRELATION_TITLE','ru','Как читать страницу корреляций'),
+  ('SEO_CORRELATION_TITLE','zh','如何阅读相关性页面'),
+  ('SEO_CORRELATION_P1','en','Pick a coin and a range of 24 hours, 7 days or 30 days. The page compares that coin with every other coin it tracks and places each one as a dot by how closely the two moved: to the right when they moved together, to the left when they moved in opposite directions. Below the dots are the five coins most alike and the five least alike for the coin you picked, and you can list them all. Tap any of them to compare everything with that coin instead.'),
+  ('SEO_CORRELATION_P1','ko','코인 하나와 24시간, 7일 또는 30일 기간을 고르세요. 페이지는 그 코인을 추적하는 다른 모든 코인과 비교해, 두 코인이 얼마나 비슷하게 움직였는지에 따라 각 코인을 점으로 놓습니다. 함께 움직였으면 오른쪽, 반대로 움직였으면 왼쪽입니다. 점 아래에는 고른 코인과 가장 비슷한 코인 다섯 개와 가장 다른 코인 다섯 개가 있고, 전부 펼쳐 볼 수도 있습니다. 그중 하나를 누르면 모든 코인을 그 코인과 비교합니다.'),
+  ('SEO_CORRELATION_P1','ru','Выберите монету и период: 24 часа, 7 дней или 30 дней. Страница сравнивает эту монету со всеми остальными отслеживаемыми монетами и ставит каждую точкой по тому, насколько похоже они двигались: правее, если вместе, левее, если в разные стороны. Под точками пять самых похожих и пять наименее похожих на выбранную монету, весь список можно раскрыть. Нажмите на любую, чтобы сравнить все монеты с ней.'),
+  ('SEO_CORRELATION_P1','zh','选择一个币种和 24 小时、7 天或 30 天的时间范围。页面把该币种与其追踪的其他每个币种比较，并按两者走势的接近程度把每个币种放成一个点：同向变动靠右，反向变动靠左。点的下方列出与所选币种最相似和最不相似的各五个币种，也可以展开全部。点任意一个，即改为把所有币种与它比较。'),
+  ('SEO_CORRELATION_P2','en','The grid shows every pair of coins at once, brighter green for pairs that moved more closely, and the closest pairs in the whole market are listed beside it. Each number is a correlation of the two coins'' percentage price changes, from hourly candles (4-hour candles for 30 days), worked out only on the candles both coins have, from +1 for the same moves to -1 for opposite moves. It describes the window you picked and says nothing certain about what happens next.'),
+  ('SEO_CORRELATION_P2','ko','격자는 모든 코인 쌍을 한 번에 보여 주며, 더 비슷하게 움직인 쌍일수록 초록색이 밝습니다. 그 옆에는 시장 전체에서 가장 가까운 쌍이 나옵니다. 각 숫자는 두 코인의 가격 변동률 사이의 상관계수로, 1시간 캔들(30일은 4시간 캔들)에서 두 코인 모두에 있는 캔들만으로 계산하며, 같은 움직임은 +1, 반대 움직임은 -1입니다. 고른 기간을 설명할 뿐, 앞으로의 움직임에 대해 확실한 것은 말하지 않습니다.'),
+  ('SEO_CORRELATION_P2','ru','Сетка показывает сразу все пары монет: чем ярче зелёный, тем ближе двигалась пара, а рядом перечислены самые близкие пары всего рынка. Каждое число это корреляция процентных изменений цены двух монет по часовым свечам (по 4-часовым для 30 дней), посчитанная только по свечам, которые есть у обеих монет: +1 одинаковое движение, -1 противоположное. Оно описывает выбранный период и ничего не говорит наверняка о том, что будет дальше.'),
+  ('SEO_CORRELATION_P2','zh','网格一次显示所有币对，走势越接近的币对绿色越亮，旁边列出整个市场中最接近的币对。每个数字是两个币种价格变动百分比之间的相关系数，基于 1 小时 K 线（30 天为 4 小时 K 线），只用两个币种都有的 K 线计算，同向变动为 +1，反向变动为 -1。它描述的是你选择的时间段，对之后的走势不作任何确定的判断。'),
+  ('SEO_CORRELATION_Q2','en','Why do the numbers change when I change the range?'),
+  ('SEO_CORRELATION_Q2','ko','기간을 바꾸면 숫자가 왜 달라지나요?'),
+  ('SEO_CORRELATION_Q2','ru','Почему числа меняются, когда я меняю период?'),
+  ('SEO_CORRELATION_Q2','zh','为什么切换时间范围后数字会变？'),
+  ('SEO_CORRELATION_Q3','en','What does the average under the coin''s name mean?'),
+  ('SEO_CORRELATION_Q3','ko','코인 이름 아래의 평균은 무엇을 뜻하나요?'),
+  ('SEO_CORRELATION_Q3','ru','Что значит среднее под названием монеты?'),
+  ('SEO_CORRELATION_Q3','zh','币种名称下方的平均值是什么意思？'),
+  ('SEO_CORRELATION_A3','en','It is the average correlation between the coin you picked and every other coin with prices in that range. A high value means most coins moved with it; a low value means most moved on their own.'),
+  ('SEO_CORRELATION_A3','ko','고른 코인과 그 기간에 가격이 있는 다른 모든 코인 사이의 평균 상관계수입니다. 값이 높으면 대부분의 코인이 함께 움직였고, 낮으면 대부분 따로 움직였다는 뜻입니다.'),
+  ('SEO_CORRELATION_A3','ru','Это средняя корреляция выбранной монеты со всеми остальными монетами, у которых есть цены за этот период. Высокое значение значит, что большинство монет двигалось вместе с ней; низкое, что большинство двигалось само по себе.'),
+  ('SEO_CORRELATION_A3','zh','它是所选币种与该时间范围内有价格的其他所有币种之间的平均相关系数。数值高表示多数币种与它同向变动；数值低表示多数币种各自变动。'),
+  ('SEO_CORRELATION_Q4','en','Are both coins compared over the same time?'),
+  ('SEO_CORRELATION_Q4','ko','두 코인은 같은 시간으로 비교되나요?'),
+  ('SEO_CORRELATION_Q4','ru','Сравниваются ли обе монеты за одно и то же время?'),
+  ('SEO_CORRELATION_Q4','zh','两个币种是在同一时间段上比较的吗？'),
+  ('SEO_CORRELATION_A4','en','Yes. A pair is compared only on the candles both coins have, matched by their time, so a coin whose prices arrived a candle late is not paired with the wrong hour. A coin without enough history in the range is left out.'),
+  ('SEO_CORRELATION_A4','ko','네. 한 쌍은 두 코인 모두에 있는 캔들만, 시간을 맞춰 비교합니다. 그래서 가격이 캔들 하나 늦게 들어온 코인도 엉뚱한 시간과 짝지어지지 않습니다. 그 기간에 이력이 충분하지 않은 코인은 빠집니다.'),
+  ('SEO_CORRELATION_A4','ru','Да. Пара сравнивается только по свечам, которые есть у обеих монет, сопоставленным по времени, поэтому монета, чьи цены пришли на свечу позже, не попадает в пару с чужим часом. Монета без достаточной истории за период не учитывается.'),
+  ('SEO_CORRELATION_A4','zh','是的。一对币种只按时间对齐、用两者都有的 K 线比较，因此价格晚到一根 K 线的币种不会与错误的时段配对。该时间范围内历史不足的币种会被排除。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
