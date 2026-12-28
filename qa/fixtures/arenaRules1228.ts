@@ -1,14 +1,15 @@
 /* ORACLES AND HAND-MADE CANDLES FOR THE NEW ARENA SIGNAL RULES (QA, 28 Dec). Written from the build order's words (PM's order and its "Exact readings"), NOT from the app's code and not from PM's reference script. Pure functions, no app import.
  * The oracle answers what the words say; the fixtures are built so that the oracle's answer is the intended one, and the test file checks that before it asks the app anything.
  * ATR is Wilder's ATR(14) (PM, 28 Dec; the first value the plain mean of the first 14 true ranges, then (new range + 13 x old) / 14), taken at the signal candle with that candle's own range inside it.
- * EMAs start from the first value; every fixture opens with a long flat stretch so the start value does not matter. */
+ * EMAs are seeded with the plain average of their first values (as the app reads a window); every fixture opens with a long flat stretch. */
 export interface C { time: number; open: number; high: number; low: number; close: number; volume?: number; takerBuy?: number; takerSell?: number }
 export const T0 = 1_760_000_000_000, TF = 3_600_000;
 
 /* ---- the constants of the words, in one place (names only; the values are the order's) ---- */
 export const L = { EMA_FAST: 20, EMA_MID: 50, EMA_SLOW: 100, EMA_LONG: 200, QUIET: 10, AGAINST: 3, BREAK_ATR: 1, STOP_BARS: 6, HELD: 5, ARM_ATR: 1, TOUCH_WINDOW: 6, TURN_ATR: 2, CROSS_NOW_ATR: 1, CROSS_TOUCH: 50, CROSS_STOP_BARS: 20, SIGMA: 1.0, TRIGGER_CANDLES: 3, SPACING: 4, ATR_N: 14 } as const;
 
-export const ema = (v: readonly number[], n: number): number[] => { const k = 2 / (n + 1); const out: number[] = []; let e = v[0]; for (let i = 0; i < v.length; i++) { e = i === 0 ? v[0] : v[i] * k + e * (1 - k); out.push(e); } return out; };
+/** EMA seeded with the plain average of the first `n` values (NaN before that), then k = 2 / (n + 1): the way the app reads a window, written out here. */
+export const ema = (v: readonly number[], n: number): number[] => { const out: number[] = new Array<number>(v.length).fill(NaN); if (v.length < n) return out; const k = 2 / (n + 1); let e = 0; for (let i = 0; i < n; i++) e += v[i]; e /= n; out[n - 1] = e; for (let i = n; i < v.length; i++) { e = v[i] * k + e * (1 - k); out[i] = e; } return out; };
 export const trAt = (c: readonly C[], i: number): number => (i === 0 ? c[0].high - c[0].low : Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)));
 /** Wilder's ATR(14) (PM, 28 Dec): the first value (at index 13) is the plain mean of the first 14 true ranges, then (new range + 13 x old) / 14. Taken at index i, that candle's own range inside it. Written here, not imported. */
 export const atrAt = (c: readonly C[], i: number, n = L.ATR_N): number => { let a = 0; const m = Math.min(i + 1, n); for (let k = 0; k < m; k++) a += trAt(c, k); a /= m; for (let k = n; k <= i; k++) a = (trAt(c, k) + (n - 1) * a) / n; return a; };
