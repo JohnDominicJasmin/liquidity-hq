@@ -200,6 +200,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /* ONE ENTRY PER LINE, ALPHABETICAL BY SPEC NAME (PM 26 Dec): two branches that each add an entry then merge without a conflict in the middle of the list. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   '_record-proxy': 'a recorder of live upstream payloads, not a test',
+  'correlation-states-3688': 'signs in as the A fixture on the throwaway local database and opens /correlation on prices served by a route; writes nothing; local-database runs only.',
   'alert-prefs-load-failure': 'writes on purpose: resets alert preferences',
   'anon-grants': 'API-level cells against the shared DEV database: sends write-verb requests as the anon role and as the A fixture (a DEV-project account that does not exist on production); writes one tiny liquidation event and a throwaway trade it deletes; not a production spec',
   'arena-a7-a9': 'launch gate A7 and A9: signs in as the A fixture (a dev-project account that does not exist on production) and drives the Arena on a runner build with the synthetic ticker; dispatch-only',
