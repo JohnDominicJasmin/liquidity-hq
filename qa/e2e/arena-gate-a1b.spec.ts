@@ -5,9 +5,9 @@ import { installPaidAiFence } from './_no-paid-ai';
 import { rebase } from './_rec';
 import { installSyntheticSocket } from './_fixtures';
 import { findStrategy } from '../../lib/strategies/index.ts';
-import { candlesWanted } from '../../lib/strategies/types.ts';
+import { candlesWanted, historyEnds } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
-import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
+import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP } from '../../lib/strategies/chartDrawings.ts';
 import { strategyCallFrom } from '../../lib/readOnChart.ts';
 /* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
 const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
@@ -100,7 +100,11 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const cx = ctxFor(f.coin, f.tf, tfMs, all[f.k].time, def.needsBtc && f.coin !== 'btc' ? REC.BTCUSDT[f.tf] : undefined);
       const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx);
       const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
-      const pastAll = recentSignals(def, closed, cx, { budgetMs: 60_000 }).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+      /* THE PAST MARKS, AS THE APP DRAWS THEM SINCE 26 DEC (f45f1d0c0, 14e8eeff6): worked out over every loaded candle (the chart loads about 1000), each on the strategy's own window of candles ending at it (lib/useStrategySignal.ts, pastSignals with window), newest first, capped. The old expectation (recentSignals, 160 bars back from the newest) is another rule; a mark the page draws must also be a signal of the plain detector on its own window (checked below, by running def.detect, not by the same function). */
+      const wantedN = candlesWanted(def, tfMs, Date.now()); const fetchN = Math.max(wantedN, PAST_MARKS_CANDLES);
+      const loadedAll = dropForming(all.slice(-fetchN), tfMs, Date.now() - CLOSE_SKEW_MS);
+      const pastAll = (await pastSignals(def, loadedAll, cx, { window: wantedN, historyComplete: historyEnds(loadedAll.length, fetchN) })).slice(0, PAST_MARKS_CAP).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+      const idxOf = new Map(loadedAll.map((c, i) => [c.time, i] as const));
       const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
       /* the HOLLOW mark on the live, still forming candle (from the test price feed) is not the detector's call: counted apart */
       const forming = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
@@ -124,6 +128,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);
       const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = []; { const lp = levelsProblem(f.id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
+      for (const m of pastAct) { const [d, tsS] = m.split(':'); const i = idxOf.get(Number(tsS)); if (i == null) { problems.push(`a past mark stands on a candle the detector does not hold (${tsS})`); continue; } const rr = def.detect(loadedAll.slice(Math.max(0, i + 1 - wantedN), i + 1), cx); if (rr.verdict === 'wait' || rr.signalTimestamp !== Number(tsS) || rr.signalDir !== d) problems.push(`a past mark at ${tsS} is not a signal of the detector on its own window`); }
       if (s.strategy !== f.id) problems.push(`the chart says strategy ${s.strategy}`);
       if (JSON.stringify(actHollow) !== JSON.stringify(expHollow)) problems.push(`HOLLOW mark ${JSON.stringify(actHollow)} but the detector on the closed candles plus the running candle gives ${JSON.stringify(expHollow)}`);
       hollowCells.push(`${tag}: expected ${expHollow.length ? expHollow[0] : 'none'}, drawn ${actHollow.length ? actHollow[0] : 'none'}`);
