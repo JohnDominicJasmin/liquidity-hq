@@ -11,9 +11,9 @@ import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP } from '../../lib/strategies/chartDrawings.ts';
 /* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
 const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
-const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `${id} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp ? null : `${id} says ${verdict} without an entry and a stop`);
+const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string; price?: number; labelKey?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `s${String(IDS.indexOf(id) + 1).padStart(2, '0')} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp || callTooClose(overlay as never) ? null : `s${String(IDS.indexOf(id) + 1).padStart(2, '0')} says ${verdict} without an entry and a stop`)   /* row 219: a stop too close to the entry gives no trade box, by design */;
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
-import { strategyCallFrom } from '../../lib/readOnChart.ts';
+import { strategyCallFrom, callTooClose } from '../../lib/readOnChart.ts';
 
 /* ARENA LAUNCH GATE A1 (#1413): SIGNALS ARE RIGHT. For every strategy of the picker, BTC / ETH / SOL, 15m / 1h / 4h / 1d: the marks the chart draws (the live one and the past ones) and the call box equal the DETECTOR'S OWN result on the same candles.
  * HOW: REAL recorded candles (Binance futures, closed candles only, qa/fixtures/btc-klines-2026-12-25, the same rows for any build) answer every candle request the Arena makes; the strategy is picked like a person picks it; the QA chart seam gives the marks the chart holds and the loaded candles.
@@ -56,7 +56,7 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
     else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
   });
   await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
-  const diffs: string[] = []; let compared = 0, skipped = 0, independentSkipped = 0;
+  const diffs: string[] = []; let compared = 0, skipped = 0, independentSkipped = 0, budgetCases = 0;
   try {
     for (const tf of TFS) {
       lastClose = REC[sym][tf][REC[sym][tf].length - 1][4]; const tfMs = TF_MS[tf];
@@ -70,7 +70,7 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         await page.waitForTimeout(6000);   /* the page works the past marks in slices for up to 4 s */
         const s = (await snap(page))!; const held = new Set(s.candles.map((c) => c.timestamp));
         const closed = dropForming(candles(REC[sym][tf].slice(-candlesWanted(def, tfMs, Date.now()))), tfMs, Date.now() - CLOSE_SKEW_MS);
-        const btcClosed = def.needsBtc && coin !== 'btc' ? dropForming(candles(REC.BTCUSDT[tf].slice(-300)), tfMs, Date.now() - CLOSE_SKEW_MS) : undefined;
+        const btcClosed = def.needsBtc && coin !== 'btc' ? dropForming(candles(REC.BTCUSDT[tf].slice(-1000)), tfMs, Date.now() - CLOSE_SKEW_MS) : undefined;
         const cx = { coin, tf, tfMs, btcCandles: btcClosed } as never;
         const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx);
         const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
@@ -86,9 +86,19 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);   // the chart draws the call box only when the overlay carries an entry and a stop (lib/readOnChart.ts)
         const problems: string[] = []; { const lp = levelsProblem(id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
-        for (const m of pastAct) { const [d, tsS] = m.split(':'); const i = idxOf.get(Number(tsS)); if (i == null) { problems.push(`a past mark stands on a candle the detector does not hold`); continue; } const rr = def.detect(loadedAll.slice(Math.max(0, i + 1 - wantedN), i + 1), cx); if (rr.verdict === 'wait' || rr.signalTimestamp !== Number(tsS) || rr.signalDir !== d) problems.push(`a drawn past mark is not a signal of the detector on its own window`); }
         /* INDEPENDENT SET (PM, 28 Dec): the plain detector on every cut-off, rules R1-R7 written out in _pastExpect.ts, compared with what the page drew in the range it worked (from its oldest drawn mark to the newest candle). A mark that pastSignals itself leaves out is missing here only if the plain detector also does not find it. */
-        if (pastAct.length > 0) { const oldestDrawn = Math.min(...pastAct.map((x) => Number(x.split(':')[1]))); const indep = comparePast(pastAct, independentPast(def, loadedAll, cx, wantedN, oldestDrawn)); if (indep) problems.push(indep); } else independentSkipped++;
+        {
+          /* THE PAGE MAY NOT DROP ITS OLDEST MARKS (PM, 28 Dec): the range check starts at the page's oldest drawn mark, so a page that stops short would pass it. The plain detector's full set says whether it finds marks OLDER than the page's oldest. If it does: the page may still be working (it works the past marks in slices for up to 4 s), so it is looked at again 8 s later; the SAME oldest mark then is a stop that the 4 s budget does not explain (red), a moved oldest mark is the budget (the page was still working; the later picture is the one compared). Rule R5 (60) ends the check: a page at the cap has nothing older to draw. */
+          let drawn = pastAct; const fullExp = independentPast(def, loadedAll, cx, wantedN, -Infinity);
+          const oldestOf = (l: string[]) => (l.length ? Math.min(...l.map((x) => Number(x.split(':')[1]))) : Infinity);
+          if (drawn.length < PAST_MARKS_CAP && fullExp.some((m) => m.ts < oldestOf(drawn))) {
+            await page.waitForTimeout(8000);
+            const again = ((await snap(page))!.overlays).filter((o) => o.name === 'strategyMarker' && o.extendData?.past).map((o) => `${o.extendData?.dir}:${o.points?.[0]?.timestamp}`);
+            if (oldestOf(again) === oldestOf(drawn)) problems.push('the page stopped short of older past marks the plain detector finds: its oldest mark is the same 8 s later, so the 4 s budget does not explain it');
+            else { budgetCases++; drawn = again; }
+          }
+          if (drawn.length > 0) { const indep = comparePast(drawn, independentPast(def, loadedAll, cx, wantedN, oldestOf(drawn))); if (indep) problems.push(indep); } else independentSkipped++;
+        }
         if (s.strategy !== id) problems.push(`the chart says another strategy than the one picked`);
         if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`the live mark differs from the detector's (direction or candle)`);
         const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
@@ -99,7 +109,7 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         if (problems.length) diffs.push(`${tag}: ${problems.join(' ; ')}`);
       }
     }
-    console.log(`[A1] ${coin}: compared ${compared}, not offered or not comparable ${skipped}, differences ${diffs.length}`);
+    console.log(`[A1] ${coin}: compared ${compared}, not offered or not comparable ${skipped}, differences ${diffs.length}; independent past-marks set: cells where the 4 s budget explained an older stop ${budgetCases}, cells with no past mark drawn ${independentSkipped}`);
     expect(diffs, diffs.join('\n')).toEqual([]);
   } finally { await ctx.close().catch(() => {}); }
 });
