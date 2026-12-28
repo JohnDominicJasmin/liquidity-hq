@@ -32,10 +32,13 @@ export function strategyPriceParams(r: StrategyResult | null, sign = '$'): Recor
   return out;
 }
 
-export function strategyReasonText(def: StrategyDef, r: StrategyResult, t: T, sign = '$'): string {
+/** A time in a reason (the EMA stack's "in bearish order since {time}"): UTC by default, as the AI read gets it; the call box passes the reader's own clock. */
+export const utcReasonTime = (ms: number): string => `${new Date(ms).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })} UTC`;
+
+export function strategyReasonText(def: StrategyDef, r: StrategyResult, t: T, sign = '$', timeText: (ms: number) => string = utcReasonTime): string {
   const priceParams = strategyPriceParams(r, sign);
   const alt = def.reasonKeyFor?.(r) ?? null;
-  if (alt) return t(alt, { ...priceParams, tag: String(r.params.tag ?? '') });
+  if (alt) return t(alt, { ...priceParams, tag: String(r.params.tag ?? ''), ...(typeof r.params.orderSince === 'number' ? { time: timeText(r.params.orderSince) } : {}) });
   if (r.verdict === 'buy') return t(def.reasonBuyKey, priceParams);
   if (r.verdict === 'sell') return t(def.reasonSellKey, priceParams);
   return t(def.reasonWaitKey);
