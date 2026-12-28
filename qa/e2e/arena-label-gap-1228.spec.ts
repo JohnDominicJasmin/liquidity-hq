@@ -1,0 +1,49 @@
+/* THE LINE NAMES GIVE WAY TO "WRONG IF", ENTRY AND TARGET (PM, 28 Dec; Dev's fix in the new-rules PR): with the new EMA 20/50/100/200 rule the stack has a signal much more often, and its price labels ("Wrong if", and for the cross Entry / Stop / Target) land next to the line names (EMA 20, 50, 100, 200). Hand-made candles (qa/fixtures/arenaRulesCases1228.ts) put a level within a few pixels of a line name; the page is opened with them (recorded stand-in, no network), the strategy picked, and the texts the chart REALLY drew (window.__lhqTexts, qa/e2e/_labelOverlap.ts) must not hide each other, at 1280 and 390, Buy and Sell.
+ * Cases (each also mirrored): the pull-back whose stop is the EMA 50 (the "Wrong if" sits ON the EMA 50 line), the break just beyond the slowest line (the call's price next to that line's name), the pull-back turning close to the EMA 20, and the cross signalled at once (Entry next to the EMA 50 name). A CONTROL asserts the labels are on the chart at all (a page that draws neither the names nor the price labels proves nothing). Dispatch-only, local build, Pro fixture, no AI. Prints one line per case without strategy names. */
+import { test, expect } from '@playwright/test';
+import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { installPaidAiFence } from './_no-paid-ai';
+import { installSyntheticSocket } from './_fixtures';
+import { overlapProblems, isTag, type Drawn } from './_labelOverlap';
+import { buyCases, mirrored, P0, type Case } from '../fixtures/arenaRulesCases1228.ts';
+
+test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
+test.describe.configure({ retries: 0, timeout: 900_000 });
+const TF = 3_600_000;
+const WANTED = ['1b-stop-ema50', '1a-signal', '1b-turn-1', '2-now'];
+const ALL = buyCases().filter((c) => WANTED.includes(c.id)).flatMap((c) => [c, mirrored(c)]);
+const STRAT: Record<string, string> = { ema_stack: 'ema_stack', ema_cross: 'ema_cross' };
+const LABEL = /^(EMA\s?\d+|Wrong if.*|Entry.*|Stop.*|Target.*|Golden.*|Death.*)$/i;
+
+for (const vw of [1280, 390]) for (const c of ALL) test(`label gap ${c.id} at ${vw}`, async ({ browser }) => {
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: vw, height: vw < 500 ? 844 : 900 }, theme: 'dark', context: vw < 500 ? { hasTouch: true, isMobile: true } : undefined });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page);
+  /* the case's candles, moved in time so that the newest is the latest closed candle now */
+  const n = c.candles.length; const lastOpen = Math.floor(Date.now() / TF) * TF - TF; const rows = c.candles.map((x, i) => [lastOpen - (n - 1 - i) * TF, String(x.open), String(x.high), String(x.low), String(x.close), String(x.volume ?? 1000), lastOpen - (n - 1 - i) * TF + TF - 1] as const);
+  const lastClose = String(c.candles[n - 1].close);
+  await installSyntheticSocket(page, { priceOverride: (s) => (s === 'BTCUSDT' ? lastClose : undefined) });
+  await page.route(/\/api\/market\/klines\?/, async (r) => {
+    const q = new URL(r.request().url()).searchParams; if (q.get('symbol') !== 'BTCUSDT' || !['60', '1h'].includes(q.get('interval') ?? '')) return r.fallback();
+    const end = q.get('end') ? Number(q.get('end')) : Infinity; const slice = rows.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500));
+    if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: 'BTCUSDT', list: slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
+    else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
+  });
+  await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
+  try {
+    await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(9000);
+    const id = STRAT[c.rule]; if (!(await enabledStrategyIds(page)).includes(id)) throw new Error('the strategy is not offered');
+    await pickStrategy(page, id); await page.waitForTimeout(6000);
+    const vh = vw < 500 ? 844 : 900;
+    await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, unknown> }).__lhqTexts; m?.clear(); }); await page.setViewportSize({ width: vw, height: vh + 1 }); await page.waitForTimeout(500); await page.setViewportSize({ width: vw, height: vh }); await page.waitForTimeout(1200);
+    const rec = await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, Drawn> }).__lhqTexts; return m ? [...m.values()] : []; });
+    const items = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text));
+    const names = items.filter((d) => /^EMA\s?\d+$/i.test(d.text.trim())).length; const prices = items.filter((d) => /^(Wrong if|Entry|Stop|Target)/i.test(d.text.trim())).length;
+    const probs = overlapProblems(items);
+    console.log(`[LABELGAP] ${c.id} ${vw}: line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}`);
+    expect(names, 'CONTROL: the EMA line names are not on the chart').toBeGreaterThan(0); expect(prices, 'CONTROL: the strategy draws no price label').toBeGreaterThan(0);
+    expect(probs, 'drawn texts hide each other').toEqual([]);
+    void P0;
+  } finally { await ctx.close().catch(() => undefined); }
+});
