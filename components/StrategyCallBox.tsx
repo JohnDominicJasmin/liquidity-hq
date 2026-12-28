@@ -8,6 +8,7 @@ import { currencyPrefix } from '@/lib/coins';
 import { watchedItems } from '@/lib/strategies/chartDrawings';
 import { strategyReasonText } from '@/lib/strategies/reason';
 import { stopTooClose } from '@/lib/strategies/shared';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* THE STRATEGY CALL BOX (owner decision 2026-11-14, option A: ONE strategy menu). The picked strategy's call sits DIRECTLY UNDER the "Strategy set" dropdown, inside the Strategy
  * panel: its name, a one-line description, BUY / SELL / WAIT with the reason in plain words, the invalidation line where the strategy has one, and "Signals, not predictions". A failed read
@@ -25,7 +26,7 @@ interface Props {
 }
 
 export default function StrategyCallBox({ def, state, coin }: Props) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   /* priceText writes "$". On a coin quoted in another currency (the Hong Kong rows, "HK$") that is the wrong currency, so every price this box prints goes through here: for a dollar coin it is the same string, untouched. */
   const sign = currencyPrefix(coin);
   const money = (s: string) => (sign === '$' ? s : s.split('$').join(sign));
@@ -81,7 +82,13 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
       ) : (
         <>
           <div data-testid="strategy-call-verdict" data-verdict={r.verdict} style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: colour }}>
-            {t(r.verdict === 'buy' ? 'STRAT_VERDICT_BUY' : r.verdict === 'sell' ? 'STRAT_VERDICT_SELL' : 'STRAT_VERDICT_WAIT')}
+            {r.verdict === 'wait' && state.lastSignal
+              /* RULE 8 (owner's order 2026-12-28): no new signal is due because the last one still stands, so the box says which one and since when, in the reader's
+                 own clock, instead of a bare Wait; with no time when that direction started longer ago than the walk looks back. */
+              ? <span data-testid="strategy-call-last-signal" data-dir={state.lastSignal.dir}>{state.lastSignal.ts != null
+                  ? t(state.lastSignal.dir === 'long' ? 'STRAT_LAST_SIGNAL_BUY' : 'STRAT_LAST_SIGNAL_SELL', { time: new Date(state.lastSignal.ts).toLocaleString(dateLocale(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
+                  : t(state.lastSignal.dir === 'long' ? 'STRAT_LAST_SIGNAL_BUY_NOTIME' : 'STRAT_LAST_SIGNAL_SELL_NOTIME')}</span>
+              : t(r.verdict === 'buy' ? 'STRAT_VERDICT_BUY' : r.verdict === 'sell' ? 'STRAT_VERDICT_SELL' : 'STRAT_VERDICT_WAIT')}
             {/* A FAILED REFRESH KEEPS THE PREVIOUS CALL WITH ITS AGE (audit A10): the call was last confirmed this long ago; the hook retries within a minute. Same line as the verdict: no height added. */}
             {state.staleSince != null && (() => {
               const secs = Math.max(0, Math.floor((Date.now() - state.staleSince) / 1000));

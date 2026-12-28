@@ -174,10 +174,12 @@ export type CandleVenue = 'binance-futures' | 'bybit' | 'okx';
 export const CANDLE_VENUE_ORDER: readonly CandleVenue[] = ['binance-futures', 'bybit', 'okx'];
 /** The normal set: 499 candles, Binance futures weight 2 (100 to 499). */
 export const BASE_SET_LIMIT = 499;
-/** The long set, for the callers that need more than 498 closed candles (ema_cross and vwap_reclaim want 1000). OKX answers at most OKX_MAX_LIMIT either way. */
-export const LONG_SET_LIMIT = 1000;
-/** The long set of a timeframe: 1500 at 1m (VWAP reclaim reads back to 00:00 UTC, up to 1442 candles; Binance futures serves 1500 per call), 1000 elsewhere. */
-export const longSetLimit = (tf: EMASignalTF): number => (tf === '1m' ? 1500 : LONG_SET_LIMIT);
+/** The long set, for the callers that need more than 498 closed candles. 1500 on every timeframe since the alternating Buy / Sell rule (owner's order
+ *  2026-12-28, lib/strategyAlternate.ts): the longest own window (1000: the EMA stack, the cross, VWAP reclaim) plus the 500-candle walk back. Binance futures
+ *  serves 1500 in one call; Bybit at most 1000 per call and OKX at most OKX_MAX_LIMIT, so on those the walk goes as far as their data. */
+export const LONG_SET_LIMIT = 1500;
+/** The long set of a timeframe (1500 everywhere; kept as a function for its callers). */
+export const longSetLimit = (_tf: EMASignalTF): number => LONG_SET_LIMIT;
 /** The most candles one venue answers for a window: Binance futures 1500 per call, Bybit 1000 per call plus the day window (lib/dayWindow.ts), OKX its own maximum. */
 const VENUE_MAX: Record<CandleVenue, number> = { 'binance-futures': 1500, bybit: 1500, okx: OKX_MAX_LIMIT };
 export const BAR_RETRY_MS = 15_000;

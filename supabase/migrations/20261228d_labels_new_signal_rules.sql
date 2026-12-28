@@ -1,5 +1,6 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Arena strategy texts for the new rules of EMA 20/50/100/200, the golden / death cross and CVD absorption (owner's yes 2026-12-28).
+-- Arena strategy texts for the new rules of EMA 20/50/100/200, the golden / death cross and CVD absorption, and for the alternating Buy / Sell rule
+-- (the repeated-direction wait and the "Last signal" line; owner's yes 2026-12-28).
 -- en, ko, ru, zh (no Arabic rows, PM's build order); upserts only. md5 of each value:
 --   STRAT_EMASTACK_DESC en 7842da1c1672d9d53c190b2bbdd9f609
 --   STRAT_EMASTACK_DESC ko 07ff2ecd241fb44a0c9a426ba6a695d1
@@ -45,6 +46,26 @@
 --   STRAT_CVD_DESC ko 4b71ece0de7c0fd8d7b8d0b354abc4d4
 --   STRAT_CVD_DESC ru 1117a5d71a926167515fb86212dc8b3a
 --   STRAT_CVD_DESC zh 257b7d78deffa3f63195010ca789594c
+--   STRAT_WAIT_REPEAT en 08d8063da8f50409bb7ef58ba00bbf3d
+--   STRAT_WAIT_REPEAT ko ceedfb12f788776f9e6924ae2224dd0f
+--   STRAT_WAIT_REPEAT ru 66fce8569d565a3245939a2c80f12f9a
+--   STRAT_WAIT_REPEAT zh 899a03e58484c803034c689f4bd49f82
+--   STRAT_LAST_SIGNAL_BUY en fb08c05c7a3d5728bbd7b2057e5be90b
+--   STRAT_LAST_SIGNAL_BUY ko 0d8568978bee9b7c791d1debffe2bb1c
+--   STRAT_LAST_SIGNAL_BUY ru dff3c177428388e561c46d7274f5ca70
+--   STRAT_LAST_SIGNAL_BUY zh 080ffcf0ca78d5ac02ea2690e5850798
+--   STRAT_LAST_SIGNAL_SELL en d436f14fa1e8ca80d69fc100f6953c27
+--   STRAT_LAST_SIGNAL_SELL ko cc8324ef05f8cba89243c0372cf895e6
+--   STRAT_LAST_SIGNAL_SELL ru 85fefb0c7cb80efa8e4542699a40427d
+--   STRAT_LAST_SIGNAL_SELL zh 62c8fdaef65a1fb737f299dddb77511d
+--   STRAT_LAST_SIGNAL_BUY_NOTIME en d83cb64772cdd9fae430dc62fbf1b91e
+--   STRAT_LAST_SIGNAL_BUY_NOTIME ko f410949b25160186c72d1fb0bf4422db
+--   STRAT_LAST_SIGNAL_BUY_NOTIME ru ee6db18773add4950924beabb6f094dd
+--   STRAT_LAST_SIGNAL_BUY_NOTIME zh 548bf836026a3536ca70d2d329b85371
+--   STRAT_LAST_SIGNAL_SELL_NOTIME en 742f5cfd75b2ee8a06cd69351a7ee6b4
+--   STRAT_LAST_SIGNAL_SELL_NOTIME ko 20a7186eeaf6ff9a7c60dae1e5f4da8d
+--   STRAT_LAST_SIGNAL_SELL_NOTIME ru ce9a24703d72a5ab16c539cfc2197963
+--   STRAT_LAST_SIGNAL_SELL_NOTIME zh fe2f7d7ba0a97202f4e15c5231988b42
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -91,7 +112,27 @@ insert into lhq_labels (key, locale, value) values
   ('STRAT_CVD_DESC','en','One-sided taker flow that price held against, then within 3 candles a close past the previous candle''s range.'),
   ('STRAT_CVD_DESC','ko','가격이 버텨낸 한쪽 방향의 테이커 흐름, 이후 3개 캔들 안에 직전 캔들 범위를 넘어선 종가.'),
   ('STRAT_CVD_DESC','ru','Односторонний поток тейкеров, который цена выдержала, затем в течение 3 свечей закрытие за диапазоном прошлой свечи.'),
-  ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。')
+  ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。'),
+  ('STRAT_WAIT_REPEAT','en','A new setup in the same direction as the last signal, so it is not shown again.'),
+  ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향의 새 셋업이라 다시 표시하지 않음.'),
+  ('STRAT_WAIT_REPEAT','ru','Новый сетап в том же направлении, что и последний сигнал, поэтому он не показан снова.'),
+  ('STRAT_WAIT_REPEAT','zh','新的形态与上一个信号方向相同，因此不再显示。'),
+  ('STRAT_LAST_SIGNAL_BUY','en','Last signal: Buy, {time}'),
+  ('STRAT_LAST_SIGNAL_BUY','ko','마지막 신호: 매수, {time}'),
+  ('STRAT_LAST_SIGNAL_BUY','ru','Последний сигнал: покупка, {time}'),
+  ('STRAT_LAST_SIGNAL_BUY','zh','上一个信号：买入，{time}'),
+  ('STRAT_LAST_SIGNAL_SELL','en','Last signal: Sell, {time}'),
+  ('STRAT_LAST_SIGNAL_SELL','ko','마지막 신호: 매도, {time}'),
+  ('STRAT_LAST_SIGNAL_SELL','ru','Последний сигнал: продажа, {time}'),
+  ('STRAT_LAST_SIGNAL_SELL','zh','上一个信号：卖出，{time}'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','en','Last signal: Buy'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','ko','마지막 신호: 매수'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','ru','Последний сигнал: покупка'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','zh','上一个信号：买入'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','en','Last signal: Sell'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','ko','마지막 신호: 매도'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','ru','Последний сигнал: продажа'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','zh','上一个信号：卖出')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -139,5 +180,25 @@ insert into lhq_dev_labels (key, locale, value) values
   ('STRAT_CVD_DESC','en','One-sided taker flow that price held against, then within 3 candles a close past the previous candle''s range.'),
   ('STRAT_CVD_DESC','ko','가격이 버텨낸 한쪽 방향의 테이커 흐름, 이후 3개 캔들 안에 직전 캔들 범위를 넘어선 종가.'),
   ('STRAT_CVD_DESC','ru','Односторонний поток тейкеров, который цена выдержала, затем в течение 3 свечей закрытие за диапазоном прошлой свечи.'),
-  ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。')
+  ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。'),
+  ('STRAT_WAIT_REPEAT','en','A new setup in the same direction as the last signal, so it is not shown again.'),
+  ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향의 새 셋업이라 다시 표시하지 않음.'),
+  ('STRAT_WAIT_REPEAT','ru','Новый сетап в том же направлении, что и последний сигнал, поэтому он не показан снова.'),
+  ('STRAT_WAIT_REPEAT','zh','新的形态与上一个信号方向相同，因此不再显示。'),
+  ('STRAT_LAST_SIGNAL_BUY','en','Last signal: Buy, {time}'),
+  ('STRAT_LAST_SIGNAL_BUY','ko','마지막 신호: 매수, {time}'),
+  ('STRAT_LAST_SIGNAL_BUY','ru','Последний сигнал: покупка, {time}'),
+  ('STRAT_LAST_SIGNAL_BUY','zh','上一个信号：买入，{time}'),
+  ('STRAT_LAST_SIGNAL_SELL','en','Last signal: Sell, {time}'),
+  ('STRAT_LAST_SIGNAL_SELL','ko','마지막 신호: 매도, {time}'),
+  ('STRAT_LAST_SIGNAL_SELL','ru','Последний сигнал: продажа, {time}'),
+  ('STRAT_LAST_SIGNAL_SELL','zh','上一个信号：卖出，{time}'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','en','Last signal: Buy'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','ko','마지막 신호: 매수'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','ru','Последний сигнал: покупка'),
+  ('STRAT_LAST_SIGNAL_BUY_NOTIME','zh','上一个信号：买入'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','en','Last signal: Sell'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','ko','마지막 신호: 매도'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','ru','Последний сигнал: продажа'),
+  ('STRAT_LAST_SIGNAL_SELL_NOTIME','zh','上一个信号：卖出')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

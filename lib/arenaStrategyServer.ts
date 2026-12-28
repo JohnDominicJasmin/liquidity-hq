@@ -7,6 +7,35 @@ import { EMA_SIGNAL_TFS, getClosedCandles, type EMASignalTF } from './ribbonCand
 import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, fundingPerEight, newestIntervalHours, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
 import { candlesWanted } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
+import { strategyUnavailable } from './strategies/availability.ts';
+import { ALTERNATE_LOOKBACK, isShown } from './strategyAlternate.ts';
+import type { StrategyDef } from './strategies/types.ts';
+import type { OHLCV } from './strategyCore.ts';
+
+/** The strategies among `defs` whose newest signal repeats the last shown direction (lib/strategyAlternate.ts): each read on its own window, then walked
+ *  back. Only a strategy that HAS a signal on the newest candle walks, so a quiet read costs one detector call per strategy. */
+async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): Promise<Set<string>> {
+  const out = new Set<string>();
+  const candles = inp.candles, tfMs = inp.tfMs;
+  if (!candles?.length || !tfMs) return out;
+  for (const def of defs) {
+    if (def.needsLive || strategyUnavailable(def.id, inp.coin, tfMs) || candles.length < def.minCandles) continue;
+    const wanted = candlesWanted(def, tfMs, Date.now());
+    const wantsBtc = !!def.needsBtc && inp.coin !== 'btc';
+    const ctxAt = (k: number) => ({
+      coin: inp.coin, tf: inp.tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? inp.historyComplete === true : false,
+      ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles.filter((c: OHLCV) => c.time <= candles[k].time) } : {}),
+      ...(inp.taker ? { taker: inp.taker } : {}),
+    });
+    try {
+      const k = candles.length - 1;
+      const r = def.detect(candles.slice(Math.max(0, k + 1 - wanted)), ctxAt(k));
+      if (r.verdict === 'wait' || r.signalTimestamp == null || !r.signalDir) continue;
+      if (!(await isShown(def, candles, { ts: r.signalTimestamp, dir: r.signalDir }, { window: wanted, ctxAt }))) out.add(def.id);
+    } catch { /* a failed read is left to readStrategy, which says so */ }
+  }
+  return out;
+}
 
 /* THE SERVER COMPUTES THE PICKED STRATEGY ITSELF (owner order 2026-11-19). The request carries only the strategy's id; this reads the closed
  * candles of the request's coin and timeframe from the same shared, cached source the Arena's server chart and the strategy fire log use
@@ -42,11 +71,11 @@ async function closedFor(coin: string, tf: EMASignalTF, limit = 300): Promise<St
 }
 
 /** Per-candle taker buy / sell volume from Binance futures klines (index 9 = taker buy base volume), the fire log's source. Undefined when unreadable. */
-async function takerFor(coin: string, tf: EMASignalTF): Promise<StrategyInputs['taker']> {
+async function takerFor(coin: string, tf: EMASignalTF, limit = 300): Promise<StrategyInputs['taker']> {
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return undefined;
   try {
-    const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=300`, { cache: 'no-store', signal: deadlineSignal(9_000) });
+    const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: deadlineSignal(9_000) });
     if (!res.ok) return undefined;
     const raw = (await res.json()) as (string | number)[][];
     if (!Array.isArray(raw)) return undefined;
@@ -134,15 +163,17 @@ export async function serverStrategyRead(coin: string, tf: string, strategyId: s
   const inputs: StrategyInputs = { coin, tf, tfMs: supported ? TF_MS[stf] : undefined, candles: null };
   if (defs.length && supported) {
     const needsBtc = coin !== 'btc' && defs.some(d => d.needsBtc);
-    const wanted = Math.max(300, ...defs.map(d => candlesWanted(d, TF_MS[stf], Date.now())));
+    /* the longest own window of the strategies asked for, plus the walk back of the alternation (lib/strategyAlternate.ts) */
+    const wanted = Math.max(300, ...defs.map(d => candlesWanted(d, TF_MS[stf], Date.now()))) + ALTERNATE_LOOKBACK;
     const [set, btcCandles, taker, live] = await Promise.all([
       setFor(coin, stf, wanted),
-      needsBtc ? closedFor('btc', stf) : Promise.resolve(undefined),
-      defs.some(d => d.needsTaker) ? takerFor(coin, stf) : Promise.resolve(undefined),
+      needsBtc ? closedFor('btc', stf, wanted) : Promise.resolve(undefined),
+      defs.some(d => d.needsTaker) ? takerFor(coin, stf, Math.min(1500, wanted)) : Promise.resolve(undefined),
       defs.some(d => d.needsLive) ? liveFor(coin, stf) : Promise.resolve({}),
     ]);
     const candles = set?.candles ? inArenaUnit(coin, set.candles) : null;   // T3: the strategies read and quote prices in the chart's unit
     Object.assign(inputs, { candles, btcCandles, taker, ...(set ? { historyComplete: set.historyEnded } : {}) }, live);
+    inputs.repeated = await repeatedIds(defs, inputs);
   }
   return arenaStrategyRead(strategyId, selection, inputs, tEn);
 }
