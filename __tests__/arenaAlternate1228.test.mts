@@ -78,7 +78,7 @@ test('a candle that could not be read is not remembered as "no signal"', async (
   const base = fake(signals) as unknown as { id: string; minCandles: number; detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => unknown };
   const def = { ...base, detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => { const i = Math.round((c[c.length - 1].time - T0) / TF); if (broken && i === 100) throw new Error('no taker data for this candle'); return base.detect(c, x); } } as never;
   const cache = new Map<number, RawSignal | null>(); const c = candles(260); const o = { ...opts, cache };
-  await isShown(def, c, raw(150, 'short'), o);                                   // the first read: undecided (what it answers is for the Dev's design to say; it must not poison the cache)
+  assert.equal(await isShown(def, c, raw(150, 'short'), o), true, 'the first read: the walk meets a candle it cannot read, which counts like the end of the data (PM): the signal is shown, not held back');
   broken = false;
   assert.equal(await isShown(def, c, raw(150, 'short'), o), false, 'the second read, with the data there, finds the earlier Sell: the later Sell is a repeat');
 });
