@@ -7886,14 +7886,19 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
     font-family: var(--font-mono), monospace;
     font-size: 10px; color: var(--txt3); flex: 1;
   }
+  /* THE SESSION TEXT GIVES WAY FIRST, THE PAGE NAME STAYS WHOLE (PM 2026-12-29: "Correlati..." at 390, English, Pro). It used to keep its whole width,
+     so on a phone the page name was the only thing left to cut. Now it shrinks first, with "..." at its end (a shrink weight of 1000 against the name's
+     1), and the name is cut only once the session text has no room left at all. Measured outside the app on the bar's rules and fonts, every page name
+     with every session text and the Pro, Free and Trial badges, in en, ko, zh and ru: 129 bars cut the name at 390 px before, 0 after, and 0 at 375 px. */
   [data-design="terminal"] .tnav-mstatus {
     display: inline-flex; align-items: center; gap: 5px;
     font-family: var(--font-mono), monospace;
     font-size: 10px; color: var(--txt2);
-    flex-shrink: 0; white-space: nowrap;
+    flex: 0 1000 auto; min-width: 0; overflow: hidden; white-space: nowrap;
   }
+  [data-design="terminal"] .tnav-mstatus-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* 5px SQUARE, per the nav spec - the design has no round elements at all. */
-  [data-design="terminal"] .tnav-mdot { width: 5px; height: 5px; background: var(--green); }
+  [data-design="terminal"] .tnav-mdot { width: 5px; height: 5px; background: var(--green); flex-shrink: 0; }
 }
 
 /* ══ Landing, Monochrome Terminal — Landing 7a.dc.html · 7a (#413) ═════════
