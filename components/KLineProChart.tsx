@@ -1579,10 +1579,10 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     let disposed = false;
 
     (async () => {
-      const kc = await import('klinecharts');
-      // every overlay we register goes through the paint guard above (guardFigures)
+      const kcLib = await import('klinecharts');
+      /* every overlay we register goes through the paint guard above (guardFigures); the rest of the library is the library's own */
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const registerOverlay = (def: Record<string, any>) => (kc as any).registerOverlay(guardFigures(def));
+      const kc = { ...kcLib, registerOverlay: (def: Record<string, any>) => (kcLib as any).registerOverlay(guardFigures(def)) } as typeof kcLib;
       if (disposed || !containerRef.current) return;
 
       /* THE SAR DOTS ARE TEXTBOOK WILDER (PM, 2026-11-20, QA indicators matrix #1263 D2): klinecharts' own SAR uses the current bar's extreme point and resets its acceleration factor asymmetrically, so only 1-5% of its dots matched
@@ -1702,7 +1702,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
            ground in both - read at draw time exactly as the marker and alert overlays read overlayInk
            (written by the theme-sync effect), so it still follows a theme flip on the next frame with
            nothing to re-create, and it is now correct rather than accidentally blue. */
-        registerOverlay({ name: 'rect',
+        (kc as any).registerOverlay({ name: 'rect',
           /* T13: the toolbar's Rect tool had no overlay behind it, so it drew nothing. Two points (totalStep 3: two clicks and done), in the chart's theme
              colours read at draw time from overlayInk, like the structure chips below. */
           totalStep: 3,
@@ -1717,7 +1717,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           },
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'structureLabel',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -1760,7 +1760,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             }];
           },
         });
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'emaSignal',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -1846,7 +1846,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         // bearish, with the direction also written into the glyph so the
         // meaning survives for anyone who reads colour poorly.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'structureBreak',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -1891,7 +1891,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         // markers. This is a leading exhaustion warning (RSI divergence), not an
         // instruction - different color family so it can't be mistaken for one.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'reversalWarning',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -1942,7 +1942,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         // computeEmaSeries / syncEmaRibbon comments above for why this
         // replaced a klinecharts built-in indicator.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'emaRibbonLine',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -1973,7 +1973,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
       if (!srLevelLineRegistered) {
         srLevelLineRegistered = true;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'srLevelLine',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -2029,7 +2029,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         // buy/sell markers and warnings - violet = magnet, cyan = regime boundary -
         // so they can never be mistaken for a directional signal. Context only.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'gexLevelLine',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -2107,7 +2107,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
            opposite edges. Not unified here - flagged for the owner's
            localhost look. */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           name: 'liqClusterLine',
           totalStep: 1,
           needDefaultPointFigure: false,
@@ -2345,7 +2345,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         };
         const base = { totalStep: 1, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           ...base, name: 'strategyLevelLine',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
@@ -2389,7 +2389,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           },
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           ...base, name: 'strategyZone',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
@@ -2426,7 +2426,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         });
         /* THE LIQUIDITY BAND A READ NAMES (owner 2026-12-21): a light amber band across the pane between the two prices of the read's own "where liquidations cluster" text, labelled at its left edge. Two points: its high and its low. */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           ...base, totalStep: 2, name: 'readBand',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
@@ -2444,7 +2444,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           },
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           ...base, name: 'strategyPolyline',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
@@ -2559,7 +2559,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
            Target / Entry / Stop labels carrying the price and the percent distance, "R:R x.x" and ONE caption. Three points on the entry candle: the entry, the target (or the entry again when there is none) and the stop.
            NOTHING in this overlay is a predicted path or an arrow, and none is ever drawn. On a narrow chart the labels are the single letters T / E / S. Locked, no layout space. */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           ...base, name: 'positionBox', totalStep: 3,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
@@ -2589,7 +2589,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           },
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        registerOverlay({
+        (kc as any).registerOverlay({
           ...base, name: 'strategyMarker',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates }: { chart?: unknown; overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
