@@ -5,6 +5,7 @@ import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_R
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { overlapProblems, isTag, type Drawn } from './_labelOverlap';
+import { textRecorderInit } from './_textRecorder';
 import { buyCases, mirrored, P0, type Case } from '../fixtures/arenaRulesCases1228.ts';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -19,6 +20,7 @@ const LABEL = /^(EMA\s?\d+|Wrong if.*|Entry.*|Stop.*|Target.*|Golden.*|Death.*)$
 for (const vw of [1280, 390]) for (const c of ALL) test(`label gap ${c.id} at ${vw}`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: vw, height: vw < 500 ? 844 : 900 }, theme: 'dark', context: vw < 500 ? { hasTouch: true, isMobile: true } : undefined });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
+  await ctx.addInitScript(textRecorderInit);   /* the matrix's drawn-text recorder, before the page loads */
   const page = await ctx.newPage(); await installPaidAiFence(page);
   /* the case's candles, moved in time so that the newest is the latest closed candle now */
   const n = c.candles.length; const lastOpen = Math.floor(Date.now() / TF) * TF - TF; const rows = c.candles.map((x, i) => [lastOpen - (n - 1 - i) * TF, String(x.open), String(x.high), String(x.low), String(x.close), String(x.volume ?? 1000), lastOpen - (n - 1 - i) * TF + TF - 1] as const);
