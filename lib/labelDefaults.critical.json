@@ -182,7 +182,7 @@
   "STRAT_SQUEEZE_WAIT": "No extreme funding for this coin with OI rising and a trigger.",
   "STRAT_SQUEEZE_NO_LIVE": "Needs live funding and open interest, each with enough history for this coin.",
   "STRAT_CVD_NAME": "CVD absorption",
-  "STRAT_CVD_DESC": "One-sided taker flow that price held against, then within 3 candles a close past the previous candle's range.",
+  "STRAT_CVD_DESC": "Heavy one-sided taker flow that price held against, then a close past the last candle's range.",
   "STRAT_CVD_BUY": "Heavy selling for {n} candles, price held {low}; closed above {trigger}.",
   "STRAT_CVD_SELL": "Heavy buying for {n} candles, price held {high}; closed below {trigger}.",
   "STRAT_CVD_WAIT": "No one-sided flow held by price.",
