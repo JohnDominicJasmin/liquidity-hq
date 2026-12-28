@@ -2210,108 +2210,6 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           }
           return out;
         };
-        /* WHERE THE TRADE BOX'S LABELS ARE DRAWN, ONE FUNCTION FOR THE BOX AND FOR THE LINE NAMES (PM 2026-12-28, QA's cross cells: "Stop $9600.00 (-3.87%)"
-           lay over "EMA 200", and the Stop label over the tag "S $10,017"). The box worked its labels out inside its own drawing, so nothing else could see
-           them; now the box draws from this, and the line names give way to its label boxes as they do to the price labels. Order: the S/R tags first, then
-           the price and box labels, then the names. The places are the box's own rules (apart from the entry, on their own side, pinned to the pane edge,
-           Entry and R:R between Stop and Target), plus one more: a Target or Stop label whose DRAWN box meets a drawn S/R tag moves clear of it, on its
-           own side of the entry and inside the pane; if no such place exists it stays where it was. */
-        type BoxLabelOut = { key: 'target' | 'stop' | 'entry' | 'rr'; text: string; x: number; y: number; align: 'left' | 'right'; baseline: 'top' | 'bottom'; color: 'green' | 'red' | 'ink'; box: PaneBox };
-        type BoxData = { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; entryLabelled?: boolean; outside?: boolean; px?: string };
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const positionBoxLayout = (chart: any, e: { x: number; y: number }, t: { x: number; y: number } | undefined, sPt: { x: number; y: number }, w: number, H: number, d: BoxData) => {
-          const narrow = w < 460;
-          const x0e = Math.max(0, e.x);
-          let x1 = Math.min(w - 4, x0e + Math.max(110, w * 0.35));
-          let outLab = false;
-          if (d.outside && !narrow) { const xo = Math.min(w - 4 - 150, x0e + Math.max(110, w * 0.35)); if (xo - x0e >= 40) { x1 = xo; outLab = true; } }
-          const tagC = srTagCenters(chart, srTagsOf(chart));
-          if (d.entryLabelled) tagC.push(e.y - 9);
-          const tagBoxes = srTagBoxes(chart, w, d.px ?? '$');
-          const APART_PX = BOX_LABEL_APART_PX;
-          const apart = (y: number, outward: 1 | -1): number => (Math.abs(y - e.y) >= APART_PX ? y : Math.min(H - 10, Math.max(10, e.y + outward * APART_PX)));
-          const keepSide = (y: number, above: boolean): number => above ? Math.max(10, Math.min(y, e.y - APART_PX)) : Math.min(H - 4, Math.max(y, e.y + APART_PX));
-          const pin = (y: number, text: string, short: string): { y: number; text: string } => {
-            if (y < 10) return { y: 10, text: `${text} ↑` };
-            if (y > H - 10) return { y: H - 10, text: `${text} ↓` };
-            return { y, text: narrow ? short : text };
-          };
-          const lx = outLab ? x1 + 6 : x1 - 4, lalign: 'left' | 'right' = outLab ? 'left' : 'right';
-          /* the drawn box of a box text: the glyph box (BOX_GLYPH_H tall, BOX_TEXT_PAD above and below) and BOX_TEXT_PAD_X each side */
-          const drawn = (text: string, x: number, y: number, align: 'left' | 'right', baseline: 'top' | 'bottom'): PaneBox => {
-            const tw = textW(text, 10) + 2 * BOX_TEXT_PAD_X, th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
-            return { x: align === 'left' ? x : x - tw, y: baseline === 'top' ? y : y - th, w: tw, h: th };
-          };
-          const meets = (a: PaneBox, b: PaneBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-          /* A TARGET OR STOP LABEL STAYS NEAR ITS LINE (PM 2026-12-28, QA's cross Sell at 1280: the Stop label sat 62 px from its own line after moving clear
-             of the S/R tags). It is never left out: it is a level the customer acts on. The order:
-               1. its place as before (apart from the entry, on its own side), kept if its glyph centre is within 30 px of its line, else its line's height;
-               2. clear of the drawn tags: the nearest height within 30 px of its line, on its own side of the entry and inside the pane;
-               3. none: at its line's height, moved left along the line until its box is clear of the tags, inside the pane;
-               4. none: at its line's height, over the tag.
-             A label pinned to the pane's edge (its level is outside the visible prices) keeps its arrow and its place, as before. */
-          const MAX_FROM_LINE = 30;
-          const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
-          const centre = (y: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? y + th / 2 : y - th / 2);
-          const atLine = (lineY: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? lineY - th / 2 : lineY + th / 2);
-          const clearAt = (text: string, x: number, y: number, baseline: 'top' | 'bottom') => !tagBoxes.some(tb => meets(drawn(text, x, y, lalign, baseline), tb));
-          const placeLevel = (text: string, y0: number, baseline: 'top' | 'bottom', above: boolean, lineY: number, pinned: boolean): { x: number; y: number } => {
-            if (pinned) return { x: lx, y: y0 };
-            const near = (yy: number) => Math.abs(centre(yy, baseline) - lineY) <= MAX_FROM_LINE;
-            const top = (yy: number) => (baseline === 'top' ? yy : yy - th);
-            const inPane = (yy: number) => top(yy) >= 2 && top(yy) + th <= H - 2;
-            const ownSide = (yy: number) => (above ? yy <= e.y - APART_PX : yy >= e.y + APART_PX);
-            const y1 = near(y0) ? y0 : atLine(lineY, baseline);
-            if (clearAt(text, lx, y1, baseline)) return { x: lx, y: y1 };
-            const cands: number[] = [];
-            for (const tb of tagBoxes) { cands.push(tb.y - th - 1 + (baseline === 'top' ? 0 : th)); cands.push(tb.y + tb.h + 1 + (baseline === 'top' ? 0 : th)); }
-            const ok = cands.filter(yy => near(yy) && inPane(yy) && ownSide(yy) && clearAt(text, lx, yy, baseline)).sort((p1, p2) => Math.abs(p1 - y1) - Math.abs(p2 - y1));
-            if (ok.length) return { x: lx, y: ok[0] };
-            const yl = atLine(lineY, baseline);
-            for (let x = lx - 4; drawn(text, x, yl, lalign, baseline).x >= 2; x -= 4) if (clearAt(text, x, yl, baseline)) return { x, y: yl };
-            return { x: lx, y: yl };
-          };
-          const labels: BoxLabelOut[] = [];
-          let targetLabel: BoxLabel | null = null;
-          if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
-            const up = t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
-            const tp = pin(apart(up ? t.y + 3 : t.y - 3, up ? -1 : 1), d.targetText, 'T');
-            const pinned = tp.text !== (narrow ? 'T' : d.targetText);
-            const at = placeLevel(tp.text, keepSide(clearOfSrTags(tp.y, up ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), up), bl, up, t.y, pinned);
-            targetLabel = { y: at.y, hang: up, above: up };
-            labels.push({ key: 'target', text: tp.text, x: at.x, y: at.y, align: lalign, baseline: bl, color: 'green', box: drawn(tp.text, at.x, at.y, lalign, bl) });
-          }
-          const sUp = sPt.y < e.y, sbl: 'top' | 'bottom' = sPt.y > e.y ? 'bottom' : 'top';
-          const sp = pin(apart(sPt.y > e.y ? sPt.y - 3 : sPt.y + 3, sPt.y > e.y ? 1 : -1), d.stopText, 'S');
-          const sPinned = sp.text !== (narrow ? 'S' : d.stopText);
-          const sAt = placeLevel(sp.text, keepSide(clearOfSrTags(sp.y, sPt.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), sUp), sbl, sUp, sPt.y, sPinned);
-          const stopLabel: BoxLabel = { y: sAt.y, hang: sPt.y <= e.y, above: sUp };
-          labels.push({ key: 'stop', text: sp.text, x: sAt.x, y: sAt.y, align: lalign, baseline: sbl, color: 'red', box: drawn(sp.text, sAt.x, sAt.y, lalign, sbl) });
-          /* Entry and R:R sit just right of the box when its labels are outside, else at the entry candle; between Stop and Target (lib/boxLabelPlacement.ts) */
-          const ex = (outLab ? x1 + 2 : Math.max(0, e.x)) + 4;
-          /* within 30 px of the entry line, or left out (lib/boxLabelPlacement.ts ENTRY_RR_MAX_FROM_LINE) */
-          const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -BOX_HALF_H, tagC, 10, H - 4), clearOfSrTags(e.y + 3, BOX_HALF_H, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC, e.y);
-          if (!d.entryLabelled && placed.entry !== null) { const et = narrow ? 'E' : d.entryText; labels.push({ key: 'entry', text: et, x: ex, y: placed.entry, align: 'left', baseline: 'bottom', color: 'ink', box: drawn(et, ex, placed.entry, 'left', 'bottom') }); }
-          if (d.rrText && placed.rr !== null) labels.push({ key: 'rr', text: d.rrText, x: ex, y: placed.rr, align: 'left', baseline: 'top', color: 'ink', box: drawn(d.rrText, ex, placed.rr, 'left', 'top') });
-          return { x0: x0e, x1, outLab, labels };
-        };
-        /* the drawn boxes of the strategy trade box's labels, as the box draws them (for the line names) */
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const strategyBoxLabelBoxes = (chart: any, W: number, H: number): PaneBox[] => {
-          const out: PaneBox[] = [];
-          for (const o of chart?.getOverlays?.({ groupId: 'strategy_box' }) ?? []) {
-            const pts = o.points as Array<{ timestamp: number; value: number }> | undefined;
-            if (!pts || pts.length < 3) continue;
-            const r = chart.convertToPixel(pts, { paneId: 'candle_pane' });
-            const c = (Array.isArray(r) ? r : [r]) as Array<{ x?: number; y?: number }>;
-            const e = c[0], t = c[1], sP = c[2];
-            if (!e || !sP || ![e.x, e.y, sP.x, sP.y].every(v => typeof v === 'number' && isFinite(v))) continue;
-            const L = positionBoxLayout(chart, e as { x: number; y: number }, t && isFinite(t.x as number) && isFinite(t.y as number) ? t as { x: number; y: number } : undefined, sP as { x: number; y: number }, W, H, o.extendData as BoxData);
-            if (L.x1 <= L.x0) continue;
-            for (const lb of L.labels) out.push(lb.box);
-          }
-          return out;
-        };
         const base = { totalStep: 1, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
@@ -2476,8 +2374,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
               const mine = order.findIndex(q => q.k === idx);
               if (mine >= 0) labelY = Math.min(pos[mine], hi);
               /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
-              /* the names give way to the price labels and to the trade box's labels, where each is drawn (levelLabelLayout, positionBoxLayout) */
-              const lvBoxes = mine >= 0 ? [...levelLabelLayout(chart, levels, paneH, bounding?.width ?? 9999, px ?? '$').flatMap(q => (q ? [q.box] : [])), ...strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH)] : [];
+              const lvBoxes = mine >= 0 ? levelLabelLayout(chart, levels, paneH, bounding?.width ?? 9999, px ?? '$').flatMap(q => (q ? [q.box] : [])) : [];
               if (mine >= 0 && (tags.length || lvBoxes.length)) {
                 const W = bounding?.width ?? 9999;
                 const bars = chart.getDataList?.() ?? [];
@@ -2536,20 +2433,54 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
             const e = coordinates[0], t = coordinates[1], s = coordinates[2];
             if (!e || !s || ![e.x, e.y, s.x, s.y].every(isFinite)) return [];
             const w = bounding?.width ?? 9999;
+            const narrow = w < 460;
+            const x0 = Math.max(0, e.x);
             /* THE STRATEGY'S BOX (owner 2026-12-21, "labels outside the box on the right"): with `outside` the box stops 150 px short of the right edge and its Target / Entry / Stop / R:R labels sit to the right of it, left-aligned; the entry line also runs left of the entry candle. Too narrow a chart for that keeps the labels inside, as before. A grey box (target hit or stopped) is drawn in the muted ink. */
-            /* the box's edges and its labels' places come from positionBoxLayout (above), the same answer the line names give way to */
-            const L = positionBoxLayout(chart, e, t, s, w, bounding?.height ?? 300, d);
-            const { x0, x1, outLab } = L;
+            let x1 = Math.min(w - 4, x0 + Math.max(110, w * 0.35));
+            let outLab = false;
+            if (d.outside && !narrow) { const xo = Math.min(w - 4 - 150, x0 + Math.max(110, w * 0.35)); if (xo - x0 >= 40) { x1 = xo; outLab = true; } }
             if (x1 <= x0) return [];
             const ink = resolveCssColor('var(--txt2)');
-            /* EVERY TEXT OF THE BOX SITS ON AN OPAQUE BACKGROUND IN THE CHART'S OWN GROUND (PM 2026-12-24): radius 0, no border, vertical padding BOX_TEXT_PAD, so the drawn box is exactly the box lib/boxLabelPlacement.ts judges. */
+            /* EVERY TEXT OF THE BOX SITS ON AN OPAQUE BACKGROUND IN THE CHART'S OWN GROUND (PM 2026-12-24): klinecharts fills a text it is not told otherwise with its default blue (#1677ff) and 4 px of padding, so the chips covered each other's text and the entry line (the #598 bug, here on the box). Radius 0, no border, vertical padding set by us (BOX_TEXT_PAD), so the drawn box is exactly the box lib/boxLabelPlacement.ts judges. */
             const boxText = groundTextStyle();
             const green = d.grey ? ink : resolveCssColor('var(--green)'), red = d.grey ? ink : resolveCssColor('var(--red)');
             const out: Array<Record<string, unknown>> = [];
-            if (d.hasTarget && t && [t.x, t.y].every(isFinite)) out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
+            const tagC = srTagCenters(chart, srTagsOf(chart));   // the S/R tags the box labels must stay clear of
+            /* THE STRATEGY'S OWN "Entry $x" LABEL IS ON THE CHART WITH THE BOX (QA #1263, 390 px: "E", "R:R" and "Entry $87,528" within 6 px of one another): the level label already names the entry, so the box prints no second one, and the label's place (just above the entry line) is an obstacle for R:R. */
+            if (d.entryLabelled) tagC.push(e.y - 9);
+            /* STOP AND TARGET LABELS ARE ALWAYS ON SCREEN (PM/QA 2026-11-18: the SELL stop was off the visible price scale on a short phone chart, so its label was clipped away). A level outside the pane keeps its label, pinned to the pane edge with the full value and an arrow toward the level; the scale is NOT changed, so nothing jumps. */
+            const H = bounding?.height ?? 300;
+            /* LABELS THAT WOULD LAND ON ONE ANOTHER ARE KEPT APART (QA #1263 L104, 390 px: when the stop or the target sits within about a label height of the entry, its label printed over the entry / R:R text, and over
+               the channel tags). A Target or Stop label never sits closer than APART_PX to the entry line: it is pushed outward, away from the entry, to that distance. */
+            const APART_PX = BOX_LABEL_APART_PX;   /* 1.5 x the drawn text height (15), so Entry always fits between Target and Stop (lib/boxLabelPlacement.ts) */
+            const apart = (y: number, outward: 1 | -1): number => (Math.abs(y - e.y) >= APART_PX ? y : Math.min(H - 10, Math.max(10, e.y + outward * APART_PX)));   // clamped inside the pane: a pushed label stays on the pane, so only an OFF-pane level gets the arrow (the 2026-11-18 rule)
+            /* A TARGET OR STOP LABEL STAYS ON ITS OWN SIDE OF THE ENTRY, WHATEVER THE TAGS DO (QA staging full run, channel-box CB3:390: a SELL stop label printed BELOW the entry label, y 541 against 534). clearOfSrTags walks a label to the nearest spot clear of every S/R and liquidation tag, in either direction, and on a short phone chart that spot can be across the entry line. The result is held to the side its price is on, at least APART_PX from the entry: an overlap with a tag is the lesser fault than a stop drawn under the entry. */
+            const keepSide = (y: number, above: boolean): number => above ? Math.max(10, Math.min(y, e.y - APART_PX)) : Math.min(H - 4, Math.max(y, e.y + APART_PX));
+            const pin = (y: number, text: string, short: string): { y: number; text: string } => {
+              if (y < 10) return { y: 10, text: `${text} ↑` };
+              if (y > H - 10) return { y: H - 10, text: `${text} ↓` };
+              return { y, text: narrow ? short : text };
+            };
+            let targetLabel: BoxLabel | null = null;
+            if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
+              out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
+              const tp = pin(apart(t.y < e.y ? t.y + 3 : t.y - 3, t.y < e.y ? -1 : 1), d.targetText, 'T');
+              targetLabel = { y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), t.y < e.y), hang: t.y < e.y, above: t.y < e.y };
+              out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: targetLabel.y, text: tp.text, align: outLab ? 'left' : 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { ...boxText, color: green, size: 10, weight: '700' } });
+            }
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, 0.16), borderColor: red, borderSize: 1 } });
+            const sp = pin(apart(s.y > e.y ? s.y - 3 : s.y + 3, s.y > e.y ? 1 : -1), d.stopText, 'S');
+            const stopLabel: BoxLabel = { y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), s.y < e.y), hang: s.y <= e.y, above: s.y < e.y };
+            out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: stopLabel.y, text: sp.text, align: outLab ? 'left' : 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { ...boxText, color: red, size: 10, weight: '700' } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
-            for (const lb of L.labels) out.push({ type: 'text', attrs: { x: lb.x, y: lb.y, text: lb.text, align: lb.align, baseline: lb.baseline }, styles: { ...boxText, color: lb.color === 'green' ? green : lb.color === 'red' ? red : ink, size: 10, weight: '700' } });
+            /* THE ENTRY AND R:R TEXT FOLLOW THE LABELS (owner 2026-12-21): when the strategy's box puts its labels outside it, these two lines sit just right of the box, so `x0` inside this block is that edge; the Draw Structure box and a narrow chart keep the entry candle's own x0. */
+            {
+              const x0 = outLab ? x1 + 2 : Math.max(0, e.x);
+              /* ENTRY AND R:R STAY ON THEIR SIDE OF THE STOP AND TARGET LABELS (QA run 51364719510, CB3 at 1280: "Entry" 37 px above the Stop label after a 7 px resize). Unchanged wherever the natural place keeps the order; see lib/boxLabelPlacement.ts. */
+              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -BOX_HALF_H, tagC, 10, H - 4), clearOfSrTags(e.y + 3, BOX_HALF_H, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC);
+              if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.entry, text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
+              if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.rr, text: d.rrText, align: 'left', baseline: 'top' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
+            }
             out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
             if (d.status) out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
             /* THE BOX TAKES NO EVENTS (it is painted on top, zLevel BOX_Z_LEVEL): a figure with ignoreEvent is skipped by klinecharts' hit test, so a click, a hover or a drag on an alert line, a price line or the crosshair under the box still reaches it. The overlay is locked already (no drag); this also keeps its figures from consuming the click. */
@@ -3905,7 +3836,6 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
         targetText: target != null ? `${tl('STRAT_OV_TARGET')} ${px}${fmtPx(target)} (${pct(target)})` : '',
         entryText: `${tl('STRAT_OV_ENTRY')} ${px}${fmtPx(entry)}`,
         entryLabelled: false,
-        px,   // the S/R tags' widths are measured with the coin's own price prefix (positionBoxLayout)
         stopText: `${tl('STRAT_OV_STOP')} ${px}${fmtPx(stop)} (${pct(stop)})`,
         rrText: target != null && strategyCall.rr != null ? tl('CHANNEL_BOX_RR', { rr: strategyCall.rr.toFixed(1) }) : '',
         caption: tl('READ_DRAW_FROM_STRATEGY', { name: strategyBoxName }),
