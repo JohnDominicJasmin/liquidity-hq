@@ -9,11 +9,12 @@ type State = 'normal' | 'loading' | 'failed' | 'few' | 'missing';
 const STATES: State[] = ['normal', 'loading', 'failed', 'few', 'missing'];
 const FEW_OK = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
 function rng(seed: number): () => number { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 - 0.5; }; }
+const mix = (i: number): number => { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296 - 0.5; };   // a well mixed number per candle index (the LCG's first output is nearly linear in its seed, which made the common factor a trend)
 const hash = (x: string) => [...x].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7);
 /* one common factor per candle index (so every coin shares it), plus the coin's own noise; the last row is the forming candle */
 function rowsFor(symbol: string, ms: number, limit: number, nowMs: number): Array<[number, string, string, string, string, string, number]> {
-  const lastOpen = Math.floor(nowMs / ms) * ms; const own = rng(hash(symbol)); const beta = 0.4 + (hash(symbol) % 100) / 100; let c = 50 + (hash(symbol) % 5000); const out: Array<[number, string, string, string, string, string, number]> = [];
-  for (let i = 0; i < limit; i++) { const t = lastOpen - (limit - 1 - i) * ms; const common = rng(Math.floor(t / ms))(); const prev = c; c = c * (1 + beta * 0.012 * common * 2 + own() * 0.006); out.push([t, String(prev), String(Math.max(prev, c)), String(Math.min(prev, c)), String(c), '1000', t + ms - 1]); }
+  const lastOpen = Math.floor(nowMs / ms) * ms; const own = rng(hash(symbol)); const beta = (hash(symbol) % 13 === 0 ? -0.6 : 0.3 + (hash(symbol) % 100) / 90); let c = 50 + (hash(symbol) % 5000); const out: Array<[number, string, string, string, string, string, number]> = [];
+  for (let i = 0; i < limit; i++) { const t = lastOpen - (limit - 1 - i) * ms; const common = mix(Math.floor(t / ms)); const prev = c; c = c * (1 + beta * 0.02 * common * 2 + own() * 0.008); out.push([t, String(prev), String(Math.max(prev, c)), String(Math.min(prev, c)), String(c), '1000', t + ms - 1]); }
   return out;
 }
 const IVMS: Record<string, number> = { '1h': 3_600_000, '60': 3_600_000, '4h': 14_400_000, '240': 14_400_000 };
@@ -35,6 +36,7 @@ for (const vw of [1280, 768, 390]) for (const theme of ['dark', 'light'] as cons
     await gotoSignedIn(page, '/correlation'); await page.waitForTimeout(state === 'loading' ? 3500 : state === 'normal' ? 12000 : 9000);
     const line = ((await page.locator('main').first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ');
     const stateLine = state === 'loading' ? /Reading prices: \d+ of \d+ coins\.?/.exec(line)?.[0] : state === 'failed' ? /Couldn.t [^.]*\./.exec(line)?.[0] : state === 'few' ? /[^.]*(Not enough|too few|fewer)[^.]*\./i.exec(line)?.[0] : state === 'missing' ? /[^.]*(no prices|No prices)[^.]*\./.exec(line)?.[0] : null;
+    await page.evaluate(() => { for (const el of Array.from(document.querySelectorAll<HTMLElement>('div, aside, section'))) { if (/^Setup \d\/\d/.test((el.innerText ?? '').trim()) && el.innerText.length < 80) el.style.display = 'none'; } });   // the fixture account's set-up hint covers the grid in the pictures
     const over = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
     console.log(`[CORRSTATE] ${state} ${vw} ${theme}: state line "${String(stateLine ?? '').slice(0, 120)}"; page width ${over.sw} of ${over.iw}; coins asked ${seen.size}`);
     await test.info().attach(`corr-${state}-${vw}-${theme}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
