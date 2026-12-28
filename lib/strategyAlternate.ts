@@ -95,6 +95,16 @@ export async function previousRaw(def: StrategyDef, candles: readonly OHLCV[], s
   return res.cancelled ? null : found;
 }
 
+/** Whether `sig` is shown, and whether the walk was stopped by its caller (then `shown` is only the fallback and must not be kept as an answer). */
+export async function shownResult(def: StrategyDef, candles: readonly OHLCV[], sig: RawSignal, o: WalkOptions): Promise<{ shown: boolean; cancelled: boolean }> {
+  const i = indexAt(candles, sig.ts);
+  if (i < 0) return { shown: true, cancelled: false };
+  let found: RawSignal | null = null;
+  const res = await walkBack(def, candles, i - 1, i, sig.ts, o, s => { found = s; return true; });
+  const prev = found as RawSignal | null;
+  return { shown: res.cancelled || !prev || prev.dir !== sig.dir, cancelled: res.cancelled };
+}
+
 /** True when `sig` is shown: the raw signal before it (within the lookback) has the other direction, or there is none. */
 export async function isShown(def: StrategyDef, candles: readonly OHLCV[], sig: RawSignal, o: WalkOptions): Promise<boolean> {
   const prev = await previousRaw(def, candles, sig, o);

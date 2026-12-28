@@ -8,7 +8,7 @@ import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, fundingPerEight, ne
 import { candlesWanted } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
 import { strategyUnavailable } from './strategies/availability.ts';
-import { ALTERNATE_LOOKBACK, isShown } from './strategyAlternate.ts';
+import { ALTERNATE_LOOKBACK, shownResult } from './strategyAlternate.ts';
 import type { StrategyDef } from './strategies/types.ts';
 import type { OHLCV } from './strategyCore.ts';
 
@@ -18,12 +18,25 @@ import type { OHLCV } from './strategyCore.ts';
    kept in the process and every request on that candle, including the concurrent ones and any sent before the usage gate answers, shares the one walk.
    The walk has a total time limit; past it the signal is treated as shown (the bounded fallback). */
 const REPEAT_CACHE_MAX = 600;
-const REPEAT_WALK_LIMIT_MS = 3_000;
+/** One deadline per AI read for all its walks together (security review of #3684). */
+const REPEAT_READ_LIMIT_MS = 3_000;
 const repeatCache = new Map<string, Promise<boolean>>();
-function repeatedOnce(key: string, work: () => Promise<boolean>): Promise<boolean> {
+/* ONE WALK AT A TIME IN THE PROCESS (security review): a read waits for the walk before it, so many requests at once cannot run many walks at once. */
+let walkQueue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = walkQueue.then(work, work);
+  walkQueue = run.catch(() => undefined);
+  return run;
+}
+/** The shared answer for `key`. A walk stopped by the deadline, or one that failed, gives its waiting callers the fallback (shown) but is NOT kept, so the
+ *  next request on that candle walks again instead of reading a non-answer. */
+function repeatedOnce(key: string, work: () => Promise<{ repeated: boolean; final: boolean }>): Promise<boolean> {
   const hit = repeatCache.get(key);
   if (hit) return hit;
-  const p = work().catch(() => false);
+  const p = oneAtATime(work).then(
+    r => { if (!r.final && repeatCache.get(key) === p) repeatCache.delete(key); return r.repeated; },
+    () => { if (repeatCache.get(key) === p) repeatCache.delete(key); return false; },
+  );
   repeatCache.set(key, p);
   if (repeatCache.size > REPEAT_CACHE_MAX) { const oldest = repeatCache.keys().next().value; if (oldest !== undefined) repeatCache.delete(oldest); }
   return p;
@@ -33,6 +46,7 @@ async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): P
   const out = new Set<string>();
   const candles = inp.candles, tfMs = inp.tfMs;
   if (!candles?.length || !tfMs) return out;
+  const deadline = Date.now() + REPEAT_READ_LIMIT_MS;
   for (const def of defs) {
     if (def.needsLive || strategyUnavailable(def.id, inp.coin, tfMs) || candles.length < def.minCandles) continue;
     const wanted = candlesWanted(def, tfMs, Date.now());
@@ -49,8 +63,8 @@ async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): P
       const sig = { ts: r.signalTimestamp, dir: r.signalDir };
       const key = `${def.id}|${inp.coin}|${inp.tf}|${candles[k].time}|${sig.dir}:${sig.ts}`;
       const repeated = await repeatedOnce(key, async () => {
-        const deadline = Date.now() + REPEAT_WALK_LIMIT_MS;
-        return !(await isShown(def, candles, sig, { window: wanted, ctxAt, isCancelled: () => Date.now() > deadline }));
+        const r = await shownResult(def, candles, sig, { window: wanted, ctxAt, isCancelled: () => Date.now() > deadline });
+        return { repeated: !r.shown, final: !r.cancelled };
       });
       if (repeated) out.add(def.id);
     } catch { /* a failed read is left to readStrategy, which says so */ }
