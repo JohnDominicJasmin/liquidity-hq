@@ -11,6 +11,7 @@ import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { clearSavedStrategyOfA } from './_accountState';
 import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
+import { FIXTURES, SUPABASE_URL } from './_auth';
 import { findStrategy } from '../../lib/strategies/index.ts';
 import { TF_MS } from '../../lib/candles.ts';
 
@@ -34,8 +35,8 @@ const RUN_A: Step[] = [['tf', '1h'], ['strategy', 'ema_cross'], ['coin', 'eth'],
 const RUN_B: Step[] = [['strategy', 'channel'], ['tf', '1d'], ['coin', 'sol'], ['strategy', 'fvg'], ['tf', '15m'], ['coin', 'eth'], ['strategy', 'supply_demand'], ['tf', '4h'], ['strategy', 'sr_flip'], ['coin', 'btc'], ['tf', '1h'], ['coin', 'eth'], ['strategy', 'channel']];   // ends: eth 1h channel
 const FINAL: Record<string, { coin: string; tf: string; strategy: string }> = { A: { coin: 'btc', tf: '4h', strategy: 'bb_squeeze' }, B: { coin: 'eth', tf: '1h', strategy: 'channel' } };
 
-async function setup(browser: Parameters<typeof signedInContext>[0], opts: { sound?: boolean; fence?: boolean } = {}) {
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
+async function setup(browser: Parameters<typeof signedInContext>[0], opts: { sound?: boolean; fence?: boolean; who?: 'a' | 'b' } = {}) {
+  const ctx = await signedInContext(browser, opts.who ?? 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
   if (opts.sound) await ctx.addInitScript(() => { const w = window as unknown as { __tones: number[]; AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }; w.__tones = []; const AC = w.AudioContext ?? w.webkitAudioContext; if (!AC) return; const orig = AC.prototype.createOscillator; AC.prototype.createOscillator = function (...a: []) { w.__tones.push(Date.now()); return orig.apply(this, a); }; });
   const page = await ctx.newPage(); if (opts.fence !== false) await installPaidAiFence(page);   /* E2 reaches the AI stand-in, so no fence there */
@@ -63,7 +64,7 @@ async function quickRun(page: Page, run: Step[]): Promise<string[]> {
   return skipped;
 }
 
-type Fp = { url: string; strategy: string | null; seam: unknown; callBox: unknown; verdictRow: string; score: string };
+type Fp = { url: string; strategy: string | null; seam: unknown; callBox: unknown; verdictRow: string; score: string; chips: string[] };
 async function fingerprint(page: Page, coin: string, tf: string): Promise<Fp> {
   const tfMs = TF_MS[tf]; const lastTs = REC[COINSYM[coin]][tf][REC[COINSYM[coin]][tf].length - 1][0];
   const seam = await page.evaluate(([step, last]) => {
@@ -72,14 +73,16 @@ async function fingerprint(page: Page, coin: string, tf: string): Promise<Fp> {
     const marks = s.overlays.filter((o) => o.name === 'strategyMarker').map((o) => `${o.extendData?.dir}|${o.extendData?.past ? 'past' : 'live'}|${o.extendData?.forming ? 'forming' : 'closed'}|${rel(o.points?.[0]?.timestamp ?? NaN)}`).sort();
     const box = s.overlays.filter((o) => o.name === 'positionBox' && o.groupId === 'strategy_box').map((o) => (o.points ?? []).map((p) => Math.round((p.value ?? NaN) * 1e6) / 1e6).concat(rel(o.points?.[0]?.timestamp ?? NaN)));
     const sr = s.overlays.filter((o) => o.groupId === 'sr_levels').map((o) => Math.round((o.points?.[0]?.value ?? NaN) * 100) / 100).sort((a, b) => a - b);
+    const indicators = ((s as unknown as { indicators?: Array<{ name: string }> }).indicators ?? []).map((i) => i.name).sort();
     const kinds: Record<string, number> = {}; for (const o of s.overlays) { const k = `${o.name}/${(o.groupId ?? '').replace(/overlay_\d+_\d+/g, 'overlay_#')}`;   /* a group id with a timestamp in it is one kind */ kinds[k] = (kinds[k] ?? 0) + 1; }
-    return { coin: s.coin, tf: s.tf, strategy: s.strategy, layers: s.layers ?? null, kinds, candles: s.candles.length, newest: rel(s.candles[s.candles.length - 1]?.timestamp ?? NaN), marks, box, sr };
+    return { coin: s.coin, tf: s.tf, strategy: s.strategy, layers: s.layers ?? null, indicators, kinds, candles: s.candles.length, newest: rel(s.candles[s.candles.length - 1]?.timestamp ?? NaN), marks, box, sr };
   }, [tfMs, lastTs] as const);
   const callBox = await page.evaluate(() => ({ strategy: document.querySelector('[data-testid="strategy-call-box"]')?.getAttribute('data-strategy') ?? null, verdict: document.querySelector('[data-testid="strategy-call-verdict"]')?.getAttribute('data-verdict') ?? null, reason: (document.querySelector('[data-testid="strategy-call-reason"]')?.textContent ?? '').replace(/\s+/g, ' ').trim(), noBox: !!document.querySelector('[data-testid="strategy-call-no-box"]') }));
   const verdictRow = ((await page.locator('[data-arena-part="verdict-row"]').first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
   const score = await page.evaluate(() => { const m = /Confluence Score[\s\S]{0,40}?([+-]?\d+)/.exec(document.body.innerText); return m ? m[1] : 'none'; });
+  const chips = await page.evaluate(() => Array.from(document.querySelectorAll('[data-arena-part="chart-controls"] [aria-pressed="true"], .strat-layer-chip[aria-pressed="true"], .klc-tool-btn[aria-pressed="true"]')).map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).sort());
   const u = new URL(page.url());
-  return { url: `${u.searchParams.get('coin')}/${u.searchParams.get('tf')}`, strategy: await activeStrategy(page).catch(() => null), seam, callBox, verdictRow, score };
+  return { chips, url: `${u.searchParams.get('coin')}/${u.searchParams.get('tf')}`, strategy: await activeStrategy(page).catch(() => null), seam, callBox, verdictRow, score };
 }
 const diff = (a: unknown, b: unknown, path = ''): string[] => {
   if (JSON.stringify(a) === JSON.stringify(b)) return [];
@@ -186,5 +189,32 @@ test('E4 thirteen quick layer presses end on what a clean load with the same fin
     console.log(`[A2] E4: ${LAYER_RUN.length} presses (${locked} disabled); final layers ${JSON.stringify((quick.seam as { layers?: unknown } | null)?.layers ?? null)}; ${problems.length} difference(s)${problems.length ? ': ' + problems.slice(0, 5).join(' | ') : ''}`);
     expect(locked, 'CONTROL: layer presses were refused, so the quick run proved nothing').toBeLessThan(LAYER_RUN.length / 2);
     expect(problems, 'after quick layer presses the page differs from a clean load with the same final layers').toEqual([]);
+  } finally { await ctx.close().catch(() => undefined); }
+});
+
+/* ---- E5 (PM, 28 Dec, row 243): a strategy that switches chips on (Bollinger squeeze switches its bands on) must take them off again when ANOTHER strategy is picked. Run C passes through that strategy in the MIDDLE and ends on another one, for Pro (account A) and Free (account B); the page must equal a clean load of the final pick (the chips pressed, the indicators the chart holds, every overlay kind). Expected RED on the live code (row 243) and green once #3671 is in. ---- */
+const RUN_C: Step[] = [['strategy', 'range_bounce'], ['strategy', 'bb_squeeze'], ['tf', '1h'], ['strategy', 'ema_cross'], ['strategy', 'bb_squeeze'], ['strategy', 'sr_flip']];   // ends: btc 1h sr_flip, with bb_squeeze twice in the middle
+async function clearSavedOf(who: 'a' | 'b') {
+  if (who === 'a') { await clearSavedStrategyOfA(); return; }
+  const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''; const prefix = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_' : 'lhq_';
+  const g = await (await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: FIXTURES.bEmail, password: FIXTURES.bPassword }) })).json() as { access_token?: string; user?: { id?: string } };
+  if (!g.access_token || !g.user?.id) throw new Error('account B could not sign in to reset its saved strategy');
+  await fetch(`${SUPABASE_URL}/rest/v1/${prefix}user_settings?user_id=eq.${g.user.id}`, { method: 'PATCH', headers: { apikey: ANON, Authorization: `Bearer ${g.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ arena_strategy: null, strategy_selection: null, strategy_params: null }) });
+}
+for (const who of ['a', 'b'] as const) test(`E5 run C (${who === 'a' ? 'Pro' : 'Free'}): a strategy that switches chips on, passed in the middle of a run, leaves nothing behind`, async ({ browser }) => {
+  await clearSavedOf(who); const { ctx, page } = await setup(browser, { who });
+  try {
+    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(8000);
+    const offered = await enabledStrategyIds(page); const skipped: string[] = [];
+    for (const s of RUN_C) { if (s[0] === 'strategy' && !offered.includes(s[1])) { skipped.push(NUM(s[1])); continue; } try { await apply(page, s); } catch { skipped.push(`${s[0]}:${s[0] === 'strategy' ? NUM(s[1]) : s[1]}`); } }
+    await page.waitForTimeout(9000);
+    const quick = await fingerprint(page, 'btc', '1h');
+    await clearSavedOf(who); await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000);
+    if ((await enabledStrategyIds(page)).includes('sr_flip')) await pickStrategy(page, 'sr_flip'); await page.waitForTimeout(9000);
+    const clean = await fingerprint(page, 'btc', '1h');
+    const problems = diff(quick, clean);
+    console.log(`[A2] E5 ${who === 'a' ? 'Pro' : 'Free'}: offered ${offered.includes('bb_squeeze') ? 'bb_squeeze offered' : 'bb_squeeze NOT offered'}; skipped steps ${skipped.length ? skipped.join(', ') : 'none'}; chips after the run ${JSON.stringify(quick.chips)}, clean ${JSON.stringify(clean.chips)}; ${problems.length} difference(s)${problems.length ? ': ' + problems.slice(0, 5).join(' | ') : ''}`);
+    expect(offered.includes('bb_squeeze'), 'CONTROL: the strategy that switches chips on is not offered to this account, the run proved nothing').toBe(true);
+    expect(problems, 'after a run through a chip-switching strategy the page differs from a clean load of the final pick').toEqual([]);
   } finally { await ctx.close().catch(() => undefined); }
 });
