@@ -852,11 +852,14 @@ function qaForcedChartFailure(): QaChartFailMode | null {
 }
 
 export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
-  /* S1 (#1413): with a strategy picked the ribbon's own Buy and Sell marks, its forming mark and its "markers filtered" note are left out; everything
-     else it carries (the padlocks, the RSI reversal markers, the plan state) is kept. */
+  /* WITH A STRATEGY PICKED, ONLY THAT STRATEGY'S OWN MARKS (owner 2026-12-26; PM 2026-12-28: the amber "Possible reversal down (RSI divergence)" circle
+     stood beside the EMA stack's marks on XRP and SOL 4h). The ribbon's general marks are left out: its Buy and Sell marks, its forming mark, its
+     "markers filtered" note, the RSI reversal circles (and their hover tip) and the padlocks where a locked ribbon signal would be. The plan state is
+     kept. With "Let the read choose" or no strategy they show as before; a layer the visitor switches on by hand (S/R, structure, liquidity) is not
+     touched. Until 2026-12-28 (S1, #1413) the padlocks and the reversal circles were kept. */
   const emaSignal = useMemo(() => (ribbonMarks || !emaSignalIn
     ? emaSignalIn
-    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false }), [ribbonMarks, emaSignalIn]);
+    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false, reversalWarnings: [], lockedMarkers: [] }), [ribbonMarks, emaSignalIn]);
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
