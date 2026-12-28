@@ -107,7 +107,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
     return (
       <div className="cms-strip" data-testid="market-strip">
         <span className="cms-strip-item">
-          <span className="cms-strip-label"><Tip text={t('COIN_MARKET_SNAPSHOT_VWAP_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_VWAP_LABEL')}</Tip></span>
+          <span className="cms-strip-label"><Tip text={t('DASH_EDGE_VWAP_TIP2')}>{t('COIN_MARKET_SNAPSHOT_VWAP_LABEL')}</Tip></span>
           <b className="cms-strip-val" style={{ color: vwapCol }}>{vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading'} />}</b>
           {vwapAbove !== null && <span className="cms-strip-sub" style={{ color: vwapCol }}>{t('COIN_MARKET_SNAPSHOT_VWAP_SIGNAL', { arrow: vwapAbove ? '▲' : '▼', pct: vwapPct != null ? (vwapPct >= 0 ? '+' : '') + vwapPct.toFixed(2) + '%' : '' })}</span>}
         </span>
@@ -130,7 +130,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
   return (
     <div className="edge-grid" style={{ marginBottom: 10 }}>
       <div className="edge-card">
-        <div className="edge-card-label"><Tip text={t('COIN_MARKET_SNAPSHOT_VWAP_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_VWAP_LABEL')}</Tip></div>
+        <div className="edge-card-label"><Tip text={t('DASH_EDGE_VWAP_TIP2')}>{t('COIN_MARKET_SNAPSHOT_VWAP_LABEL')}</Tip></div>
         <div className="edge-card-value" style={{ color: vwapCol }}>
           {/* NO BARE DASH ON THE RAIL EITHER (#1651, PM, QA's HYPE live check): an ellipsis while the snapshot is loading, "Unavailable" once it is not (vwap is written only by the core-50 snapshot pass, so a universe coin never gets one). */}
           {vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading'} />}
