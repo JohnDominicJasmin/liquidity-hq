@@ -101,6 +101,9 @@ export async function GET(req: Request) {
         })(), `taker ${coin} ${tf}`);
         if (typeof raw === 'number') { errors.push(`${def.id}/${coin}/${tf}: taker klines ${raw}`); return; }
         taker = new Map(raw.map(k => [+k[0], { buy: +k[9], sell: +k[5] - +k[9] }] as const));
+        /* A TAKER READ THAT DOES NOT COVER THE CANDLES IS A FAILED READ (PM, 2026-12-28): fewer rows than candles, or none for the first candle a walk can need,
+           would read as "no data" on the older candles, which ends a walk early and could let a repeat look new. The unit is skipped in this run. */
+        if (taker.size < closed.length || !taker.has(closed[0].time)) { errors.push(`${def.id}/${coin}/${tf}: taker klines cover ${taker.size} of ${closed.length} candles`); return; }
       }
       evaluated++;
       /* EVERY RECENT CLOSED CANDLE, OLDEST FIRST (S2): the detector runs over the candles up to each one. A fire is dated at the close of the candle it was seen on, at that candle's close price, so its 24 h / 48 h
@@ -114,7 +117,8 @@ export async function GET(req: Request) {
       const ctxAt = (k: number) => ({ coin, tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? set?.historyEnded === true : false, btcCandles: btcAll?.filter(c => c.time <= closed[k].time), taker });
       /* No reader waits on the fire log, so its walk runs until the pass's own budget; a walk cut by it stores NOTHING for that signal, which the next run
          decides (a wrong row in the log is worse than a late one). The answers walked so far are kept (sharedRawCache), so the next run goes on from there. */
-      const walk: WalkOptions = { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf), isCancelled: () => Date.now() - startedAt > BUDGET_MS };
+      let walk: WalkOptions | null = null;   // made only when a signal needs a walk (its kept answers too)
+      const walkFor = (): WalkOptions => (walk ??= { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf), isCancelled: () => Date.now() - startedAt > BUDGET_MS });
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
         const upTo = closed.slice(Math.max(0, k + 1 - wanted), k + 1);
         const at = closed[k].time;
@@ -123,7 +127,7 @@ export async function GET(req: Request) {
         const id = `${r.signalDir}:${r.signalTimestamp ?? at}`;
         const closeAt = at + tfMs;
         if (seenIds.has(id) || mergedWithEarlier(stored, r.signalDir, closeAt, tfMs)) continue;
-        const alt = await shownResult(def, closed, { ts: r.signalTimestamp ?? at, dir: r.signalDir }, walk);
+        const alt = await shownResult(def, closed, { ts: r.signalTimestamp ?? at, dir: r.signalDir }, walkFor());
         if (alt.cancelled) continue;   // undecided: not logged now, not marked seen
         if (!alt.shown) { seenIds.add(id); continue; }
         seenIds.add(id);
