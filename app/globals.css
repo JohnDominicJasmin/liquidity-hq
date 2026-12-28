@@ -7844,6 +7844,11 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
     background: var(--bg0); border-bottom: 1px solid var(--bdr);
   }
   [data-design="terminal"] .tnav-mlogo { flex-shrink: 0; }
+  /* ROW 247 (QA run 52210875347): in Russian, Free, at 375 to 412 px the page name "Арена" (46 px) got 22 px, because the plan badge beside it
+     ("БЕСПЛАТНО", the way to Upgrade) and the bar's gaps took the room. The badge gives way, not the name: less padding in it (10 -> 4 px a side)
+     and smaller gaps in the bar (10 -> 6 px), about 36 px freed for 24 needed. Russian phones only; the badge's 44 px touch target is its ::after. */
+  html[data-design="terminal"]:lang(ru) .tnav-mhead { gap: 6px; }
+  html[data-design="terminal"]:lang(ru) .tnav-mhead .plan-badge { padding-left: 4px; padding-right: 4px; }
   /* SCREEN NAME - the one element in this bar allowed to shrink (#1094). It's
      the only thing here the user already knows, having just navigated to it;
      the status and the plan badge both carry information available nowhere
