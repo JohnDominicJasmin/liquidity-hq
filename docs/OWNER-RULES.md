@@ -1080,12 +1080,20 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 - Nobody stops, kills or cancels a running test, job or program because of something they read into the owner's words. A complaint is not an order.
 - PM asks him one short question ("The test slows your laptop. Stop it, yes or no?") and waits. Dev and QA ask PM.
 - His last clear decision stands until he changes it in words.
-- Heavy work runs on GitHub from the start, never on his laptop.
 
-## 41. WHERE A TEST RUNS (SET 2026-12-28)
+## 41. WHERE A TEST RUNS (SET 2026-12-28, HIS LAST WORD THAT DAY)
 
-> *"You have three choices when running a test: GitHub, the cloud environment, or this laptop. The least priority is running the long background test on this laptop. That's why we have it. That's why we have a monthly subscription on it."*
+> *"Just use this laptop for testing."*
 
-1. GitHub first. 2. Claude's cloud for long tests with private results. 3. The owner's laptop last: short, and only with his yes for that test.
-- The place is decided before the test starts and written in the order for it.
-- This replaces every older line in this file that allows long tests on the laptop.
+- The team's own tests and long measurements run on the owner's laptop. No new yes is needed for each one, and the place is not raised with him again.
+- Keep it usable: at most 6 of its 12 threads, and little enough memory that he can work beside it.
+- GitHub keeps what already runs there: the automatic checks on every PR, the full run on the release PR, and QA's browser tests.
+- This replaces every older line, here and in `CLAUDE.md`, that says a test never runs on the laptop.
+
+## 42. NEVER GIVE THE OWNER A TASK (SET 2026-12-28)
+
+> *"Hindi mo ako puwedeng utusan."* (You cannot give me orders.)
+
+- No command to paste, no button to press, no "please check". The team does it.
+- He is asked only for a yes or a no on what is his to decide (see the top of `CLAUDE.md`), once, with a recommendation.
+- Passwords and sign-in codes stay his to type. PM opens the page for him first.
