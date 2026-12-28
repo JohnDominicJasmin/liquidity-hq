@@ -2,15 +2,17 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
+import { rebase } from './_rec';
+import { independentPast, comparePast } from './_pastExpect';
 import { installSyntheticSocket } from './_fixtures';
 import { findStrategy } from '../../lib/strategies/index.ts';
-import { candlesWanted } from '../../lib/strategies/types.ts';
+import { candlesWanted, historyEnds } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
-import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
-import { strategyCallFrom } from '../../lib/readOnChart.ts';
+import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP } from '../../lib/strategies/chartDrawings.ts';
+import { strategyCallFrom, callTooClose } from '../../lib/readOnChart.ts';
 /* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
 const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
-const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `${id} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp ? null : `${id} says ${verdict} without an entry and a stop`);
+const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string; price?: number; labelKey?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `s${String(IDS.indexOf(id) + 1).padStart(2, '0')} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp || callTooClose(overlay as never) ? null : `s${String(IDS.indexOf(id) + 1).padStart(2, '0')} says ${verdict} without an entry and a stop`)   /* row 219: a stop too close to the entry gives no trade box, by design */;
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
 
 /* ARENA LAUNCH GATE A1b (#1413, PM's second point on A1): THE LIVE MARK WHEN THE DETECTOR FIRES. A1 compared 147 cells but only 3 had a live Buy or Sell. Here the same recorded real candles are CUT at a candle where the detector fires: for each strategy, the newest candle (BTC, ETH, SOL x 1h, 4h, 15m, 1d, scanned newest-first) at which `def.detect` over the candles up to it says BUY, and one for SELL, if the recordings have one (the strategies with none are printed).
@@ -24,14 +26,15 @@ type Row = [number, string, string, string, string, string, number];
 const COINS: Array<[string, string]> = [['btc', 'BTCUSDT'], ['eth', 'ETHUSDT'], ['sol', 'SOLUSDT']];
 const TFS = ['1h', '4h', '15m', '1d'];
 const REC: Record<string, Record<string, Row[]>> = {};
-for (const [, sym] of COINS) { REC[sym] = {}; for (const iv of TFS) REC[sym][iv] = JSON.parse(readFileSync(`qa/fixtures/btc-klines-2026-12-25/${sym.toLowerCase()}-${iv}.json`, 'utf8')) as Row[]; }
+for (const [, sym] of COINS) { REC[sym] = {}; for (const iv of TFS) REC[sym][iv] = rebase(JSON.parse(readFileSync(`qa/fixtures/btc-klines-2026-12-25/${sym.toLowerCase()}-${iv}.json`, 'utf8')) as Row[], iv); }
 const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim'];
+const NUMK = (id: string) => `s${String(IDS.indexOf(id) + 1).padStart(2, '0')}`;   /* the public log carries numbers, not strategy names (PM, 28 Dec) */
 const IV: Record<string, string> = { '60': '1h', '240': '4h', '15': '15m', D: '1d', '1h': '1h', '4h': '4h', '15m': '15m', '1d': '1d' };
 const cands = (rows: Row[]) => rows.map((r) => ({ time: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
 
 type Found = { id: string; coin: string; sym: string; tf: string; dir: 'buy' | 'sell'; k: number };
 function ctxFor(coin: string, tf: string, tfMs: number, upTo: number, btcFull: Row[] | undefined) {
-  return { coin, tf, tfMs, btcCandles: btcFull ? cands(btcFull.filter((r) => r[0] <= upTo).slice(-300)) : undefined } as never;
+  return { coin, tf, tfMs, btcCandles: btcFull ? cands(btcFull.filter((r) => r[0] <= upTo).slice(-1000)) : undefined } as never;
 }
 /** the newest candle (scan window: the last 400 of each recording) at which the detector's call is `want` and was formed ON that candle */
 function findFire(id: string, want: 'buy' | 'sell'): Found | null {
@@ -84,22 +87,26 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
     else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
   });
   await quiet.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
-  const diffs: string[] = []; let compared = 0; const hollowCells: string[] = [];
+  const diffs: string[] = []; let compared = 0, independentSkipped = 0, budgetCases = 0; const hollowCells: string[] = [];
   try {
     for (const f of plan) {
-      const def = findStrategy(f.id)!; const tfMs = TF_MS[f.tf]; const tag = `${f.id} ${f.dir} ${f.coin} ${f.tf}`;
+      const def = findStrategy(f.id)!; const tfMs = TF_MS[f.tf]; const tag = `${NUMK(f.id)} ${f.dir} ${f.coin} ${f.tf}`;
       if (def.needsLive || def.needsTaker) { console.log(`[A1b] ${tag}: NOT COMPARED (live inputs)`); continue; }
       cut = { sym: f.sym, tf: f.tf, k: f.k }; price = REC[f.sym][f.tf][f.k][4]; priceSym = f.sym;
       await gotoSignedIn(page, `/arena?coin=${f.coin}&tf=${f.tf}`); await page.waitForTimeout(8000);
       if (!(await enabledStrategyIds(page)).includes(f.id)) { console.log(`[A1b] ${tag}: not offered by the picker`); continue; }
       try { await pickStrategy(page, f.id); } catch (e) { diffs.push(`${tag}: could not pick`); continue; }
-      await page.waitForTimeout(3500);
+      await page.waitForTimeout(6000);
       const s = (await snap(page))!; const held = new Set(s.candles.map((c) => c.timestamp));
       const all = cands(REC[f.sym][f.tf].slice(0, f.k + 1)); const closed = dropForming(all.slice(-candlesWanted(def, tfMs, Date.now())), tfMs, Date.now() - CLOSE_SKEW_MS);
       const cx = ctxFor(f.coin, f.tf, tfMs, all[f.k].time, def.needsBtc && f.coin !== 'btc' ? REC.BTCUSDT[f.tf] : undefined);
       const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx);
       const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
-      const pastAll = recentSignals(def, closed, cx, { budgetMs: 60_000 }).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+      /* THE PAST MARKS, AS THE APP DRAWS THEM SINCE 26 DEC (f45f1d0c0, 14e8eeff6): worked out over every loaded candle (the chart loads about 1000), each on the strategy's own window of candles ending at it (lib/useStrategySignal.ts, pastSignals with window), newest first, capped. The old expectation (recentSignals, 160 bars back from the newest) is another rule; a mark the page draws must also be a signal of the plain detector on its own window (checked below, by running def.detect, not by the same function). */
+      const wantedN = candlesWanted(def, tfMs, Date.now()); const fetchN = Math.max(wantedN, PAST_MARKS_CANDLES);
+      const loadedAll = dropForming(all.slice(-fetchN), tfMs, Date.now() - CLOSE_SKEW_MS);
+      const pastAll = (await pastSignals(def, loadedAll, cx, { window: wantedN, historyComplete: historyEnds(loadedAll.length, fetchN) })).slice(0, PAST_MARKS_CAP).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+      const idxOf = new Map(loadedAll.map((c, i) => [c.time, i] as const));
       const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
       /* the HOLLOW mark on the live, still forming candle (from the test price feed) is not the detector's call: counted apart */
       const forming = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
@@ -123,14 +130,27 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);
       const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = []; { const lp = levelsProblem(f.id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
-      if (s.strategy !== f.id) problems.push(`the chart says strategy ${s.strategy}`);
-      if (JSON.stringify(actHollow) !== JSON.stringify(expHollow)) problems.push(`HOLLOW mark ${JSON.stringify(actHollow)} but the detector on the closed candles plus the running candle gives ${JSON.stringify(expHollow)}`);
+      /* INDEPENDENT SET (PM, 28 Dec): the plain detector on every cut-off, rules R1-R7 written out in _pastExpect.ts, compared with what the page drew in the range it worked (from its oldest drawn mark to the newest candle). A mark that pastSignals itself leaves out is missing here only if the plain detector also does not find it. */
+      {
+        /* THE PAGE MAY NOT DROP ITS OLDEST MARKS (PM, 28 Dec): the range check starts at the page's oldest drawn mark, so a page that stops short would pass it. The plain detector's full set says whether it finds marks OLDER than the page's oldest. If it does: the page may still be working (it works the past marks in slices for up to 4 s), so it is looked at again 8 s later; the SAME oldest mark then is a stop that the 4 s budget does not explain (red), a moved oldest mark is the budget (the page was still working; the later picture is the one compared). Rule R5 (60) ends the check: a page at the cap has nothing older to draw. */
+        let drawn = pastAct; const fullExp = independentPast(def, loadedAll, cx, wantedN, -Infinity);
+        const oldestOf = (l: string[]) => (l.length ? Math.min(...l.map((x) => Number(x.split(':')[1]))) : Infinity);
+        if (drawn.length < PAST_MARKS_CAP && fullExp.some((m) => m.ts < oldestOf(drawn))) {
+          await page.waitForTimeout(8000);
+          const again = ((await snap(page))!.overlays).filter((o) => o.name === 'strategyMarker' && o.extendData?.past).map((o) => `${o.extendData?.dir}:${o.points?.[0]?.timestamp}`);
+          if (oldestOf(again) === oldestOf(drawn)) problems.push('the page stopped short of older past marks the plain detector finds: its oldest mark is the same 8 s later, so the 4 s budget does not explain it');
+          else { budgetCases++; drawn = again; }
+        }
+        if (drawn.length > 0) { const indep = comparePast(drawn, independentPast(def, loadedAll, cx, wantedN, oldestOf(drawn))); if (indep) problems.push(indep); } else independentSkipped++;
+      }
+      if (s.strategy !== f.id) problems.push(`the chart says another strategy than the one picked`);
+      if (JSON.stringify(actHollow) !== JSON.stringify(expHollow)) problems.push(`the HOLLOW mark differs from the detector on the closed candles plus the running candle`);
       hollowCells.push(`${tag}: expected ${expHollow.length ? expHollow[0] : 'none'}, drawn ${actHollow.length ? actHollow[0] : 'none'}`);
       if (read.verdict !== f.dir) problems.push(`CONTROL: the detector on the served candles says ${read.verdict}, not ${f.dir}`);
-      if (liveAct.length !== 1 || !liveAct[0].startsWith(`${wantDir}:${all[f.k].time}`)) problems.push(`live mark ${JSON.stringify(liveAct)}, expected ${wantDir}:${all[f.k].time}`);
-      if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
+      if (liveAct.length !== 1 || !liveAct[0].startsWith(`${wantDir}:${all[f.k].time}`)) problems.push(`the live mark is not the expected ${wantDir} on the firing candle`);
+      if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`the live mark differs from the detector's (direction or candle)`);
       const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
-      if (!prefix) problems.push(`past marks ${JSON.stringify(pastAct)} are not the detector's newest of ${JSON.stringify(pastAll)}`);
+      if (!prefix) problems.push(`the drawn past marks are not the newest part of the app's own pastSignals list`);
       if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the overlay ${boxExp ? 'carries' : 'carries no'} entry and stop`);
       compared++;
       console.log(`[A1b] ${tag}: live ${liveAct.length}/${liveExp.length} (hollow forming marks ${forming}), past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
