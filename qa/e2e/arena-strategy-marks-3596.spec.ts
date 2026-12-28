@@ -35,7 +35,7 @@ async function open(browser: Parameters<typeof signedInContext>[0], w: number, h
   return { ctx, page };
 }
 
-for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: all 16 strategies in a row, forwards and backwards (BTC 1h)`, async ({ browser }) => {
+for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: every strategy of the registry in a row, forwards and backwards (BTC 1h)`, async ({ browser }) => {
   const { ctx, page } = await open(browser, w, h); const problems: string[] = []; const rows: string[] = [];
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(9000);

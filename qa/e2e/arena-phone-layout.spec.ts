@@ -9,6 +9,7 @@
  *   P7 each verdict equals what its tab says
  *   P8 ru / ko / zh signed out at 360: no cut text, no sideways scroll */
 import { test, expect, type Page } from '@playwright/test';
+import { STRATEGIES } from '../../lib/strategies';
 import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence, isPaidAiPath, assertNoUnstubbedPaidAi } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
@@ -116,7 +117,7 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
       expect(tops.strat!, 'the strategy row is under the chart').toBeGreaterThan(tops.chart!);
       // one picker, all 18 items by mouse and keyboard
       const ids = await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy')));
-      expect(ids.slice(0, 2), 'Let the read choose and Custom first').toEqual(['auto', 'custom']); expect(ids.length - 2, 'all 16 strategies').toBe(16);
+      expect(ids.slice(0, 2), 'Let the read choose and Custom first').toEqual(['auto', 'custom']); expect(ids.length - 2, `all ${STRATEGIES.length} strategies (the registry's own count)`).toBe(STRATEGIES.length);
       expect(await page.locator('[data-testid="strategy-set-select"]:visible').count(), 'a second strategy picker (the dropdown) is drawn').toBe(0);
       expect(await page.locator('[data-arena-part="strategy-picker"]:visible').count(), 'the strategy picker appears more than once').toBe(1);
       const last = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${ids[ids.length - 1]}"]`).first();
@@ -159,7 +160,7 @@ for (const who of WHOS) for (const w of [390, 768]) if ((!process.env.AUDIT_W ||
     const btns = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
     const pressedNow = () => btns.evaluateAll((els) => els.filter((e) => e.getAttribute('aria-pressed') === 'true').map((e) => e.getAttribute('data-arena-strategy')));
     const ids = await btns.evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy') ?? ''));
-    expect(ids.length, `the row holds ${ids.length} buttons: Let the read choose, Custom and 16 strategies expected`).toBe(18); expect(ids.slice(0, 2), 'Let the read choose and Custom come first').toEqual(['auto', 'custom']);
+    expect(ids.length, `the row holds ${ids.length} buttons: Let the read choose, Custom and ${STRATEGIES.length} strategies expected`).toBe(STRATEGIES.length + 2); expect(ids.slice(0, 2), 'Let the read choose and Custom come first').toEqual(['auto', 'custom']);
     const first = await pressedNow(); expect(first.length, `on arrival ${JSON.stringify(first)} look selected: exactly one expected`).toBe(1);
     const problems: string[] = []; const gated: string[] = [];
     for (const id of ids) {

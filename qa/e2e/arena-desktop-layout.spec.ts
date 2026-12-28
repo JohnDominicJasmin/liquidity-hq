@@ -4,12 +4,13 @@
  *   L2 EACH VERDICT IN THE TOP ROW EQUALS ITS PANEL'S AFTER a timeframe change, a strategy change and a COIN change, and during the coin change the row never shows an old coin's verdict next to a different panel verdict (sampled every 150 ms)
  *   L3 the counter-trend warning is visible without a click and stays when the all-checks fold is opened and closed
  *   L4 the page fits one 1440 x 864 screen: the verdict row, the chart, the strategy / EMA / Timeframes panels and the right column all end inside the window without scrolling
- *   L5 the strategy row holds Let the read choose, Custom and all 16 strategies; the last one is reachable by keyboard (focus brings it into view) and by mouse
+ *   L5 the strategy row holds Let the read choose, Custom and every strategy of the registry; the last one is reachable by keyboard (focus brings it into view) and by mouse
  *   L6 no layout shift over a load, a coin change and a timeframe change (at most 0.1)
  *   L7 ru / ko / zh: the verdict row and the panels do not cut text or scroll sideways at 981 and 1440
  *   L8 below 981 (390 and 768) the new parts are not drawn: no verdict row; the phone's Layers button is still there
  * Personas: Pro (A) and Free (B). Free: Confluence says Pro, never a score. */
 import { test, expect, type Page } from '@playwright/test';
+import { STRATEGIES } from '../../lib/strategies';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, pickStrategy } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
@@ -137,7 +138,7 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       // L5
       const ids = await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy')));
       expect(ids.slice(0, 2), 'Let the read choose and Custom come first').toEqual(['auto', 'custom']);
-      expect(ids.length - 2, 'all 16 strategies are in the row').toBe(16);
+      expect(ids.length - 2, `all ${STRATEGIES.length} strategies (the registry's own count) are in the row`).toBe(STRATEGIES.length);
       const last = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${ids[ids.length - 1]}"]`).first();
       await last.focus(); await page.waitForTimeout(1800);   /* the row scrolls smoothly */
       const view = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); const over = Array.from(host.parentElement?.querySelectorAll('button,[class*="more"],[class*="less"]') ?? []).filter((x) => !host.contains(x)).map((x) => { const b = x.getBoundingClientRect(); return b.width > 0 ? `${x.tagName.toLowerCase()}.${String((x as HTMLElement).className).slice(0, 24)}@${Math.round(b.left)}-${Math.round(b.right)}` : ''; }).filter(Boolean); /* at least 90% of the button is inside the row: the 32 px arrow button overlaps the row's edge, so the last item may sit a few pixels under it (measured: 4 of 111 px) */ const visible = Math.max(0, Math.min(r.right, hr.right) - Math.max(r.left, hr.left)) / r.width; return { ok: visible >= 0.9, visible: Math.round(visible * 100) / 100, btn: [Math.round(r.left), Math.round(r.right)], host: [Math.round(hr.left), Math.round(hr.right)], scrollLeft: Math.round(host.scrollLeft), max: host.scrollWidth - host.clientWidth, siblings: over.slice(0, 4) }; });
