@@ -3762,7 +3762,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
     const idxOf = new Map(bars.map((b, i) => [b.timestamp, i]));
     const marks = [
       ...(ov.marker ? [{ ts: ov.marker.ts, dir: ov.marker.dir, past: false }] : []),
-      ...(ov.history ?? []).map(h => ({ ts: h.ts, dir: h.dir, past: true })),
+      ...(ov.history ?? []).map(h => ({ ts: h.ts, dir: (h.dir === 'long' ? 'short' : 'long') as typeof h.dir, past: true })),   /* PLANT */
     ].filter(m => idxOf.has(m.ts));
     const taken = [...marks.map(m => idxOf.get(m.ts)!), ...(strategyFormingShown ? [bars.length - 1] : [])];
     marks.forEach((m, k) => {
