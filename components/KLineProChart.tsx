@@ -2269,9 +2269,10 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           labels.push({ key: 'stop', text: sp.text, x: lx, y: sy, align: lalign, baseline: sbl, color: 'red', box: drawn(sp.text, lx, sy, lalign, sbl) });
           /* Entry and R:R sit just right of the box when its labels are outside, else at the entry candle; between Stop and Target (lib/boxLabelPlacement.ts) */
           const ex = (outLab ? x1 + 2 : Math.max(0, e.x)) + 4;
-          const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -BOX_HALF_H, tagC, 10, H - 4), clearOfSrTags(e.y + 3, BOX_HALF_H, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC);
-          if (!d.entryLabelled) { const et = narrow ? 'E' : d.entryText; labels.push({ key: 'entry', text: et, x: ex, y: placed.entry, align: 'left', baseline: 'bottom', color: 'ink', box: drawn(et, ex, placed.entry, 'left', 'bottom') }); }
-          if (d.rrText) labels.push({ key: 'rr', text: d.rrText, x: ex, y: placed.rr, align: 'left', baseline: 'top', color: 'ink', box: drawn(d.rrText, ex, placed.rr, 'left', 'top') });
+          /* within 30 px of the entry line, or left out (lib/boxLabelPlacement.ts ENTRY_RR_MAX_FROM_LINE) */
+          const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -BOX_HALF_H, tagC, 10, H - 4), clearOfSrTags(e.y + 3, BOX_HALF_H, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC, e.y);
+          if (!d.entryLabelled && placed.entry !== null) { const et = narrow ? 'E' : d.entryText; labels.push({ key: 'entry', text: et, x: ex, y: placed.entry, align: 'left', baseline: 'bottom', color: 'ink', box: drawn(et, ex, placed.entry, 'left', 'bottom') }); }
+          if (d.rrText && placed.rr !== null) labels.push({ key: 'rr', text: d.rrText, x: ex, y: placed.rr, align: 'left', baseline: 'top', color: 'ink', box: drawn(d.rrText, ex, placed.rr, 'left', 'top') });
           return { x0: x0e, x1, outLab, labels };
         };
         /* the drawn boxes of the strategy trade box's labels, as the box draws them (for the line names) */
