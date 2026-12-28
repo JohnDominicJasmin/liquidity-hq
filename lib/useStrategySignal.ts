@@ -212,7 +212,21 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             if (cancelled) return;
             const older = carried.filter(h => h.ts < workedFrom && !past.some(p => p.ts === h.ts && p.dir === h.dir));
             /* alternated (lib/strategyAlternate.ts alternateMarks): on screen Buy and Sell always alternate; the oldest loaded raw signal is drawn (PM). */
-            const history = alternateMarks([...past, ...older], ts => loadedIndex.get(ts) ?? -1).slice(0, PAST_MARKS_CAP);
+            const idxOf = (ts: number) => loadedIndex.get(ts) ?? -1;
+            const all = [...past, ...older];
+            let history = alternateMarks(all, idxOf);
+            /* A MARK IS SHOWN ONLY ONCE IT IS DECIDED (PM 2026-12-28: a mark shown early must be the one that stands when the walk is done). Whether a raw
+               signal is drawn depends on the raw signal just before it (alternateMarks): it is decided once the walk has found that one, or has worked
+               ALTERNATE_LOOKBACK candles back from it without one. Until the walk is done, an undecided mark waits; one already drawn by the previous read
+               (carried) stays, since each cut-off is read on its own window and an older mark's answer does not change. */
+            if (workedFrom !== -Infinity) {
+              const worked = idxOf(workedFrom);
+              const asc = [...all].sort((a, b) => a.ts - b.ts);
+              const decided = new Set(asc.filter((m, i) => i > 0 || idxOf(m.ts) - worked >= ALTERNATE_LOOKBACK).map(m => `${m.dir}:${m.ts}`));
+              const before = new Set(carried.map(h => `${h.dir}:${h.ts}`));
+              history = history.filter(m => decided.has(`${m.dir}:${m.ts}`) || before.has(`${m.dir}:${m.ts}`));
+            }
+            history = history.slice(0, PAST_MARKS_CAP);
             const key = history.map(h => h.dir + h.ts).join(',');
             if (key === shownKey) return;
             shownKey = key;
@@ -221,9 +235,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
               ? { ...prev, result: { ...prev.result, overlay: { ...prev.result.overlay, history } } }
               : prev));
           };
-          /* RULE 8: while the call is a wait, the signal that still stands (its direction and since when), then the past marks (they reuse the same answers). */
+          /* RULE 8: while the call is a wait, the signal that still stands (its direction and since when). The past marks start AT ONCE beside it
+             (PM 2026-12-28, visible first: they walk from the newest candle back, so the visible ones come in the first slices); both reuse the same
+             answers. "Last signal" shows only when its own walk has answered; until then the box and the header say a plain Wait, never a guess. */
           const marks = () => pastSignals(def, loaded, ctx, { window: wanted, historyComplete: loadedComplete, cache: pastCache, isCancelled: () => cancelled, onSlice: showPast })
             .then(past => showPast(past, -Infinity));
+          void marks();
           if (read.verdict === 'wait') {
             const known = altRead(altKey).last;
             void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!cancelled) altWrite(altKey, { last: l }); return l; })).then(last => {
@@ -232,9 +249,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
                 standingDir = last.dir;
                 setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom) ? { ...prev, lastSignal: last } : prev));
               }
-              void marks();
             });
-          } else void marks();
+          }
         }
       /* A FAILED REFRESH KEEPS THE PREVIOUS CALL (audit A10, owner's feature-freeze order: last good value with its age, not a failure line). Only when there never was a call does the unavailable state show. */
       } catch {

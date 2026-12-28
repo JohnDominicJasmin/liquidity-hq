@@ -263,7 +263,7 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
 export const PAST_MARKS_CANDLES = 1000;
 export const PAST_MARKS_CAP = 60;
 export const PAST_MARKS_MIN_GAP = 3;
-const PAST_MARKS_SLICE_MS = 12;
+const PAST_MARKS_SLICE_MS = 10;   // 10 ms slices (PM 2026-12-28), as the alternation's walks
 const PAST_MARKS_BUDGET_MS = 4_000;
 
 export type PastSignalCache = Map<number, PastSignal | null>;

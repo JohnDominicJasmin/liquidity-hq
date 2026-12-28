@@ -4277,7 +4277,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
 
   // ── Draw Structure (#1818 option D) ──────────────────────────────────
   const [proposals, setProposals] = useState<DrawableStructure[]>([]);
-  /* TRUE FROM THE CLICK ON DRAW STRUCTURE until the chart is cleared: the Channel strategy's own rails and risk box draw on that click whenever it has a live call, whether or not the model proposes anything (PM, 2026-11-17). */
+  /* TRUE FROM THE CLICK ON DRAW STRUCTURE until the chart is cleared. (It also drew the Channel strategy's rails and risk box until that strategy was removed, 2026-12-28.) */
   const [dsClicked, setDsClicked] = useState(false);
   const [dsLoading, setDsLoading] = useState(false);
   const [dsError, setDsError] = useState<string | null>(null);
