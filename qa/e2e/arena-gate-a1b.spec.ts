@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { rebase } from './_rec';
+import { independentPast, comparePast } from './_pastExpect';
 import { installSyntheticSocket } from './_fixtures';
 import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted, historyEnds } from '../../lib/strategies/types.ts';
@@ -27,6 +28,7 @@ const TFS = ['1h', '4h', '15m', '1d'];
 const REC: Record<string, Record<string, Row[]>> = {};
 for (const [, sym] of COINS) { REC[sym] = {}; for (const iv of TFS) REC[sym][iv] = rebase(JSON.parse(readFileSync(`qa/fixtures/btc-klines-2026-12-25/${sym.toLowerCase()}-${iv}.json`, 'utf8')) as Row[], iv); }
 const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'channel', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim'];
+const NUMK = (id: string) => `s${String(IDS.indexOf(id) + 1).padStart(2, '0')}`;   /* the public log carries numbers, not strategy names (PM, 28 Dec) */
 const IV: Record<string, string> = { '60': '1h', '240': '4h', '15': '15m', D: '1d', '1h': '1h', '4h': '4h', '15m': '15m', '1d': '1d' };
 const cands = (rows: Row[]) => rows.map((r) => ({ time: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
 
@@ -85,16 +87,16 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
     else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
   });
   await quiet.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
-  const diffs: string[] = []; let compared = 0; const hollowCells: string[] = [];
+  const diffs: string[] = []; let compared = 0, independentSkipped = 0; const hollowCells: string[] = [];
   try {
     for (const f of plan) {
-      const def = findStrategy(f.id)!; const tfMs = TF_MS[f.tf]; const tag = `${f.id} ${f.dir} ${f.coin} ${f.tf}`;
+      const def = findStrategy(f.id)!; const tfMs = TF_MS[f.tf]; const tag = `${NUMK(f.id)} ${f.dir} ${f.coin} ${f.tf}`;
       if (def.needsLive || def.needsTaker) { console.log(`[A1b] ${tag}: NOT COMPARED (live inputs)`); continue; }
       cut = { sym: f.sym, tf: f.tf, k: f.k }; price = REC[f.sym][f.tf][f.k][4]; priceSym = f.sym;
       await gotoSignedIn(page, `/arena?coin=${f.coin}&tf=${f.tf}`); await page.waitForTimeout(8000);
       if (!(await enabledStrategyIds(page)).includes(f.id)) { console.log(`[A1b] ${tag}: not offered by the picker`); continue; }
       try { await pickStrategy(page, f.id); } catch (e) { diffs.push(`${tag}: could not pick`); continue; }
-      await page.waitForTimeout(3500);
+      await page.waitForTimeout(6000);
       const s = (await snap(page))!; const held = new Set(s.candles.map((c) => c.timestamp));
       const all = cands(REC[f.sym][f.tf].slice(0, f.k + 1)); const closed = dropForming(all.slice(-candlesWanted(def, tfMs, Date.now())), tfMs, Date.now() - CLOSE_SKEW_MS);
       const cx = ctxFor(f.coin, f.tf, tfMs, all[f.k].time, def.needsBtc && f.coin !== 'btc' ? REC.BTCUSDT[f.tf] : undefined);
@@ -128,15 +130,17 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);
       const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = []; { const lp = levelsProblem(f.id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
-      for (const m of pastAct) { const [d, tsS] = m.split(':'); const i = idxOf.get(Number(tsS)); if (i == null) { problems.push(`a past mark stands on a candle the detector does not hold (${tsS})`); continue; } const rr = def.detect(loadedAll.slice(Math.max(0, i + 1 - wantedN), i + 1), cx); if (rr.verdict === 'wait' || rr.signalTimestamp !== Number(tsS) || rr.signalDir !== d) problems.push(`a past mark at ${tsS} is not a signal of the detector on its own window`); }
-      if (s.strategy !== f.id) problems.push(`the chart says strategy ${s.strategy}`);
-      if (JSON.stringify(actHollow) !== JSON.stringify(expHollow)) problems.push(`HOLLOW mark ${JSON.stringify(actHollow)} but the detector on the closed candles plus the running candle gives ${JSON.stringify(expHollow)}`);
+      for (const m of pastAct) { const [d, tsS] = m.split(':'); const i = idxOf.get(Number(tsS)); if (i == null) { problems.push(`a past mark stands on a candle the detector does not hold`); continue; } const rr = def.detect(loadedAll.slice(Math.max(0, i + 1 - wantedN), i + 1), cx); if (rr.verdict === 'wait' || rr.signalTimestamp !== Number(tsS) || rr.signalDir !== d) problems.push(`a drawn past mark is not a signal of the detector on its own window`); }
+      /* INDEPENDENT SET (PM, 28 Dec): the plain detector on every cut-off, rules R1-R7 written out in _pastExpect.ts, compared with what the page drew in the range it worked (from its oldest drawn mark to the newest candle). A mark that pastSignals itself leaves out is missing here only if the plain detector also does not find it. */
+      if (pastAct.length > 0) { const oldestDrawn = Math.min(...pastAct.map((x) => Number(x.split(':')[1]))); const indep = comparePast(pastAct, independentPast(def, loadedAll, cx, wantedN, oldestDrawn)); if (indep) problems.push(indep); } else independentSkipped++;
+      if (s.strategy !== f.id) problems.push(`the chart says another strategy than the one picked`);
+      if (JSON.stringify(actHollow) !== JSON.stringify(expHollow)) problems.push(`the HOLLOW mark differs from the detector on the closed candles plus the running candle`);
       hollowCells.push(`${tag}: expected ${expHollow.length ? expHollow[0] : 'none'}, drawn ${actHollow.length ? actHollow[0] : 'none'}`);
       if (read.verdict !== f.dir) problems.push(`CONTROL: the detector on the served candles says ${read.verdict}, not ${f.dir}`);
-      if (liveAct.length !== 1 || !liveAct[0].startsWith(`${wantDir}:${all[f.k].time}`)) problems.push(`live mark ${JSON.stringify(liveAct)}, expected ${wantDir}:${all[f.k].time}`);
-      if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
+      if (liveAct.length !== 1 || !liveAct[0].startsWith(`${wantDir}:${all[f.k].time}`)) problems.push(`the live mark is not the expected ${wantDir} on the firing candle`);
+      if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`the live mark differs from the detector's (direction or candle)`);
       const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
-      if (!prefix) problems.push(`past marks ${JSON.stringify(pastAct)} are not the detector's newest of ${JSON.stringify(pastAll)}`);
+      if (!prefix) problems.push(`the drawn past marks are not the newest part of the app's own pastSignals list`);
       if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the overlay ${boxExp ? 'carries' : 'carries no'} entry and stop`);
       compared++;
       console.log(`[A1b] ${tag}: live ${liveAct.length}/${liveExp.length} (hollow forming marks ${forming}), past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
