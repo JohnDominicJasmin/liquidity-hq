@@ -1,5 +1,5 @@
 import type { LabelKey } from '../labelKeys.ts';
-import { CHASE_LIMIT_ATR, chaseMoveAtr, isLateMove } from '../chaseGuard.ts';
+import { CHASE_LIMIT_ATR, chaseMoveAtr } from '../chaseGuard.ts';
 import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 
 /* NO CHASED SIGNAL, FOR EVERY STRATEGY (owner via PM, 2026-12-26; the check is lib/chaseGuard.ts). Wrapped around each detector in the registry
@@ -16,6 +16,9 @@ import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } fro
    - ny_open_breakout: it fires on the close beyond the opening range, which is the opening move itself.
    A move exactly AT the limit is kept: only a move above it counts as chased. */
 export const STRATEGY_CHASE_LIMIT: Readonly<Record<string, number>> = { liq_sweep_mss: 4, bb_squeeze: 4, ny_open_breakout: 4 };
+
+/** Strategies whose own rule limits the distance from the line it trades, so the 12-candle chase limit does not apply to them (owner's yes 2026-12-28). */
+export const NO_CHASE_GATE: ReadonlySet<string> = new Set(['ema_stack', 'ema_cross', 'cvd_absorption']);
 
 export function strategyChaseLimit(id: string): number {
   return STRATEGY_CHASE_LIMIT[id] ?? CHASE_LIMIT_ATR;
@@ -34,9 +37,12 @@ export function chaseChecked(def: Pick<StrategyDef, 'id'>, r: StrategyResult, ca
     let i = candles.length - 1;
     while (i >= 0 && candles[i].time > ts) i--;
     if (i < 0 || candles[i].time !== ts) return false;
+    /* THE NEW RULES CARRY THEIR OWN DISTANCE LIMIT (owner's yes 2026-12-28, PM's build order): a strategy in NO_CHASE_GATE is not measured from the
+       12-candle extreme at all; its rule already limits how far the close may be from the line it trades. */
+    if (NO_CHASE_GATE.has(def.id)) return false;
     const move = chaseMoveAtr(candles, i, dir);
-    /* Row 239: a late call (lib/chaseGuard.ts isLateMove) is skipped the same way and says the same thing. */
-    return (move != null && move > strategyChaseLimit(def.id)) || isLateMove(candles, i, dir);
+    /* Row 239's LATE rule (lib/chaseGuard.ts isLateMove) is OFF for every strategy until PM switches it on. */
+    return move != null && move > strategyChaseLimit(def.id);
   };
   /* A CALL THAT "ENDED" WAS A CALL (VWAP reclaim's "Buy ended", which names its signal candle in `endedAt`): when that call was a skipped one, the reader never
      saw it, so the plain wait reason stands instead. */

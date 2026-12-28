@@ -52,9 +52,10 @@ export function isLateMove(candles: readonly OHLCV[], i: number, dir: 'long' | '
     : close <= lo + LATE_OUTER * range && (hi - close) / a >= LATE_RUN_ATR;
 }
 
-/** True when the signal at `i` is chased: the move into it is more than `limitAtr` ATR over the last 12 candles, or it is late (isLateMove). */
+/** True when the signal at `i` is chased: the move into it is more than `limitAtr` ATR over the last 12 candles. */
 export function isChased(candles: readonly OHLCV[], i: number, dir: 'long' | 'short', limitAtr: number, atr?: readonly number[]): boolean {
   if (!Number.isFinite(limitAtr)) return false;
   const m = chaseMoveAtr(candles, i, dir, atr);
-  return (m != null && m > limitAtr) || isLateMove(candles, i, dir, atr);
+  /* Row 239's LATE rule (isLateMove) is OFF until PM switches it on (owner's yes to the new rules, 2026-12-28). */
+  return m != null && m > limitAtr;
 }

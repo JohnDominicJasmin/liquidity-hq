@@ -2,9 +2,9 @@ import { findChannel } from './channel.ts';
 import { lastSwing } from './liquiditySweepMss.ts';
 import { RANGE_MIN, nyOpenUtc } from './nyOpenBreakout.ts';
 import { RANGE_BARS, currentRange } from './rangeBounce.ts';
-import { emaSeeded, srPrices, swingPivots3 } from './shared.ts';
+import { srPrices, swingPivots3 } from './shared.ts';
 import { lineValueAt } from '../chartStructures.ts';
-import { bollingerBandsArr, type OHLCV } from '../strategyCore.ts';
+import { bollingerBandsArr, emaArr, type OHLCV } from '../strategyCore.ts';
 import { priceText } from '../numberFormat.ts';
 import type { LabelKey } from '../labelKeys.ts';
 import type { OverlayLevel, OverlayLine, OverlayZone, StrategyContext, StrategyDef, StrategyOverlay, StrategyResult } from './types.ts';
@@ -34,9 +34,10 @@ function emaLines(candles: readonly OHLCV[]): OverlayLine[] {
   const from = Math.max(0, candles.length - EMA_BARS);
   return [50, 200].flatMap((n): OverlayLine[] => {
     if (candles.length <= n) return [];
-    const e = emaSeeded(cl, n);
+    /* The same SMA-seeded EMA (lib/strategyCore.ts emaArr) the cross's rule reads (new rule, 2026-12-28), so the drawn lines are the ones it judged. */
+    const e = emaArr(cl, n);
     const points = [];
-    for (let i = Math.max(from, n); i < candles.length; i++) points.push({ ts: candles[i].time, price: e[i] });
+    for (let i = Math.max(from, n); i < candles.length; i++) if (Number.isFinite(e[i])) points.push({ ts: candles[i].time, price: e[i] });
     return points.length >= 2 ? [{ points, role: 'watch', labelKey: 'STRAT_OV_EMA', labelParams: { n: String(n) } }] : [];
   });
 }

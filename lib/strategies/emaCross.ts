@@ -1,38 +1,76 @@
-import type { OHLCV } from '../strategyCore.ts';
-import { emaSeeded, nearestLevel, srPrices, tradeCall } from './shared.ts';
+import { emaArr, atrArr, type OHLCV } from '../strategyCore.ts';
+import { nearestLevel, srPrices, tradeCall } from './shared.ts';
 import { WAIT, type OverlayLine, type StrategyContext, type StrategyDef, type StrategyResult } from './types.ts';
 
-/* GOLDEN / DEATH CROSS, EMA 50 / 200 (owner decision 2026-11-17, #1263). Closed candles only.
- *  BUY:  on the last closed candle the 50 EMA is above the 200 EMA and on the candle before it was not (a golden cross).
- *  SELL: the reverse (a death cross).
- *  Entry  = that candle's close.
- *  Stop   = the lowest low (BUY) / highest high (SELL) of the last 20 candles ending at it.
- *  Target = the first support / resistance level in the trade's direction (the levels the chart draws) that is at least one risk distance (entry to stop) away; none means no target and no R:R.
- *  The EMAs use the standard 2/(n+1) smoothing seeded with the first close, so the cross lands on the same candle as QA's oracle. The seed still weighs about 5% in the EMA 200 after 300 candles, so the caller fetches CANDLE_LIMIT = 1000 candles and the strategy needs 601 closed ones; with fewer it says wait (a cross read on an unsettled average lands a candle or more off). Signals, not predictions: this says what the averages did. */
+/* GOLDEN / DEATH CROSS, EMA 50 / 200 (owner's yes, 2026-12-28, PM's build order). Closed candles only; a Sell mirrors a Buy. ATR = ATR(14).
+ *  AT THE CROSS: on the candle where the 50 EMA closes above the 200 EMA (and was not above it on the candle before), the signal is given at once when the
+ *    close is above the 50 EMA by at most 1 ATR. Stop: the lowest low of the last 20 candles ending at the cross.
+ *  ELSE IT WAITS FOR A PULLBACK: the first candle within 50 candles of the cross whose low reaches the EMA 20, while the 50 stays above the 200; then, within
+ *    6 candles of that touch, a close above the EMA 20 and above the previous candle's high is the signal if it is at most 2 ATR above the EMA 20 (a close
+ *    further away ends it without a signal). The 50 falling back under the 200 ends the wait. One signal per cross.
+ *    Stop: the lowest low since the touch, or the EMA 50 if that is lower.
+ *  Target = the first support / resistance level in the trade's direction (the levels the chart draws) that is at least one risk distance away; none means
+ *  no target. The EMAs are SMA-seeded (lib/strategyCore.ts emaArr) on the reader's 1,000 candles; the signal is on the last closed candle. */
 
-export const MIN_CANDLES = 601;   // the EMA 200 is seeded with the first close; after 600 candles (3 x its length) that seed has faded to nothing, so a shorter view says wait (QA real-data audit, 2026-11-19)
+export const MIN_CANDLES = 601;   // the EMA 200 settles after 600 candles (3 x its length); a shorter view says wait (QA real-data audit, 2026-11-19)
 export const CANDLE_LIMIT = 1000;
 const STOP_WINDOW = 20;
 const EMA_BARS = 120; // how many of the latest bars each drawn average covers
+const PULL_WITHIN = 50, TOUCH_WAIT = 6, SCAN_FROM = 601;
+
+type Dir = 1 | -1;
+
+/** The signal on the last candle for direction d: its stop and whether it came from a pullback; null when none. */
+function crossSignalAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: number[], e200: number[], a: number[], d: Dir): { stop: number; pullback: boolean } | null {
+  const n = c.length, k = n - 1;
+  const C = (i: number) => d * cl[i], up = (i: number) => d * e50[i] > d * e200[i];
+  const L = (i: number) => (d === 1 ? c[i].low : -c[i].high), H = (i: number) => (d === 1 ? c[i].high : -c[i].low);
+  for (let i = Math.max(SCAN_FROM, k - PULL_WITHIN - TOUCH_WAIT); i <= k; i++) {
+    if (!up(i) || up(i - 1)) continue;
+    if (C(i) > d * e50[i] && C(i) - d * e50[i] <= a[i]) {
+      if (i !== k) continue;
+      let ext = Infinity;
+      for (let j = i - STOP_WINDOW + 1; j <= i; j++) ext = Math.min(ext, L(j));
+      return { stop: d * ext, pullback: false };
+    }
+    let touch = -1;
+    for (let j = i + 1; j <= k; j++) {
+      if (!up(j)) break;
+      if (touch < 0) { if (j - i > PULL_WITHIN) break; if (L(j) <= d * e20[j]) touch = j; }
+      if (touch >= 0) {
+        if (j - touch > TOUCH_WAIT) break;
+        if (C(j) > d * e20[j] && C(j) > H(j - 1)) {
+          if (j === k && C(j) - d * e20[j] <= 2 * a[j]) {
+            let ext = Infinity;
+            for (let q = touch; q <= j; q++) ext = Math.min(ext, L(q));
+            return { stop: d * Math.min(ext, d * e50[j]), pullback: true };
+          }
+          break;
+        }
+      }
+    }
+  }
+  return null;
+}
 
 export function detectEmaCross(candles: readonly OHLCV[], _ctx: StrategyContext): StrategyResult {
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   const cl = candles.map(c => c.close);
-  const e50 = emaSeeded(cl, 50), e200 = emaSeeded(cl, 200), k = n - 1;
+  const e20 = emaArr(cl, 20), e50 = emaArr(cl, 50), e200 = emaArr(cl, 200), k = n - 1;
+  const a = atrArr(candles as OHLCV[], 14);
   /* The two averages it reads are DRAWN, whatever the verdict and whatever the chart's own EMA ribbon is set to (owner, 2026-12-10). */
-  const line = (arr: number[], period: number): OverlayLine => ({ points: candles.slice(-EMA_BARS).map((c, j, a) => ({ ts: c.time, price: arr[n - a.length + j] })).filter(p => Number.isFinite(p.price)), role: 'ref', labelKey: 'STRAT_OV_EMA', labelParams: { n: String(period) } });
+  const line = (arr: number[], period: number): OverlayLine => ({ points: candles.slice(-EMA_BARS).map((c, j, w) => ({ ts: c.time, price: arr[n - w.length + j] })).filter(p => Number.isFinite(p.price)), role: 'ref', labelKey: 'STRAT_OV_EMA', labelParams: { n: String(period) } });
   const lines = [line(e50, 50), line(e200, 200)];
-  const up = e50[k] > e200[k] && !(e50[k - 1] > e200[k - 1]);
-  const dn = e50[k] < e200[k] && !(e50[k - 1] < e200[k - 1]);
-  if (!up && !dn) return { ...WAIT, overlay: { levels: [], zones: [], lines, marker: null } };
-  const dir = up ? 'long' : 'short';
-  const entry = candles[k].close;
-  const win = candles.slice(k - STOP_WINDOW + 1, k + 1);
-  const stop = up ? Math.min(...win.map(c => c.low)) : Math.max(...win.map(c => c.high));
-  if (up ? !(stop < entry) : !(stop > entry)) return { ...WAIT, overlay: { levels: [], zones: [], lines, marker: null } };   // a flat window has no stop on the losing side
+  const wait = { ...WAIT, overlay: { levels: [], zones: [], lines, marker: null } };
+  let found: { d: Dir; stop: number; pullback: boolean } | null = null;
+  for (const d of [1, -1] as const) { const r = crossSignalAt(candles, cl, e20, e50, e200, a, d); if (r) found = { d, ...r }; }
+  if (!found) return wait;
+  const dir = found.d === 1 ? 'long' : 'short';
+  const entry = candles[k].close, stop = found.stop;
+  if (dir === 'long' ? !(stop < entry) : !(stop > entry)) return wait;   // no stop on the losing side
   const target = nearestLevel(srPrices(candles, entry), entry, dir, Math.abs(entry - stop));
-  return tradeCall({ ts: candles[k].time, dir, entry, stop, target, params: { ema50: e50[k], ema200: e200[k] }, lines });
+  return tradeCall({ ts: candles[k].time, dir, entry, stop, target, params: { ema20: e20[k], ema50: e50[k], ema200: e200[k], pullback: found.pullback }, lines });
 }
 
 export const EMA_CROSS: StrategyDef = {
@@ -42,6 +80,7 @@ export const EMA_CROSS: StrategyDef = {
   reasonBuyKey: 'STRAT_CROSS_BUY',
   reasonSellKey: 'STRAT_CROSS_SELL',
   reasonWaitKey: 'STRAT_CROSS_WAIT',
+  reasonKeyFor: r => (r.params.pullback === true ? (r.verdict === 'buy' ? 'STRAT_CROSS_BUY_PULLBACK' : r.verdict === 'sell' ? 'STRAT_CROSS_SELL_PULLBACK' : null) : null),
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
   chips: [],
