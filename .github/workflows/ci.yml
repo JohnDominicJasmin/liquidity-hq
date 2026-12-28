@@ -403,6 +403,18 @@ on:
         description: 'Use the CLOUD dev database and its fixture secrets instead of the local one started on the runner (costs cloud quota). Off = local.'
         type: boolean
         default: false
+      # PAID AI READS FOR THE STRATEGY AUDIT (PM, 2026-12-28; scripts/audit/paid-reads.mts). Off unless chosen. `dry` replays the recorded market answers into
+      # the real read handler and checks every prompt is identical, with NO AI call; `send` then makes the real calls, capped at $4.50 in code. The job
+      # makes its own key pair, prints only the public key, and waits up to 30 minutes for the encrypted bundle on the `paid-reads-drop` branch.
+      paid_reads:
+        description: 'Paid AI reads for the strategy audit: off, dry (no AI call) or send (real calls, $4.50 cap). Dispatched by QA after PM has read the diff.'
+        type: choice
+        options: [off, dry, send]
+        default: 'off'
+      paid_reads_answer_key:
+        description: 'For paid_reads: the RSA PUBLIC key (PEM) the answers are encrypted to. Public by nature; the private half stays with PM.'
+        type: string
+        default: ''
 
 # Without this, every push to a PR stacked another run and the superseded one
 # carried on to completion. Nothing was ever cancelled. Costs no coverage.
@@ -1682,3 +1694,46 @@ jobs:
             esac
           fi
           exit $fail
+
+  # ── PAID AI READS (dispatch only, paid_reads = dry or send) ─────────────
+  # Independent of every other job and of the gate. THE PUBLIC LOG CARRIES ONLY COUNTS AND THE TOTAL COST: the script silences the read handler's own lines;
+  # the answers leave only as one encrypted artifact, kept for a day. The bundle arrives encrypted to a key pair made in this job, whose private half never
+  # leaves the runner; each part's name carries the SHA-256 of its bytes, and a mismatch stops the run before any read.
+  paid-reads:
+    name: Paid AI reads (strategy audit)
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.paid_reads == 'dry' || inputs.paid_reads == 'send') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Make this run's key pair (only the public key is printed)
+        run: node --import ./qa/alias-register.mjs scripts/audit/paid-reads.mts keygen "$RUNNER_TEMP/runner" 2>/dev/null
+      - name: Wait for the encrypted bundle for this run (30 minutes at most)
+        run: |
+          for i in $(seq 1 60); do
+            if git fetch -q origin paid-reads-drop 2>/dev/null && git ls-tree -r --name-only FETCH_HEAD | grep -q "^drop/${{ github.run_id }}/paid-reads-p"; then
+              mkdir -p "$RUNNER_TEMP/bundle"
+              for f in $(git ls-tree -r --name-only FETCH_HEAD | grep "^drop/${{ github.run_id }}/paid-reads-p"); do git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/bundle/$(basename "$f")"; done
+              echo "bundle parts: $(ls "$RUNNER_TEMP/bundle" | wc -l)"; exit 0
+            fi
+            sleep 30
+          done
+          echo "no bundle for this run within 30 minutes; nothing was sent"; exit 1
+      - name: Replay and ${{ inputs.paid_reads == 'send' && 'send' || 'check (dry, no AI call)' }}
+        env:
+          GROK_API_KEY: ${{ inputs.paid_reads == 'send' && secrets.GROK_API_KEY || '' }}
+          ANSWER_KEY: ${{ inputs.paid_reads_answer_key }}
+        run: |
+          printf '%s\n' "$ANSWER_KEY" > "$RUNNER_TEMP/answer.pub.pem"
+          node --import ./qa/alias-register.mjs scripts/audit/paid-reads.mts send "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/answer.pub.pem" "$RUNNER_TEMP/out" ${{ inputs.paid_reads == 'dry' && '--dry' || '' }} 2>/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paid-reads-answers-encrypted
+          path: ${{ runner.temp }}/out/answers.enc
+          retention-days: 1
+          if-no-files-found: error
