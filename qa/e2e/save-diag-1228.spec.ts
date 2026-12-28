@@ -14,12 +14,12 @@ test('picking a strategy: which save requests fail', async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
   const page = await ctx.newPage(); await installPaidAiFence(page); const bad: string[] = [];
-  page.on('response', async (r) => { try { const u = new URL(r.url()); if (r.status() >= 400 && /\/rest\/v1\//.test(u.pathname)) bad.push(`${r.request().method()} ${u.pathname.replace('/rest/v1/', '')} -> ${r.status()} ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)}`); } catch { /* ignore */ } });
+  page.on('response', async (r) => { try { const u = new URL(r.url()); if (r.status() >= 400 && (/\/rest\/v1\//.test(u.pathname) || /^\/api\//.test(u.pathname))) bad.push(`${r.request().method()} ${u.pathname.replace('/rest/v1/', '')} -> ${r.status()} ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)}`); } catch { /* ignore */ } });
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(8000);
     if ((await enabledStrategyIds(page)).includes('ema_stack')) await pickStrategy(page, 'ema_stack'); await page.waitForTimeout(8000);
     const toast = ((await page.locator('body').innerText().catch(() => '')) ?? '').includes("Couldn't save");
-    console.log(`[SAVEDIAG] the toast "Couldn't save" is on the page: ${toast}; REST requests that failed: ${bad.length}${bad.length ? ' :: ' + [...new Set(bad)].slice(0, 6).join(' || ') : ''}`);
+    console.log(`[SAVEDIAG] the toast "Couldn't save" is on the page: ${toast}; requests (REST or /api) that failed: ${bad.length}${bad.length ? ' :: ' + [...new Set(bad)].slice(0, 6).join(' || ') : ''}`);
     expect(true).toBe(true);
   } finally { await ctx.close().catch(() => undefined); await clearSavedStrategyOfA().catch(() => undefined); }
 });
