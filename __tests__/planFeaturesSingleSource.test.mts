@@ -133,7 +133,7 @@ testPlan('free', FREE_PLAN_FEATURES, [
 });
 
 testPlan('pro', PRO_PLAN_FEATURES, [
-  ['everythingFree', true], ['fastTimeframes', true], ['strategiesAll', true], ['channelBox', true], ['layersAll', true], ['aiSettings', true],   /* #2517: Pro +4 rows (all strategies, the channel box, all layers, AI uses your settings) */
+  ['everythingFree', true], ['fastTimeframes', true], ['strategiesAll', true], ['layersAll', true], ['aiSettings', true],   /* #2517: Pro +4 rows (all strategies, the channel box, all layers, AI uses your settings); 28 Dec: the channel box row went with the Channel breakout strategy (#3700), so +3 */
   ['confluence', true], ['onchainMacro', true],
   ['telegram', true], ['unlimitedAlerts', true],
   ['aiAnalyses', true], ['aiChatSearch', true], ['toolPool', true],
