@@ -333,6 +333,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'chart-hover-box-390': 'signs in as the A fixture on the throwaway local database (a dev-project account that does not exist on production); serves generated or recorded data through page routes; writes nothing; local-database runs only.',
   'news-sources-shift-1185': 'serves a news list and a sources answer through page routes on a runner build; signed out; writes nothing; local-database runs only.',
   'cvd-3657': 'signs in as the A fixture on the throwaway local database and clicks the Quick read button with the AI stubbed (route stub, fenced); the server answers the exchange reads from the runner stand-in; writes nothing; local-database runs only.',
+  'chart-marks-diag-1228': 'signs in as the A fixture on the throwaway local database and opens the Arena on recorded candles served by a route; writes nothing; local-database runs only.',
   'tips-3657': 'signs in as the A fixture on the throwaway local database; hovers a tooltip; writes nothing; local-database runs only.',
   'whop-2962-proof': 'WRITES ON PURPOSE to the throwaway local database (practice payment, failed renewal, the free fixture account\'s subscription row put back at the end) and posts SIGNED practice webhooks to the runner build with a stood-in mail sender; local stack only (skips unless the app points at 127.0.0.1 and holds the local service key).',
   'upsell-count-2514': 'counts the upsell strings for the Free and Pro fixtures, which exist on the dev project only; staging and CI',
