@@ -237,6 +237,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-read-on-chart': 'signs in as the A fixture, stubs the AI routes and reads the dev-only chart seam; a local-build check (read on chart, #3459)',
   'arena-seed-effect-real-selection': 'writes on purpose: PATCHes strategy_selection',
   'arena-setup-chip': 'signs in as the A fixture (a dev-project account that does not exist on production); the setup chip in its two places with the inputs answered by the test (#3507); dispatch-only (QA_SWEEP).',
+  'arena-speed-x4-1228': 'signs in as the A fixture on the throwaway local database, throttles the processor and picks every strategy on recorded candles; writes nothing; local-database runs only.',
   'arena-stale-result-labelling': 'writes on purpose: PATCHes strategy_selection',
   'arena-sticky-ready-background-refresh': 'writes on purpose: PATCHes settings',
   'arena-strategy-marks-3596': 'picks every strategy on a runner build with the QA chart seam and synthetic candles, signs in as the A fixture, takes the owner pictures; dispatch-only',
