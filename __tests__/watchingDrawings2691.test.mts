@@ -22,20 +22,33 @@ const ramp = (n: number): OHLCV[] => Array.from({ length: n }, (_, i) => ({ time
 const def = (id: string) => STRATEGIES.find((s) => s.id === id)!;
 const WAIT = { verdict: 'wait', params: {} } as never;
 
-test('W1. channel with none found: the swing highs and lows are drawn per side (labelled, watch role, last four); nothing when there are no pivots; a found channel is left alone', () => {
+/* RE-ANCHORED 28 Dec (row 241, PM 2026-12-28, "no joining lines"): two sloping lines through the swings under "No channel found" read as a channel, so the watching drawing is no longer joined: only the LATEST swing high and the LATEST swing low stay, each as a LEVEL, labelled Swing high / Swing low, and no line at all. A swing high is a candle whose high is not lower than the highs of the 3 candles on each side (a swing low: not higher lows), looked for in the newest 80 candles but never in the last 3 (they have no 3 candles after them); the level carries that candle's high / low. Written here from the words, not by calling the app's pivot function. */
+function latestSwings(c: OHLCV[]): { high: number | null; low: number | null } {
+  let high: number | null = null, low: number | null = null;
+  for (let i = Math.max(3, c.length - 80); i < c.length - 3; i++) {
+    const around = [...c.slice(i - 3, i), ...c.slice(i + 1, i + 4)];
+    if (around.every((x) => x.high <= c[i].high)) high = c[i].high;
+    if (around.every((x) => x.low >= c[i].low)) low = c[i].low;
+  }
+  return { high, low };
+}
+test('W1. channel with none found: the latest swing high and swing low are drawn as levels (labelled, no joining lines); nothing when there are no pivots; a found channel is left alone', () => {
   let tested = 0, bothSides = 0;
   for (let seed = 1; seed <= 60 && tested < 5; seed++) {
     const c = walk(120, seed); if (findChannel(c, '4h')) continue;
-    const o = watchedDrawing('channel', c, ctx); if (!o) continue; const lines = o.lines, levels = o.levels;
-    assert.ok(lines.length + levels.length >= 1, `seed ${seed}: a selected channel with no channel drew nothing`); tested++;
-    for (const l of lines) { assert.equal(l.role, 'watch'); assert.ok(l.points.length >= 2 && l.points.length <= 4, `a side joins the last 4 pivots at most (${l.points.length})`); assert.ok(l.labelKey === 'STRAT_OV_SWING_HIGH' || l.labelKey === 'STRAT_OV_SWING_LOW'); assert.ok(l.points.every((p, i, a) => i === 0 || p.ts >= a[i - 1].ts), 'points run oldest to newest'); }
-    for (const v of levels) assert.ok(v.labelKey === 'STRAT_OV_SWING_HIGH' || v.labelKey === 'STRAT_OV_SWING_LOW');
-    const hi = lines.filter((l) => l.labelKey === 'STRAT_OV_SWING_HIGH').length, lo = lines.filter((l) => l.labelKey === 'STRAT_OV_SWING_LOW').length; assert.ok(hi <= 1 && lo <= 1, 'one line per side'); if (hi === 1 && lo === 1) bothSides++;
+    const o = watchedDrawing('channel', c, ctx); if (!o) continue; const lines = o.lines, levels = o.levels; tested++;
+    assert.equal(lines.length, 0, `seed ${seed}: a channel-less drawing must have no joining line (it reads as a channel)`);
+    for (const v of levels) assert.ok(v.labelKey === 'STRAT_OV_SWING_HIGH' || v.labelKey === 'STRAT_OV_SWING_LOW', `seed ${seed}: an unexpected label ${v.labelKey}`);
+    const hi = levels.filter((l) => l.labelKey === 'STRAT_OV_SWING_HIGH'), lo = levels.filter((l) => l.labelKey === 'STRAT_OV_SWING_LOW'); assert.ok(hi.length <= 1 && lo.length <= 1, `seed ${seed}: one level per side`);
+    const want = latestSwings(c);
+    assert.equal(hi.length, want.high === null ? 0 : 1, `seed ${seed}: the swing high level is there exactly when there is a swing high`); assert.equal(lo.length, want.low === null ? 0 : 1, `seed ${seed}: the swing low level is there exactly when there is a swing low`);
+    if (hi[0]) assert.equal(hi[0].price, want.high, `seed ${seed}: the swing high level is the LATEST swing high`); if (lo[0]) assert.equal(lo[0].price, want.low, `seed ${seed}: the swing low level is the LATEST swing low`);
+    if (hi.length === 1 && lo.length === 1) bothSides++;
   }
-  assert.ok(tested >= 3, `CONTROL: only ${tested} channel-less walks were found to test`); assert.ok(bothSides >= 1, 'a swing-high line AND a swing-low line must both appear on at least one channel-less walk');
-  /* ONE pivot on a side is a LEVEL, not a one-point line: a single mountain has one swing high and no swing low pivots */
+  assert.ok(tested >= 3, `CONTROL: only ${tested} channel-less walks were found to test`); assert.ok(bothSides >= 1, 'a swing-high level AND a swing-low level must both appear on at least one channel-less walk');
+  /* ONE pivot on a side is a level too: a single mountain has one swing high and no swing low pivots */
   const mountain: OHLCV[] = Array.from({ length: 60 }, (_, i) => { const p = 100 + (i < 30 ? i : 60 - i); return { time: 1_760_000_000_000 + i * 14_400_000, open: p, high: p + 0.5, low: p - 0.5, close: p, volume: 1 }; });
-  const m = watchedDrawing('channel', mountain, ctx); assert.ok(m, 'the mountain must draw its one swing high'); { assert.equal(m.lines.filter((l) => l.labelKey === 'STRAT_OV_SWING_HIGH').length, 0, 'one pivot is not a line'); assert.ok(m.levels.some((l) => l.labelKey === 'STRAT_OV_SWING_HIGH'), 'one swing high is drawn as a level'); }
+  const m = watchedDrawing('channel', mountain, ctx); assert.ok(m, 'the mountain must draw its one swing high'); { assert.equal(m.lines.length, 0, 'no joining line'); assert.ok(m.levels.some((l) => l.labelKey === 'STRAT_OV_SWING_HIGH' && l.price === 130.5), 'one swing high is drawn as a level, at the peak'); }
   const rampOut = watchedDrawing('channel', ramp(120), ctx); assert.ok(!rampOut || (rampOut.lines.length === 0 && rampOut.levels.length === 0), 'a straight ramp has no pivots: nothing to draw');
 });
 test('W2. range_bounce with no range: the high and low of the last 30 candles before the newest, labelled; a real range keeps its own edges', () => {

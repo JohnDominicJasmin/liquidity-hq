@@ -31,7 +31,11 @@ test('N2. range bounce: a straight ramp has no range and SAYS so; a real range k
   const short = detectRangeBounce(ramp(RB_MIN - 1), ctx); assert.equal(short.params.none, undefined); assert.equal(short.overlay, undefined);
 });
 test('N3. the reason key is set only for the none case, on the real definitions', () => {
-  assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(90), ctx) as never), 'STRAT_CHANNEL_WAIT_NONE'); assert.equal(RANGE.reasonKeyFor!(detectRangeBounce(ramp(90), ctx) as never), 'STRAT_RANGE_WAIT_NONE');
+  /* RE-ANCHORED 28 Dec (the channel reads its own 300 candles; PM's list B): on 1h and slower charts the none case says why it is rare (the _SLOW sentence), on faster ones it keeps the short sentence. The boundary is one hour. */
+  const at = (ms: number) => ({ coin: 'BTC', tf: 'x', tfMs: ms }) as never;
+  assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(90), ctx) as never), 'STRAT_CHANNEL_WAIT_NONE_SLOW', 'a 4h chart: the slow sentence');
+  assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(90), at(3_600_000)) as never), 'STRAT_CHANNEL_WAIT_NONE_SLOW', 'exactly 1h: the slow sentence'); assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(90), at(1_800_000)) as never), 'STRAT_CHANNEL_WAIT_NONE', '30m: the short sentence'); assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(90), at(900_000)) as never), 'STRAT_CHANNEL_WAIT_NONE', '15m: the short sentence');
+  assert.equal(RANGE.reasonKeyFor!(detectRangeBounce(ramp(90), ctx) as never), 'STRAT_RANGE_WAIT_NONE');
   assert.equal(CHANNEL.reasonKeyFor!(detectChannel(slopeFx('rising', 0.01), ctx) as never), null, 'a drawn channel has no reason line'); assert.equal(CHANNEL.reasonKeyFor!(detectChannel(ramp(CH_MIN - 1), ctx) as never), null);
   assert.equal(RANGE.reasonKeyFor!(detectRangeBounce(ramp(RB_MIN - 1), ctx) as never), null);
 });
@@ -43,7 +47,7 @@ test('N4. NY open breakout and session sweep are greyed at 1m ("5m or higher"); 
 });
 test('N5. the labels: registered, English in the defaults, and the held migration carries the same text for PROD and DEV in five locales', () => {
   const defaults = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>; const keys = readFileSync(new URL('../lib/labelKeys.ts', import.meta.url), 'utf8'); const sql = readFileSync(new URL('../supabase/migrations/20261126b_labels_channel_range_none.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.equal(defaults.STRAT_CHANNEL_WAIT_NONE, 'No channel found on the last candles.'); assert.equal(defaults.STRAT_RANGE_WAIT_NONE, 'No range found: price is not moving inside a narrow band.'); assert.equal(defaults.STRAT_NA_TF_MIN, 'Works on {tf} or higher.');
+  assert.equal(defaults.STRAT_CHANNEL_WAIT_NONE, 'No channel found on the last candles.'); assert.equal(defaults.STRAT_CHANNEL_WAIT_NONE_SLOW, 'No channel found on the last candles. Channels are rare on 1h and slower charts.'); assert.equal(defaults.STRAT_RANGE_WAIT_NONE, 'No range found: price is not moving inside a narrow band.'); assert.equal(defaults.STRAT_NA_TF_MIN, 'Works on {tf} or higher.');
   const prod = sql.slice(sql.indexOf('===== PROD ====='), sql.indexOf('===== DEV =====')), dev = sql.slice(sql.indexOf('===== DEV ====='));
   for (const k of ['STRAT_CHANNEL_WAIT_NONE', 'STRAT_RANGE_WAIT_NONE']) {
     assert.ok(keys.includes(`'${k}'`), `${k} not registered`);
