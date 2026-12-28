@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { NextRequest } from 'next/server';
 import { utcStamp, ageText } from '../lib/promptTime.ts';
+import { coinNewsText } from '../lib/coinNews.ts';
 import { appPath, appRel } from './_appPath.mts';
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').split(/\r?\n/).join('\n');
@@ -63,8 +64,9 @@ const UPCOMING_SRC = once(/const upcomingList = econEvents[\s\S]*?;\n/, 'the upc
 const NEWS_SRC = once(/\bnews: (latestNews\.length > 0[\s\S]*?'News feed unavailable[^']*')/, 'the news field')[1];
 const upcomingList = (econEvents: unknown[], eventsLoaded: boolean, econStale: boolean, now = Date.now()) =>
   new Function('econEvents', 'now', 'utcStamp', 'eventsLoaded', 'econStale', `${UPCOMING_SRC}\nreturn upcomingList;`)(econEvents, now, utcStamp, eventsLoaded, econStale) as string;
-const newsField = (latestNews: unknown[], alertsLoaded: boolean, now = Date.now()) =>
-  new Function('latestNews', 'alertsLoaded', 'now', 'utcStamp', 'ageText', `return (${NEWS_SRC});`)(latestNews, alertsLoaded, now, utcStamp, ageText) as string;
+/* 28 Dec (#3693, row 242): the news field is now coinNewsText(selectedCoin, latestNews, now, 15, cryptoWeek), so the cut-out is given that function, the picked coin and the crypto week (none here). */
+const newsField = (latestNews: unknown[], alertsLoaded: boolean, now = Date.now(), selectedCoin = 'btc') =>
+  new Function('latestNews', 'alertsLoaded', 'now', 'utcStamp', 'ageText', 'coinNewsText', 'selectedCoin', 'cryptoWeek', `return (${NEWS_SRC});`)(latestNews, alertsLoaded, now, utcStamp, ageText, coinNewsText, selectedCoin, []) as string;
 
 test('U1. no upcoming events from a calendar that did not load, or is stale, is "unavailable" - never "None in next 48h"', () => {
   for (const [eventsLoaded, econStale] of [[false, false], [false, true], [true, true]] as const) {
@@ -98,7 +100,9 @@ test('U4. headlines reach the prompt newest first, each with its UTC time, age a
     { headline: 'Older', source: 'Reuters', ts: s(5) },
     { headline: 'Newest', source: '', ts: s(1) },
   ], true, now).split('\n');
-  assert.deepEqual(lines, ['- [2026-10-22 05:00 UTC, 1h ago | news feed] Newest', '- [2026-10-22 01:00 UTC, 5h ago | Reuters] Older']);
+  /* the claim is as strict as before: every headline line is newest first with its UTC time, age and source; the lines around them are the coin header (no headline here is about BTC, said plainly) and the market list title */
+  assert.deepEqual(lines.filter((l) => l.startsWith('- ')), ['- [2026-10-22 05:00 UTC, 1h ago | news feed] Newest', '- [2026-10-22 01:00 UTC, 5h ago | Reuters] Older']);
+  assert.deepEqual(lines.filter((l) => !l.startsWith('- ')), ['No headline in the feed is about BTC. Do not invent one.', 'Market, crypto sources first:']);
 });
 
 test('U5. the read is rebuilt when a feed finishes loading: eventsLoaded, econStale and alertsLoaded are in the same dependency list as latestNews', () => {
