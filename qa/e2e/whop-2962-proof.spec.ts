@@ -8,9 +8,8 @@ import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, FIXTURES } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
-import { KEY, LOCAL, LOCAL_ONLY_REASON, P, psql, tokenOf } from './_pay3583';
-import { holdPlacesLock } from './_placesLock';
-holdPlacesLock();   /* one writer of the shared rows (founding places, account B) at a time: see _placesLock.ts */
+import { KEY, LOCAL, LOCAL_ONLY_REASON, P, psql, signIn } from './_pay3583';
+import { createOwnAccount, dropOwnAccount, type OwnAccount } from './_ownAccount';
 
 const say = (s: string) => console.log(`[W2962] ${s}`);
 const SECRET = 'ws_qa_practice_secret_not_real';
@@ -42,17 +41,19 @@ test('142y and 142ae: signed practice webhooks, a stood-in mail sender, once and
   const ids = { payY: `pay_QA_142y_${stamp}`, memY: `mem_QA_142y_${stamp}`, payA1: `pay_QA_142ae_1_${stamp}`, payA2: `pay_QA_142ae_2_${stamp}`, memA: `mem_QA_142ae_${stamp}` };
   const t0 = Date.now() - 1000;
   const send = async (body: string, id: string) => { const r = await request.post('/api/whop/webhook', { headers: headers(body, id), data: body }); return { status: r.status(), json: (await r.json().catch(() => ({}))) as Record<string, unknown> }; };
-  const A = FIXTURES.aId, B = FIXTURES.bId;
+  /* THE FREE ACCOUNT THAT PAYS IS THIS TEST'S OWN (27 Dec, #3670): the shared fixture B was turned into a Pro account for a few seconds, and other specs that read B as free failed at random. The own account is made like B (no trial, onboarding done), created here and dropped in the finally. */
+  const own: OwnAccount = await createOwnAccount('whop');
+  const A = FIXTURES.aId, B = own.id;
   const subRow = (u: string) => psql(`select coalesce(role,'-')||'|'||coalesce(current_period_end::text,'-')||'|'||coalesce(billing_provider,'-') from ${P}user_subscriptions where user_id = '${u}'`).out;
-  const savedB = psql(`select row_to_json(s) from ${P}user_subscriptions s where user_id = '${B}'`).out; const rowsB0 = subRow(B); const rowsA0 = subRow(A);
+  const rowsB0 = subRow(B); const rowsA0 = subRow(A);
   try {
     /* control: the route checks the signature (an unsigned delivery is refused) */
     const unsigned = await request.post('/api/whop/webhook', { headers: { 'content-type': 'application/json' }, data: '{}' });
     say(`CONTROL: an unsigned delivery is answered ${unsigned.status()} (the signature is checked)`); expect(unsigned.status(), 'CONTROL: unsigned is refused').toBe(401);
 
     /* ---------- 142y: a payer with an email that has no account ---------- */
-    const payer = `other-payer-${stamp}@example.test`; const bEmail = FIXTURES.bEmail;
-    expect(payer.toLowerCase() === bEmail.toLowerCase() || payer.toLowerCase() === FIXTURES.aEmail.toLowerCase(), 'the payer email is neither fixture email').toBe(false);
+    const payer = `other-payer-${stamp}@example.test`; const bEmail = own.email;
+    expect(payer.toLowerCase() === bEmail.toLowerCase() || payer.toLowerCase() === FIXTURES.aEmail.toLowerCase(), 'the payer email is neither the own account\'s nor the Pro fixture\'s email').toBe(false);
     const y1 = event('payment.succeeded', { id: `msg_y1_${stamp}`, payId: ids.payY, email: payer, memId: ids.memY }); const m0 = mails().length;
     const r1 = await send(y1, `msg_y1_${stamp}`); const mm1 = mailTo(payer, t0);
     say(`142y first delivery (payment ${ids.payY}, payer email with no account): the route answered ${r1.status} ${JSON.stringify(r1.json)}; mail to the payer: ${mm1.length}; mails sent in all by this step ${mails().length - m0}`);
@@ -66,7 +67,7 @@ test('142y and 142ae: signed practice webhooks, a stood-in mail sender, once and
     expect(bNow, '142y: the free account stays as it was').toBe(rowsB0); expect(aNow, '142y: the Pro account stays as it was').toBe(rowsA0); expect(payerRow, '142y: no row for the payer email').toBe('0');
 
     /* ---------- 142ae: a failed renewal ---------- */
-    const aEmail = FIXTURES.bEmail; const t1 = Date.now() - 1000;
+    const aEmail = own.email; const t1 = Date.now() - 1000;
     const s1 = event('payment.succeeded', { id: `msg_s1_${stamp}`, payId: ids.payA1, email: aEmail, memId: ids.memA }); const rs = await send(s1, `msg_s1_${stamp}`);
     say(`142ae setup: a practice payment for the free fixture account B's own email (account A holds an admin grant, which a payment never replaces): answered ${rs.status} ${JSON.stringify(rs.json)}; account B now "${subRow(B)}"; mails to A so far ${mailTo(aEmail, t1).length}`); expect(rs.json.granted, '142ae setup: the payment is applied').toBeTruthy();
     const end = psql(`update ${P}user_subscriptions set current_period_end = now() - interval '2 hours' where user_id = '${B}' returning current_period_end`); expect(end.ok, 'the paid period is set to have ended 2 hours ago').toBe(true);
@@ -77,10 +78,10 @@ test('142y and 142ae: signed practice webhooks, a stood-in mail sender, once and
     const rf2 = await send(f1, `msg_f1_${stamp}`); say(`142ae the SAME failure again (a Whop retry): answered ${rf2.status} ${JSON.stringify(rf2.json)}; mail now ${mailTo(aEmail, tf).length}`); expect(mailTo(aEmail, tf).length, '142ae: a replay sends no second mail').toBe(1);
     const f2 = event('payment.failed', { id: `msg_f2_${stamp}`, payId: ids.payA2, email: aEmail, memId: ids.memA }); const rf3 = await send(f2, `msg_f2_${stamp}`);
     say(`142ae a SECOND failure notice for the same unpaid period (new payment id): answered ${rf3.status} ${JSON.stringify(rf3.json)}; mail now ${mailTo(aEmail, tf).length}`); expect(mailTo(aEmail, tf).length, '142ae: one mail per paid period').toBe(1);
-    const tok = await tokenOf('b'); const subRes = await request.get('/api/subscription', { headers: { Authorization: `Bearer ${tok.access_token}` } }); const sub = (await subRes.json()) as { role?: string; paymentFailed?: boolean };
+    const tok = await signIn(own.email, own.password); const subRes = await request.get('/api/subscription', { headers: { Authorization: `Bearer ${tok.access_token}` } }); const sub = (await subRes.json()) as { role?: string; paymentFailed?: boolean };
     say(`142ae account B's own subscription read: role ${sub.role}, paymentFailed ${sub.paymentFailed} (a failed renewal changes no access)`); expect(sub.paymentFailed, '142ae: the failure is recorded').toBe(true); expect(sub.role, '142ae: access is not removed').toBe('pro');
     for (const [w, h] of [[1280, 900], [390, 844]] as const) {
-      const ctx = await signedInContext(browser, 'b', { viewport: { width: w, height: h }, theme: 'dark' }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+      const ctx = await signedInContext(browser, own, { viewport: { width: w, height: h }, theme: 'dark' }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
       const page = await ctx.newPage(); await installPaidAiFence(page);
       try { await gotoSignedIn(page, '/dashboard'); const banner = page.locator('[data-testid="payment-failed-banner"]').first(); await banner.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => undefined); const shown = await banner.isVisible().catch(() => false); const text = shown ? ((await banner.innerText()).replace(/\s+/g, ' ').trim()) : '';
         const link = shown ? await banner.locator('a').first().getAttribute('href') : null; say(`142ae the banner on screen at ${w}: ${shown ? `visible, "${text}", link ${link}` : 'NOT shown'}`);
@@ -88,9 +89,8 @@ test('142y and 142ae: signed practice webhooks, a stood-in mail sender, once and
       } finally { await ctx.close().catch(() => {}); }
     }
   } finally {
-    /* put the rows back */
-    if (savedB) psql(`update ${P}user_subscriptions u set role = s.role, current_period_end = s.current_period_end, billing_provider = s.billing_provider, plan = s.plan from json_populate_record(null::${P}user_subscriptions, '${savedB.replace(/'/g, "''")}'::json) s where u.user_id = '${B}'`); else psql(`delete from ${P}user_subscriptions where user_id = '${B}'`);
+    /* the own account goes; the webhook rows of this test go with it */
     psql(`delete from ${P}whop_webhook_events where resource_id in ('${ids.payY}','${ids.payA1}','${ids.payA2}','${ids.memY}','${ids.memA}')`);
-    say(`rows put back (account B is the one the 142ae steps change): account A now "${subRow(A)}" (was "${rowsA0}"); account B "${subRow(B)}" (was "${rowsB0}")`);
+    say(`rows put back: account A now "${subRow(A)}" (was "${rowsA0}"); the own account is dropped (it was "${rowsB0}" before the payments)`); await dropOwnAccount(own);
   }
 });
