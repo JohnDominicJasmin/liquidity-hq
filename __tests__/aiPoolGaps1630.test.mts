@@ -58,10 +58,10 @@ test('AP1. a free account at a full pool is refused as free_monthly before the c
 test('AP2. the owner mail for the pool is once a MONTH: the same month sends once, the next month again; a daily cap\'s mark does not stand in for it', async () => {
   const MIN = 60_000, jan5 = Date.UTC(2030, 0, 5, 12), feb1 = Date.UTC(2030, 1, 1, 0, 0, 0);
   mails.length = 0; world.state = null;
-  await alertAiCapTrip('free_monthly', jan5); assert.equal(mails.length, 1); assert.equal((world.state as Record<string, string>).free_monthly, '2030-01', 'the mark is the month');
+  await alertAiCapTrip('free_monthly', jan5); assert.equal(mails.length, 1); assert.equal((world.state as unknown as Record<string, string>).free_monthly, '2030-01', 'the mark is the month');
   await alertAiCapTrip('free_monthly', jan5 + 15 * 24 * 60 * MIN); assert.equal(mails.length, 1, 'the 20th of the same month: nothing more');
   await alertAiCapTrip('free_monthly', Date.UTC(2030, 0, 31, 23, 59, 59)); assert.equal(mails.length, 1, 'the last second of the month: nothing more');
-  await alertAiCapTrip('free_monthly', feb1); assert.equal(mails.length, 2, 'the first instant of February is a new alert'); assert.equal((world.state as Record<string, string>).free_monthly, '2030-02');
+  await alertAiCapTrip('free_monthly', feb1); assert.equal(mails.length, 2, 'the first instant of February is a new alert'); assert.equal((world.state as unknown as Record<string, string>).free_monthly, '2030-02');
   mails.length = 0; world.state = { fuse: '2030-03-01', global: '2030-03-01' };
   await alertAiCapTrip('free_monthly', Date.UTC(2030, 2, 1, 9)); assert.equal(mails.length, 1, 'the daily caps\' marks on the same day do not silence the pool');
 });
