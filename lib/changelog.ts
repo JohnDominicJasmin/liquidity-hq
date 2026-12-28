@@ -754,7 +754,15 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* SET A (PM 2026-12-28: #3673, #3674, #3667, #3668, and the chart repaint fix (fix/chart-stops-painting, its own PR; its line moves if it ships apart); #3664 is a server-side backup change with nothing a user sees, and the QA test PRs add no line).
+    /* THE CHART REPAINT FIX (#3695, alone; PM's wording 2026-12-28). PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts. */
+    date: '2026-12-28',
+    tag: 'v2026.12.28.3',
+    items: [
+      "The chart no longer stops updating after the page changes size.",
+    ],
+  },
+  {
+    /* SET A (PM 2026-12-28: #3673, #3674, #3667, #3668; #3664 is a server-side backup change with nothing a user sees, and the QA test PRs add no line).
        PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts (it must sort after v2026.12.28); nothing else depends on them. */
     date: '2026-12-28',
     tag: 'v2026.12.28.2',
@@ -763,7 +771,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The Arena's CVD chip is now called CVD divergence, in every language.",
       "On the News page, the fade at the end of a row of tabs shows only when there is more to scroll to, in the page's own colour.",
       "When an exchange pauses for a few seconds, the chart waits and says it is loading instead of staying empty.",
-      "After you pick a strategy, the chart always redraws its marks, lines and names. Before, it could keep showing the old ones until you resized the window.",
     ],
   },
   {
