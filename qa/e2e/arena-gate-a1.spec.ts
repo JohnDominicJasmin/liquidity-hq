@@ -5,9 +5,9 @@ import { installPaidAiFence } from './_no-paid-ai';
 import { rebase } from './_rec';
 import { installSyntheticSocket } from './_fixtures';
 import { findStrategy } from '../../lib/strategies/index.ts';
-import { candlesWanted } from '../../lib/strategies/types.ts';
+import { candlesWanted, historyEnds } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
-import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
+import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP } from '../../lib/strategies/chartDrawings.ts';
 /* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
 const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
 const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `${id} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp ? null : `${id} says ${verdict} without an entry and a stop`);
@@ -72,7 +72,11 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const cx = { coin, tf, tfMs, btcCandles: btcClosed } as never;
         const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx);
         const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
-        const pastAll = recentSignals(def, closed, cx, { budgetMs: 60_000 }).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+        /* THE PAST MARKS, AS THE APP DRAWS THEM SINCE 26 DEC (f45f1d0c0, 14e8eeff6): worked out over every loaded candle (the chart loads about 1000), each on the strategy's own window of candles ending at it (lib/useStrategySignal.ts, pastSignals with window), newest first, capped. The old expectation (recentSignals, 160 bars back from the newest) is another rule; a mark the page draws must also be a signal of the plain detector on its own window (checked below, by running def.detect, not by the same function). */
+        const wantedN = candlesWanted(def, tfMs, Date.now()); const fetchN = Math.max(wantedN, PAST_MARKS_CANDLES);
+        const loadedAll = dropForming(candles(REC[sym][tf].slice(-fetchN)), tfMs, Date.now() - CLOSE_SKEW_MS);
+        const pastAll = (await pastSignals(def, loadedAll, cx, { window: wantedN, historyComplete: historyEnds(loadedAll.length, fetchN) })).slice(0, PAST_MARKS_CAP).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+        const idxOf = new Map(loadedAll.map((c, i) => [c.time, i] as const));
         const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
         /* the HOLLOW mark on the page's own running candle (what that candle would fire if it closed now) is not the detector's call on the closed candles: counted apart (A1b proved it disappears with the running candle blocked) */
         const formingN = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
@@ -80,6 +84,7 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);   // the chart draws the call box only when the overlay carries an entry and a stop (lib/readOnChart.ts)
         const problems: string[] = []; { const lp = levelsProblem(id, read.verdict, read.overlay as never, boxExp); if (lp) problems.push(lp); }
+        for (const m of pastAct) { const [d, tsS] = m.split(':'); const i = idxOf.get(Number(tsS)); if (i == null) { problems.push(`a past mark stands on a candle the detector does not hold (${tsS})`); continue; } const rr = def.detect(loadedAll.slice(Math.max(0, i + 1 - wantedN), i + 1), cx); if (rr.verdict === 'wait' || rr.signalTimestamp !== Number(tsS) || rr.signalDir !== d) problems.push(`a past mark at ${tsS} is not a signal of the detector on its own window`); }
         if (s.strategy !== id) problems.push(`the chart says strategy ${s.strategy}`);
         if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
         const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
