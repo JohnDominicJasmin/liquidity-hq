@@ -90,8 +90,9 @@ export async function previousRaw(def: StrategyDef, candles: readonly OHLCV[], s
   const i = indexAt(candles, sig.ts);
   if (i < 0) return null;
   let found: RawSignal | null = null;
-  await walkBack(def, candles, i - 1, i, sig.ts, o, s => { found = s; return true; });
-  return found;
+  const res = await walkBack(def, candles, i - 1, i, sig.ts, o, s => { found = s; return true; });
+  /* a walk stopped by its caller (time limit, a switch) found nothing it can stand by */
+  return res.cancelled ? null : found;
 }
 
 /** True when `sig` is shown: the raw signal before it (within the lookback) has the other direction, or there is none. */

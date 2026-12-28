@@ -46,10 +46,10 @@
 --   STRAT_CVD_DESC ko 4b71ece0de7c0fd8d7b8d0b354abc4d4
 --   STRAT_CVD_DESC ru 1117a5d71a926167515fb86212dc8b3a
 --   STRAT_CVD_DESC zh 257b7d78deffa3f63195010ca789594c
---   STRAT_WAIT_REPEAT en 08d8063da8f50409bb7ef58ba00bbf3d
---   STRAT_WAIT_REPEAT ko ceedfb12f788776f9e6924ae2224dd0f
---   STRAT_WAIT_REPEAT ru 66fce8569d565a3245939a2c80f12f9a
---   STRAT_WAIT_REPEAT zh 899a03e58484c803034c689f4bd49f82
+--   STRAT_WAIT_REPEAT en c9a4d3bbd0ca47f1c1a19521f7233ec9
+--   STRAT_WAIT_REPEAT ko 53c4e263848750eac810e268eb1494c3
+--   STRAT_WAIT_REPEAT ru d41eab183f5e598bdb72bf66da499e22
+--   STRAT_WAIT_REPEAT zh ddaa8e536a48245cab4784d70223f0ef
 --   STRAT_LAST_SIGNAL_BUY en fb08c05c7a3d5728bbd7b2057e5be90b
 --   STRAT_LAST_SIGNAL_BUY ko 0d8568978bee9b7c791d1debffe2bb1c
 --   STRAT_LAST_SIGNAL_BUY ru dff3c177428388e561c46d7274f5ca70
@@ -113,10 +113,10 @@ insert into lhq_labels (key, locale, value) values
   ('STRAT_CVD_DESC','ko','가격이 버텨낸 한쪽 방향의 테이커 흐름, 이후 3개 캔들 안에 직전 캔들 범위를 넘어선 종가.'),
   ('STRAT_CVD_DESC','ru','Односторонний поток тейкеров, который цена выдержала, затем в течение 3 свечей закрытие за диапазоном прошлой свечи.'),
   ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。'),
-  ('STRAT_WAIT_REPEAT','en','A new setup in the same direction as the last signal, so it is not shown again.'),
-  ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향의 새 셋업이라 다시 표시하지 않음.'),
-  ('STRAT_WAIT_REPEAT','ru','Новый сетап в том же направлении, что и последний сигнал, поэтому он не показан снова.'),
-  ('STRAT_WAIT_REPEAT','zh','新的形态与上一个信号方向相同，因此不再显示。'),
+  ('STRAT_WAIT_REPEAT','en','Same direction as the last signal, so it is not shown again.'),
+  ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향이라 다시 표시하지 않음.'),
+  ('STRAT_WAIT_REPEAT','ru','То же направление, что и у последнего сигнала, поэтому он не показан снова.'),
+  ('STRAT_WAIT_REPEAT','zh','与上一个信号方向相同，因此不再显示。'),
   ('STRAT_LAST_SIGNAL_BUY','en','Last signal: Buy, {time}'),
   ('STRAT_LAST_SIGNAL_BUY','ko','마지막 신호: 매수, {time}'),
   ('STRAT_LAST_SIGNAL_BUY','ru','Последний сигнал: покупка, {time}'),
@@ -181,10 +181,10 @@ insert into lhq_dev_labels (key, locale, value) values
   ('STRAT_CVD_DESC','ko','가격이 버텨낸 한쪽 방향의 테이커 흐름, 이후 3개 캔들 안에 직전 캔들 범위를 넘어선 종가.'),
   ('STRAT_CVD_DESC','ru','Односторонний поток тейкеров, который цена выдержала, затем в течение 3 свечей закрытие за диапазоном прошлой свечи.'),
   ('STRAT_CVD_DESC','zh','价格顶住了单边主动成交流，随后 3 根K线内收盘越过上一根K线的区间。'),
-  ('STRAT_WAIT_REPEAT','en','A new setup in the same direction as the last signal, so it is not shown again.'),
-  ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향의 새 셋업이라 다시 표시하지 않음.'),
-  ('STRAT_WAIT_REPEAT','ru','Новый сетап в том же направлении, что и последний сигнал, поэтому он не показан снова.'),
-  ('STRAT_WAIT_REPEAT','zh','新的形态与上一个信号方向相同，因此不再显示。'),
+  ('STRAT_WAIT_REPEAT','en','Same direction as the last signal, so it is not shown again.'),
+  ('STRAT_WAIT_REPEAT','ko','마지막 신호와 같은 방향이라 다시 표시하지 않음.'),
+  ('STRAT_WAIT_REPEAT','ru','То же направление, что и у последнего сигнала, поэтому он не показан снова.'),
+  ('STRAT_WAIT_REPEAT','zh','与上一个信号方向相同，因此不再显示。'),
   ('STRAT_LAST_SIGNAL_BUY','en','Last signal: Buy, {time}'),
   ('STRAT_LAST_SIGNAL_BUY','ko','마지막 신호: 매수, {time}'),
   ('STRAT_LAST_SIGNAL_BUY','ru','Последний сигнал: покупка, {time}'),

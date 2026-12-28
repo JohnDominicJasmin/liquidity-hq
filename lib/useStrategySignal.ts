@@ -41,6 +41,24 @@ export interface StrategySignalState {
 /* Runs the selected Arena strategy (lib/strategies) over the CLOSED candles of the displayed coin and timeframe, and again at each candle close. No strategy selected
  * means no fetch at all. A failed read is `error`, never a quiet "wait": unknown is not neutral. `liqLevels` only adds a note to the reason, it never changes the verdict. */
 const PENDING: StrategySignalState = { result: null, loading: true, error: false };
+
+/* ONE WALK PER COIN, TIMEFRAME, STRATEGY AND CLOSED CANDLE (PM, 2026-12-28): the alternation's answers (lib/strategyAlternate.ts) cannot change until a new
+   candle closes, so they are kept for the tab, in memory and in sessionStorage, and a refresh or a re-read on the same candle does not walk again. */
+type AltAnswer = { shown?: boolean; last?: { dir: 'long' | 'short'; ts: number | null } | null };
+const ALT_ANSWERS = new Map<string, AltAnswer>();
+const ALT_MAX = 300, ALT_PREFIX = 'lhq_alt_v1:';
+function altRead(key: string): AltAnswer {
+  const hit = ALT_ANSWERS.get(key);
+  if (hit) return hit;
+  try { const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(ALT_PREFIX + key) : null; if (raw) { const v = JSON.parse(raw) as AltAnswer; ALT_ANSWERS.set(key, v); return v; } } catch { /* storage may be off */ }
+  return {};
+}
+function altWrite(key: string, patch: AltAnswer): void {
+  const v = { ...altRead(key), ...patch };
+  ALT_ANSWERS.set(key, v);
+  if (ALT_ANSWERS.size > ALT_MAX) { const oldest = ALT_ANSWERS.keys().next().value; if (oldest !== undefined) ALT_ANSWERS.delete(oldest); }
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(ALT_PREFIX + key, JSON.stringify(v)); } catch { /* storage may be full or off */ }
+}
 const IDLE: StrategySignalState = { result: null, loading: false, error: false };
 
 export function useStrategySignal(coin: CoinId, tf: string, strategyId: string | null, liqLevels?: readonly number[], fundingRate?: number | null): StrategySignalState {
@@ -153,7 +171,17 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const walk: WalkOptions = { window: wanted, ctxAt, cache: pastCache, isCancelled: () => cancelled };
           const raw = def.detect(closed, ctx);
           let standingDir: 'long' | 'short' | null = raw.verdict !== 'wait' && raw.signalDir ? raw.signalDir : null;
-          const shown = raw.verdict === 'wait' || raw.signalTimestamp == null || !raw.signalDir ? true : await isShown(def, loaded, { ts: raw.signalTimestamp, dir: raw.signalDir }, walk);
+          const altKey = `${coin}|${tf}|${def.id}|${closed[closed.length - 1].time}`;
+          let shown = true;
+          if (raw.verdict !== 'wait' && raw.signalTimestamp != null && raw.signalDir) {
+            const known = altRead(altKey).shown;
+            if (known !== undefined) shown = known;
+            else {
+              shown = await isShown(def, loaded, { ts: raw.signalTimestamp, dir: raw.signalDir }, walk);
+              if (cancelled) return;
+              altWrite(altKey, { shown });
+            }
+          }
           if (cancelled) return;
           const read = withWatchedDrawing(def, shown ? raw : repeatedAsWait(raw), closed, ctx);
           /* The same detector with the live candle added: a signal it fires on that candle is drawn hollow. It never changes the call above. */
@@ -196,7 +224,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const marks = () => pastSignals(def, loaded, ctx, { window: wanted, historyComplete: loadedComplete, cache: pastCache, isCancelled: () => cancelled, onSlice: showPast })
             .then(past => showPast(past, -Infinity));
           if (read.verdict === 'wait') {
-            void lastShown(def, loaded, walk).then(last => {
+            const known = altRead(altKey).last;
+            void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!cancelled) altWrite(altKey, { last: l }); return l; })).then(last => {
               if (cancelled) return;
               if (last) {
                 standingDir = last.dir;
