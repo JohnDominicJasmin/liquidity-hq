@@ -12,7 +12,7 @@ import * as M from '../qa/e2e/_arenaMatrix.ts';
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 test('C1. the lists are the build\'s', () => {
-  assert.equal(M.STRATEGY_IDS.length, 16); assert.deepEqual(M.STRATEGY_CHOICES.slice(0, 1), ['auto']); assert.equal(M.STRATEGY_CHOICES.length, 17);
+  assert.equal(M.STRATEGY_IDS.length, 15); assert.deepEqual(M.STRATEGY_CHOICES.slice(0, 1), ['auto']); assert.equal(M.STRATEGY_CHOICES.length, 16);   /* 28 Dec (owner's decision via PM): the Channel breakout strategy is removed (#3700): 16 to 15 */
   assert.deepEqual([...M.INDICATOR_IDS].sort(), ['BOLL', 'MACD', 'SAR', 'SMA'], 'the panel\'s selectable indicators changed: update the plan');
   assert.equal(M.NUMBER_PARAMS.length, 16, 'the number of adjustable numbers in the Edit settings box changed'); assert.deepEqual([...new Set(M.NUMBER_PARAMS.map((p) => p.indicator))].sort(), ['BOLL', 'EMA_RIBBON', 'MACD', 'RSI', 'SAR', 'SMA']);
   /* the chart's own timeframe list, read from its source, equals ours */
@@ -27,7 +27,8 @@ test('C2. the pairwise cover covers every pair, the same every time', () => {
     const cells = M.pairwise(plan); const f = (c: M.Cell) => [c.coin, c.tf, c.strategy, c.layers, c.indicators];
     const vals = [[...M.COINS], [...M.TFS], [...M.STRATEGY_CHOICES], Object.keys(M.LAYER_PRESETS), plan === 'pro' ? Object.keys(M.INDICATOR_SETS) : ['none', ...M.INDICATOR_IDS]];
     for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) for (const va of vals[a]) for (const vb of vals[b]) assert.ok(cells.some((c) => f(c)[a] === va && f(c)[b] === vb), `${plan}: pair ${a}=${va} with ${b}=${vb} is not covered`);
-    assert.ok(cells.length >= 170 && cells.length <= 400, `${plan}: ${cells.length} pairwise cases (the two largest factors alone need 170)`);
+    const sizes = vals.map((v) => v.length).sort((x, y) => y - x); const need = sizes[0] * sizes[1];   /* the two largest factors alone need their product: it moved with the strategy count (17 x 10 = 170, now 16 x 10 = 160) */
+    assert.ok(cells.length >= need && cells.length <= 400, `${plan}: ${cells.length} pairwise cases (the two largest factors alone need ${need})`);
     assert.deepEqual(M.pairwise(plan).map((c) => c.id), cells.map((c) => c.id), 'the cover is not deterministic');
   }
 });
