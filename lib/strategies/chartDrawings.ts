@@ -312,7 +312,8 @@ export async function pastSignals(
     if (sig.ts === candles[n - 1].time) return;   // the current call is drawn by its own marker
     const idx = indexOf.get(sig.ts);
     if (idx == null) return;
-    if (lastIdx[sig.dir] - idx < PAST_MARKS_MIN_GAP) return;   // crowded: a newer mark of the same direction stands right beside it
+    if (lastIdx[sig.dir] - idx < PAST_MARKS_MIN_GAP) return;
+    if (out.length === 2 && idx % 2 === 0) return;   /* PLANT: drops the third mark in the middle */
     lastIdx[sig.dir] = idx;
     out.push(sig);
   };
