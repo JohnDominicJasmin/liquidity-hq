@@ -59,6 +59,23 @@ function heldRun(run: number): C[] {
   return fromCloses([...flat(P0, PRE), ...rise, top - 12, top - 12 + 18], 3);
 }
 
+/** 1a where the slowest-but-one line, the EMA 100, is the LAST of the four lines to be beaten (the highest of them): found by a fixed, seeded search over random-walk legs, so the case is the same every run; the break closes 0.3 ATR beyond that line. Used where a price label must sit next to the EMA 100 name. */
+let ema100Memo: C[] | null = null;
+export function brkEma100(): C[] {
+  if (ema100Memo) return ema100Memo;
+  let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  for (let trial = 0; trial < 4000; trial++) {
+    const legs = 5 + Math.floor(rnd() * 2); const closes: number[] = [...flat(P0, PRE)]; let p = P0;
+    for (let l = 0; l < legs; l++) { const len = 20 + Math.floor(rnd() * 60); const target = P0 + (rnd() - 0.5) * 300; for (let j = 1; j <= len; j++) closes.push(p + ((target - p) * j) / len); p = target; }
+    const mk = (x: number) => fromCloses([...closes, x], 3);
+    const lines = (c: C[]) => { const cl = c.map((y) => y.close); const i = c.length - 1; return [20, 50, 100, 200].map((n) => ema(cl, n)[i]); };
+    const f = (x: number) => { const c = mk(x); const i = c.length - 1; return (c[i].close - Math.max(...lines(c))) / atrAt(c, i); };
+    const c = mk(solve((v) => f(v) - 0.3, p - 300, p + 600)); const L = lines(c);
+    if (L.indexOf(Math.max(...L)) === 2 && emaStackSignals(c).some((s) => s.i === c.length - 1 && s.kind === 'break')) { ema100Memo = c; return c; }
+  }
+  throw new Error('no case with the EMA 100 as the highest line');
+}
+
 /* ======== Golden / death cross ======== */
 /** a decline, a rise to a plateau, then flat until the cross of the EMA 50 over the EMA 200 would come by itself; the cross candle is the LAST candle and its close is set so that it stands `ratio` ATR beyond the EMA 50 */
 const crossBase = (): { pre: number[]; j: number } => { const p0 = [...flat(P0, 400), ...lin(P0, P0 - 60, 80), ...lin(P0 - 60, P0 - 20, 8)]; const path = [...p0, ...flat(P0 - 20, 400)]; const e50 = ema(path, 50), e200 = ema(path, 200); let j = -1; for (let i = 481; i < path.length; i++) if (e50[i] > e200[i] && !(e50[i - 1] > e200[i - 1])) { j = i; break; } return { pre: path.slice(0, j), j }; };
@@ -126,6 +143,7 @@ export function buyCases(): Case[] {
   c = brk(0.5, { beyondEarlier: true, quiet: 10 }); e('1a-quiet-in', 'the previous candles all quiet (long enough)', c, minLow(c, 6));
   c = brk(0.5, { beyondEarlier: true, quiet: 9 }); e('1a-quiet-out', 'one candle short of the quiet stretch', c, null, ['quiet']);
   c = brkEma20Down(); e('1a-against-out', 'the EMA 20 did not move with the signal against its value three candles earlier', c, null, ['against']);
+  c = brkEma100(); e('1a-ema100-last', 'the EMA 100 is the last line beaten (the price of the call lies next to the EMA 100)', c, minLow(c, 6));
   c = brkAgainstThree(); e('1a-against-in', 'the EMA 20 is above its value 3 candles earlier (and not above its value 4 earlier)', c, minLow(c, 6));
   /* 1b */
   c = heldRun(5); e('1b-held-in', 'the trend held long enough when the arming close came', c, sg('ema_stack', c)?.stop ?? -1);
