@@ -24,7 +24,8 @@ const stateBox = (initial: St) => { const box = { state: initial, history: [] as
 const effectAt = at(strat, 'useEffect(() => {', 'the hook effect');
 const declAt = must(strat, /\n\s*let fails = 0;/, 'the per-effect counter `let fails = 0;`').index;
 const runAt = at(strat, 'const run = async () => {', 'the run function');
-const catchAt = at(strat, '} catch {', 'the catch of the read'), failedAt = at(strat, 'failed = true;', 'the failed flag', catchAt);
+/* RE-ANCHORED 28 Dec (PM's list C): the file now has other, smaller try / catch blocks (the answers kept in the session storage, above the hook), so the first '} catch {' is not the read's. The catch of the READ is the one that sets the failed flag: found from that flag backwards. The behaviour pinned is unchanged. */
+const failedAt = at(strat, 'failed = true;', 'the failed flag'), catchAt = strat.lastIndexOf('} catch {', failedAt); assert.ok(catchAt > 0, 'CONTROL: the catch of the read was not found');
 const catchBody = strat.slice(catchAt + '} catch {'.length, failedAt);
 const resetM = must(strat, /\n\s*(fails = 0;)[ \t]*(?:\/\*[^\n]*\*\/)?[ \t]*\n/, 'the reset `fails = 0;` on an answered read');
 const noCandlesAt = at(strat, "if (!closed.length) throw new Error('no candles');", 'the empty-candles guard', runAt);
