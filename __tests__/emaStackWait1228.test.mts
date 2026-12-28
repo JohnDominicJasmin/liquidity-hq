@@ -1,7 +1,7 @@
 /* QA, #3684 (Dev's 340f416f7 / 5104028f8): what the EMA 20/50/100/200 stack says while it WAITS. Written from Dev's description, with the order and the time of its start worked out here from the four averages (qa/fixtures/arenaRules1228.ts ema, the textbook SMA-seeded average), never read from the app:
  *   order  = 1 when 20 > 50 > 100 > 200 on the last candle, -1 for the reverse (strict), 0 (mixed) otherwise
  *   since  = the first candle of the run of that order that ends on the last candle; a run that reaches the first candle on which the four averages exist (index 199) began at an unknown time, so it gives NO time ("an order that began before the four EMAs exist gives no time")
- *   key    = STRAT_EMASTACK_WAIT_MIXED for order 0; _BEAR / _BULL only with a time; otherwise null (the plain wait text)
+ *   key    = by state, no time (head 14e61a537): MIXED for order 0; BEAR: STILL_BEAR after a Sell else WAIT_BEAR; BULL: STILL_BULL after a Buy else WAIT_BULL (see wantKey)
  *   E1  on 80 random series with regimes (every order, every kind of run): params.order equals the order worked out here, params.orderSince equals the start candle's time or is absent exactly as above, the reason key follows
  *   E2  a steady trend that holds from the first candle with EMAs gives NO time (the run began before it can be read)
  *   E3  CONTROL: every order, a run with a time and a run without are all exercised (a test that never meets them proves nothing) */
@@ -26,7 +26,9 @@ function worked(c: C[]) {
   return { order, since, j };
 }
 const ask = (c: C[]) => def.detect(c, { coin: 'btc', tf: '1h', tfMs: TF } as never);
-const keyOf = (r: ReturnType<typeof ask>) => def.reasonKeyFor!(r as never);
+const keyOf = (r: ReturnType<typeof ask>, lastDir?: 'long' | 'short') => (def.reasonKeyFor as (r: never, d?: string) => string | null)(r as never, lastDir);
+/* 28 Dec, head 14e61a537 (PM: the wait says what is true beside the last signal, with no time of its own): mixed = MIXED; bearish = STILL_BEAR when the last signal was a Sell, else WAIT_BEAR; bullish = STILL_BULL after a Buy, else WAIT_BULL. params.order and params.orderSince are unchanged. */
+const wantKey = (order: number, lastDir?: 'long' | 'short') => (order === 0 ? 'STRAT_EMASTACK_WAIT_MIXED' : order === -1 ? (lastDir === 'short' ? 'STRAT_EMASTACK_STILL_BEAR' : 'STRAT_EMASTACK_WAIT_BEAR') : (lastDir === 'long' ? 'STRAT_EMASTACK_STILL_BULL' : 'STRAT_EMASTACK_WAIT_BULL'));
 
 test('E1/E3. order, start time and reason key on 80 random series, every case exercised', () => {
   const seen = { '1': 0, '-1': 0, '0': 0, withTime: 0, noTimeOrdered: 0 }; const bad: string[] = [];
@@ -35,8 +37,7 @@ test('E1/E3. order, start time and reason key on 80 random series, every case ex
     const w = worked(c); const p = r.params as Record<string, unknown>; seen[String(w.order) as '1'] += 1;
     if (p.order !== w.order) { bad.push(`seed ${3000 + s}: order ${p.order}, worked out ${w.order}`); continue; }
     if (w.since === null ? 'orderSince' in p : p.orderSince !== w.since) bad.push(`seed ${3000 + s}: orderSince ${p.orderSince}, worked out ${w.since}`);
-    const want = w.order === 0 ? 'STRAT_EMASTACK_WAIT_MIXED' : w.since === null ? null : w.order === -1 ? 'STRAT_EMASTACK_WAIT_BEAR' : 'STRAT_EMASTACK_WAIT_BULL';
-    if (keyOf(r) !== want) bad.push(`seed ${3000 + s}: key ${keyOf(r)}, wanted ${want}`);
+    for (const ld of [undefined, 'long', 'short'] as const) { const want = wantKey(w.order, ld); if (keyOf(r, ld) !== want) bad.push(`seed ${3000 + s} last ${ld}: key ${keyOf(r, ld)}, wanted ${want}`); }
     if (w.since !== null) seen.withTime++; else if (w.order !== 0) seen.noTimeOrdered++;
   }
   assert.deepEqual(bad.slice(0, 5), [], `${bad.length} waits differ from the written reading`);
@@ -49,6 +50,6 @@ test('E2. a steady trend that holds from the first candle with EMAs gives no tim
     const r = ask(c); if (r.verdict !== 'wait') continue;   // a steady trend can also give a call; the case is about the wait
     const w = worked(c); assert.equal(w.order, dir, `CONTROL: the steady series is in ${dir > 0 ? 'bullish' : 'bearish'} order`); assert.equal(w.since, null, 'CONTROL: its run reaches the first candle with EMAs');
     assert.ok(!('orderSince' in (r.params as object)), `${dir > 0 ? 'bullish' : 'bearish'} run from the first candle with EMAs: the app gives a time (${(r.params as Record<string, unknown>).orderSince}) for a run that began at an unknown moment`);
-    assert.equal(keyOf(r), null, 'then the plain wait text shows');
+    assert.equal(keyOf(r), wantKey(dir), 'the state text shows, with no time'); assert.equal(keyOf(r, dir > 0 ? 'long' : 'short'), wantKey(dir, dir > 0 ? 'long' : 'short'), 'still-in-order text after the same-direction signal');
   }
 });
