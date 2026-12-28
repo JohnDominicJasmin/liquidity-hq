@@ -68,6 +68,8 @@ export const FUNDING_OI_SQUEEZE: StrategyDef = {
   needsLive: true,
   minCandles: MIN_CANDLES,
   chips: [],
-  logTfs: [],
+  /* LOGGED GOING FORWARD (row 240, PM 2026-12-28): its funding and open interest exist only as live readings, so no past candle can be replayed; the signal
+     log reads them at each run and logs a signal on the newest closed candle only (app/api/strategies/track/route.ts). */
+  logTfs: ['1h', '4h'],
   detect: detectFundingOiSqueeze,
 };
