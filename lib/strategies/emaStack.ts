@@ -84,15 +84,16 @@ export function detectEmaStack(candles: readonly OHLCV[], _ctx: StrategyContext)
        the four in bullish order (20 > 50 > 100 > 200) or bearish order (the reverse) on the last candle, and the candle that order began on, read back
        while it holds; otherwise mixed. An order that began before the four EMAs exist on these candles gives no time (the plain wait text). Text only:
        the call is not touched. */
-    const ord = (i: number): 'bull' | 'bear' | 'mixed' => {
+    /* order: 1 = bullish (20 > 50 > 100 > 200), -1 = bearish (the reverse), 0 = mixed (params hold numbers and booleans only) */
+    const ord = (i: number): 1 | -1 | 0 => {
       const v = [e20[i], e50[i], e100[i], e200[i]];
-      if (!v.every(Number.isFinite)) return 'mixed';
-      return v[0] > v[1] && v[1] > v[2] && v[2] > v[3] ? 'bull' : v[0] < v[1] && v[1] < v[2] && v[2] < v[3] ? 'bear' : 'mixed';
+      if (!v.every(Number.isFinite)) return 0;
+      return v[0] > v[1] && v[1] > v[2] && v[2] > v[3] ? 1 : v[0] < v[1] && v[1] < v[2] && v[2] < v[3] ? -1 : 0;
     };
     const order = ord(k);
     let j = k;
-    if (order !== 'mixed') while (j > 0 && ord(j - 1) === order) j--;
-    const orderSince = order !== 'mixed' && j > 0 ? candles[j].time : null;
+    if (order !== 0) while (j > 0 && ord(j - 1) === order) j--;
+    const orderSince = order !== 0 && j > 0 ? candles[j].time : null;
     return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
   const dir = found.d === 1 ? 'long' : 'short';
@@ -112,7 +113,7 @@ export const EMA_STACK: StrategyDef = {
   reasonSellKey: 'STRAT_EMASTACK_SELL',
   reasonWaitKey: 'STRAT_EMASTACK_WAIT',
   reasonKeyFor: r => (r.params.pullback === true ? (r.verdict === 'buy' ? 'STRAT_EMASTACK_BUY_PULLBACK' : r.verdict === 'sell' ? 'STRAT_EMASTACK_SELL_PULLBACK' : null)
-    : r.verdict === 'wait' ? (r.params.order === 'mixed' ? 'STRAT_EMASTACK_WAIT_MIXED' : typeof r.params.orderSince === 'number' ? (r.params.order === 'bear' ? 'STRAT_EMASTACK_WAIT_BEAR' : r.params.order === 'bull' ? 'STRAT_EMASTACK_WAIT_BULL' : null) : null)
+    : r.verdict === 'wait' ? (r.params.order === 0 ? 'STRAT_EMASTACK_WAIT_MIXED' : typeof r.params.orderSince === 'number' ? (r.params.order === -1 ? 'STRAT_EMASTACK_WAIT_BEAR' : r.params.order === 1 ? 'STRAT_EMASTACK_WAIT_BULL' : null) : null)
     : null),
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
