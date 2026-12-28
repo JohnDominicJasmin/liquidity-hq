@@ -85,7 +85,7 @@ function ageText(ms: number): string {
 /** THE ARENA STRATEGIES THE CHAT MAY NAME, by id (owner rule, kept by the 2026-12-10 sweep: the chat follows the CURRENTLY picked strategy and indicators). The browser sends the id only; the name the model reads is this table's, in English, never the browser's text. Keep in step with STRAT_*_NAME in lib/labelDefaults.en.json. */
 export const CHAT_STRATEGY_NAMES: Readonly<Record<string, string>> = {
   liq_sweep_mss: 'Liquidity sweep + structure shift', ny_open_breakout: 'New York open breakout', ema_stack: 'EMA 20/50/100/200 stack', supply_demand: 'Supply / demand zone retest',
-  bb_squeeze: 'Bollinger squeeze breakout', vwap_reclaim: 'VWAP reclaim', rsi_divergence: 'RSI divergence', channel: 'Channel breakout', ema_cross: 'Golden / death cross (EMA 50/200)',
+  bb_squeeze: 'Bollinger squeeze breakout', vwap_reclaim: 'VWAP reclaim', rsi_divergence: 'RSI divergence', ema_cross: 'Golden / death cross (EMA 50/200)',
   sr_flip: 'Support / resistance flip', range_bounce: 'Range bounce', fvg: 'Fair value gap', bos_fvg: 'Break of structure + FVG', session_sweep: 'Asia / London session sweep',
   funding_oi_squeeze: 'Funding + OI squeeze', cvd_absorption: 'CVD absorption',
 };
