@@ -15,7 +15,7 @@ const opts = { window: 300, ctxAt: () => ({ coin: 'btc', tf: '15m', tfMs: TF }) 
 const raw = (i: number, dir: 'long' | 'short'): RawSignal => ({ ts: at(i), dir });
 
 /* Signals sit at candle 600 and later so that the walk has more than 500 candles of history before the first one: the time of "Last signal" is given only when an opposite signal is found, or when 500 candles before the run's first signal were checked with none (PM, 28 Dec). */
-const B = 600;
+const B = 820;
 test('Sell, Sell, Buy shows Sell and Buy; the second Sell is not shown', async () => {
   const def = fake({ [B]: 'short', [B + 50]: 'short', [B + 100]: 'long' }), c = candles(B + 160);
   assert.equal(await isShown(def, c, raw(B, 'short'), opts), true, 'the first signal (none before it) is shown');
@@ -52,19 +52,22 @@ test('"Last signal": the time is given when the run began within 500 candles of 
   assert.deepEqual(await lastShown(near, candles(B + 251), opts), { dir: 'short', ts: at(B) }, 'the run began 250 candles ago and 600 candles of history before it hold nothing: the time is given');
   const long = fake({ [B]: 'short', [B + 300]: 'short', [B + 600]: 'short' });
   assert.deepEqual(await lastShown(long, candles(B + 651), opts), { dir: 'short', ts: null }, 'the run began 650 candles ago: no time rather than a wrong one');
+  /* THE OPPOSITE (PM): with the signals at 600 the window of 300 does not let the walk check 500 full candles before the run, so the data "ends" first and no time is right */
+  const shallow = fake({ 600: 'short', 650: 'short' });
+  assert.deepEqual(await lastShown(shallow, candles(711), opts), { dir: 'short', ts: null }, '600 candles of history, a window of 300: the walk cannot check a full 500 candles before the run: no time');
   const young = fake({ 300: 'short' });
   assert.deepEqual(await lastShown(young, candles(351), opts), { dir: 'short', ts: null }, 'the data ends 300 candles before the signal, so it is not decided whether the run began earlier: no time');
 });
 
 test('past marks: kept when the raw mark before it has the other direction or is more than 500 candles older; the first is always drawn', () => {
   const m = (i: number, dir: 'long' | 'short') => raw(i, dir);
-  assert.deepEqual(alternateMarks([m(5, 'short'), m(4, 'short'), m(3, 'long'), m(2, 'short'), m(1, 'short')]).map((x) => `${x.dir}${(x.ts - T0) / TF}`), ['short4', 'long3', 'short1'], 'Sell, Sell, Buy, Sell, Sell becomes Sell, Buy, Sell');
-  assert.deepEqual(alternateMarks([m(2, 'short'), m(1, 'short')]).map((x) => (x.ts - T0) / TF), [1], 'two Sells close together: only the first, which is always drawn');
-  assert.deepEqual(alternateMarks([m(700, 'short'), m(100, 'short')]).map((x) => (x.ts - T0) / TF), [700, 100], 'two Sells with MORE than 500 candles between them: both are correct on the chart (the box and the log show the later one too)');
-  assert.deepEqual(alternateMarks([m(599, 'short'), m(100, 'short')]).map((x) => (x.ts - T0) / TF), [100], '499 candles between: a repeat');
-  assert.deepEqual(alternateMarks([m(600, 'short'), m(100, 'short')]).map((x) => (x.ts - T0) / TF), [100], 'exactly 500 between: a repeat (the 500th candle is in the last 500)');
-  assert.deepEqual(alternateMarks([m(601, 'short'), m(100, 'short')]).map((x) => (x.ts - T0) / TF), [601, 100], '501 between: both are drawn');
-  assert.deepEqual(alternateMarks([]), []);
+  assert.deepEqual(alternateMarks([m(5, 'short'), m(4, 'short'), m(3, 'long'), m(2, 'short'), m(1, 'short')], (ts: number) => Math.round((ts - T0) / TF)).map((x) => `${x.dir}${(x.ts - T0) / TF}`), ['short4', 'long3', 'short1'], 'Sell, Sell, Buy, Sell, Sell becomes Sell, Buy, Sell');
+  assert.deepEqual(alternateMarks([m(2, 'short'), m(1, 'short')], (ts: number) => Math.round((ts - T0) / TF)).map((x) => (x.ts - T0) / TF), [1], 'two Sells close together: only the first, which is always drawn');
+  assert.deepEqual(alternateMarks([m(700, 'short'), m(100, 'short')], (ts: number) => Math.round((ts - T0) / TF)).map((x) => (x.ts - T0) / TF), [700, 100], 'two Sells with MORE than 500 candles between them: both are correct on the chart (the box and the log show the later one too)');
+  assert.deepEqual(alternateMarks([m(599, 'short'), m(100, 'short')], (ts: number) => Math.round((ts - T0) / TF)).map((x) => (x.ts - T0) / TF), [100], '499 candles between: a repeat');
+  assert.deepEqual(alternateMarks([m(600, 'short'), m(100, 'short')], (ts: number) => Math.round((ts - T0) / TF)).map((x) => (x.ts - T0) / TF), [100], 'exactly 500 between: a repeat (the 500th candle is in the last 500)');
+  assert.deepEqual(alternateMarks([m(601, 'short'), m(100, 'short')], (ts: number) => Math.round((ts - T0) / TF)).map((x) => (x.ts - T0) / TF), [601, 100], '501 between: both are drawn');
+  assert.deepEqual(alternateMarks([], (ts: number) => Math.round((ts - T0) / TF)), []);
 });
 
 test('a repeated signal reaches every reader as a wait with nothing drawn for it', () => {
@@ -74,23 +77,23 @@ test('a repeated signal reaches every reader as a wait with nothing drawn for it
 
 /* UNKNOWN IS NOT "NO SIGNAL" (PM, 28 Dec): a walk back that meets a candle it cannot read (the detector throws, CVD without its taker data, a BTC-relative strategy without BTC candles) must not keep that as "no signal". First read: the strategy cannot be read at the earlier Sell's candle; second read, with the same cache of worked-out answers: it can, and the second read must find that Sell (so the later Sell is a repeat). */
 test('a candle that could not be read is not remembered as "no signal"', async () => {
-  const signals: Record<number, 'long' | 'short'> = { 100: 'short', 150: 'short' }; let broken = true;   /* a later Sell at 150 is a repeat of the one at 100 */
+  const signals: Record<number, 'long' | 'short'> = { 500: 'short', 550: 'short' }; let broken = true;   /* a later Sell at 150 is a repeat of the one at 100 */
   const base = fake(signals) as unknown as { id: string; minCandles: number; detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => unknown };
-  const def = { ...base, detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => { const i = Math.round((c[c.length - 1].time - T0) / TF); if (broken && i === 100) throw new Error('no taker data for this candle'); return base.detect(c, x); } } as never;
-  const cache = new Map<number, RawSignal | null>(); const c = candles(260); const o = { ...opts, cache };
-  assert.equal(await isShown(def, c, raw(150, 'short'), o), true, 'the first read: the walk meets a candle it cannot read, which counts like the end of the data (PM): the signal is shown, not held back');
+  const def = { ...base, detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => { const i = Math.round((c[c.length - 1].time - T0) / TF); if (broken && i === 500) throw new Error('no taker data for this candle'); return base.detect(c, x); } } as never;
+  const cache = new Map<number, RawSignal | null>(); const c = candles(660); const o = { ...opts, cache };
+  assert.equal(await isShown(def, c, raw(550, 'short'), o), true, 'the first read: the walk meets a candle it cannot read, which counts like the end of the data (PM): the signal is shown, not held back');
   broken = false;
-  assert.equal(await isShown(def, c, raw(150, 'short'), o), false, 'the second read, with the data there, finds the earlier Sell: the later Sell is a repeat');
+  assert.equal(await isShown(def, c, raw(550, 'short'), o), false, 'the second read, with the data there, finds the earlier Sell: the later Sell is a repeat');
 });
 
 /* THE WALK'S PROGRESS SURVIVES (PM, 28 Dec): a walk cut by time goes on where it stopped on the next run, it does not start again. Run 1 is cut after 40 cut-offs were read; run 2 (same strategy, same candles, the same options) must read only cut-offs that run 1 did not. */
 test('a walk that was cut goes on where it stopped: no cut-off is read twice across the two runs', async () => {
-  const reads = new Map<number, number>(); const base = fake({ 100: 'short', 250: 'short' }) as unknown as { id: string; minCandles: number; detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => unknown };
+  const reads = new Map<number, number>(); const base = fake({ 700: 'short', 850: 'short' }) as unknown as { id: string; minCandles: number; detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => unknown };
   const def = { ...base, id: 'fake-progress', detect: (c: ReadonlyArray<{ time: number }>, x?: unknown) => { const i = Math.round((c[c.length - 1].time - T0) / TF); reads.set(i, (reads.get(i) ?? 0) + 1); return base.detect(c, x); } } as never;
-  const c = candles(400); let n = 0; const cut = { ...opts, isCancelled: () => n++ >= 40, sliceMs: 0 };
-  await isShown(def, c, raw(250, 'short'), cut);                                  // cut by time after about 40 cut-offs
+  const kept = new Map<number, RawSignal | null>(); const c = candles(1000); let n = 0; const cut = { ...opts, cache: kept, isCancelled: () => n++ >= 40, sliceMs: 0 };
+  await isShown(def, c, raw(850, 'short'), cut);                                  // cut by time after about 40 cut-offs
   const first = new Map(reads);
-  await isShown(def, c, raw(250, 'short'), { ...opts, sliceMs: 0 });             // the next run
+  await isShown(def, c, raw(850, 'short'), { ...opts, cache: kept, sliceMs: 0 });             // the next run
   const twice = [...reads.entries()].filter(([i, k]) => k > 1 && first.has(i));
   assert.equal(twice.length, 0, `the second run read ${twice.length} cut-offs again that the first run had already read`);
 });
