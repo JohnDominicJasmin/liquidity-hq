@@ -1,7 +1,7 @@
 /* #3700 CHANNEL BREAKOUT IS REMOVED (owner decision 28 Dec via PM). Browser side, on the build under test (the CI stand-in market, a local database).
  *   R1  a visitor whose account still SAVES the old pick (arena_strategy "channel") and the old chip (strategy_selection ["channel"]) lands on "Let the read choose": no call box, no page error, nothing written, no empty chip
  *   R2  the picker, the landing page and /upgrade do not name the strategy in en, ko, zh, ru (the four names: Channel breakout, 채널 돌파, 通道突破, Пробой канала)
- *   R3  the strategy count /upgrade states equals the number of options in the picker (the picker's own count, read from the page)
+ *   R3  the strategy count the landing page's Pro plan states ("15 strategies on the chart", the one place the count is written) equals the number of options in the picker; /upgrade carries no count (its plan table says "Strategy: every coin") and is read for the names
  *   R4  Draw Structure still draws a channel (a detected channel is a structure, not the strategy) and no strategy box waits for the old one: the Draw Structure click puts overlays on the chart and none of them carries a Channel strategy label
  *   R5  pictures of the picker and of /upgrade at 390 and 1280, dark and light: qa/.shots/channel-removed-<page>-<width>-<theme>.png
  * NOT covered: the chat (no AI call is made on a test site; the chat's own prompt is read as source by __tests__/labelMigrationsHeld M7). A link carries no strategy (only coin and tf), so there is no shared-link case. */
@@ -39,6 +39,12 @@ async function openArena(browser: Browser, o: { width?: number; theme?: 'dark' |
 }
 const row = (p: Page) => p.getByTestId('arena-strategy-row');
 const optionCount = (p: Page) => p.evaluate(() => Array.from(document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]')).map(o => o.getAttribute('data-arena-strategy') ?? '').filter(v => v && v !== 'auto' && v !== 'custom').length);
+/* /upgrade is a page for visitors without Pro: the Pro fixture is sent on to /arena, so the landing page and /upgrade are read signed OUT (first run 52287708268 read the arena twice and found no count). */
+async function signedOut(browser: Browser, o: { width?: number; theme?: 'dark' | 'light'; loc?: Loc } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: o.width ?? 1280, height: (o.width ?? 1280) < 500 ? 844 : 900 } });
+  await ctx.addInitScript(([l, t]) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('theme', t); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private mode */ } }, [o.loc ?? 'en', o.theme ?? 'dark']);
+  return { ctx, page: await ctx.newPage() };
+}
 const bodyText = (p: Page) => p.evaluate(() => document.body.innerText);
 
 test.describe('Channel breakout removed (#3700)', () => {
@@ -59,17 +65,19 @@ test.describe('Channel breakout removed (#3700)', () => {
     } finally { await ctx.close(); }
   });
 
-  for (const loc of ['en', 'ko', 'zh', 'ru'] as Loc[]) test(`R2/R3 ${loc}. the picker, the landing page and /upgrade do not name the strategy, and the /upgrade count equals the picker`, async ({ browser }) => {
+  for (const loc of ['en', 'ko', 'zh', 'ru'] as Loc[]) test(`R2/R3 ${loc}. the picker, the landing page and /upgrade do not name the strategy, and the landing page's strategy count equals the picker`, async ({ browser }) => {
     const { ctx, page } = await openArena(browser, { loc });
     try {
       await expect(row(page)).toBeVisible({ timeout: 30_000 });
       const n = await optionCount(page); console.log(`[R3] ${loc} picker options ${n}`); expect(n, 'the picker has the fifteen strategies').toBe(15);
       const picker = await bodyText(page); for (const nm of ALL_NAMES) expect(picker.includes(nm), `the arena page names "${nm}"`).toBe(false);
-      for (const path of ['/', '/upgrade']) {
-        await page.goto(path, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6_000); const txt = await bodyText(page);
+      const out = await signedOut(browser, { loc });
+      try { for (const path of ['/', '/upgrade']) {
+        const page = out.page; await page.goto(path, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6_000); const txt = await bodyText(page);
         for (const nm of ALL_NAMES) expect(txt.includes(nm), `${path} (${loc}) names "${nm}"`).toBe(false);
-        if (path === '/upgrade') { const m = COUNT_RE[loc].exec(txt); console.log(`[R3] ${loc} /upgrade count ${m?.[1] ?? 'none'}`); expect(m, `/upgrade (${loc}) states no strategy count`).not.toBeNull(); expect(Number(m![1]), `/upgrade (${loc}) count vs picker`).toBe(n); }
-      }
+        if (path === '/') { const m = COUNT_RE[loc].exec(txt); console.log(`[R3] ${loc} landing count ${m?.[1] ?? 'none'}`); expect(m, `the landing page (${loc}) states no strategy count`).not.toBeNull(); expect(Number(m![1]), `the landing page (${loc}) count vs picker`).toBe(n); }
+        if (path === '/upgrade') expect(page.url(), '/upgrade stayed on /upgrade').toContain('/upgrade');
+      } } finally { await out.ctx.close(); }
     } finally { await ctx.close(); }
   });
 
@@ -92,10 +100,13 @@ test.describe('Channel breakout removed (#3700)', () => {
     try {
       await expect(row(page)).toBeVisible({ timeout: 30_000 }); await row(page).scrollIntoViewIfNeeded();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `sideways scroll on /arena at ${w}`).toBe(true);
-      await page.screenshot({ path: `qa/.shots/channel-removed-picker-${w}-${theme}.png`, fullPage: false });
-      await page.goto('/upgrade', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6_000);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `sideways scroll on /upgrade at ${w}`).toBe(true);
-      await page.screenshot({ path: `qa/.shots/channel-removed-upgrade-${w}-${theme}.png`, fullPage: true });
+      await test.info().attach(`channel-removed-picker-${w}-${theme}`, { body: await page.screenshot({ fullPage: false }), contentType: 'image/png' });
+      const out = await signedOut(browser, { width: w, theme }); const up = out.page;
+      try {
+        await up.goto('/upgrade', { waitUntil: 'domcontentloaded' }); await up.waitForTimeout(6_000); expect(up.url(), '/upgrade stayed on /upgrade').toContain('/upgrade');
+        expect(await up.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `sideways scroll on /upgrade at ${w}`).toBe(true);
+        await test.info().attach(`channel-removed-upgrade-${w}-${theme}`, { body: await up.screenshot({ fullPage: true }), contentType: 'image/png' });
+      } finally { await out.ctx.close(); }
     } finally { await ctx.close(); }
   });
 });
