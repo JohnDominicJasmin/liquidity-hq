@@ -45,7 +45,7 @@ for (const vw of [1280, 390]) for (const { c, srOff } of RUNS) test(`label gap $
     const rec = await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, Drawn> }).__lhqTexts; return m ? [...m.values()] : []; });
     const items = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text));
     const names = items.filter((d) => /^EMA\s?\d+$/i.test(d.text.trim())).length; const prices = items.filter((d) => /^(Wrong if|Entry|Stop|Target)/i.test(d.text.trim())).length;
-    const probs = overlapProblems(items);
+    const probs = overlapProblems(items, 2);   /* PM 28 Dec: an overlap counts from 2 px of height (a box edge touching a tag by 1.3 px is readable); the faults this cell was written for were 5 to 8 px high (EMA 200 under Wrong if 7.0, S tag under Stop 8.0, Entry far away), and still turn it red: see __tests__/labelOverlapThreshold1228.test.mts and the run on the parent of the box-layout commit */
     /* the drawn boxes (left, top, width, height) of the line names, "Wrong if", Entry / Stop / Target and every S/R or liquidation tag */
     const boxes = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text) || /^Realized /.test(d.text.trim())).map((d) => `${d.text.trim().slice(0, 22)}@${Math.round(d.x0)},${Math.round(d.y0)},${Math.round(d.x1 - d.x0)}x${Math.round(d.y1 - d.y0)}`);
     /* EACH PRICE LABEL STAYS NEAR ITS OWN LINE (PM, row 250-ish, 28 Dec: "Entry $9986.72" was drawn at the very top of the chart, 230 px from the entry line): the trade box's own points (the chart seam: entry, target, stop on the entry candle) give the y of each line; a drawn Entry / Stop / Target label must have its middle within 30 px of its line, or carry an arrow glyph. */
