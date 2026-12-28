@@ -754,6 +754,14 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* CHANNEL BREAKOUT LEAVES THE LIST (owner's decision 2026-12-28; PM's wording). PENDING until PM tags it. If it ships with the chart repaint fix (#3695), the two lines are one entry. */
+    date: '2026-12-28',
+    tag: 'v2026.12.28.3',
+    items: [
+      "Channel breakout is no longer in the strategy list. It gave very few signals.",
+    ],
+  },
+  {
     /* SET A (PM 2026-12-28: #3673, #3674, #3667, #3668; #3664 is a server-side backup change with nothing a user sees, and the QA test PRs add no line).
        PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts (it must sort after v2026.12.28); nothing else depends on them. */
     date: '2026-12-28',
