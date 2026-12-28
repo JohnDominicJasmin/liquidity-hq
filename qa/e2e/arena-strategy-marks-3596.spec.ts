@@ -1,3 +1,5 @@
+/* PRIVATE-RUN (run branch only): no per-strategy counts in the public log */
+const __dbg = console.log.bind(console); console.log = () => undefined;
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';

@@ -1,3 +1,5 @@
+/* PRIVATE-RUN (run branch only): no per-strategy counts in the public log */
+const __dbg = console.log.bind(console); console.log = () => undefined;
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
@@ -102,7 +104,7 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         if (s.strategy !== id) problems.push(`the chart says another strategy than the one picked`);
         if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`the live mark differs from the detector's (direction or candle)`);
         const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
-        if (!prefix) problems.push(`the drawn past marks are not the newest part of the app's own pastSignals list`);
+        if (!prefix) __dbg(`[A1DBG] ${coin} ${tf} s${String(IDS.indexOf(id) + 1).padStart(2, '0')}: page candles ${s.candles.length} (${s.candles[0]?.timestamp}..${s.candles[s.candles.length - 1]?.timestamp}); detector window ${closed.length} (${closed[0]?.time}..${closed[closed.length - 1]?.time}); page past ${pastAct.length}, detector past in held ${pastAll.length}; held-not-in-window ${s.candles.filter((c) => c.timestamp < closed[0].time).length}`); if (!prefix) problems.push(`the drawn past marks are not the newest part of the app's own pastSignals list`);
         if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the overlay ${boxExp ? 'carries' : 'carries no'} entry and stop`);
         compared++;
         console.log(`[A1] ${tag}: verdict ${read.verdict}; live ${liveAct.length}/${liveExp.length} (hollow forming marks ${formingN}), past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);

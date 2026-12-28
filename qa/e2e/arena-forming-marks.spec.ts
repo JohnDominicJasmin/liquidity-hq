@@ -1,3 +1,5 @@
+/* PRIVATE-RUN (run branch only): no per-strategy counts in the public log */
+const __dbg = console.log.bind(console); console.log = () => undefined;
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';

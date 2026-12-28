@@ -1,3 +1,5 @@
+/* PRIVATE-RUN (run branch only): no per-strategy counts in the public log */
+const __dbg = console.log.bind(console); console.log = () => undefined;
 /* QA: DOES PICKING STRATEGIES ONE AFTER ANOTHER STALL THE PAGE WHEN A POSITION BOX IS ON THE CHART? (2026-12-23, RC3 of arena-read-on-chart)
  *
  * WHAT WE SAW: RC3 picks the strategies one after another on a 15m BTC chart. On the runner's clock-driven candles, ema_cross sometimes has a live Buy (a drawn position box) and sometimes not. In the 5 runs that
