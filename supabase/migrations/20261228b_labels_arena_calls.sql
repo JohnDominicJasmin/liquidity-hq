@@ -8,11 +8,11 @@
 --   STRAT_WAIT_STOP_AT_ENTRY ko 0dcaf3597e934016799b4eec9c35fee3
 --   STRAT_WAIT_STOP_AT_ENTRY ru bed08cb0db243a7809945af766f284e9
 --   STRAT_WAIT_STOP_AT_ENTRY zh fe10ec2cde5b6049e09f137019a64676
---   STRAT_NYOPEN_WAIT ar b20e25e17b28da155a827204fa9ae013
---   STRAT_NYOPEN_WAIT en fb933cd45598d8c9b67cb6fa7fc4f829
---   STRAT_NYOPEN_WAIT ko 21296f8e5546fc06d219021cfd3a09ac
---   STRAT_NYOPEN_WAIT ru c2db863aed0c378598dcb52e073cd220
---   STRAT_NYOPEN_WAIT zh 93cbb3753bb20391d97dab54a752407a
+--   STRAT_NYOPEN_WAIT ar 854343b464f9dfceb4e1222a436b2e25
+--   STRAT_NYOPEN_WAIT en d7852c730c13d2a5507037d279e28690
+--   STRAT_NYOPEN_WAIT ko d680d218ed5a0fff038955ac299adcd0
+--   STRAT_NYOPEN_WAIT ru c859054a5e75c4ecd5aa9d10a276b612
+--   STRAT_NYOPEN_WAIT zh 5f6c57504433244f358c2a13de680b76
 --   STRAT_SESSION_WAIT ar a071a6cf2346540ce609a0a7047f1f56
 --   STRAT_SESSION_WAIT en d63478358251f3eea5917c9895e610a3
 --   STRAT_SESSION_WAIT ko cfbab73a57641ebe449617ee09271ece
@@ -46,11 +46,11 @@ insert into lhq_labels (key, locale, value) values
   ('STRAT_WAIT_STOP_AT_ENTRY','ko','신호 건너뜀: 손절가가 진입가와 같은 위치에 놓이게 됩니다.'),
   ('STRAT_WAIT_STOP_AT_ENTRY','ru','Сигнал пропущен: стоп оказался бы прямо на цене входа.'),
   ('STRAT_WAIT_STOP_AT_ENTRY','zh','已跳过信号：止损将恰好位于入场价。'),
-  ('STRAT_NYOPEN_WAIT','ar','لا اختراق أول لنطاق افتتاح نيويورك بعد.'),
-  ('STRAT_NYOPEN_WAIT','en','No first break of the NY opening range yet.'),
-  ('STRAT_NYOPEN_WAIT','ko','아직 뉴욕 시가 범위 첫 돌파 없음.'),
-  ('STRAT_NYOPEN_WAIT','ru','Первого пробоя диапазона открытия NY ещё нет.'),
-  ('STRAT_NYOPEN_WAIT','zh','纽约开盘区间尚未首次突破。'),
+  ('STRAT_NYOPEN_WAIT','ar','لا اختراق جديد لنطاق افتتاح نيويورك.'),
+  ('STRAT_NYOPEN_WAIT','en','No new break of the NY opening range.'),
+  ('STRAT_NYOPEN_WAIT','ko','뉴욕 시가 범위의 새 돌파 없음.'),
+  ('STRAT_NYOPEN_WAIT','ru','Нового пробоя диапазона открытия NY нет.'),
+  ('STRAT_NYOPEN_WAIT','zh','纽约开盘区间没有新的突破。'),
   ('STRAT_SESSION_WAIT','ar','لا يوجد كسح جلسة الآن.'),
   ('STRAT_SESSION_WAIT','en','No session sweep right now.'),
   ('STRAT_SESSION_WAIT','ko','현재 세션 스윕 없음.'),
@@ -85,11 +85,11 @@ insert into lhq_dev_labels (key, locale, value) values
   ('STRAT_WAIT_STOP_AT_ENTRY','ko','신호 건너뜀: 손절가가 진입가와 같은 위치에 놓이게 됩니다.'),
   ('STRAT_WAIT_STOP_AT_ENTRY','ru','Сигнал пропущен: стоп оказался бы прямо на цене входа.'),
   ('STRAT_WAIT_STOP_AT_ENTRY','zh','已跳过信号：止损将恰好位于入场价。'),
-  ('STRAT_NYOPEN_WAIT','ar','لا اختراق أول لنطاق افتتاح نيويورك بعد.'),
-  ('STRAT_NYOPEN_WAIT','en','No first break of the NY opening range yet.'),
-  ('STRAT_NYOPEN_WAIT','ko','아직 뉴욕 시가 범위 첫 돌파 없음.'),
-  ('STRAT_NYOPEN_WAIT','ru','Первого пробоя диапазона открытия NY ещё нет.'),
-  ('STRAT_NYOPEN_WAIT','zh','纽约开盘区间尚未首次突破。'),
+  ('STRAT_NYOPEN_WAIT','ar','لا اختراق جديد لنطاق افتتاح نيويورك.'),
+  ('STRAT_NYOPEN_WAIT','en','No new break of the NY opening range.'),
+  ('STRAT_NYOPEN_WAIT','ko','뉴욕 시가 범위의 새 돌파 없음.'),
+  ('STRAT_NYOPEN_WAIT','ru','Нового пробоя диапазона открытия NY нет.'),
+  ('STRAT_NYOPEN_WAIT','zh','纽约开盘区间没有新的突破。'),
   ('STRAT_SESSION_WAIT','ar','لا يوجد كسح جلسة الآن.'),
   ('STRAT_SESSION_WAIT','en','No session sweep right now.'),
   ('STRAT_SESSION_WAIT','ko','현재 세션 스윕 없음.'),

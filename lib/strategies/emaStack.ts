@@ -115,8 +115,13 @@ export const EMA_STACK: StrategyDef = {
   reasonBuyKey: 'STRAT_EMASTACK_BUY',
   reasonSellKey: 'STRAT_EMASTACK_SELL',
   reasonWaitKey: 'STRAT_EMASTACK_WAIT',
-  reasonKeyFor: r => (r.params.pullback === true ? (r.verdict === 'buy' ? 'STRAT_EMASTACK_BUY_PULLBACK' : r.verdict === 'sell' ? 'STRAT_EMASTACK_SELL_PULLBACK' : null)
-    : r.verdict === 'wait' ? (r.params.order === 0 ? 'STRAT_EMASTACK_WAIT_MIXED' : typeof r.params.orderSince === 'number' ? (r.params.order === -1 ? 'STRAT_EMASTACK_WAIT_BEAR' : r.params.order === 1 ? 'STRAT_EMASTACK_WAIT_BULL' : null) : null)
+  reasonKeyFor: (r, lastDir) => (r.params.pullback === true ? (r.verdict === 'buy' ? 'STRAT_EMASTACK_BUY_PULLBACK' : r.verdict === 'sell' ? 'STRAT_EMASTACK_SELL_PULLBACK' : null)
+    /* THE WAIT SAYS WHAT IS TRUE BESIDE THE LAST SIGNAL (PM 2026-12-28), with no time of its own (the last-signal line carries the one time): the order
+       still matching the last signal says "still"; an order against it, or with none, names what the next signal needs. */
+    : r.verdict === 'wait' ? (r.params.order === 0 ? 'STRAT_EMASTACK_WAIT_MIXED'
+      : r.params.order === -1 ? (lastDir === 'short' ? 'STRAT_EMASTACK_STILL_BEAR' : 'STRAT_EMASTACK_WAIT_BEAR')
+      : r.params.order === 1 ? (lastDir === 'long' ? 'STRAT_EMASTACK_STILL_BULL' : 'STRAT_EMASTACK_WAIT_BULL')
+      : null)
     : null),
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,

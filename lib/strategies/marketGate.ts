@@ -31,7 +31,7 @@ export function withMarketGate(def: StrategyDef): StrategyDef {
   if (!SESSION_STRATEGIES.has(def.id)) return def;
   return {
     ...def,
-    reasonKeyFor: (r): LabelKey | null => (r.params.marketClosed === true ? 'STRAT_MKT_CLOSED' : def.reasonKeyFor?.(r) ?? null),
+    reasonKeyFor: (r, lastDir): LabelKey | null => (r.params.marketClosed === true ? 'STRAT_MKT_CLOSED' : def.reasonKeyFor?.(r, lastDir) ?? null),
     detect(candles, ctx) {
       if (candles.length > 0 && coinKind(ctx.coin) === 'stock' && !usCashOpenDuring(candles[candles.length - 1].time, ctx.tfMs)) {   // row 141: any part of the candle in the session counts
         const line = def.id === 'vwap_reclaim' ? lastSessionVwapLine(candles) : null;

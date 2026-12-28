@@ -104,7 +104,7 @@ function stopAtEntry(r: StrategyResult, candles: readonly import('../strategyCor
 export function withChaseGuard(def: StrategyDef): StrategyDef {
   return {
     ...def,
-    reasonKeyFor: (r): LabelKey | null => (r.params.repeat === true ? 'STRAT_WAIT_REPEAT' : r.params.chased === true ? 'STRAT_WAIT_CHASED' : r.params.stopAtEntry === true ? 'STRAT_WAIT_STOP_AT_ENTRY' : def.reasonKeyFor?.(r) ?? null),
+    reasonKeyFor: (r, lastDir): LabelKey | null => (r.params.repeat === true ? 'STRAT_WAIT_REPEAT' : r.params.chased === true ? 'STRAT_WAIT_CHASED' : r.params.stopAtEntry === true ? 'STRAT_WAIT_STOP_AT_ENTRY' : def.reasonKeyFor?.(r, lastDir) ?? null),
     detect(candles, ctx) {
       return chaseChecked(def, def.detect(candles, ctx), candles);
     },

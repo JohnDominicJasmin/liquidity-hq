@@ -81,7 +81,8 @@ export interface StrategyDef {
   needsLive?: boolean;
   /** True when the detector reads per-candle taker volume (ctx.taker); a coin without it answers wait with 'needs taker data'. */
   needsTaker?: boolean;
-  reasonKeyFor?: (r: StrategyResult) => LabelKey | null;
+  /** `lastDir`: the direction of the last signal shown (the page's "Last signal"), when the reader knows it; a reason can say what is true beside it. */
+  reasonKeyFor?: (r: StrategyResult, lastDir?: 'long' | 'short' | null) => LabelKey | null;
   /** Closed candles the detector needs before it will say anything but wait. */
   minCandles: number;
   /** How many candles the caller fetches (default 300). A strategy that reads long averages needs more: the EMA 200 of a 300-candle view still carries about 5% of its first close (QA's real-data audit: 44.6% of bars changed answer between a 299 and a 300 window). */
