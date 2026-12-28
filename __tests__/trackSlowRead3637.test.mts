@@ -37,9 +37,9 @@ test('W1. withinLimit: a read inside 4 s is returned, a slower one is a SlowRead
 });
 
 test('W2. each of the three waits in a unit is held to the limit', () => {
-  assert.match(route, /const set = await withinLimit\(getClosedCandles\(\{ coin, tf: tf as EMASignalTF, limit: wanted \}\), `\$\{coin\} \$\{tf\}`\);/, 'the unit\'s candles');
-  assert.match(route, /await withinLimit\(getClosedCandles\(\{ coin: 'btc', tf: tf as EMASignalTF \}\), `btc \$\{tf\} \(for \$\{coin\}\)`\)/, 'the BTC candles');
-  assert.match(route, /const raw = await withinLimit\(\(async \(\) => \{\n\s*const res = await exchangeFetch\(`https:\/\/fapi\.binance\.com\/fapi\/v1\/klines\?symbol=\$\{sym\}&interval=\$\{tf\}&limit=300`, \{ cache: 'no-store', signal: AbortSignal\.timeout\(UNIT_READ_LIMIT_MS \+ 1_000\) \}\);[\s\S]*?\}\)\(\), `taker \$\{coin\} \$\{tf\}`\);/, 'the taker read is inside the limit and its request is cut a second after it');
+  assert.match(route, /const set = await withinLimit\(getClosedCandles\(\{ coin, tf: tf as EMASignalTF, limit: wanted \+ ALTERNATE_LOOKBACK \}\), `\$\{coin\} \$\{tf\}`\);/, 'the unit\'s candles');   /* RE-ANCHORED 28 Dec: wanted plus the alternation lookback */
+  assert.match(route, /await withinLimit\(getClosedCandles\(\{ coin: 'btc', tf: tf as EMASignalTF, limit: wanted \+ ALTERNATE_LOOKBACK \}\), `btc \$\{tf\} \(for \$\{coin\}\)`\)/, 'the BTC candles');
+  assert.match(route, /const raw = await withinLimit\(\(async \(\) => \{\n\s*const res = await exchangeFetch\(`https:\/\/fapi\.binance\.com\/fapi\/v1\/klines\?symbol=\$\{sym\}&interval=\$\{tf\}&limit=\$\{Math\.min\(1500, wanted \+ ALTERNATE_LOOKBACK\)\}`, \{ cache: 'no-store', signal: AbortSignal\.timeout\(UNIT_READ_LIMIT_MS \+ 1_000\) \}\);[\s\S]*?\}\)\(\), `taker \$\{coin\} \$\{tf\}`\);/, 'the taker read is inside the limit and its request is cut a second after it');
   const code = route.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); assert.equal((code.match(/withinLimit\(/g) ?? []).length, 3, 'exactly the three waits (the definition is withinLimit<T>(, comments left out)');
 });
 
