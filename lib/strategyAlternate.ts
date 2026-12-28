@@ -159,7 +159,9 @@ export async function lastShown(def: StrategyDef, candles: readonly OHLCV[], o: 
   if (!dir || !first || firstIdx < 0) return null;
   /* walk the run back, each step up to `lookback` candles before the run's current first signal */
   for (;;) {
-    if (firstIdx < n - 1 - lookback) return { dir, ts: null };   // the run started more than the lookback before the newest candle
+    /* THE RUN IS WALKED AS FAR BACK AS THE CANDLES GO (PM 2026-12-28): a run older than the lookback from the newest candle used to answer with no time,
+       while the chart drew its first mark (alternateMarks keeps it). Each step still looks back at most `lookback` candles before the run's current first
+       signal, exactly as alternateMarks joins a run; only the start of the loaded candles leaves it without a time. */
     let prev: RawSignal | null = null, prevIdx = -1, undecided = false;
     for (let k = firstIdx - 1; k >= firstIdx - lookback; k--) {
       if (k < 0 || !readable(k)) { undecided = true; break; }
