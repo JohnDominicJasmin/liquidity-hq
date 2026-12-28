@@ -1,3 +1,4 @@
+import { coinSearchName, coinTicker } from './coinNews.ts';
 import { SHARE_EDGES } from './fundingBands.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { extractReadInputs, dropContradictingClauses, dropStructuredContradictions, levelContradictsClose, misreadSides, priceSupportFromPrompt, dropUnsupportedPrices, unsupportedPrices } from './readSanity.ts';
@@ -446,7 +447,10 @@ export function buildPrompt(ctx: GrokContext): string {
      coin - with "WEIGHT GEX HEAVILY" - and a Pro XRP Deep read rested its "bearish regime" on BTC's premium. Only a BTC read gets them now. */
   const isBtc = /^BTC\b/i.test(ctx.coin);
   const btcOnly = (lines: string[]): string[] => (isBtc ? lines : []);
-  return [
+  /* THE COIN IT IS ABOUT, BY NAME AND TICKER (row 242): Deep's searches ask about this coin; BTC keeps its own question. */
+  const coinId = String(ctx.coin).split('/')[0].toLowerCase();
+  const ticker = coinTicker(coinId), coinName = coinSearchName(coinId);
+  const lines = [
     `You are LiquidityAI - a crypto derivatives and macro analyst. Your job is to combine ALL available data and describe what it shows for ${ctx.coin}: which way it leans now and why. Describe; never advise a trade.`,
     // ONE MISSING-VALUE RULE (#1651): every field below falls back to one of these when it has no reading.
     'A value of "-", "N/A", "Not available" or "unavailable" means there is no reading: say it is missing, never estimate it.',
@@ -614,7 +618,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '(CRITICAL: Any central bank decision - FOMC, BOJ, ECB, BOE - or tier-1 data released in the last 24h MUST anchor your macro bias. Do not let 1–2 weak technical signals override a confirmed Fed hold/hike or BOJ policy shift. For BOJ specifically: a rate hike = JPY strengthens = global carry trade unwind = risk-off across all assets including crypto. If the current BOJ stance is not in the data above, say it is not available rather than assuming it.)',
     ctx.upcomingEvents || 'No events in window',
     '',
-    '=== LIVE NEWS FEED (up to 15 alerts, newest first: UTC time, age and source on each line) ===',
+    '=== LIVE NEWS FEED (up to 15 alerts: the headlines about this coin first, then the market\'s newest; UTC time, age and source on each line) ===',
     /* The page's own unloaded-feed wording, verbatim (app/(main)/arena/page.tsx:1263), which
        __tests__/aiFeedsUnknownNotEmpty.test.mts U3 asserts says "unavailable" and tells the model
        not to assume. An empty string here would bypass that cell entirely - it reads the page's
@@ -701,14 +705,16 @@ export function buildPrompt(ctx: GrokContext): string {
     '',
     '=== LIVE SEARCH TASK ===',
     `Search RIGHT NOW for WHY ${ctx.coin} and crypto markets are moving today. Use web_search and x_search for:`,
-    `1. Search "bitcoin price today why" and "crypto market news ${new Date().toISOString().slice(0,10)}" - find the ACTUAL catalyst behind today's price action.`,
+    isBtc
+      ? `1. Search "bitcoin price today why" and "crypto market news ${new Date().toISOString().slice(0,10)}" - find the ACTUAL catalyst behind today's price action.`
+      : `1. Search "${coinName === ticker ? ticker : `${coinName} ${ticker}`} price today why" and "${ticker} news ${new Date().toISOString().slice(0,10)}" - find the ACTUAL catalyst behind ${ticker}'s price action today, then "crypto market news ${new Date().toISOString().slice(0,10)}" for the market around it.`,
     '2. War, conflict, sanctions, or geopolitical events in last 24h - search "war news crypto", "US strikes", "Russia Ukraine", "Middle East" on X and web.',
     '3. Any posts from @realDonaldTrump or @WhiteHouse on Bitcoin, crypto, tariffs, Fed, or interest rates.',
     '4. Fed, FOMC, CPI, PPI, Treasury statements from last 48h. Search "Fed crypto" and "interest rates".',
     '5. BTC and ETH spot ETF flows NEWER than the dated SPOT ETF section above (IBIT, FBTC, ARKB, BITB, ETHA, FETH, EZET).',
     '6. Any SEC, CFTC, or Congressional crypto bills or rulings.',
     '7. Any major exchange news (Binance, Coinbase, Bybit hacks, large liquidations, whale moves).',
-    '8. Search X for "BTC" and "crypto" right now - what are traders saying is driving the move?',
+    isBtc ? '8. Search X for "BTC" and "crypto" right now - what are traders saying is driving the move?' : `8. Search X for "$${ticker}"${coinName === ticker ? '' : ` and "${coinName}"`} right now - what are traders saying about ${ticker}, and how much are they talking about it?`,
     /* #1631 A: check 2's Deep runs named catalysts with no source and presented 16 h and 52 h old events as live, and one said "no
        catalysts" without evidence of having looked. Every catalyst now carries where and when it came from. */
     'Every catalyst you take from these searches needs its source and its UTC publication time from the search result itself - never from memory. Do not write that there are no catalysts unless you ran these searches and found none; then write "- None found (searched: <what you searched>)".',
@@ -809,7 +815,29 @@ export function buildPrompt(ctx: GrokContext): string {
     'CONFIDENCE: [0-100]',
     'REASONING:',
     '[At most 3 short sentences, 45 words in total, citing the specific signals that drove your decision. Name which technicals, macro factors, and news items matter most right now.]',
-  ].join('\n');
+  ];
+  return factsFirst(lines, isBtc, ticker).join('\n');
+}
+
+/* WHAT EACH COIN IS READ BY FIRST (row 242, owner: BTC follows liquidity, the smaller coins and meme coins follow news and hype). Only the ORDER of
+   the facts and one plain instruction; no section is added, dropped or changed. BTC: the realised liquidation clusters and the derivatives block (its
+   funding) come right after the price; any other coin: the news feed (its own headlines first) does. A section is a "=== ... ===" header line and the
+   lines after it up to and including the next blank line. */
+function factsFirst(lines: string[], isBtc: boolean, ticker: string): string[] {
+  const at = (prefix: string) => lines.findIndex(l => typeof l === 'string' && l.startsWith(prefix));
+  const sectionAt = (i: number): [number, number] => { let j = i + 1; while (j < lines.length && lines[j] !== '') j++; return [i, Math.min(lines.length, j + 1)]; };
+  const priceAt = at('=== PRICE ACTION ===');
+  if (priceAt < 0) return lines;
+  const want = isBtc ? ['=== REALIZED LIQUIDATION CLUSTERS', '=== DERIVATIVES / POSITIONING ==='] : ['=== LIVE NEWS FEED'];
+  const spans = want.map(at).filter(i => i > priceAt).map(sectionAt).sort((x, y) => x[0] - y[0]);
+  if (!spans.length) return lines;
+  const moved = spans.flatMap(([a, b]) => lines.slice(a, b));
+  const rest = lines.filter((_, i) => !spans.some(([a, b]) => i >= a && i < b));
+  const [, pb] = sectionAt(rest.indexOf(lines[priceAt]));
+  const note = isBtc
+    ? 'BTC moves most on liquidity: read the liquidation clusters and funding first (just below), then the rest.'
+    : `${ticker} moves most on news and attention: read the news about ${ticker} first (just below), then the rest. If no headline is about ${ticker}, say so; never invent one.`;
+  return [...rest.slice(0, pb), note, '', ...moved, ...rest.slice(pb)];
 }
 
 // ── Indicator helpers (used by readMarket in Arena) ───────────────────────
