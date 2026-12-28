@@ -1,12 +1,13 @@
 import { lastSwing } from './liquiditySweepMss.ts';
 import { RANGE_MIN, nyOpenUtc } from './nyOpenBreakout.ts';
 import { RANGE_BARS, currentRange } from './rangeBounce.ts';
-import { emaSeeded, srPrices, swingPivots3 } from './shared.ts';
+import { srPrices, swingPivots3 } from './shared.ts';
 import { lineValueAt } from '../chartStructures.ts';
-import { bollingerBandsArr, type OHLCV } from '../strategyCore.ts';
+import { bollingerBandsArr, emaArr, type OHLCV } from '../strategyCore.ts';
 import { priceText } from '../numberFormat.ts';
 import type { LabelKey } from '../labelKeys.ts';
 import type { OverlayLevel, OverlayLine, OverlayZone, StrategyContext, StrategyDef, StrategyOverlay, StrategyResult } from './types.ts';
+import { missingData } from '../strategyAlternate.ts';
 
 /* WHAT A STRATEGY DRAWS WHEN IT HAS NO CALL (owner, 2026-11-19: "we must show something ON THE CHART, not text alone"). Pure, from the SAME closed candles as the verdict. A strategy that says WAIT still has
  * something it is WATCHING, and the trader sees it on the chart: the channel's rails, the support / resistance levels a flip is waiting on, the open gap boxes, the session's high and low, the Bollinger
@@ -33,9 +34,10 @@ function emaLines(candles: readonly OHLCV[]): OverlayLine[] {
   const from = Math.max(0, candles.length - EMA_BARS);
   return [50, 200].flatMap((n): OverlayLine[] => {
     if (candles.length <= n) return [];
-    const e = emaSeeded(cl, n);
+    /* The same SMA-seeded EMA (lib/strategyCore.ts emaArr) the cross's rule reads (new rule, 2026-12-28), so the drawn lines are the ones it judged. */
+    const e = emaArr(cl, n);
     const points = [];
-    for (let i = Math.max(from, n); i < candles.length; i++) points.push({ ts: candles[i].time, price: e[i] });
+    for (let i = Math.max(from, n); i < candles.length; i++) if (Number.isFinite(e[i])) points.push({ ts: candles[i].time, price: e[i] });
     return points.length >= 2 ? [{ points, role: 'watch', labelKey: 'STRAT_OV_EMA', labelParams: { n: String(n) } }] : [];
   });
 }
@@ -261,7 +263,7 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
 export const PAST_MARKS_CANDLES = 1000;
 export const PAST_MARKS_CAP = 60;
 export const PAST_MARKS_MIN_GAP = 3;
-const PAST_MARKS_SLICE_MS = 12;
+const PAST_MARKS_SLICE_MS = 10;   // 10 ms slices (PM 2026-12-28), as the alternation's walks
 const PAST_MARKS_BUDGET_MS = 4_000;
 
 export type PastSignalCache = Map<number, PastSignal | null>;
@@ -312,7 +314,8 @@ export async function pastSignals(
         btcCandles: ctx.btcCandles?.filter(c => c.time <= at),
       });
       const sig: PastSignal | null = r.verdict !== 'wait' && r.signalTimestamp != null && r.signalDir ? { ts: r.signalTimestamp, dir: r.signalDir } : null;
-      if (cacheable) opts.cache?.set(at, sig);
+      /* a wait whose data was missing (no taker data, no live inputs, no BTC reading) is not an answer to keep (lib/strategyAlternate.ts missingData) */
+      if (cacheable && !(sig == null && missingData(r.params))) opts.cache?.set(at, sig);
       take(sig);
       worked++;
       k--;

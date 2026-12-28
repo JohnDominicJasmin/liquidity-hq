@@ -38,6 +38,7 @@ type Candle = { time: number; open: number; high: number; low: number; close: nu
 type Result = { verdict: string; signalTimestamp?: number | null; signalDir?: string | null } & Record<string, unknown>;
 type Def = { minCandles: number; needsLive?: boolean; detect: (c: readonly Candle[], ctx: Record<string, unknown>) => Result };
 const SR = load('lib/strategies/srFlip.ts') as { SR_FLIP: Def; detectSrFlip: (c: readonly Candle[], ctx: Record<string, unknown>) => Result };
+const SR_OWN_WINDOW = (SR as unknown as { OWN_WINDOW: number }).OWN_WINDOW;
 const CD = load('lib/strategies/chartDrawings.ts') as { recentSignals: (d: Def, c: readonly Candle[], ctx: Record<string, unknown>, o?: { count?: number; windowBars?: number; budgetMs?: number }) => Array<{ ts: number; dir: string }> };
 
 const TF_MS: Record<string, number> = { '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
@@ -77,12 +78,19 @@ test('R1. MAIN: on every recorded series the past marks equal the live rule aske
   assert.ok(total >= 20, `CONTROL: the recorded series carry only ${total} marks, too few to prove anything`);
 });
 
-test('R2. with the memo the run makes at most one level computation per candle prefix; without it (control) many times more', () => {
-  const s = SERIES.find((x) => x.id === 'btcusdt 4h')!;
-  calls = 0; CD.recentSignals(SR.SR_FLIP, s.candles, ctxOf(s), UNLIMITED); const withMemo = calls;
+/* RE-ANCHORED 28 Dec (the rule reads its OWN 300-candle window, srFlip.ts OWN_WINDOW; PM's list D): before, every cut-off of a run read the whole series up to it, so the chart's levels at a candle were the same for all later cut-offs and each prefix was worked out ONCE (at most one level computation per candle). Now each cut-off reads its own window of 300, which moves one candle with it: the levels at a candle are computed on a different window for every cut-off, so they cannot be shared and each cut-off needs its own: one per candle it looks back over (LOOKBACK = 120 in srFlip.ts, pinned below) plus one for the target levels at the retest. The need is therefore at most (LOOKBACK + 1) level computations per cut-off, and this is what the cell pins; the memo no longer saves work BETWEEN cut-offs (the control below says so honestly: the run without it makes the same number). Written from that reasoning, not from the count the code happens to reach: a computation that is repeated inside one cut-off, or any extra pass, exceeds it. The time one full run takes is printed for the record (a runner measures it; no assertion on milliseconds). */
+test('R2. the work of a run is bounded by what the 300-candle windows need: at most LOOKBACK + 1 level computations per cut-off', () => {
+  assert.match(read('lib/strategies/srFlip.ts'), /\nconst LOOKBACK = 120;/, 'CONTROL: the look-back of the rule is 120 candles (this bound is written from it)');
+  assert.equal(SR_OWN_WINDOW, 300, 'the rule reads its own 300 candles');
+  const s = SERIES.find((x) => x.id === 'btcusdt 4h')!; const n = s.candles.length;
+  const cutoffs = (n - 2) - Math.max(SR.SR_FLIP.minCandles - 1, n - 1 - 160) + 1;   // recentSignals walks the cut-offs from the one before the newest back through its window of 160
+  assert.ok(cutoffs > 100, `CONTROL: only ${cutoffs} cut-offs`);
+  calls = 0; const t0 = performance.now(); CD.recentSignals(SR.SR_FLIP, s.candles, ctxOf(s), UNLIMITED); const ms = Math.round(performance.now() - t0); const withMemo = calls;
   calls = 0; reference(s); const without = calls;
-  assert.ok(withMemo <= s.candles.length, `${withMemo} level computations for ${s.candles.length} candles: a prefix is worked out more than once`);
-  assert.ok(without >= 10 * withMemo, `CONTROL: without the memo the run makes ${without} computations against ${withMemo}: the memo saves nothing, or the control is wrong`);
+  console.log(`[SRFLIP] one full past-marks run over ${cutoffs} cut-offs: ${withMemo} level computations (${(withMemo / cutoffs).toFixed(1)} per cut-off), ${ms} ms on this machine; without the memo ${without}`);
+  assert.ok(withMemo <= cutoffs * 121, `${withMemo} level computations for ${cutoffs} cut-offs: more than LOOKBACK + 1 = 121 per cut-off, so a window is read twice or a pass was added`);
+  assert.ok(withMemo >= cutoffs * 60, `CONTROL: only ${withMemo} computations for ${cutoffs} cut-offs: the spy counts too little (the bound proves nothing)`);
+  assert.ok(without >= withMemo, 'the memo makes the run do MORE work than no memo');
 });
 
 test('R3. detectSrFlip gives the same result with and without a prefixMemo, at every cut-off candle of every series', () => {

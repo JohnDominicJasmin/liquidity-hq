@@ -9,6 +9,7 @@ import { STRATEGIES } from '@/lib/strategies';
 import { candlesWanted } from '@/lib/strategies/types';
 import { TF_MS } from '@/lib/candles';
 import { BINANCE_SYMS } from '@/lib/coins';
+import { ALTERNATE_LOOKBACK, sharedRawCache, shownResult, type WalkOptions } from '@/lib/strategyAlternate';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,11 +80,12 @@ export async function GET(req: Request) {
     {
       /* THE ONE SHARED SET (lib/ribbonCandles.ts getClosedCandles): the same closed array the AI read and the alerts read for this coin and timeframe, and the venue it came from, written on every fire. */
       const wanted = candlesWanted(def, tfMs, Date.now());
-      const set = await withinLimit(getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted }), `${coin} ${tf}`);
+      /* the strategy's own window plus the walk back of the alternation (lib/strategyAlternate.ts) */
+      const set = await withinLimit(getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `${coin} ${tf}`);
       const closed = set?.candles ?? [];
       /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL': counted as a failure of the pass, so the health row cannot read healthy on a silent venue. */
       if (closed.length < def.minCandles) { errors.push(`${def.id}/${coin}/${tf}: only ${closed.length} candles`); return; }
-      const btcAll = def.needsBtc && coin !== 'btc' ? (await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF }), `btc ${tf} (for ${coin})`))?.candles : undefined;
+      const btcAll = def.needsBtc && coin !== 'btc' ? (await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `btc ${tf} (for ${coin})`))?.candles : undefined;
       /* NO BTC READ IS UNKNOWN, NOT 'NO SIGNAL': a strategy that needs BTC is not evaluated for this coin when BTC came back short. */
       if (def.needsBtc && coin !== 'btc' && (btcAll?.length ?? 0) < 60) { errors.push(`${def.id}/${coin}/${tf}: no BTC candles`); return; }
       /* A strategy that reads taker volume gets it from Binance futures klines for the coin (the split exists only there); a coin without it is skipped, not counted as 'no signal'. */
@@ -93,12 +95,15 @@ export async function GET(req: Request) {
         if (!sym) return;
         /* Its own read, not the shared set: the same limit, and the request itself is cut a second after it so nothing is left hanging. */
         const raw = await withinLimit((async () => {
-          const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=300`, { cache: 'no-store', signal: AbortSignal.timeout(UNIT_READ_LIMIT_MS + 1_000) });
+          const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${Math.min(1500, wanted + ALTERNATE_LOOKBACK)}`, { cache: 'no-store', signal: AbortSignal.timeout(UNIT_READ_LIMIT_MS + 1_000) });
           if (!res.ok) return res.status;
           return (await res.json()) as (string | number)[][];
         })(), `taker ${coin} ${tf}`);
         if (typeof raw === 'number') { errors.push(`${def.id}/${coin}/${tf}: taker klines ${raw}`); return; }
         taker = new Map(raw.map(k => [+k[0], { buy: +k[9], sell: +k[5] - +k[9] }] as const));
+        /* A TAKER READ THAT DOES NOT COVER THE CANDLES IS A FAILED READ (PM, 2026-12-28): fewer rows than candles, or none for the first candle a walk can need,
+           would read as "no data" on the older candles, which ends a walk early and could let a repeat look new. The unit is skipped in this run. */
+        if (taker.size < closed.length || !taker.has(closed[0].time)) { errors.push(`${def.id}/${coin}/${tf}: taker klines cover ${taker.size} of ${closed.length} candles`); return; }
       }
       evaluated++;
       /* EVERY RECENT CLOSED CANDLE, OLDEST FIRST (S2): the detector runs over the candles up to each one. A fire is dated at the close of the candle it was seen on, at that candle's close price, so its 24 h / 48 h
@@ -106,14 +111,25 @@ export async function GET(req: Request) {
       const fires: FireForOutcome[] = [];
       const seenIds = new Set<string>();
       const stored: Array<{ dir: string; at: number }> = [];
+      /* EACH CUT-OFF ON THE STRATEGY'S OWN WINDOW (the newest `wanted` candles ending there), as the page reads it; ALTERNATE (owner's order 2026-12-28):
+         a signal in the same direction as the one before it is not logged (lib/strategyAlternate.ts). The walk gives the thread back as it goes, and the
+         units run one after another, so one walk at a time. */
+      const ctxAt = (k: number) => ({ coin, tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? set?.historyEnded === true : false, btcCandles: btcAll?.filter(c => c.time <= closed[k].time), taker });
+      /* No reader waits on the fire log, so its walk runs until the pass's own budget; a walk cut by it stores NOTHING for that signal, which the next run
+         decides (a wrong row in the log is worse than a late one). The answers walked so far are kept (sharedRawCache), so the next run goes on from there. */
+      let walk: WalkOptions | null = null;   // made only when a signal needs a walk (its kept answers too)
+      const walkFor = (): WalkOptions => (walk ??= { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf), isCancelled: () => Date.now() - startedAt > BUDGET_MS });
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
-        const upTo = closed.slice(0, k + 1);
+        const upTo = closed.slice(Math.max(0, k + 1 - wanted), k + 1);
         const at = closed[k].time;
-        const r = def.detect(upTo, { coin, tf, tfMs, historyComplete: set?.historyEnded === true, btcCandles: btcAll?.filter(c => c.time <= at), taker });
+        const r = def.detect(upTo, ctxAt(k));
         if (r.verdict === 'wait' || !r.signalDir) continue;
         const id = `${r.signalDir}:${r.signalTimestamp ?? at}`;
         const closeAt = at + tfMs;
         if (seenIds.has(id) || mergedWithEarlier(stored, r.signalDir, closeAt, tfMs)) continue;
+        const alt = await shownResult(def, closed, { ts: r.signalTimestamp ?? at, dir: r.signalDir }, walkFor());
+        if (alt.cancelled) continue;   // undecided: not logged now, not marked seen
+        if (!alt.shown) { seenIds.add(id); continue; }
         seenIds.add(id);
         stored.push({ dir: r.signalDir, at: closeAt });
         fires.push({

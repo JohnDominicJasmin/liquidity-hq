@@ -11,23 +11,32 @@ import { detectFundingOiSqueeze } from '../lib/strategies/fundingOiSqueeze.ts';
 import { emaSeeded } from '../lib/strategies/shared.ts';
 import { crossFixture, flipFixture, fvgFixture, sessionFixture } from '../qa/fixtures/strategyFixtures.ts';
 import { squeezeFixture } from '../qa/fixtures/strategyFixtures2.ts';
+import { buyCases } from '../qa/fixtures/arenaRulesCases1228.ts';
+import { ema } from '../qa/fixtures/arenaRules1228.ts';
 
 type R = ReturnType<typeof detectEmaCross>;
 const v = <T extends object>(c: readonly T[]) => c.map((x) => ({ volume: 1, ...x }));   // the fixtures carry no volume; the detect functions' candle type does
 const ctx = { tfMs: 3_600_000 } as Parameters<typeof detectEmaCross>[1];   // 1h: the session sweep refuses a coarser or missing timeframe
 const periods = (r: R) => (r.overlay?.lines ?? []).map((l) => l.labelParams?.n);
 
+/* RE-ANCHORED 28 Dec (the new cross rule, owner's yes 2026-12-28; PM's list A): (1) the fixture crossFixture ends the candle after the true EMA cross, where the new rule says WAIT (the price is far beyond 1 ATR from the lines), so the "on the signal" half uses the hand-made case "2-now" (qa/fixtures/arenaRulesCases1228.ts, proven by arenaRuleFixtures1228.test.mts); (2) the expected averages are computed here (SMA of the first n closes, then the usual recursion: qa/fixtures/arenaRules1228.ts ema, written from the build order), not by the app's own helper; the price is compared to 1e-9 relative, because the app and this calculation add the terms in another order (the old exact equality held only while both used one helper). */
 test('D1. golden / death cross: both averages are drawn, waiting and on the signal, and they are the averages of the closes', () => {
-  for (const where of ['beforeCross', 'atCross'] as const) {
-    const c = crossFixture('golden', where); const r = detectEmaCross(v(c), ctx);
-    assert.equal(r.verdict, where === 'atCross' ? 'buy' : 'wait', 'CONTROL: the fixture verdict');
+  const cases: Array<[string, Array<{ time: number; open: number; high: number; low: number; close: number }>, 'buy' | 'wait']> = [
+    ['beforeCross', crossFixture('golden', 'beforeCross'), 'wait'],
+    ['signal (case 2-now)', buyCases().find((x) => x.id === '2-now')!.candles as never, 'buy'],
+  ];
+  for (const [where, c, want] of cases) {
+    const r = detectEmaCross(v(c), ctx);
+    assert.equal(r.verdict, want, `CONTROL: the verdict of ${where}`);
     assert.deepEqual(periods(r), ['50', '200'], where);
     const closes = c.map((x) => x.close);
     for (const [i, n] of [[0, 50], [1, 200]] as const) {
-      const pts = r.overlay!.lines[i].points, e = emaSeeded(closes, n);
+      const pts = r.overlay!.lines[i].points, e = ema(closes, n);
       assert.equal(pts.length, 120, `${where} EMA ${n} length`);
-      assert.deepEqual(pts[0], { ts: c[c.length - 120].time, price: e[c.length - 120] }, `${where} EMA ${n} first point`);
-      assert.deepEqual(pts[119], { ts: c[c.length - 1].time, price: e[c.length - 1] }, `${where} EMA ${n} last point`);
+      const rel = (p: number, q: number) => Math.abs(p - q) <= 1e-9 * Math.max(1, Math.abs(q));
+      assert.equal(pts[0].ts, c[c.length - 120].time, `${where} EMA ${n} first point time`); assert.ok(rel(pts[0].price, e[c.length - 120]), `${where} EMA ${n} first point: ${pts[0].price} vs ${e[c.length - 120]}`);
+      assert.equal(pts[119].ts, c[c.length - 1].time, `${where} EMA ${n} last point time`); assert.ok(rel(pts[119].price, e[c.length - 1]), `${where} EMA ${n} last point: ${pts[119].price} vs ${e[c.length - 1]}`);
+      for (let q = 1; q < 119; q += 17) assert.ok(rel(pts[q].price, e[c.length - 120 + q]), `${where} EMA ${n} point ${q}`);
     }
   }
 });

@@ -754,6 +754,19 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE NEW SIGNAL RULES (#3684, owner-approved 2026-12-28). PENDING until PM tags it: `date` and `tag` are the UTC date of the day it goes live and the next
+       free tag (after 00:00 UTC on 29 Dec: '2026-12-29' and 'v2026.12.29'); nothing else depends on them. Text: PM's wording. */
+    date: '2026-12-28',
+    tag: 'v2026.12.28.4',
+    items: [
+      "EMA 20/50/100/200, golden / death cross, fair value gap and S/R flip follow new rules.",
+      "Buy and Sell marks on the chart take turns: after a Buy the next mark is a Sell, and the other way round.",
+      "While a strategy waits, it names its last signal with the time of that mark, and says which side can come next.",
+      "Indicators a strategy switched on go off again when you pick another strategy.",
+      "Timeframes count as aligned only when none of them points the other way.",
+    ],
+  },
+  {
     /* THE CHART REPAINT FIX (#3695) AND CHANNEL BREAKOUT LEAVING THE LIST (owner's decision), one release (PM's wording 2026-12-28). PENDING until PM tags it: `date` and `tag` are the tag's UTC date and the tag PM cuts. */
     date: '2026-12-28',
     tag: 'v2026.12.28.3',

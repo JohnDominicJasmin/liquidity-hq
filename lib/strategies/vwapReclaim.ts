@@ -43,7 +43,8 @@ export function detectVwapReclaim(candles: readonly OHLCV[], ctx: StrategyContex
   /* The session VWAP line from 00:00 UTC, whatever the verdict: it is the level this strategy watches. */
   const vwapLine: StrategyOverlay['lines'][number] = { points: session.map((c, i) => ({ ts: c.time, price: vwap[i] })).filter(p => Number.isFinite(p.price)), role: 'ref', labelKey: 'STRAT_OV_VWAP' };
   /* THE PARTIAL DAY'S VWAP STILL DRAWS WHILE THE STRATEGY WAITS FOR ITS SIXTH CANDLE (QA drawings audit #1263 + PM, 2026-11-20: at 30m / 1h in the first six candles of the UTC day only past arrows and the reason showed): the line from the day open is the level it waits for, so it is drawn with 1-5 candles too. */
-  if (session.length < MIN_SESSION_BARS) return vwapLine.points.length ? { ...WAIT, overlay: { levels: [], zones: [], lines: [vwapLine], marker: null } } : WAIT;
+  /* Row 241: only in these first candles of the UTC day does the wait text add that it needs 6 candles into the day. */
+  if (session.length < MIN_SESSION_BARS) return vwapLine.points.length ? { ...WAIT, params: { earlyDay: true }, overlay: { levels: [], zones: [], lines: [vwapLine], marker: null } } : { ...WAIT, params: { earlyDay: true } };
   const m = session.length;
   const side = (i: number): 1 | -1 | 0 => (!Number.isFinite(vwap[i]) ? 0 : session[i].close > vwap[i] ? 1 : session[i].close < vwap[i] ? -1 : 0);
   for (let k = m - 1; k >= Math.max(1, m - FRESH_BARS); k--) {
@@ -84,7 +85,7 @@ export const VWAP_RECLAIM: StrategyDef = {
   reasonBuyKey: 'STRAT_VWAP_BUY',
   reasonSellKey: 'STRAT_VWAP_SELL',
   reasonWaitKey: 'STRAT_VWAP_WAIT',
-  reasonKeyFor: r => (r.params.endedBuy ? 'STRAT_VWAP_ENDED_BUY' : r.params.endedSell ? 'STRAT_VWAP_ENDED_SELL' : null),
+  reasonKeyFor: r => (r.params.endedBuy ? 'STRAT_VWAP_ENDED_BUY' : r.params.endedSell ? 'STRAT_VWAP_ENDED_SELL' : r.params.earlyDay ? 'STRAT_VWAP_WAIT_EARLY' : null),
   minCandles: 10,
   /* 1000 CANDLES, NOT 300 (QA drawings audit R4 #1263: AAPL / TSLA at 1m had the last cash session outside the window, so the closed-market VWAP line had no candles to draw from): 1000 one-minute candles reach back about 16 hours; the session logic only reads the current UTC day and the last cash session. */
   candleLimit: 1000,

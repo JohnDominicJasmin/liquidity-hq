@@ -2312,6 +2312,16 @@ async function checkEMASignal(
            cross was marked seen and never sent, and with Anti-Chop (a 2 to 8 candle hold) nothing could ever be sent. The dedup key stays latest.timestamp, so a signal already marked seen stays seen. */
         const confirmedAt = candles[latest.fillIndex]?.time ?? latest.timestamp;
         if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); clearOwedKey(owedKey); continue; }
+        /* BUY AND SELL ALTERNATE (owner's order 2026-12-28, lib/strategyCore.ts detectEMASignals): with no earlier signal in these 300 candles, this one
+           cannot be checked against the one before it, so the long set is read once and the ribbon worked out on it; a signal it does not give (a repeat
+           of the last direction) is not sent, as the chart hides it. A failed long read sends as before. Rare: ribbon signals come every few dozen candles. */
+        if (all.length === 1) {
+          const long = closedCandles(await fetchRibbonCandles(coin, tf, Date.now(), 1500).catch(() => [] as OHLCV[]), tf);
+          if (long.length > candles.length) {
+            const again = detectEMASignals(long, tf, mode.params);
+            if (![...again.signalLongs, ...again.signalShorts].some(x => x.timestamp === latest.timestamp && x.dir === latest.dir)) { emaSignalLastTs.set(dedupKey, latest.timestamp); clearOwedKey(owedKey); continue; }
+          }
+        }
         const markSeen = () => emaSignalLastTs.set(dedupKey, latest.timestamp);
 
         const label   = LABELS[coin];

@@ -228,9 +228,11 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
   const noDataShown = noData && (graceOver || store.pricesFailed);
   const loadingState = noData && !noDataShown;
 
+  /* ALIGNED MEANS NONE AGAINST (row 241, PM 2026-12-28): a majority with even one timeframe the other way is "Conflicting", not Bullish or Bearish - the same rule
+     as the Confluence score's Multi-TF RSI factor (lib/confluence.ts), so the card and the panel never disagree about whether the timeframes line up. */
   const verdict: 'bullish' | 'bearish' | 'conflicting' | 'mixed' =
-    bullCount >= majority ? 'bullish'
-    : bearCount >= majority ? 'bearish'
+    bullCount >= majority && bearCount === 0 ? 'bullish'
+    : bearCount >= majority && bullCount === 0 ? 'bearish'
     : (bullCount > 0 && bearCount > 0) ? 'conflicting'
     : 'mixed';
 

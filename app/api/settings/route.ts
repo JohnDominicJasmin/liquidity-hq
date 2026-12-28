@@ -88,7 +88,7 @@ export async function PATCH(req: NextRequest) {
     'beginner_mode', 'trading_experience', 'trading_style', 'how_heard', 'watchlist',
     'display_name', 'country', 'trading_challenge', 'language',
     'timezone',
-    'strategy_selection', 'strategy_params', 'arena_strategy',
+    'strategy_selection', 'strategy_params', 'arena_strategy', 'strategy_chips',
     'arena_sound',
     'alert_quiet_start', 'alert_quiet_end', 'alert_snooze_until', 'alert_paused',
     'daily_summary_hour',
@@ -169,6 +169,14 @@ export async function PATCH(req: NextRequest) {
     if (sel !== null && !(Array.isArray(sel) && sel.every(v => typeof v === 'string'))) {
       return NextResponse.json({ error: 'Invalid strategy_selection' }, { status: 400 });
     }
+  }
+  /* Row 243: null, or exactly { added: string[], replaced: string[] } (lib/strategyChips.ts) - the shape the Arena writes, nothing else stored. */
+  if ('strategy_chips' in payload) {
+    const v = payload.strategy_chips;
+    const list = (x: unknown) => Array.isArray(x) && x.length <= 20 && x.every(s => typeof s === 'string' && s.length <= 40);
+    const ok = v === null || (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).every(k => k === 'added' || k === 'replaced')
+      && list((v as Record<string, unknown>).added) && list((v as Record<string, unknown>).replaced));
+    if (!ok) return NextResponse.json({ error: 'Invalid strategy_chips' }, { status: 400 });
   }
   if ('arena_strategy' in payload) {
     const a = payload.arena_strategy;
