@@ -152,7 +152,7 @@ jobs:
           # the AI stand-in (qa/aiStandin.mjs): only for the local build. The value of GROK_API_KEY is a plain word, not a key: the stand-in answers before any network.
           QA_AI_STANDIN: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && '1' || '' }}
           GROK_API_KEY: ${{ inputs.base_url == '' && inputs.ai_standin == 'true' && 'standin' || '' }}
-          QA_INTERCEPT_UPSTREAM: ${{ inputs.base_url == '' && '1' || '' }}
+          QA_INTERCEPT_UPSTREAM: ''   # RUN BRANCH: the server reads the REAL exchanges from the runner
           QA_MAIL_STANDIN: ${{ inputs.base_url == '' && '1' || '' }}
           # the Bybit-pause stand-in (qa/server-intercept.mjs): answers the next N candle reads from Bybit with a 429 only while qa/.bybit-pause.json says so. ARMED only when the spec input names bybit-pause, so no other spec meets the 30 s ban its last cell starts.
           QA_BYBIT_PAUSE_STANDIN: ${{ inputs.base_url == '' && '1' || '' }}
