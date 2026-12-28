@@ -7,6 +7,9 @@ import { atrArr, type OHLCV } from './strategyCore.ts';
 import { wilderRsiSeries } from './rsi.ts';
 
 /** Wilder RSI series - the app's one RSI (lib/rsi.ts, #1626 C). Kept under this name for its callers. */
+/** The RSI length RSI divergence is read on, whatever length the chart's RSI pane is set to (row 236, PM 2026-12-28). */
+export const RSI_DIVERGENCE_LENGTH = 14;
+
 export function rsiArr(closes: number[], period = 14): number[] {
   return wilderRsiSeries(closes, period);
 }
@@ -45,7 +48,7 @@ function findSwings(candles: OHLCV[], rsi: number[]): { highs: Swing[]; lows: Sw
  * - Bullish divergence: price makes a lower low, RSI makes a higher low - downside momentum fading.
  * One event per confirmed pair, at the later (confirming) swing.
  */
-export function detectRSIDivergence(candles: OHLCV[], period = 14): DivergenceEvent[] {
+export function detectRSIDivergence(candles: OHLCV[], period = RSI_DIVERGENCE_LENGTH): DivergenceEvent[] {
   if (candles.length < period + SWING_LOOKBACK * 2 + 2) return [];
   const closes = candles.map(c => c.close);
   const rsi = rsiArr(closes, period);
@@ -83,7 +86,7 @@ export const CLEAR_DIV_MIN_RSI = 3;
 export const CLEAR_DIV_MIN_ATR = 0.25;
 export const CLEAR_DIV_MIN_BARS = 5;
 export const CLEAR_DIV_MAX_BARS = 60;
-export function clearDivergences(candles: OHLCV[], events: readonly DivergenceEvent[], period = 14): DivergenceEvent[] {
+export function clearDivergences(candles: OHLCV[], events: readonly DivergenceEvent[], period = RSI_DIVERGENCE_LENGTH): DivergenceEvent[] {
   if (!events.length) return [];
   const rsi = rsiArr(candles.map(c => c.close), period);
   const atr = atrArr(candles, 14);
