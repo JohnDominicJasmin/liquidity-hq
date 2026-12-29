@@ -3212,7 +3212,6 @@ async function runAlerts(token: string): Promise<NextResponse> {
         agreeNet: a?.net,
         metricValue: e.metricValue,
         thresholdKind: e.thresholdKind,
-        source: e.source,
       };
     });
   alertPhase = 'fire-log';
