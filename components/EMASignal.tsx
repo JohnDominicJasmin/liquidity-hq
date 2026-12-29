@@ -248,7 +248,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
             {t('EMA_SIGNAL_TITLE')}
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>
-            <span className="ema-desc">{t('EMA_SIGNAL_SUBTITLE', { tf: tf.toUpperCase() })}</span>
+            {tf && <span className="ema-desc">{t('EMA_SIGNAL_SUBTITLE', { tf: tf.toUpperCase() })}</span>}   {/* no timeframe yet (item U): no subtitle */}
             {/* ONE VERDICT CHIP, NOT TWO (#1185, PM 2026-11-17): the choppiness reading used to sit beside the verdict as a second chip ("MIXED" next to "TRENDING SHORT"), which read as two contradicting verdicts. It is a quiet note under the title now, with the same tooltip. */}
             {!signal.loading && signal.chopRegime && (() => {
               const label = signal.chopRegime === 'choppy' ? t('EMA_SIGNAL_CHOP_CHOPPY') : signal.chopRegime === 'trending' ? t('EMA_SIGNAL_CHOP_TRENDING') : t('EMA_SIGNAL_CHOP_MIXED');

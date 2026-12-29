@@ -5054,6 +5054,22 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
         {/* While a new timeframe loads the chart still holds the previous one's candles (klinecharts keeps the list until the load calls back),
             so say which timeframe is loading. Text only, theme tokens, no layout change; gone the moment the load lands or fails (#1572). */}
         {/* Never beside the failure line (#3668, PM): while a failure is shown, "Loading…" is not. */}
+        {/* HELD (item U): the timeframe is not decided yet; the same loading line, naming none. */}
+        {hold && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="chart-loading-label"
+            style={{
+              position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)',
+              padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
+              fontSize: 'var(--fs-caption)', fontWeight: 600,
+              color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
+            }}
+          >
+            {tl('COMMON_LOADING')}
+          </div>
+        )}
         {loadingTf && !historyFailed && (
           <div
             role="status"
