@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { sendWelcomeEmail } from '@/lib/email';
 import { emailLocaleForUser } from '@/lib/emailCopy';
 import { T } from '@/lib/tables';
+import { hasPendingClaim } from '@/lib/whopGrant';
 import { classifyWelcomeClaim, missingRowReport, welcomeIsTooLate } from '@/lib/signupIntegrity';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
@@ -96,6 +97,24 @@ export async function POST(req: NextRequest) {
     const created = Date.parse((user as { created_at?: string }).created_at ?? '');
     if (!sub?.trial_ends_at && !(Number.isFinite(created) && Date.now() - created < 14 * 86_400_000)) return NextResponse.json({ ok: true, sent: false, outcome: 'no-trial' });
     const form: 'trial' | 'free' = sub?.trial_ends_at ? 'trial' : 'free';
+    /* NOT "YOU ARE ON FREE" TO SOMEBODY WHO HAS JUST PAID (PM, X4): a buyer whose payment waits for this address signs up, and this mail and the claim
+       (/api/whop/claim) are asked for at the same moment. With a payment waiting, no Free form is sent and the claim stays taken: Pro arrives with the
+       claim, and no second mail follows. If the check cannot be read, the claim goes back and the next sign-in decides (by then a granted Pro reads
+       'paid'). Then the plan is read once more, right before the send, in case the claim was granted in between. */
+    if (form === 'free') {
+      const waiting = await hasPendingClaim(admin, user.email);
+      if (waiting === null) {
+        await admin.from(T.user_subscriptions).update({ welcome_email_sent_at: null }).eq('user_id', user.id);
+        return NextResponse.json({ ok: true, sent: false, outcome: 'unknown' });
+      }
+      if (waiting) return NextResponse.json({ ok: true, sent: false, outcome: 'payment-waiting' });
+      const { data: now, error: nowErr } = await admin.from(T.user_subscriptions).select('role').eq('user_id', user.id).maybeSingle();
+      if (nowErr) {
+        await admin.from(T.user_subscriptions).update({ welcome_email_sent_at: null }).eq('user_id', user.id);
+        return NextResponse.json({ ok: true, sent: false, outcome: 'unknown' });
+      }
+      if ((now as { role?: string | null } | null)?.role === 'pro') return NextResponse.json({ ok: true, sent: false, outcome: 'paid' });
+    }
 
     const sent = await sendWelcomeEmail({ to: user.email, form, locale: await emailLocaleForUser(user.id) });
     /* The claim goes back when the send fails (#5), so the next sign-in tries again; it used to stay, and one failed send meant this account never got its welcome email. */
