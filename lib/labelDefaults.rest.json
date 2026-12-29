@@ -1673,6 +1673,7 @@
   "REPORT_PROBLEM_FAILED": "We couldn't send it. Try again, or write to {email}.",
   "EMAIL_WELCOME_SUBJECT": "Welcome to {app}",
   "EMAIL_WELCOME_TITLE": "Welcome to {app}",
+  "EMAIL_WELCOME_BODY_FREE": "Your account is ready. You are on the Free plan: charts and signals on the 30 minute and higher timeframes, and strategy signals on BTC, ETH and SOL. This email address does not get a free trial.",
   "EMAIL_WELCOME_BODY": "Your account is ready. You've got 14 days of Pro: the fast timeframes and the Pro tools, with signals and AI reads on BTC, ETH and SOL. The daily AI limits during the trial are the same as on the Free plan.",
   "EMAIL_WELCOME_JUMP_IN": "Jump in: {link}",
   "EMAIL_REPLY_FEEDBACK": "Questions or feedback - just reply to this email.",

@@ -5,6 +5,7 @@ import { sendWelcomeEmail } from '@/lib/email';
 import { welcomeEmailLocale } from '@/lib/emailCopy';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 import { T } from '@/lib/tables';
+import { hasPendingClaim } from '@/lib/whopGrant';
 import { classifyWelcomeClaim, missingRowReport, welcomeIsTooLate } from '@/lib/signupIntegrity';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
@@ -90,15 +91,36 @@ export async function POST(req: NextRequest) {
 
     /* LATE IS NOT SENT: the claim above stays recorded (so this is never asked again) and nothing goes out, when fewer than 13 days of the trial are left or the trial is over. See welcomeIsTooLate. */
     if (welcomeIsTooLate((done as { trial_ends_at?: string | null } | null)?.trial_ends_at, Date.now())) return NextResponse.json({ ok: true, sent: false, outcome: 'late' });
-    /* F1 (PM's review, 2026-12-25): the welcome says "14 days of Pro", so it goes only to an account with a trial date and no paid plan. Without a trial
-       (refused as a repeat or a disposable address) or after a payment, nothing is sent and the claim stays taken, so it is never sent later either. */
+    /* F1 (PM's review, 2026-12-25): after a payment nothing is sent and the claim stays taken. X4: an account without a trial (refused as a repeat or a
+       temporary address) gets the welcome in its Free form, without the trial part, if it is less than 14 days old; an older one gets nothing. */
     const sub = done as { trial_ends_at?: string | null; role?: string | null } | null;
-    if (!sub?.trial_ends_at || sub.role === 'pro') return NextResponse.json({ ok: true, sent: false, outcome: !sub?.trial_ends_at ? 'no-trial' : 'paid' });
+    if (sub?.role === 'pro') return NextResponse.json({ ok: true, sent: false, outcome: 'paid' });
+    const created = Date.parse((user as { created_at?: string }).created_at ?? '');
+    if (!sub?.trial_ends_at && !(Number.isFinite(created) && Date.now() - created < 14 * 86_400_000)) return NextResponse.json({ ok: true, sent: false, outcome: 'no-trial' });
+    const form: 'trial' | 'free' = sub?.trial_ends_at ? 'trial' : 'free';
+    /* NOT "YOU ARE ON FREE" TO SOMEBODY WHO HAS JUST PAID (PM, X4): a buyer whose payment waits for this address signs up, and this mail and the claim
+       (/api/whop/claim) are asked for at the same moment. With a payment waiting, no Free form is sent and the claim stays taken: Pro arrives with the
+       claim, and no second mail follows. If the check cannot be read, the claim goes back and the next sign-in decides (by then a granted Pro reads
+       'paid'). Then the plan is read once more, right before the send, in case the claim was granted in between. */
+    if (form === 'free') {
+      const waiting = await hasPendingClaim(admin, user.email);
+      if (waiting === null) {
+        await admin.from(T.user_subscriptions).update({ welcome_email_sent_at: null }).eq('user_id', user.id);
+        return NextResponse.json({ ok: true, sent: false, outcome: 'unknown' });
+      }
+      if (waiting) return NextResponse.json({ ok: true, sent: false, outcome: 'payment-waiting' });
+      const { data: now, error: nowErr } = await admin.from(T.user_subscriptions).select('role').eq('user_id', user.id).maybeSingle();
+      if (nowErr) {
+        await admin.from(T.user_subscriptions).update({ welcome_email_sent_at: null }).eq('user_id', user.id);
+        return NextResponse.json({ ok: true, sent: false, outcome: 'unknown' });
+      }
+      if ((now as { role?: string | null } | null)?.role === 'pro') return NextResponse.json({ ok: true, sent: false, outcome: 'paid' });
+    }
 
     /* X1: the language the page was showing (sent with the request) is used when the account has no saved setting yet. */
     const sentLocale = await readJsonCapped(req, MAX_API_BODY_BYTES).then(r => (r.value as { locale?: unknown } | null)?.locale, () => undefined);   // no body (an older page): undefined
     const metaLang = (user as { user_metadata?: { lang?: unknown } }).user_metadata?.lang;
-    const sent = await sendWelcomeEmail({ to: user.email, locale: await welcomeEmailLocale(user.id, sentLocale, metaLang) });
+    const sent = await sendWelcomeEmail({ to: user.email, form, locale: await welcomeEmailLocale(user.id, sentLocale, metaLang) });
     /* The claim goes back when the send fails (#5), so the next sign-in tries again; it used to stay, and one failed send meant this account never got its welcome email. */
     if (!sent) await admin.from(T.user_subscriptions).update({ welcome_email_sent_at: null }).eq('user_id', user.id);
     return NextResponse.json({ ok: true, sent });
