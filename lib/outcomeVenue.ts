@@ -40,6 +40,6 @@ export function resultVenues(ruleKey: string | null | undefined, coin: string, s
     return recorded ? [recorded, ...READER_ORDER.filter(v => v !== recorded)] : READER_ORDER;
   }
   if (key === 'rsi' || key === 'squeeze') return coin !== 'tao' && listing.binance ? ['bybit-spot'] : ['bybit-linear'];
-  if (key === 'whales') return listing.bybit ? ['bybit-linear'] : ['binance-futures'];
+  if (key === 'whales') return listing.bybit ? ['binance-futures'] : ['bybit-linear'];
   return LEGACY_ORDER;
 }
