@@ -770,7 +770,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The Correlation page loads faster, and a range you have already opened shows at once.",
       "In Korean, Chinese and Russian, the Arena, Quick and Deep carry the same names on every page.",
       "Longer Russian words fit on the Arena, the Pricing page and the liquidation map.",
-      "The welcome email says exactly what the free trial includes, and the set-up steps say only what the app does.",
+      "The welcome email says exactly what the free trial includes.",
     ],
   },
   {
