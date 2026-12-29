@@ -53,7 +53,27 @@ export function friendlyAuthError(message: string, t?: TFn): string {
   /* The sign-up hook refuses with "New signups are temporarily paused" both when sign-ups are paused and for a suspended account's address (migration 20261213h), so one translated line answers both. */
   if (/signups? (?:not allowed|(?:are )?temporarily paused)/i.test(message)) return L('AUTH_ERR_SIGNUPS_CLOSED', 'New accounts cannot be created right now. Try again later.');
   if (/unable to validate email address|email address .* is invalid/i.test(message)) return L('AUTH_ERR_BAD_EMAIL', 'That email address does not look right.');
-  return message;
+  /* AN ERROR THIS LIST DOES NOT KNOW (PM 2026-12-29): the reader gets one plain line in their language that says what to do next, never the provider's
+     own English text; that text goes to our error log, with any email address, link or token taken out first (scrubAuthMessage). */
+  logUnknownAuthError(message);
+  return L('AUTH_ERR_UNKNOWN', 'That did not work. Try again in a moment, or sign in again.');
+}
+
+/** The provider's message with what could name a person or open a session taken out: email addresses, links, and long tokens (a JWT, a code, an id). */
+export function scrubAuthMessage(message: string): string {
+  return String(message)
+    .replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<email>')
+    .replace(/https?:\/\/\S+/gi, '<link>')
+    .replace(/[A-Za-z0-9_\-]{20,}(?:\.[A-Za-z0-9_\-]+)*/g, '<token>')
+    .replace(/\b\d{6,}\b/g, '<number>')
+    .slice(0, 200);
+}
+
+/** Sends the scrubbed message to monitoring, in the browser only; the page works without it. */
+function logUnknownAuthError(message: string): void {
+  if (typeof window === 'undefined') return;
+  const clean = scrubAuthMessage(message);
+  void import('@sentry/nextjs').then(S => S.captureMessage(`auth error not mapped: ${clean}`, { level: 'warning', fingerprint: ['auth-error-unmapped', clean], tags: { area: 'account' } })).catch(() => { /* monitoring unavailable */ });
 }
 
 /** GoTrue's answers for a sign-in or confirmation LINK that is out of date or was already used ("Email link is invalid or has expired", `otp_expired`,
