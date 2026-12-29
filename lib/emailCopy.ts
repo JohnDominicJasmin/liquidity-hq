@@ -56,6 +56,19 @@ export async function emailReaderForUser(userId: string | null | undefined): Pro
 }
 
 /** The language an account chose in Settings, as one the app offers. English when it has none, or when the read fails: an email must still go out. */
+/** THE WELCOME MAIL'S LANGUAGE (PM, X1): the account's saved setting first; then the language the page was showing when it asked (if it is an offered one);
+ *  then the account's metadata (`lang`, written at sign-up and with every choice); then English. The page asks at the first sign-in, before its own first
+ *  save of the setting has landed, which is why the sent language comes second. */
+export async function welcomeEmailLocale(userId: string, sent: unknown, metaLang: unknown): Promise<Locale> {
+  let saved: string | null = null;
+  try {
+    const { data } = await getSupabaseAdmin().from(T.user_settings).select('language').eq('user_id', userId).maybeSingle();
+    saved = (data?.language as string | null | undefined) ?? null;
+  } catch { /* unread: the next candidates decide */ }
+  const offered = (v: unknown): Locale | null => (typeof v === 'string' && v && resolveOfferedLocale(v) === v ? (v as Locale) : null);
+  return offered(saved) ?? offered(sent) ?? offered(metaLang) ?? 'en';
+}
+
 export async function emailLocaleForUser(userId: string | null | undefined): Promise<Locale> {
   if (!userId) return 'en';
   try {

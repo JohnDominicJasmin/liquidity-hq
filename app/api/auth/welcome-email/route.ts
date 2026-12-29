@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/apiError';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { sendWelcomeEmail } from '@/lib/email';
-import { emailLocaleForUser } from '@/lib/emailCopy';
+import { welcomeEmailLocale } from '@/lib/emailCopy';
+import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 import { T } from '@/lib/tables';
 import { classifyWelcomeClaim, missingRowReport, welcomeIsTooLate } from '@/lib/signupIntegrity';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
@@ -94,7 +95,10 @@ export async function POST(req: NextRequest) {
     const sub = done as { trial_ends_at?: string | null; role?: string | null } | null;
     if (!sub?.trial_ends_at || sub.role === 'pro') return NextResponse.json({ ok: true, sent: false, outcome: !sub?.trial_ends_at ? 'no-trial' : 'paid' });
 
-    const sent = await sendWelcomeEmail({ to: user.email, locale: await emailLocaleForUser(user.id) });
+    /* X1: the language the page was showing (sent with the request) is used when the account has no saved setting yet. */
+    const sentLocale = await readJsonCapped(req, MAX_API_BODY_BYTES).then(r => (r.value as { locale?: unknown } | null)?.locale, () => undefined);   // no body (an older page): undefined
+    const metaLang = (user as { user_metadata?: { lang?: unknown } }).user_metadata?.lang;
+    const sent = await sendWelcomeEmail({ to: user.email, locale: await welcomeEmailLocale(user.id, sentLocale, metaLang) });
     /* The claim goes back when the send fails (#5), so the next sign-in tries again; it used to stay, and one failed send meant this account never got its welcome email. */
     if (!sent) await admin.from(T.user_subscriptions).update({ welcome_email_sent_at: null }).eq('user_id', user.id);
     return NextResponse.json({ ok: true, sent });
