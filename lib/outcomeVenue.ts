@@ -41,5 +41,5 @@ export function resultVenues(ruleKey: string | null | undefined, coin: string, s
   }
   if (key === 'rsi' || key === 'squeeze') return coin !== 'tao' && listing.binance ? ['bybit-spot'] : ['bybit-linear'];
   if (key === 'whales') return listing.bybit ? ['bybit-linear'] : ['binance-futures'];
-  return LEGACY_ORDER;
+  return READER_ORDER;
 }
