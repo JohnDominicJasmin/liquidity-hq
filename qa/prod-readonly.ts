@@ -189,6 +189,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'plan-badge-trial-flip', needs: 'free' },
   { spec: 'layout-2268-2269', needs: 'none', note: 'markets layout at 390 and hours cosmetics in ru and zh (#2268 #2269); anonymous; reads only' },
   { spec: 'hype-oi1h-live', needs: 'none', note: 'OI 1h on BTC and HYPE on a live build (#2275); anonymous; reads only' },
+  { spec: 'live-recheck-corr-3688', needs: 'none', note: 'signed-out re-check of the Correlation page (3688) and the Arena header row at 320 on production: five states at 390, 768 and 1280 in four languages (the stubs are in the browser only), nothing saved, no paid read' },
   { spec: 'live-recheck-3706', needs: 'none', note: 'signed-out re-check of the Arena batch (3706) on production: TSLA VWAP and funding against a second source, the 25 hours help, Russian header, the Settings lines, S/R flip marks, the phone row; reads only, nothing saved, no paid read' },
   { spec: 'live-recheck-3708', needs: 'none', note: 'signed-out re-check of release PR 3708 at 390 and 1280: marks alternate and agree with the header and the box, the new texts in four languages; reads only' },
   { spec: 'live-recheck-3703', needs: 'none', note: 'signed-out re-check of the five points of release PR 3703 at 390 and 1280: chart follows each step, no Channel breakout in picker, landing or /upgrade in four languages, the old saved pick, Draw Structure; reads only, nothing written' },
