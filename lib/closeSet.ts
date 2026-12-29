@@ -25,7 +25,7 @@ export function closeSetExpiresAt(set: { missing: readonly string[]; ts: number 
   const base = set.missing.length > 0 ? CLOSE_SET_INCOMPLETE_TTL_MS : CLOSE_SET_FULL_TTL_MS[interval];
   const step = CANDLE_MS[interval];
   const closesAt = (Math.floor(set.ts / step) + 1) * step;   // the end of the candle that was forming when the read started
-  return Math.min(set.ts + base, closesAt);
+  return set.ts + base;
 }
 
 /** How much longer the answer may be served at `nowMs`: its expiry minus now, never below 0 (the Cache-Control of a 4-minute-old set says 1 minute, not 5). */
