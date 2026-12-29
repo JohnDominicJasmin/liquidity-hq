@@ -754,9 +754,12 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE RELEASE AFTER THE CORRELATION PAGE: #3715, #3719, #3722, #3720, #3721. Only what a visitor can notice: #3722 (Arena chat starter, explain questions; its
-       calculator line is on /calc, which is hidden, so it adds no line), #3720 (the landing News card) and #3724 (the bot's button name). #3715 (the Telegram Undo at shutdown), #3719 (where alert results are read, shown nowhere today) and #3721
-       (a feed that answers 429 is read more slowly) change nothing a visitor sees, so they add no line. PENDING until PM sets them: `date` and `tag`. */
+    /* THE RELEASE AFTER THE CORRELATION PAGE: #3715, #3719, #3720, #3721, #3722, #3724, #3725, #3726, #3727, #3728, #3729, #3730. One line each for what a visitor can
+       notice: #3722 (Arena chat starter, explain questions; its calculator line is on /calc, which is hidden, so it adds no line), #3720 (the landing News card),
+       #3724 (the bot's button name), #3725 (the Correlation page reads every coin at once and keeps each range for the visit), #3726 and #3727 (one name each for the
+       Arena, Quick and Deep in ko, zh and ru), #3729 (Russian widths) and #3730 (the welcome email names what the trial covers; set-up promises nothing the app does
+       not do). #3715 (the Telegram Undo at shutdown), #3719 (where alert results are read, shown nowhere today), #3721 (a feed that answers 429 is read more
+       slowly) and #3728 (Chinese addresses the reader as 您) add no line. PENDING until PM sets them: `date` and `tag`. */
     date: '2026-12-31',
     tag: 'v2026.12.31',
     items: [
@@ -764,6 +767,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The Arena's chat starter asks for the trend, key levels, bias and what would invalidate the read, in your language.",
       "The News card on the home page says how often the feeds are checked and how many sources there are.",
       "The Telegram bot names the Connect Telegram button the way the app shows it in your language.",
+      "The Correlation page loads faster, and a range you have already opened shows at once.",
+      "In Korean, Chinese and Russian, the Arena, Quick and Deep carry the same names on every page.",
+      "Longer Russian words fit on the Arena, the Pricing page and the liquidation map.",
+      "The welcome email says exactly what the free trial includes, and the set-up steps say only what the app does.",
     ],
   },
   {
