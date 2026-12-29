@@ -1358,7 +1358,9 @@ export default function MarketProvider(
     );
   }, [updateCoin]);
 
-  /* ── Coinbase Premium Index (Coinbase BTC − Bybit BTC) ── */
+  /* ── Coinbase Premium Index (Coinbase BTC − Binance spot BTC, both in US dollars) ──
+     THE OTHER PRICE IS BINANCE SPOT (PM, item L 1): `s.coins.btc.price` is written by the Binance spot socket and ticker/24hr poll; Bybit writes a price
+     only for coins Binance does not list (fetchBybit). The names `bybitPrice` / `bybitUsd` below are old and say the wrong exchange. */
   const fetchCoinbasePremium = useCallback(async () => {
     try {
       const markCb = (status: 'ok' | 'failed') => setStore(s => ({ ...s, cbPremiumStatus: s.cbPremiumStatus === 'ok' ? 'ok' : status }));
@@ -1672,6 +1674,9 @@ export default function MarketProvider(
        recovering Binance socket starts it again only when the switch back commits. Otherwise "none seen in the N min this page has watched"
        was said for minutes in which nothing was being judged. */
     const watchStarted = () => setStore(s => (s.liqWatchSince != null ? s : { ...s, liqWatchSince: Date.now() }));
+    /* THE NET LINE SAYS HOW MANY MINUTES IT HOLDS (PM, item L 12): the 15-minute liquidation figures are collected by this page, so until 15 minutes
+       have been collected the line names the minutes it has. Set by the first socket of either venue, kept through reconnects. */
+    const collectStarted = () => setStore(s => (s.liqCollectSince != null ? s : { ...s, liqCollectSince: Date.now() }));
     const watchMayHaveEnded = () => {
       if (bnWs?.readyState === 1 || bbWs?.readyState === 1) return;
       setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));
@@ -1708,6 +1713,7 @@ export default function MarketProvider(
 
       ws.onopen = () => {
         bnLastMsg = Date.now();
+        collectStarted();
         if (settled) return;
         clearTimeout(timeoutTimer);
         if (!alive) return;
@@ -1801,6 +1807,7 @@ export default function MarketProvider(
       bbWs = ws;
       ws.onopen = () => {
         bbLastMsg = Date.now();   // no watchStarted here: the detector is off while parked on Bybit
+        collectStarted();
         if (!alive) return;
         bbAttempt = 0;
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_LIQ_TOPICS }));
@@ -1923,7 +1930,7 @@ export default function MarketProvider(
           if (lUsd >= thr || sUsd >= thr) {
             const side: 'LONG' | 'SHORT' | 'MIXED' =
               (lUsd >= thr && sUsd >= thr) ? 'MIXED' : lUsd >= thr ? 'LONG' : 'SHORT';
-            setStore(s => ({ ...s, cascadeAlert: { coin, side, totalUsd: lUsd + sUsd, ts: now } }));
+            setStore(s => ({ ...s, cascadeAlert: { coin, side, totalUsd: lUsd + sUsd, longUsd: lUsd, shortUsd: sUsd, ts: now } }));
             fired = true; break;
           }
         }
@@ -1932,7 +1939,7 @@ export default function MarketProvider(
           if (mktTotal >= MARKET_CASCADE_THRESHOLD) {
             const side: 'LONG' | 'SHORT' | 'MIXED' =
               mktL > mktS * 1.5 ? 'LONG' : mktS > mktL * 1.5 ? 'SHORT' : 'MIXED';
-            setStore(s => ({ ...s, cascadeAlert: { coin: 'MARKET', side, totalUsd: mktTotal, ts: now } }));
+            setStore(s => ({ ...s, cascadeAlert: { coin: 'MARKET', side, totalUsd: mktTotal, longUsd: mktL, shortUsd: mktS, ts: now } }));
           }
         }
       }

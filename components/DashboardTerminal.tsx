@@ -184,15 +184,17 @@ function TCoinSidebar() {
         const health = computeCoinHealth(d, id);
         const badgeCol = coinBadgeColor(id);
 
-        let sig: { text: string; col: string } | null = null;
+        /* SHORT WORDS ON THE CHIP, THE SENTENCE IN ITS TITLE (PM, item L 7): the chip is capped at 130 px with an ellipsis, so the funding and divergence
+           chips carry a few words and the full sentence is on hover. */
+        let sig: { text: string; col: string; title?: string } | null = null;
         if (d?.fundingRate != null) {
           const fr = d.fundingRate * 100;
           /* The same funding bands as classifyFunding and the scanner (S9): heavy positive at +0.05%, heavy negative at -0.03% (this used 0.04 / -0.02, so one coin read differently on different screens). */
-          if (fr >= 0.05)       sig = { text: t('DASH_SIDEBAR_SIG_LONGS_OVERCROWDED', { pct: fmtSignedPct(fr) }), col: 'var(--red)' };
-          else if (fr <= -0.03) sig = { text: t('DASH_SIDEBAR_SIG_SHORTS_SQUEEZED', { pct: fmtSignedPct(fr) }),   col: 'var(--green)' };
+          if (fr >= 0.05)       sig = { text: t('DASH_SIDEBAR_SIG_LONGS_PAY', { pct: Math.abs(fr).toFixed(4) + '%' }), col: 'var(--red)', title: t('DASH_SIDEBAR_SIG_LONGS_OVERCROWDED', { pct: fmtSignedPct(fr) }) };
+          else if (fr <= -0.03) sig = { text: t('DASH_SIDEBAR_SIG_SHORTS_PAY', { pct: Math.abs(fr).toFixed(4) + '%' }), col: 'var(--green)', title: t('DASH_SIDEBAR_SIG_SHORTS_SQUEEZED', { pct: fmtSignedPct(fr) }) };
         }
-        if (!sig && d?.cvdDivergence === 'bullish') sig = { text: t('DASH_SIDEBAR_SIG_SMART_BUYERS'), col: 'var(--green)' };
-        if (!sig && d?.cvdDivergence === 'bearish') sig = { text: t('DASH_SIDEBAR_SIG_SMART_SELLERS'), col: 'var(--red)' };
+        if (!sig && d?.cvdDivergence === 'bullish') sig = { text: t('DASH_SIDEBAR_SIG_FELL_BUYERS'), col: 'var(--green)', title: t('DASH_SIDEBAR_SIG_SMART_BUYERS') };
+        if (!sig && d?.cvdDivergence === 'bearish') sig = { text: t('DASH_SIDEBAR_SIG_ROSE_SELLERS'), col: 'var(--red)', title: t('DASH_SIDEBAR_SIG_SMART_SELLERS') };
         if (!sig && d?.oiTrend === 'strong_up')     sig = { text: t('DASH_SIDEBAR_SIG_NEW_BUYERS'),  col: 'var(--green)' };
         if (!sig && d?.oiTrend === 'strong_down')   sig = { text: t('DASH_SIDEBAR_SIG_NEW_SELLERS'), col: 'var(--red)' };
         if (!sig && d?.chartPattern) {
@@ -284,7 +286,7 @@ function TCoinSidebar() {
               )}
               <Sparkline24h coin={id} width={SPARK_W} height={14} />
               {sig && (
-                <span className="csb2-sig" title={sig.text} style={{ color: sig.col }}>
+                <span className="csb2-sig" title={sig.title ?? sig.text} style={{ color: sig.col }}>
                   {sig.text}
                 </span>
               )}
@@ -325,9 +327,12 @@ function TCascadeAlertBanner() {
 
   if (!alert) return null;
 
-  const usdStr = alert.totalUsd >= 1e6
-    ? `$${(alert.totalUsd / 1e6).toFixed(1)}M`
-    : `$${(alert.totalUsd / 1e3).toFixed(0)}K`;
+  /* THE NAMED SIDE'S OWN AMOUNT (PM, item L 9): "Long liquidation cascade: $X in 60 seconds. Longs were liquidated" read the longs and shorts
+     together. A banner that names a side shows that side's amount; only the one that names no side (both, or neither ahead) shows the total. */
+  const amount = alert.side === 'LONG' ? alert.longUsd ?? alert.totalUsd : alert.side === 'SHORT' ? alert.shortUsd ?? alert.totalUsd : alert.totalUsd;
+  const usdStr = amount >= 1e6
+    ? `$${(amount / 1e6).toFixed(1)}M`
+    : `$${(amount / 1e3).toFixed(0)}K`;
   const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG2')
               : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT2')
               : t('DASH_CASCADE_LABEL_NEUTRAL2');
