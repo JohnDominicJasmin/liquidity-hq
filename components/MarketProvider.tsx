@@ -18,6 +18,7 @@ import { liveOiTrend, bootstrapReadings, bootstrapHistory, trendBetween, oiLabel
 import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exchangeFailover';
 import { dropSocket, onPageResume, socketNeedsReconnect } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
+import { BACKUP_POLL_MS } from '@/lib/feedStatus';
 
 import { WHALE_USD_THRESHOLD, type AggSummary } from '@/lib/aggTradesSummary';
 
@@ -27,7 +28,7 @@ import { fundingScaleTo8h } from '@/lib/fundingInterval';
    it retries the socket. See ws.onclose for why 5s was dangerous: restPoll
    costs Binance request weight 80, so 5s was 960 weight/min per tab against a
    6000/min per-IP budget, indefinitely. 30s holds it at 160. */
-const REST_FALLBACK_MS = 30_000;
+const REST_FALLBACK_MS = BACKUP_POLL_MS;   // lib/feedStatus.ts: the price-age rule waits one read plus its grace
 /* THE CAP ON THE RECONNECT BACKOFF, not a fixed interval any more.
  *
  * This was `WS_RETRY_MS = 60_000`, used as a `setInterval` that only started AFTER the five quick
