@@ -571,7 +571,7 @@ export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_FAILED_TITLE')}</h2>
-      <p style="margin:0 0 12px">${args.endsAt != null ? c('EMAIL_FAILED_BODY_UNTIL', trialEndParts(args.endsAt, args.locale ?? 'en', args.timeZone)) : c('EMAIL_FAILED_BODY')}</p>
+      <p style="margin:0 0 12px">${args.endsAt != null && args.endsAt > Date.now() ? c('EMAIL_FAILED_BODY_UNTIL', trialEndParts(args.endsAt, args.locale ?? 'en', args.timeZone)) : c('EMAIL_FAILED_BODY')}</p>
       <p style="margin:0 0 12px"><a href="${WHOP_MANAGE_URL}">${c('EMAIL_FAILED_LINK')}</a></p>
       <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_QUESTIONS')}</p>
     </div>`;

@@ -58,7 +58,8 @@ export async function emailReaderForUser(userId: string | null | undefined): Pro
 
 /** The language an account chose in Settings, as one the app offers. English when it has none, or when the read fails: an email must still go out. */
 /** For the payment-failed mail (X3): the reader's language and clock, and when Pro ends if the renewal stays unpaid (lib/paidPeriod.ts paidEndsAtMs, the
- *  same calculation that ends it). endsAt is null when the period's end cannot be read; the mail then names no date. */
+ *  same calculation that ends it). endsAt is null when the period's end cannot be read; the mail then names no date, and none either when it goes
+ *  out late (an hourly retry) after that moment (lib/email.ts). */
 export async function paymentFailedReader(userId: string): Promise<{ locale: Locale; timeZone: string | null; endsAt: number | null }> {
   const reader = await emailReaderForUser(userId);
   let endsAt: number | null = null;
