@@ -1,7 +1,8 @@
 'use client';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { eventName } from '@/lib/eventName';
-import { GEO_KEYWORDS, hasAnyKeyword, tickerEligible } from '@/lib/classify';
+import { tickerEligible } from '@/lib/classify';
+import { pickGeoEvents } from '@/lib/geoEvents';
 import { useNow } from '@/lib/useNow';
 import { getSupabase } from '@/lib/supabase';
 import { T } from '@/lib/tables';
@@ -543,32 +544,13 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   // decide these rows were worth storing, so re-running them here needs no
   // extra fetch. nowMs only exists to keep the relative timestamps moving now
   // that nothing re-fetches on a timer.
+  /* The stories are picked by lib/geoEvents.ts pickGeoEvents, the same rule the briefing's server read uses; only the age text is the page's. */
   const geoEvents: GeoEvent[] = (() => {
     const now = Math.floor(nowMs / 1000);
-    const out: GeoEvent[] = [];
-    const seen = new Set<string>();
-    for (const row of [...newsRows].sort((a, b) => +new Date(b.published_at) - +new Date(a.published_at))) {
-      if (out.length >= 8) break;
-      const ts = Math.floor(new Date(row.published_at).getTime() / 1000);
-      if (now - ts > 12 * 3600) continue;
-      const hay = row.headline.toLowerCase();
-      const g = GEO_KEYWORDS.find(group => hasAnyKeyword(hay, group.kw));
-      if (!g) continue;
-      const key = row.headline.slice(0, 50);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const h = (now - ts) / 3600;
-      out.push({
-        headline: row.headline,
-        source: row.source,
-        tag: g.tag,
-        style: g.style,
-        note: g.note,
-        timeStr: h < 1 ? Math.round(h * 60) + 'm ago' : h.toFixed(1) + 'h ago',
-        ts,
-      });
-    }
-    return out;
+    return pickGeoEvents(newsRows, now, 8).map(g => {
+      const h = (now - g.ts) / 3600;
+      return { ...g, timeStr: h < 1 ? Math.round(h * 60) + 'm ago' : h.toFixed(1) + 'h ago' };
+    });
   })();
 
   // The display-only clock that used to live here (a setInterval bumping
