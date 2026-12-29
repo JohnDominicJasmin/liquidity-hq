@@ -12,6 +12,9 @@
  *   whales                             Bybit linear for a coin Bybit lists, Binance futures otherwise (fet): checkWhales in the same route
  *   anything else (old rule keys)      Binance spot, then Bybit linear, as before
  *
+ * RSI, squeeze and whales have one market only, as their entry does: if a coin loses its Bybit spot listing, its RSI and squeeze rows wait until the 40-day
+ * limit of the resolver (MAX_PRICED_AGE_MS), so the job's health line is where that has to show.
+ *
  * Only where to read changes. The target time (fired_at + 24 h / 48 h) and the price rule (lib/outcomePriceAt.ts closeAtOrBefore) do not. Pure: no network. */
 import { CANDLE_VENUE_ORDER, type CandleVenue } from '@/lib/ribbonCandles';
 
