@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { Lock } from '@/components/icons';
 import { ProRow, useProLock } from '@/components/UpgradeGateModal';
 import { signalLockCopy } from '@/lib/signalCoinGate';
+import { signInWallHref } from '@/lib/signInWall';   // the coin lock's sign-up comes back on this coin and timeframe (PM, item M)
 import { planCopyVars } from '@/lib/planCopyVars';
 import { phaseI18n } from '@/lib/emaPhaseI18n';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
@@ -135,7 +136,7 @@ function FreeLockedSignal({ coin }: { coin?: string }) {
   return <ProRow names={lock.names} onOpen={lock.open} />;
 }
 
-function LockedSignal({ lock, coin }: { lock: 'signed_out' | 'free'; coin?: string }) {
+function LockedSignal({ lock, coin, tf }: { lock: 'signed_out' | 'free'; coin?: string; tf?: string }) {
   const { t, locale } = useLabels();
   const base = signalLockCopy(lock);
   // Free and trial, and the signed-out line and button (#1263): labelled in every language.
@@ -146,7 +147,7 @@ function LockedSignal({ lock, coin }: { lock: 'signed_out' | 'free'; coin?: stri
     <div data-testid="signal-locked" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 12px', border: '0.5px solid var(--bdr)', background: 'var(--bg2)' }}>
       <Lock size={14} style={{ color: 'var(--txt3)' }} />
       <span style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)' }}>{t('ARENA_SIGNED_OUT_LOCK_LINE2', planCopyVars(locale))}</span>
-      <Link href={copy.href} data-testid="signal-locked-link" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 14px', border: '1px solid var(--accent)', color: 'var(--accent)', fontSize: 'var(--fs-label)', fontWeight: 700, textDecoration: 'none' }}>{t('ARENA_SIGNED_OUT_LOCK_CTA')}</Link>
+      <Link href={coin ? signInWallHref(`/arena?coin=${coin}${tf ? `&tf=${tf}` : ''}`, '/arena') : copy.href} data-testid="signal-locked-link" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 14px', border: '1px solid var(--accent)', color: 'var(--accent)', fontSize: 'var(--fs-label)', fontWeight: 700, textDecoration: 'none' }}>{t('ARENA_SIGNED_OUT_LOCK_CTA')}</Link>
     </div>
   );
 }
@@ -221,7 +222,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
     return (
       <div style={{ background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 10, padding: '12px 14px', marginBottom: 10 }}>
         <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{t('EMA_SIGNAL_TITLE')}</div>
-        <LockedSignal lock={signal.signalLock} coin={coin} />
+        <LockedSignal lock={signal.signalLock} coin={coin} tf={tf} />
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_FAST_AVG')} <b style={{ color: 'var(--amber)' }}>{currencyPrefix(coin)}{fmt(signal.ema9_4h)}</b></span>
           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_MID_AVG')} <b style={{ color: 'var(--accent-2)' }}>{currencyPrefix(coin)}{fmt(signal.ema20_4h ?? null)}</b></span>
