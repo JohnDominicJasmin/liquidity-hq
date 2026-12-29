@@ -20,6 +20,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AI_GUARDRAIL } from '@/lib/aiGuardrail';
 import { reportHealth, healthError } from '@/lib/apiHealth';
+import { readStopSignal, aiCallStarted } from '@/lib/shutdownSignal';
 import { CLAUDE_MODELS } from '@/lib/aiEngine';
 import { claudeShape } from '@/lib/claudeRequest';
 
@@ -81,7 +82,19 @@ export async function callClaude(opts: {
       messages: [{ role: 'user', content: opts.user }],
       ...shape.params,
     } as unknown as Anthropic.MessageCreateParamsNonStreaming;
-    const res = await getClient().messages.create(body, opts.signal ? { signal: opts.signal } : undefined);
+    /* THE SAME SHUTDOWN STOP AS lib/xai.ts xaiFetch: joined to the caller's signal (or a 180 s floor), so a call still running READ_GRACE_MS after SIGTERM ends with a
+       TimeoutError and the caller's fallback and give-back paths run; it is counted in the shutdown line the same way. */
+    const stop = readStopSignal();
+    const settle = aiCallStarted();
+    let res: Awaited<ReturnType<ReturnType<typeof getClient>['messages']['create']>>;
+    try {
+      res = await getClient().messages.create(body, { signal: AbortSignal.any([opts.signal ?? AbortSignal.timeout(180_000), stop]) });
+    } catch (e) {
+      if (stop.aborted) { settle('stopped'); throw e; }   // our own shutdown, not the provider failing: no health row
+      settle('failed');
+      throw e;
+    }
+    settle('answered');
     reportHealth(CLAUDE_SOURCE, 'ai', true, 'ok');
     let text = '';
     for (const block of res.content) if (block.type === 'text') text += block.text;
@@ -98,7 +111,7 @@ export async function callClaude(opts: {
       },
     };
   } catch (e) {
-    reportHealth(CLAUDE_SOURCE, 'ai', false, healthError(e));
+    if (!readStopSignal().aborted) reportHealth(CLAUDE_SOURCE, 'ai', false, healthError(e));
     throw e;
   }
 }

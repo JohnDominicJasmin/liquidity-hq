@@ -48,10 +48,10 @@ function buildShadowPrompt(trades: Record<string, unknown>[]): string {
     `Coin: ${(t.coin as string)?.toUpperCase()}`,
     `Direction: ${t.direction}`,
     `Setup: ${t.setup_type}`,
-    `Entry: $${t.entry_price}`,
+    `Entry: ${t.entry_price != null ? '$' + t.entry_price : '-'}`,
     `Exit: ${t.exit_price != null ? '$' + t.exit_price : '-'}`,
     `SL: ${stopLossNumber(t.stop_loss) !== null ? '$' + t.stop_loss : 'no stop'}`,
-    `Leverage: ${t.leverage ?? 1}x`,
+    `Leverage: ${t.leverage != null ? t.leverage + 'x' : '-'}`,   // not recorded is "-", never 1x
     `Result: ${t.result}`,
     `P&L: ${t.pnl_usd != null ? '$' + (t.pnl_usd as number).toFixed(2) : '-'}`,
     `R: ${t.pnl_r != null ? (t.pnl_r as number).toFixed(2) + 'R' : '-'}`,
