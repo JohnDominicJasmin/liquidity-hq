@@ -182,7 +182,32 @@ const RESOLVE_FN = process.env.NEXT_PUBLIC_APP_ENV === 'dev'
   ? 'lhq_dev_resolve_alert_outcomes'
   : 'lhq_resolve_alert_outcomes';
 
-interface WindowResult { resolved: number; error?: string }
+/* ROWS WAITING LONG PAST THEIR TIME (#1651, PM 2026-12-29). A row whose result market does not answer for its coin (RSI, squeeze and whales have one market
+   only, lib/outcomeVenue.ts) is left for the next run, up to MAX_PRICED_AGE_MS. While the other coins resolve, the job stays ok, so it would wait unseen. A row
+   whose target passed more than WAIT_ALARM_MS ago and that this run could not price is counted; the count and its coins go to their own health row
+   (`alert-outcomes:waiting`), never to the job's heartbeat or its answer: the job still resolves everything else and answers as before. The read takes the
+   oldest due rows first, so these rows are always in it; past 200 of them the batch is all of them and H3 below makes the job not ok anyway. */
+export const WAIT_ALARM_MS = 6 * 3_600_000;
+export interface Waiting { count: number; coins: string[] }
+
+interface WindowResult { resolved: number; error?: string; waiting: Waiting }
+
+/** The health row for the late rows: ok with none, not ok with the count and the coins (the first 20 named). */
+export function waitingHealth(w: Waiting): { ok: boolean; detail: string } {
+  if (w.count === 0) return { ok: true, detail: 'no row waiting more than 6 h past its time' };
+  const named = w.coins.slice(0, 20).join(', ') + (w.coins.length > 20 ? ` and ${w.coins.length - 20} more` : '');
+  return { ok: false, detail: `${w.count} rows waiting more than 6 h past their time: ${named}` };
+}
+
+/** The due rows this run could not price whose target passed more than WAIT_ALARM_MS before `nowMs`, with their coins. */
+export function lateRows(due: readonly FireRow[], priced: ReadonlySet<number>, hours: 24 | 48, nowMs: number): Waiting {
+  const late = due.filter(r => {
+    if (priced.has(r.id)) return false;
+    const t = outcomeTargetMs(r.fired_at, hours);
+    return t != null && nowMs - t > WAIT_ALARM_MS;
+  });
+  return { count: late.length, coins: [...new Set(late.map(r => r.coin))].sort() };
+}
 
 /* H4: THE OLDEST DUE ROWS FIRST, AND ONLY ROWS THE CANDLES CAN STILL PRICE. One read per coin is 1,000 hourly candles (about 41 days), so a batch mixing a very old row with new ones could price neither end;
    oldest first keeps the backlog moving in order, and a row fired more than 40 days ago is left out (never given another time's price; not repaired here). */
@@ -255,7 +280,7 @@ export async function resolveWindow(
     .limit(200);
   if (readError) {
     console.error(`[alert-outcomes/resolve] ${hours}h read of ${T.alert_fires} failed:`, readError.message);
-    return { resolved: 0, error: `${hours}h read: ${readError.message}` };
+    return { resolved: 0, error: `${hours}h read: ${readError.message}`, waiting: { count: 0, coins: [] } };
   }
 
   const updates: Array<{ id: number; price: number; pct: number }> = [];
@@ -267,8 +292,9 @@ export async function resolveWindow(
     if (current == null) continue; // no price for this row's target time (or none live) - retried on the next cron tick
     updates.push({ id: row.id, price: current, pct: outcomePct(row.dir, row.price_at_fire, current) });
   }
+  const waiting = lateRows(due, new Set(updates.map(u => u.id)), hours, Date.now());
   /* H3: ROWS DUE AND NONE PRICED IS NOT A QUIET HOUR (both venues refusing the candles looked exactly like nothing due): it is reported, so the job reads not ok; the rows stay for the next run. */
-  if (updates.length === 0) return due.length > 0 ? { resolved: 0, error: `${hours}h: ${due.length} rows due, none could be priced` } : { resolved: 0 };
+  if (updates.length === 0) return due.length > 0 ? { resolved: 0, error: `${hours}h: ${due.length} rows due, none could be priced`, waiting } : { resolved: 0, waiting };
 
   // #1282: ONE round trip per window. This used to be a PATCH per row, awaited
   // in a loop - up to 200 sequential writes per window, the two windows side by
@@ -284,11 +310,11 @@ export async function resolveWindow(
   const { data, error } = await admin.rpc(RESOLVE_FN, { p_hours: hours, p_rows: updates });
   if (error) {
     console.error(`[alert-outcomes/resolve] ${hours}h batch update failed (${RESOLVE_FN}):`, error.message);
-    return { resolved: 0, error: `${hours}h: ${error.message}` };
+    return { resolved: 0, error: `${hours}h: ${error.message}`, waiting };
   }
   // The function returns the rows it actually resolved (rows already resolved
   // by an overlapping run are skipped by its guard, so this can be < updates.length).
-  return { resolved: typeof data === 'number' ? data : 0 };
+  return { resolved: typeof data === 'number' ? data : 0, waiting };
 }
 
 export interface ResolveDeps {
@@ -298,7 +324,7 @@ export interface ResolveDeps {
   loadPrices?: PriceLoader;
 }
 
-export async function runResolve(deps: ResolveDeps = {}): Promise<{ resolved24h: number; resolved48h: number; errors: string[] }> {
+export async function runResolve(deps: ResolveDeps = {}): Promise<{ resolved24h: number; resolved48h: number; errors: string[]; waiting?: Waiting }> {
   const { db, fetchPrices = fetchCurrentPrices } = deps;
   const loadPrices: PriceLoader | undefined = deps.loadPrices ?? (db ? undefined : loadPriceAtTarget);
   const prices = await fetchPrices();
@@ -326,7 +352,9 @@ export async function runResolve(deps: ResolveDeps = {}): Promise<{ resolved24h:
     resolveWindow(48, prices, db, loadPrices),
   ]);
   const errors = [w24.error, w48.error].filter((e): e is string => !!e);
-  return { resolved24h: w24.resolved, resolved48h: w48.resolved, errors };
+  /* the late rows of both windows, kept apart from `errors`: they never make the job fail */
+  const waiting: Waiting = { count: w24.waiting.count + w48.waiting.count, coins: [...new Set([...w24.waiting.coins, ...w48.waiting.coins])].sort() };
+  return { resolved24h: w24.resolved, resolved48h: w48.resolved, errors, waiting };
 }
 
 export async function GET(req: Request) {
@@ -361,6 +389,11 @@ export async function GET(req: Request) {
   /* A HEARTBEAT AT EVERY RUN, also when nothing was due (lib/scheduledJobs.json): /api/health reports its age, so a scheduler that stopped calling this route is seen although the site is healthy. */
   if ('resolved24h' in result) reportHealth('alert-outcomes', 'market', result.errors.length === 0, `${result.resolved24h + result.resolved48h} resolved, ${result.errors.length} errors`, result.resolved24h + result.resolved48h);   /* ok = the pass finished and the database answered; a price that could not be read leaves its rows for the next run and is not an error */
   else reportHealth('alert-outcomes', 'market', false, 'timeout');
+  /* ITS OWN ROW, NOT THE HEARTBEAT: rows waiting long past their time make `alert-outcomes:waiting` not ok; the job's heartbeat, its answer and the rest of the run are untouched. */
+  if ('resolved24h' in result && result.waiting) {
+    const h = waitingHealth(result.waiting);
+    reportHealth('alert-outcomes:waiting', 'market', h.ok, h.detail, result.waiting.count);
+  }
   // A failed window returns 500, not 200. The loop this replaced ignored every
   // update error and answered ok:true regardless, so a resolver that had stopped
   // resolving looked exactly like a healthy one - "unknown reads as fine". With a
