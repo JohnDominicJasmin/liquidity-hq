@@ -28,8 +28,10 @@ const SWEEP = [
  *
  * A SUBSCRIPTION IS STOPPED FIRST. If the account holds a Whop subscription it is set to cancel at the end of the paid period (the same call
  * as /api/subscription/cancel) BEFORE anything is deleted, and if that cannot be done nothing is deleted: a deleted account must not go on
- * being billed. A paying Whop account is also looked up at Whop by its confirmed email, and every membership still billing is stopped. 409 `cancel_first` when that search fails,
- * nothing is found for an account with no stored link, or this host cannot cancel; 502 `cancel_failed` when a stored one is refused. All are reported, so a person follows up.
+ * being billed. With billing switched on, every account is also looked up at Whop by its confirmed email, and every membership still billing is
+ * stopped. 409 `cancel_first` when that search fails for an account with any trace of a payment (for one with none it is only logged), when nothing
+ * is found for a paying Whop account with no stored link, or when this host cannot cancel; 502 `cancel_failed` when a stored one is refused. All are
+ * reported, so a person follows up.
  *
  * WHAT GOES: the auth user (every table with a foreign key to it deletes its rows with it: migration 20261208i and the older ones), then a
  * sweep of every table that holds the account id, key or no key. The cost log keeps its rows without the account id. WHAT STAYS: payment
@@ -72,12 +74,21 @@ export async function POST(req: NextRequest) {
        charging): the account reading Free is not the same as nothing being billed. */
     const paying = planKindOfRow(sub, Date.now()) === 'pro';
     const openLink = memberships.some((m) => !m.cancelAtPeriodEnd);
-    if ((paying || openLink) && sub?.billing_provider === 'whop' && !(whopTestMode() && memberships.length > 0)) {
+    /* X5: with billing switched on (a Whop key on this host), Whop is ALWAYS searched by the confirmed email, so a membership still billing under the
+       address is stopped even when the account reads Free and holds no open link. For an account with any trace of a payment (a Whop plan row, a stored
+       link, a paid period) a failed search blocks the deletion as before; for one with none it is logged, without the address, and the deletion goes on. */
+    const billingOn = canCancelHere() && !whopTestMode();
+    const paymentTrace = sub?.billing_provider === 'whop' || memberships.length > 0 || !!sub?.current_period_end;
+    if (billingOn || ((paying || openLink) && sub?.billing_provider === 'whop' && !(whopTestMode() && memberships.length > 0))) {
       // Only a confirmed email may be used to find a subscription: an unconfirmed one could be somebody else's.
       const search = user.email && user.email_confirmed_at ? await billingWhopMembershipsByEmail(user.email) : null;
-      if (!search) return notStopped('Whop could not be searched by email');
-      if (paying && search.length === 0 && memberships.length === 0) return notStopped('no stored link and no membership found by email');
-      found = search;
+      if (!search) {
+        if (paymentTrace) return notStopped('Whop could not be searched by email');
+        console.warn(`[account/delete] Whop not searched for account ${logId(user.id)} (no payment on record): ${user.email && user.email_confirmed_at ? 'search failed' : 'no confirmed email'}`);
+      } else {
+        if (paying && sub?.billing_provider === 'whop' && search.length === 0 && memberships.length === 0) return notStopped('no stored link and no membership found by email');
+        found = search;
+      }
     }
 
     const linked = new Set(memberships.map((m) => m.membershipId));
