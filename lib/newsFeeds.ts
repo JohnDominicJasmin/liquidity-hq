@@ -211,7 +211,7 @@ export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items
           signal: AbortSignal.timeout(6000),
           next: { revalidate: 0 },
         });
-        if (res.status === 429) {
+        if (res.status === 429 || res.status === 403) {
           const strikes = (cool?.strikes ?? 0) + 1;
           const wait = cooldownMs(strikes, retryAfterMs(res.headers.get('retry-after'), nowMs));
           feedCooldowns.set(url, { until: nowMs + wait, strikes });
