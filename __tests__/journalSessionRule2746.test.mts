@@ -22,14 +22,13 @@ const table = braceBlock(tj, tableAt);
 const mapFn = braceBlock(tj, tj.indexOf('function ruleSessionName('));
 const ruleFn = braceBlock(tj, tj.indexOf('function ruleViolated('));
 // the signature spans lines with a typed parameter object: cut from the function keyword to the end of its body (braceBlock starts at the first `{`, which is the parameter type), so take everything up to the second block
-const ruleStart = tj.indexOf('function ruleViolated(');
-const ruleBodyStart = tj.indexOf('}): boolean {', ruleStart) + '}): boolean '.length;
-const ruleFull = tj.slice(ruleStart, ruleBodyStart) + braceBlock(tj, ruleBodyStart).slice(0);
+/* RE-ANCHORED 29 Dec (#3707, #1185): ruleViolated is split into ruleViolated + conditionViolated (a second condition, `also`), and the quick-add rule is recognised through ruleAlso; the cut-out takes the three functions (RULE_PRESETS is an empty list here: these cells test the operators and the session names, not the quick-add rule, which journalRules1229 covers) */
+const ruleFull = [braceBlock(tj, tj.indexOf('function ruleAlso(')), braceBlock(tj, tj.indexOf('function ruleViolated(')), braceBlock(tj, tj.indexOf('function conditionViolated('))].join('\n');
 void ruleFn;
 
 type Rule = { enabled: boolean; field: 'coin' | 'direction' | 'setup_type' | 'leverage' | 'session'; operator: 'is' | 'is_not' | 'lte' | 'gte'; value: string };
 type Fields = { coin: string; direction: string; setup_type: string; leverage: number; session: string };
-const wrapped = stripTypeScriptTypes(`function __cut() {\n${table}\n${mapFn}\n${ruleFull}\nreturn { ruleViolated, ruleSessionName };\n}`);
+const wrapped = stripTypeScriptTypes(`function __cut() {\n${table}\n${mapFn}\nconst RULE_PRESETS: unknown[] = [];\n${ruleFull}\nreturn { ruleViolated, ruleSessionName };\n}`);
 const { ruleViolated, ruleSessionName } = new Function(`${wrapped}\nreturn __cut();`)() as { ruleViolated: (r: Rule, f: Fields) => boolean; ruleSessionName: (s: string) => string };
 const F = (session: string, over: Partial<Fields> = {}): Fields => ({ coin: 'BTC', direction: 'LONG', setup_type: 'Squeeze', leverage: 10, session, ...over });
 const R = (operator: Rule['operator'], value: string, over: Partial<Rule> = {}): Rule => ({ enabled: true, field: 'session', operator, value, ...over });

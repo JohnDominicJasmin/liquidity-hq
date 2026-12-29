@@ -39,6 +39,7 @@ export const TG_PHRASES: ReadonlyArray<readonly [string, TgPhraseKind]> = [
   ['TG_POSITIONING_SCORE', 'phrase'],
   ['TG_WH_GROUP_NOTE', 'line'],
   ['TG_WH_WELCOME_BODY', 'line'],
+  ['TG_WH_WELCOME_TITLE', 'line'],   // the first line of the welcome (app/api/telegram/webhook/route.ts), whole line only
   ['TG_WH_LINK_EXPIRED', 'line'],
   ['TG_WH_ACCOUNT_FALLBACK', 'phrase'],
   ['TG_PLAN_ENDED_TRIAL', 'line'],

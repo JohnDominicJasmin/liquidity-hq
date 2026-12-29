@@ -504,7 +504,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
         {session && (
           <span className="tnav-mstatus" suppressHydrationWarning>
             <span className="tnav-mdot" />
-            {trText(t, session.name)}
+            <span className="tnav-mstatus-t">{trText(t, session.name)}</span>
           </span>
         )}
         {/* Plan indicator (#1089/#1094). Same component as the desktop bar -

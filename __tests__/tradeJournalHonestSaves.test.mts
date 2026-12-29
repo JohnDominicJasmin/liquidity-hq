@@ -81,9 +81,14 @@ test('J2. a failed close, edit and new trade each read the database error, keep 
   const en = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>;
   assert.ok(en.TRADE_JOURNAL_NETWORK_ERROR && en.TRADE_JOURNAL_NETWORK_ERROR.length > 5, 'the message key has no English text');
 });
+/* RE-ANCHORED 29 Dec (#3707, #1185, owner via PM: every trade, not the newest 200): the cap is now 10,000 and the trades are read in pages of 1000, newest first with the id as the tie-break, until a short page; the cap only guards the browser. The claim is as strict as before: the note is tied to the cap, the load and the note use the SAME constant, the key has the count. */
 test('J3. the stats note shows at the cap only: JOURNAL_TRADES_LIMIT is the load limit AND the threshold, and the key has English text with the count', () => {
-  assert.ok(SRC.includes('const JOURNAL_TRADES_LIMIT = 200;'), 'the cap constant changed');
-  assert.ok(SRC.includes('.limit(JOURNAL_TRADES_LIMIT)'), 'the load no longer uses the constant (the note and the load would disagree)');
+  assert.ok(SRC.includes('const JOURNAL_TRADES_LIMIT = 10_000;'), 'the cap constant changed');
+  assert.ok(SRC.includes('const JOURNAL_READ_PAGE = 1000;'), 'the read page is not 1000 (the database answers at most 1000 rows a request)');
+  assert.ok(SRC.includes('for (let from = 0; from < JOURNAL_TRADES_LIMIT; from += JOURNAL_READ_PAGE)'), 'the load no longer walks up to the constant (the note and the load would disagree)');
+  assert.ok(SRC.includes('.range(from, Math.min(from + JOURNAL_READ_PAGE, JOURNAL_TRADES_LIMIT) - 1)'), 'a page is not bounded by the cap');
+  assert.ok(SRC.includes(".order('created_at', { ascending: false }).order('id', { ascending: false })"), 'newest first with the id as the tie-break is missing: a page boundary could repeat or skip a trade with the same time');
+  assert.ok(SRC.includes('if ((page.data ?? []).length < JOURNAL_READ_PAGE) break;'), 'the loop does not stop on a short page');
   assert.ok(SRC.includes('trades.length >= JOURNAL_TRADES_LIMIT && ('), 'the note is not tied to reaching the cap');
   assert.ok(SRC.includes('data-testid="journal-stats-capped"'), 'the note lost its test id');
   const en = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>;

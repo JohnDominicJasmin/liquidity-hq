@@ -153,24 +153,78 @@ export interface FeedOutcome {
  * 200: that is the TruthSocial case, where the server answered 200 with an
  * HTML app shell containing no <item> elements at all.
  */
-export async function fetchAllFeeds(): Promise<{ items: RSSItem[]; outcomes: FeedOutcome[] }> {
+/* A FEED THAT ANSWERS 429 IS READ MORE SLOWLY (row 256). Every feed is read on every ingest run, once a minute; a feed that answers "too many
+ * requests" was asked again the next minute, for weeks. Now a 429 puts that feed on a cool-down, in this process: 5 minutes, doubling on each
+ * further 429 up to 60 minutes, or its Retry-After when that is longer (honoured up to 24 h, never longer; an unreadable value counts as none). The first good read (200 with items) clears it. While a feed cools down it is not asked and reports no outcome, so its
+ * health row counts one failure per real attempt; the failed attempt's own text says when the next read is due. Only 429 does this: a 403, a
+ * 5xx or a timeout keeps the minute-by-minute retry. A restart forgets the cool-downs and reads each feed once more. Applies to every feed. */
+export const FEED_COOLDOWN_BASE_MS = 5 * 60_000;
+export const FEED_COOLDOWN_MAX_MS = 60 * 60_000;
+export const RETRY_AFTER_MAX_MS = 24 * 3_600_000;
+interface FeedCooldown { until: number; strikes: number }
+const feedCooldowns: Map<string, FeedCooldown> = ((globalThis as { __lhqFeedCooldowns?: Map<string, FeedCooldown> }).__lhqFeedCooldowns ??= new Map());
+
+/** A Retry-After header as a wait in milliseconds: delta-seconds or an HTTP date, capped at 24 h; null when absent, unreadable, or not in the future. */
+export function retryAfterMs(header: string | null | undefined, nowMs: number): number | null {
+  const v = (header ?? '').trim();
+  if (!v) return null;
+  let ms: number;
+  if (/^\d+$/.test(v)) ms = Number(v) * 1000;
+  else {
+    const at = Date.parse(v);
+    if (!Number.isFinite(at)) return null;
+    ms = at - nowMs;
+  }
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return Math.min(ms, RETRY_AFTER_MAX_MS);
+}
+
+/** How long a feed waits after its Nth 429 in a row: the longer of its Retry-After (when given) and 5 min doubling to at most 60 min, so a short
+ *  Retry-After sent on every read cannot bring back the minute-by-minute asking. */
+export function cooldownMs(strikes: number, retryAfter: number | null): number {
+  const doubling = Math.min(FEED_COOLDOWN_BASE_MS * 2 ** Math.max(0, strikes - 1), FEED_COOLDOWN_MAX_MS);
+  return retryAfter != null ? Math.max(retryAfter, doubling) : doubling;
+}
+
+/** "40 min", "3 h": the wait as the health text shows it. */
+export function fmtWait(ms: number): string {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  return min < 120 ? `${min} min` : `${Math.round(min / 60)} h`;
+}
+
+/** Test seam: forget every cool-down. */
+export function clearFeedCooldowns(): void {
+  feedCooldowns.clear();
+}
+
+export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items: RSSItem[]; outcomes: FeedOutcome[] }> {
   const all: RSSItem[] = [];
   const outcomes: FeedOutcome[] = [];
 
   await Promise.allSettled(
     FEEDS.map(async ({ url, source, cat }) => {
+      const cool = feedCooldowns.get(url);
+      if (cool && nowMs < cool.until) return;   // cooling down after a 429: not asked, no outcome this run
       try {
         const res = await fetch(url, {
           headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LiquidityHQ/1.0; +https://liquidity-hq.com)' },
           signal: AbortSignal.timeout(6000),
           next: { revalidate: 0 },
         });
+        if (res.status === 429) {
+          const strikes = (cool?.strikes ?? 0) + 1;
+          const wait = cooldownMs(strikes, retryAfterMs(res.headers.get('retry-after'), nowMs));
+          feedCooldowns.set(url, { until: nowMs + wait, strikes });
+          outcomes.push({ source, ok: false, detail: `HTTP 429, next read in ${fmtWait(wait)}`, items: 0 });
+          return;
+        }
         if (!res.ok) {
           outcomes.push({ source, ok: false, detail: `HTTP ${res.status}`, items: 0 });
           return;
         }
         const xml = await res.text();
         const parsed = parseRSS(xml, source, cat as RSSItem['cat']);
+        if (parsed.length > 0) feedCooldowns.delete(url);   // a good read clears the cool-down
         all.push(...parsed);
         outcomes.push(
           parsed.length > 0

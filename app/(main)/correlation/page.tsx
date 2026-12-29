@@ -1,15 +1,9 @@
 'use client';
-import CorrelationTerminal from '@/components/CorrelationTerminal';
+import CorrelationCoinView from '@/components/CorrelationCoinView';
 
-/* Terminal is the only design now (#1111, Pattern A). This route used to
- * branch on useDesignMode() and return one of two full JSX trees - the
- * current-design one lived here, inline, ~400 lines of it (correlation
- * matrix, ranked pairs, alt-season signal, its own fetchCloses()).
- * CorrelationTerminal renders with no props and has its own independent
- * copy of every one of those (confirmed - both files' fetchCloses were
- * already migrated to the shared retry helper together, #1100), so this
- * route is now just the wrapper. Real users have only ever seen
- * CorrelationTerminal here since terminal became default (#748). */
+/* THE CORRELATION PAGE IS THE COIN VIEW (owner-approved picture, 28 Dec 2026): pick one coin and a range, see every other coin by how closely it moved,
+ * with the grid of every pair and the closest pairs beside it. The matrix-first page it replaces (components/CorrelationTerminal.tsx) is no longer
+ * routed; its price-reading rules moved to lib/useCorrelationReturns.ts. */
 export default function CorrelationHeatmap() {
-  return <CorrelationTerminal />;
+  return <CorrelationCoinView />;
 }
