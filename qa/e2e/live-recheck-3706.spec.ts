@@ -101,7 +101,14 @@ for (const w of [390, 1280]) for (const tf of ['15m', '1h', '4h']) test(`M5 S/R 
     let first = -1; let last = await read(); for (let i = 0; i < 40 && first < 0; i++) { await page.waitForTimeout(250); last = await read(); if (last.xs.length > 0) first = Date.now() - t0; } await page.waitForTimeout(6000); last = await read();
     const near = last.width ? last.xs.filter((x) => (x - last.left) / last.width > 0.66).length : 0;
     say(`M5 ${tf} ${w}: first marks after ${first} ms, ${last.xs.length} marks drawn, ${near} in the newest third of the chart`); await test.info().attach(`live3706-m5-${tf}-${w}`, { body: await page.screenshot(), contentType: 'image/png' });
-    expect(last.xs.length, 'no S/R flip marks drawn').toBeGreaterThan(0);
+    if (last.xs.length === 0) {
+      /* no mark is expected when the strategy's LAST signal is older than the chart's window (4h shows about two weeks): the header's "Wait, last Sell Oct 27" says where it is */
+      const body = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')); const m = /last (Buy|Sell) ([A-Z][a-z]{2}) (\d{1,2})/.exec(body);
+      const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; let ageDays = -1;
+      if (m && MON.includes(m[2])) { const now = new Date(); let d = new Date(Date.UTC(now.getUTCFullYear(), MON.indexOf(m[2]), Number(m[3]))); if (d.getTime() > now.getTime() + 86_400_000) d = new Date(Date.UTC(now.getUTCFullYear() - 1, MON.indexOf(m[2]), Number(m[3]))); ageDays = Math.round((now.getTime() - d.getTime()) / 86_400_000); }
+      say(`M5 ${tf} ${w}: no mark in view; the header's last signal is ${m ? m[0] : 'not found'} (${ageDays} days ago)`);
+      expect(ageDays, 'no marks drawn, and the last signal is not older than the chart window').toBeGreaterThan(20);
+    } else expect(last.xs.length, 'no S/R flip marks drawn').toBeGreaterThan(0);
   } finally { await ctx.close().catch(() => undefined); }
 });
 
