@@ -56,7 +56,9 @@ test('P5. every locale keeps the same number and the Quick / Deep words', () => 
   for (const [loc, v] of Object.entries(L)) {
     const digits = (s: string) => (s.match(/\d+/g) ?? []).join(',');
     assert.equal(digits(v.strategiesAll), digits(L.en.strategiesAll), `${loc}: a different number in the strategies line: ${v.strategiesAll}`);
-    assert.ok(/Quick/.test(v.aiSettings) && /Deep/.test(v.aiSettings), `${loc}: the AI line lost Quick / Deep: ${v.aiSettings}`);
+    /* RE-ANCHORED for #3726 (PM, 29 Dec): ko, zh and ru name Quick and Deep as the app does (ko 빠른 / 심층, zh 快速 / 深度, ru быстрый / глубокий); English keeps the Latin words */
+    const words: Record<string, [RegExp, RegExp]> = { ko: [/Quick|빠른/, /Deep|심층/], zh: [/Quick|快速/, /Deep|深度/], ru: [/Quick|быстр/i, /Deep|глубок/i] }; const [wq, wd] = words[loc] ?? [/Quick/, /Deep/];
+    assert.ok(wq.test(v.aiSettings) && wd.test(v.aiSettings), `${loc}: the AI line lost Quick / Deep: ${v.aiSettings}`);
   }
   const held = readdirSync(new URL('supabase/migrations/', root)).find((f) => /^20261121d_labels_pro_plan_copy\.sql$/.test(f));
   if (held) { const sql = read(`supabase/migrations/${held}`); assert.ok(/NOT YET APPLIED TO ANY DATABASE/.test(sql), 'the migration header must say it is held'); for (const k of Object.values(KEYS)) assert.ok(sql.includes(k), `${k} is missing from the held migration`); }
