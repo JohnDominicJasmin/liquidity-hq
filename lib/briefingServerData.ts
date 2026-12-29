@@ -14,7 +14,7 @@ import { GET as jpyGET } from '@/app/api/forex/jpy/route';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { getRecentNews } from '@/lib/newsRecent';
-import { GEO_KEYWORDS, hasAnyKeyword } from '@/lib/classify';
+import { pickGeoEvents } from '@/lib/geoEvents';
 import type { BriefingServerData } from '@/lib/briefingContext';
 
 export const BRIEFING_READ_DEADLINE_MS = 3_000;
@@ -98,22 +98,11 @@ async function readEcon(): Promise<BriefingServerData['econ']> {
   return { events, writtenAt };
 }
 
-/** War and politics stories of the last 12 hours, newest first, the same rule as the page's geoEvents (components/NewsProvider.tsx): a GEO_KEYWORDS match, one per first 50 characters. */
+/** War and politics stories, picked by lib/geoEvents.ts pickGeoEvents: the same rule the page's news list (components/NewsProvider.tsx geoEvents) uses. */
 async function readNews(): Promise<BriefingServerData['news']> {
   const list = await getRecentNews();
-  const now = Date.now(), seen = new Set<string>();
-  const items: NonNullable<BriefingServerData['news']>['items'] = [];
-  for (const row of [...list.rows].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))) {
-    if (items.length >= 8) break;
-    const at = Date.parse(row.published_at);
-    if (!Number.isFinite(at) || now - at > 12 * 3600_000) continue;
-    const g = GEO_KEYWORDS.find((group) => hasAnyKeyword(row.headline.toLowerCase(), group.kw));
-    if (!g) continue;
-    const key = row.headline.slice(0, 50);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    items.push({ tag: g.tag, headline: row.headline.slice(0, 240), source: String(row.source ?? '').slice(0, 60), at });
-  }
+  const items = pickGeoEvents(list.rows, Math.floor(Date.now() / 1000), 8)
+    .map(g => ({ tag: g.tag, headline: g.headline.slice(0, 240), source: String(g.source ?? '').slice(0, 60), at: g.ts * 1000 }));
   return { items, stale: list.stale };
 }
 
