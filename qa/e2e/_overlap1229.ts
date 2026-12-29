@@ -31,3 +31,24 @@ export const textOverlaps = (page: Page, scopeSelector = 'body'): Promise<TextOv
   }
   const seen = new Set<string>(); return out.filter((o) => { const k = `${o.a}|${o.b}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 40);
 }, scopeSelector);
+
+/* PM, 29 Dec: text that is not under other TEXT but under another BOX: cut by a header strip, lying on a box's border. Not covered by textOverlaps (text against text only).
+ * Each drawn text line is brought to the middle of the screen and six points of its rectangle (three along the top edge + 3 px, three along the bottom edge - 3 px) are asked "which element is drawn here?":
+ * if it is neither the text's own element, nor inside it, nor around it, the line is cut by (top) or lies on (bottom) another box. Fixed bars are not skipped: a text meant to sit under a bar would not be in the middle of the screen. */
+export interface TextOnBox { t: string; edge: 'top' | 'bottom'; by: string; x: number; y: number }
+export const textUnderBoxes = (page: Page, scopeSelector = 'body'): Promise<TextOnBox[]> => page.evaluate((scopeSel) => {
+  const scope = document.querySelector(scopeSel) ?? document.body; const out: TextOnBox[] = []; const seen = new Set<string>();
+  const nodes: Array<{ n: Text; el: Element }> = []; const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) { const el = n.parentElement; if (!el || !(n.data ?? '').trim() || el.closest('script, style, noscript, svg, canvas, select, option, [class*="sr-only"]')) continue; const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue; nodes.push({ n, el }); }
+  const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? '.' + e.className.split(/\s+/)[0] : ''}`;
+  for (const { n, el } of nodes) {
+    const range = document.createRange(); range.selectNodeContents(n); const rs = Array.from(range.getClientRects()).filter((r) => r.width >= 6 && r.height >= 6); if (!rs.length) continue;
+    const r0 = rs[0]; window.scrollTo(0, Math.max(0, r0.top + scrollY - innerHeight / 2)); const r = range.getClientRects()[0]; if (!r || r.top < 0 || r.bottom > innerHeight || r.width < 6) continue;
+    for (const edge of ['top', 'bottom'] as const) for (const f of [0.15, 0.5, 0.85]) {
+      const x = r.left + r.width * f, y = edge === 'top' ? r.top + 3 : r.bottom - 3; const h = document.elementFromPoint(x, y); if (!h || h === el || el.contains(h) || h.contains(el) || h === document.documentElement || h === document.body) continue;
+      /* an element that is only the text's own row (the same parent line box) is not another box: it is the same row */
+      const k = `${(n.data ?? '').trim().slice(0, 30)}|${edge}`; if (seen.has(k)) continue; seen.add(k); out.push({ t: (n.data ?? '').trim().slice(0, 40), edge, by: name(h), x: Math.round(x), y: Math.round(y + scrollY) });
+    }
+  }
+  window.scrollTo(0, 0); return out.slice(0, 60);
+}, scopeSelector);
