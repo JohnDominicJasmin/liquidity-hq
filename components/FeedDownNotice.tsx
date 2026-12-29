@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 export default function FeedDownNotice({ alsoEmpty = true }: { alsoEmpty?: boolean }) {
   const { t } = useLabels();
   const { store } = useMarket();
-  /* OFFLINE IS OfflineNotice's TO SAY (PM, item O): this line speaks only while the browser is online, so it names the exchanges, not his connection. */
+  /* OFFLINE IS OfflineNotice's TO SAY (PM, item O): this line speaks only while the browser is online, so it names the exchanges, not the reader's connection. */
   const [online, setOnline] = useState(true);
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine !== false);

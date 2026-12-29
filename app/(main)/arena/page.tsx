@@ -323,7 +323,7 @@ const FREE_FALLBACK_TF = LIMIT_FREE_FALLBACK_TF as ChartTf;
 /* The AI read, the EMA signal and Draw Structure cover up to the 1D chart (#1263). On a weekly or
    monthly chart their buttons are disabled with this tooltip rather than silently doing nothing. */
 // The tooltip text is the ARENA_ANALYSIS_CEILING_TITLE label (t() in the component, so it can be translated).
-/* A READ CUT BEFORE IT ARRIVED BLAMES HIS CONNECTION ONLY WHEN THE BROWSER SAYS IT IS OFFLINE (PM, item O): otherwise the cut can be ours (a restart, a
+/* A READ CUT BEFORE IT ARRIVED BLAMES THE READER'S CONNECTION ONLY WHEN THE BROWSER SAYS IT IS OFFLINE (PM, item O): otherwise the cut can be ours (a restart, a
    proxy), so the line says the connection was cut and to try again, and nothing about whether the read was counted, which this page cannot know. */
 const droppedReadKey = (): LabelKey => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'ARENA_READ_DROPPED' : 'ARENA_READ_CUT_OFF');
 
