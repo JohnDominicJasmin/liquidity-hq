@@ -191,7 +191,7 @@ async function run(req: Request): Promise<NextResponse> {
       const figures = [event.estimate ? tgText('TG_MACRO_ESTIMATE', labels, { value: telegramText(event.estimate) }) : '', event.previous ? tgText('TG_MACRO_PREV', labels, { value: telegramText(event.previous) }) : ''].filter(Boolean);
       if (figures.length) msg += figures.join('  |  ') + '\n';
       /* ONLY WHAT OUR CALENDAR MARKS HIGH SAYS SO (PM, item L 3): PPI, PCE, GDP, retail sales and Fed speakers are medium there, and every reminder ended "High-impact release". */
-      if (event.impact === 'high') msg += `\n${tgText('TG_MACRO_HIGH_IMPACT', labels)}`;
+      if (event.impact) msg += `\n${tgText('TG_MACRO_HIGH_IMPACT', labels)}`;
       return msg;
     };
 

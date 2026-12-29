@@ -4380,7 +4380,7 @@
   "AI_CAP_FREE_DAILY": "You've reached today's free AI limit. Upgrade to Pro for more, or try again tomorrow.",
   "AI_CAP_FREE_DAILY2": "You've reached today's free AI limit. It resets at {time}. Pro has more.",
   "AI_CAP_FUSE": "AI is paused for free accounts today. Please try again tomorrow, or upgrade to Pro.",
-  "AI_CAP_FUSE2": "AI is paused for free accounts until {time}. Pro keeps working.",
+  "AI_CAP_FUSE2": "AI is paused for free accounts. Pro keeps working.",
   "CHART_SETUP_PRIME_LABEL": "Prime Setup",
   "CHART_SETUP_FORMING_LABEL": "Setup Forming",
   "CHART_SETUP_PRIME_DETAIL_SUPPORT": "Support ({touches}T) + Short Squeeze · Score {score}/100",
