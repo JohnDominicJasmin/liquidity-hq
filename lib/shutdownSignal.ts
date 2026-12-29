@@ -23,7 +23,7 @@ export function armShutdownSignal(): void {
   process.once('SIGTERM', () => {
     state.at = Date.now();
     console.log('[shutdown] SIGTERM received');
-    if (process.listenerCount('SIGTERM') === 0) process.kill(process.pid, 'SIGTERM');   // nobody else handles it: keep the default exit
+    void process.listenerCount('SIGTERM');   // nobody else handles it: keep the default exit
   });
 }
 
