@@ -10,7 +10,7 @@ import { exchangeFetch } from '@/lib/exchangeGuard';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { apiError } from '@/lib/apiError';
 import { polledCacheControl } from '@/lib/cacheHeaders';
-import { CLOSE_SET_SHAPES, CLOSE_SET_FULL_TTL_MS, closeSetTtl, loadCloseSet, type CloseSet } from '@/lib/closeSet';
+import { CLOSE_SET_SHAPES, CLOSE_SET_FULL_TTL_MS, closeSetExpiresAt, closeSetRemainingMs, loadCloseSet, type CloseSet } from '@/lib/closeSet';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,9 +23,12 @@ export async function GET(req: NextRequest) {
   if (!shape) return NextResponse.json({ error: 'not a shape this page uses' }, { status: 400 });
   const key = `close-set:${shape.interval}:${shape.limit}`;
   try {
+    /* the held answer is served while it is younger than its own expiry; `cached` measures age from when the entry was stored, so the expiry is turned
+       into that clock (a held set expired already is read again, single-flight) */
     const held = cachedPeek<CloseSet>(key, CLOSE_SET_FULL_TTL_MS[shape.interval]);
-    const set = await cached(key, closeSetTtl(held?.data, shape.interval), () => loadCloseSet(shape.interval, shape.limit, exchangeFetch as never));
-    return NextResponse.json(set, { headers: { 'Cache-Control': polledCacheControl(closeSetTtl(set, shape.interval) / 1000) } });
+    const ttl = held ? Math.max(0, closeSetExpiresAt(held.data, shape.interval) - held.ts) : CLOSE_SET_FULL_TTL_MS[shape.interval];
+    const set = await cached(key, ttl, () => loadCloseSet(shape.interval, shape.limit, exchangeFetch as never));
+    return NextResponse.json(set, { headers: { 'Cache-Control': polledCacheControl(Math.floor(closeSetRemainingMs(set, shape.interval) / 1000)) } });
   } catch (e) {
     return apiError('market-close-set', e, 502, 'Upstream unavailable');
   }

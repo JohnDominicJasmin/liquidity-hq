@@ -71,7 +71,8 @@ async function fetchCandles(id: CoinId, interval: string, limit: number): Promis
   if (bbSym) {
     const d = await fetchBybitKlinesRetry(bbSym, interval === '1h' ? '60' : '240', limit, { attemptTimeoutMs: FETCH_DEADLINE_MS });
     if (d === null) return [];
-    return ((d.result?.list ?? []) as string[][]).map(k => ({ t: Number(k[0]), c: parseFloat(k[4]) }));   // Bybit: [start, open, high, low, close, ...], newest first
+    /* Bybit sends newest first: sorted by time, so a range cut from the end of the set (24h from 169) takes the NEWEST candles (PM 2026-12-29) */
+    return ((d.result?.list ?? []) as string[][]).map(k => ({ t: Number(k[0]), c: parseFloat(k[4]) })).sort((a, b) => a.t - b.t);   // Bybit: [start, open, high, low, close, ...]
   }
   return [];
 }
@@ -134,7 +135,12 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
       return out;
     };
     if (!again.current) {
-      if (held) { setAll(show(held.rows)); setDone(new Set(COINS)); setReadAt(held.at); }   // read before in this visit: on screen at once, read again behind it
+      /* read before in this visit: on screen at once and read again behind it, but only the coins still current (no more than one candle behind the newest
+         closed candle, the rule `rets` applies). A held set with no current coin (30d opened two hours ago) is as good as none: the reading line shows. */
+      const shown = held ? show(held.rows) : {};
+      const dueNow = Math.floor(serverNow() / ms) * ms - ms;
+      const current = Object.values(shown).some(x => x && x.ts.length && x.ts[x.ts.length - 1] >= dueNow - ms);
+      if (held && current) { setAll(shown); setDone(new Set(COINS)); setReadAt(held.at); }
       else { setDone(new Set()); setAll({}); }
     }
     again.current = false;
