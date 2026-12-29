@@ -27,7 +27,7 @@ import { putBack } from '@/lib/undoRestore';
 import { withAlpha } from '@/lib/color';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal } from '@/lib/priceAction';
-import { needsLiveSearch } from '@/lib/searchTriggers';
+import { needsLiveSearch, type QuestionOrigin } from '@/lib/searchTriggers';
 import { describeSelection, selectionForPlan } from '@/lib/strategyRegistry';
 import { describeIndicatorSettings } from '@/lib/indicatorSettingsText';
 import { currentArenaChatState } from '@/lib/arenaChatState';
@@ -197,7 +197,8 @@ function buildChatContext(
 /* AN OPEN REQUEST THAT ARRIVES BEFORE THE PANEL LISTENS IS HELD, NOT LOST (QA's Arena run, PM 2026-12-15: "Ask AI" clicked while the chat was still mounting left the box empty). This listener is
    installed when the module loads, which is before the component's own (it registers in an effect), so it sees every `grok-chat` event first: it keeps the latest one, the component's handler clears it
    when it takes the event itself, and a panel that starts listening later takes what is still waiting (if it is under ten seconds old). */
-type ChatOpenDetail = { coin?: string; prompt?: string; selection?: readonly string[]; prefillOnly?: boolean };
+/* `origin` (item V): 'news' for a question about a news story (it may search when it names news); anything else the app writes never starts a live search by itself. */
+type ChatOpenDetail = { coin?: string; prompt?: string; selection?: readonly string[]; prefillOnly?: boolean; origin?: 'news' };
 let waitingOpen: { detail: ChatOpenDetail; at: number } | null = null;
 if (typeof window !== 'undefined') {
   window.addEventListener('grok-chat', e => { waitingOpen = { detail: ((e as CustomEvent<ChatOpenDetail>).detail ?? {}) as ChatOpenDetail, at: Date.now() }; });
@@ -496,9 +497,12 @@ export default function GrokChat() {
 
   /* ── Send message ── */
   /* 142ar: a question that was not answered is not the customer's to retype. It goes back into the box and out of the thread, and Try again sends it as it was. */
-  const [failedAsk, setFailedAsk] = useState<{ text: string; coin?: CoinId; display?: string } | null>(null);
+  const [failedAsk, setFailedAsk] = useState<{ text: string; coin?: CoinId; display?: string; origin?: QuestionOrigin } | null>(null);
+  /* THE QUESTION WE FILLED IN (item V): sent as it is, it is ours and keeps its origin; once the reader changes it, it is theirs ('typed'). */
+  const prefillRef = useRef<{ text: string; origin: QuestionOrigin } | null>(null);
+  const [pendingOrigin, setPendingOrigin] = useState<QuestionOrigin>('typed');
 
-  const sendMsg = useCallback(async (text: string, coinOverride?: CoinId, display?: string) => {
+  const sendMsg = useCallback(async (text: string, coinOverride?: CoinId, display?: string, origin: QuestionOrigin = 'typed') => {
     /* ── Auth gate: show login modal if not signed in ── */
     // #1342: wait for auth to resolve before deciding. Branching on `!user`
     // alone bounced a signed-in user to the login modal if a send (or the
@@ -513,6 +517,7 @@ export default function GrokChat() {
 
     // Price what is actually being sent, before anything can clear the box.
     setPendingText(text);
+    setPendingOrigin(origin);
 
     const activeCoin = coinOverride ?? coin;
     const ts = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
@@ -530,7 +535,7 @@ export default function GrokChat() {
       setMsgs(prev => prev.filter(m => m !== userMsg));
       // A prompt the app wrote for them (display) is not typed text: only Try again brings it back.
       if (!display) setInput(typed => typed || text);
-      if (canRetry) setFailedAsk({ text, coin: coinOverride, display });
+      if (canRetry) setFailedAsk({ text, coin: coinOverride, display, origin });
     };
 
     /* Get auth token for server-side proxy */
@@ -540,8 +545,10 @@ export default function GrokChat() {
 
     try {
       // Auto-detect live search first - needed before context decision
-      const autoSearch = !liveActive && needsLiveSearch(text);
-      const useSearch  = liveActive || autoSearch;
+      /* A SEARCH WE CHOSE NEVER COSTS THE ANSWER (PM, item V): with the day's live searches used up, a question with a trigger word goes as a normal chat
+         message; Live chosen by the reader's own hand is unchanged. */
+      const autoSearch = !liveActive && !searchExhausted && needsLiveSearch(text, origin);
+      let useSearch    = liveActive || autoSearch;
 
       /* #1631 E: the browser sends DATA (the context below) and the conversation; /api/grok-chat writes the system prompt
          (lib/chatPrompt.ts). An educational question with no search gets the short prompt (minimal), as before. #985 gap 2: the
@@ -551,21 +558,30 @@ export default function GrokChat() {
       const apiMsgs = history.slice(-8).map(m => ({ role: m.role, content: m.content }));
 
       // Live search → mode:'search' (web + X, the search pool); otherwise mode:'chat' (no tools, the chat pool). Same answer shape.
-      const res = await fetch('/api/grok-chat', {
+      const ask = (search: boolean) => fetch('/api/grok-chat', {
         method:  'POST',
         headers: reqHeaders,
         // Never waits for ever (OWNER-RULES 21): live search is allowed just over the server's own 180 s abort, a plain answer less.
-        signal:  deadlineSignal(useSearch ? 200_000 : 90_000),
+        signal:  deadlineSignal(search ? 200_000 : 90_000),
         body:    JSON.stringify({
-          mode:       useSearch ? 'search' : 'chat',
+          mode:       search ? 'search' : 'chat',
           context,
-          minimal:    isEducational(text) && !useSearch,
+          minimal:    isEducational(text) && !search,
           locale,
           messages:   apiMsgs,
           max_tokens: 600,
         }),
       });
-      const j = await res.json().catch(() => ({}));
+      let res = await ask(useSearch);
+      let j = await res.json().catch(() => ({}));
+      /* The server says the day's live searches are used up (counts not loaded yet, another tab) for a search WE chose: the same question goes once more as a
+         normal chat message. Only the daily search cap ('user'): a monthly cap or any other refusal is answered as it is, with no second try. */
+      if (!res.ok && j?.code === 'RATE_LIMIT' && autoSearch && res.headers.get('x-ai-reason') === 'user') {
+        if (j.usage && usage) setUsage({ ...usage, ...j.usage });
+        useSearch = false;
+        res = await ask(false);
+        j = await res.json().catch(() => ({}));
+      }
       if (!res.ok) {
         if (j?.code === 'AUTH_REQUIRED') { putBack(true); setShowLoginModal(true); setLoading(false); return; }
         if (j?.code === 'RATE_LIMIT') {
@@ -610,7 +626,7 @@ export default function GrokChat() {
       setLoading(false);
       setPendingText(null);
     }
-  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
+  }, [msgs, coin, liveActive, searchExhausted, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
 
   /* ── Open-with-prompt event from Arena ── */
   /* THE LISTENER IS ADDED ONCE (owner 2026-12-21, Arena lag): `sendMsg` is rebuilt whenever the market store changes (it lists `store` among its dependencies), and this effect used to depend on it, so the
@@ -620,7 +636,7 @@ export default function GrokChat() {
   useEffect(() => {
     const handler = (e: Event) => {
       waitingOpen = null;   // taken: nothing is left waiting
-      const ev = e as CustomEvent<{ coin?: string; prompt?: string; selection?: readonly string[]; prefillOnly?: boolean }>;
+      const ev = e as CustomEvent<ChatOpenDetail>;
       /* QA's review of #1665: the opener's coin is checked like the page coin. The server now refuses a coin it does not track (400), so a
          future opener sending 'bitcoin' or 'BTCUSDT' would have shown that error in the chat; such a coin is ignored and the chat keeps its
          own (the page's, or the one already open). */
@@ -648,6 +664,7 @@ export default function GrokChat() {
            is spent until the trader presses Send. A click used to send it at once and spend a use. Named for Arena's button; PM applied the
            same rule to the News page and EMA Signal. Every opener in the app sets it now; an opener without it still sends. Same sizing as typing. */
         setInput(prompt);
+        prefillRef.current = { text: prompt.trim(), origin: ev.detail.origin === 'news' ? 'news' : 'own' };
         setTimeout(() => {
           const el = inputRef.current;
           if (!el) return;
@@ -658,7 +675,7 @@ export default function GrokChat() {
         }, 200);
         return;
       }
-      setTimeout(() => sendMsgRef.current(prompt, evCoin), 200);
+      setTimeout(() => sendMsgRef.current(prompt, evCoin, undefined, ev.detail.origin === 'news' ? 'news' : 'own'), 200);
     };
     window.addEventListener('grok-chat', handler);
     /* An open request that came in before this listener existed (see waitingOpen above) is taken now. */
@@ -718,7 +735,12 @@ export default function GrokChat() {
   }
 
   /* ── Misc ── */
-  const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
+  const handleSend   = () => {
+    if (!input.trim() || loading) return;
+    const filled = prefillRef.current;
+    prefillRef.current = null;
+    sendMsg(input.trim(), undefined, undefined, filled && filled.text === input.trim() ? filled.origin : 'typed');
+  };
   const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); setFailedAsk(null); undo.start(() => {}, () => setMsgs(before), 'chat'); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
@@ -774,7 +796,8 @@ export default function GrokChat() {
   /* `pendingText` wins while a send is in flight - it is the string the route
      will bill. Falls back to the box, which is correct for typed messages. */
   const pricedText      = pendingText ?? input;
-  const willSearch      = liveActive || needsLiveSearch(pricedText);
+  const inputOrigin: QuestionOrigin = prefillRef.current && prefillRef.current.text === input.trim() ? prefillRef.current.origin : 'typed';
+  const willSearch      = liveActive || (!searchExhausted && needsLiveSearch(pricedText, pendingText != null ? pendingOrigin : inputOrigin));
   const activeRemaining = willSearch ? searchRemaining : chatRemaining;
   /* The quota line in the visitor's language. No plural noun: Russian and Arabic need the count first ("Осталось сообщений: 3"), so each language has one form for any n, and 0 and 1 have their own lines (the same cases `quotaLabel` makes). */
   const quotaText = (n: number, search: boolean): string => {
@@ -1097,7 +1120,7 @@ export default function GrokChat() {
               <div style={{ padding: '6px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,154,146,0.06)', lineHeight: 1.6 }}>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
                 {failedAsk && !loading && (
-                  <button type="button" data-testid="chat-try-again" onClick={() => { const f = failedAsk; setInput(''); void sendMsg(f.text, f.coin, f.display); }}
+                  <button type="button" data-testid="chat-try-again" onClick={() => { const f = failedAsk; setInput(''); void sendMsg(f.text, f.coin, f.display, f.origin); }}
                     /* A 44 px HIT AREA (QA page 2): the padding is cancelled by the margin, so the bar looks and measures as before. */
                     style={{ background: 'none', border: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44, minWidth: 44, padding: '0 8px', margin: '-10px -8px', fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
                     {t('COMMON_TRY_AGAIN')}
@@ -1218,7 +1241,7 @@ export default function GrokChat() {
                         <button
                           key={qi}
                           className="gchat-followup-chip"
-                          onClick={() => sendMsg(q)}
+                          onClick={() => sendMsg(q, undefined, undefined, 'followup')}
                         >
                           {q}
                         </button>
@@ -1250,7 +1273,7 @@ export default function GrokChat() {
                   <button
                     key={q}
                     className="gchat-quick"
-                    onClick={() => !loading && sendMsg(q, undefined, t(QUICK_KEYS[qi]))}
+                    onClick={() => !loading && sendMsg(q, undefined, t(QUICK_KEYS[qi]), 'own')}
                     disabled={loading}
                   >
                     {t(QUICK_KEYS[qi])}
