@@ -158,7 +158,7 @@ export interface FeedOutcome {
  * further 429 up to 60 minutes, or its Retry-After when that is longer (honoured up to 24 h, never longer; an unreadable value counts as none). The first good read (200 with items) clears it. While a feed cools down it is not asked and reports no outcome, so its
  * health row counts one failure per real attempt; the failed attempt's own text says when the next read is due. Only 429 does this: a 403, a
  * 5xx or a timeout keeps the minute-by-minute retry. A restart forgets the cool-downs and reads each feed once more. Applies to every feed. */
-export const FEED_COOLDOWN_BASE_MS = 5 * 60_000;
+export const FEED_COOLDOWN_BASE_MS = 1 * 60_000;
 export const FEED_COOLDOWN_MAX_MS = 60 * 60_000;
 export const RETRY_AFTER_MAX_MS = 24 * 3_600_000;
 interface FeedCooldown { until: number; strikes: number }
