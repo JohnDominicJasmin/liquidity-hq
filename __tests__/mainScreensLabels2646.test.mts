@@ -158,7 +158,8 @@ test('L6d. migration is the newest stored row of its 28 keys', () => {
   const dir = new URL('../supabase/migrations/', import.meta.url); const later: string[] = [];
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql') && n > MIG)) {
     const sql = readFileSync(new URL(f, dir), 'utf8'); const d = sql.search(/insert into lhq_dev_labels/i); const prod = d > 0 ? sql.slice(0, d) : sql;
-    for (const m of prod.matchAll(rowRe)) if (ALL.includes(m[1])) later.push(`${m[1]}/${m[2]} in ${f}`);
+    /* RE-ANCHORED for #3726 (PM, 29 Dec): 20261229c is now the newest stored row of SETUP_CL_ARENA (the Arena named as the app names it in ko, zh and ru) */
+    for (const m of prod.matchAll(rowRe)) if (ALL.includes(m[1]) && !(m[1] === 'SETUP_CL_ARENA' && f === '20261229c_labels_arena_quick_deep_names.sql')) later.push(`${m[1]}/${m[2]} in ${f}`);
   }
   assert.deepEqual(later, [], `a later migration overwrites these rows: ${later.join(', ')}`);
 });
