@@ -2467,7 +2467,7 @@ function ArenaContent() {
                 entryZone: '-',  // #260: no levels; ARENA_CHAT_PROMPT_WITH_RESULT still names one - needs a DB row edit
                 reasoning: result.reasoning,
               })
-            : t('ARENA_CHAT_PROMPT_NO_RESULT2', { coin: selectedCoin.toUpperCase() }))
+            : t('ARENA_CHAT_PROMPT_NO_RESULT', { coin: selectedCoin.toUpperCase() }))
             /* the trader's indicators, in the reader's language too (row 255): the names are the chips' own, which every language shows as they are */
             + (describeSelection(selection)
                 ? ['', '', t('ARENA_CHAT_PROMPT_INDICATORS', { list: describeSelection(selection)! })].join('\n')
