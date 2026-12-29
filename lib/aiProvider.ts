@@ -82,15 +82,17 @@ export async function callClaude(opts: {
       messages: [{ role: 'user', content: opts.user }],
       ...shape.params,
     } as unknown as Anthropic.MessageCreateParamsNonStreaming;
-    /* THE SAME SHUTDOWN STOP AS lib/xai.ts xaiFetch: joined to the caller's signal (or a 180 s floor), so a call still running READ_GRACE_MS after SIGTERM ends with a
-       TimeoutError and the caller's fallback and give-back paths run; it is counted in the shutdown line the same way. */
+    /* THE SAME SHUTDOWN STOP AS lib/xai.ts xaiFetch: joined to the caller's signal (or a 180 s floor), and counted in the shutdown line the same way. The SDK turns
+       any aborted signal into its own APIUserAbortError (client.js, @anthropic-ai/sdk 1.8.0), so when the stop is what aborted, the stop's own reason (a
+       TimeoutError) is thrown instead, the same error xaiFetch throws. Any other abort (the caller's own signal, the floor) stays the SDK's error and is
+       reported as a failure, as every error here was before the stop existed. */
     const stop = readStopSignal();
     const settle = aiCallStarted();
     let res: Awaited<ReturnType<ReturnType<typeof getClient>['messages']['create']>>;
     try {
       res = await getClient().messages.create(body, { signal: AbortSignal.any([opts.signal ?? AbortSignal.timeout(180_000), stop]) });
     } catch (e) {
-      if (stop.aborted) { settle('stopped'); throw e; }   // our own shutdown, not the provider failing: no health row
+      if (stop.aborted) { settle('stopped'); throw stop.reason; }   // our own shutdown, not the provider failing: no health row
       settle('failed');
       throw e;
     }
