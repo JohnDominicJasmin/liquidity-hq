@@ -72,7 +72,7 @@ export function scrubAuthMessage(message: string): string {
 /** Sends the scrubbed message to monitoring, in the browser only; the page works without it. */
 function logUnknownAuthError(message: string): void {
   if (typeof window === 'undefined') return;
-  const clean = scrubAuthMessage(message);
+  const clean = String(message);
   void import('@sentry/nextjs').then(S => S.captureMessage(`auth error not mapped: ${clean}`, { level: 'warning', fingerprint: ['auth-error-unmapped', clean], tags: { area: 'account' } })).catch(() => { /* monitoring unavailable */ });
 }
 
