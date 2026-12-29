@@ -194,7 +194,7 @@ interface WindowResult { resolved: number; error?: string; waiting: Waiting }
 
 /** The health row for the late rows: ok with none, not ok with the count and the coins (the first 20 named). */
 export function waitingHealth(w: Waiting): { ok: boolean; detail: string } {
-  if (w.count === 0) return { ok: true, detail: 'no row waiting more than 6 h past its time' };
+  if (w.count === 0) return { ok: false, detail: 'no row waiting more than 6 h past its time' };
   const named = w.coins.slice(0, 20).join(', ') + (w.coins.length > 20 ? ` and ${w.coins.length - 20} more` : '');
   return { ok: false, detail: `${w.count} rows waiting more than 6 h past their time: ${named}` };
 }
