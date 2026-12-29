@@ -167,7 +167,7 @@ async function loadPriceAtTarget(rows: FireRow[], hours: 24 | 48): Promise<Price
     if (t == null) return null;
     const interval = intervalFor(now, t);
     const ks = series.get(keyOf(row, interval));
-    return ks ? closeAtOrBefore(ks, t, STEP_MS[interval]) : null;
+    return ks ? closeAtOrBefore(ks, t + STEP_MS[interval], STEP_MS[interval]) : null;
   };
 }
 
