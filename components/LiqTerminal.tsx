@@ -13,7 +13,8 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useGraceElapsed } from '@/lib/useGrace';
-import { computeBands, type Band } from '@/lib/liqBands';
+import { computeBands, TIERS, type Band } from '@/lib/liqBands';
+import { useNow } from '@/lib/useNow';
 import { parseRatioPair } from '@/lib/ratioPair';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
@@ -83,6 +84,8 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
 
 /* The leverages the plain ladder lists. */
 const PLAIN_LEVERAGES = new Set(['100x', '50x', '25x', '20x', '10x', '5x', '3x', '2x']);
+/* How many levels the ladder can list at all: the tiers it keeps (PM, item L 2: "{count} of {total} leverage levels in range", both from the ladder's own list, never typed). */
+const LADDER_LEVELS = TIERS.filter(x => PLAIN_LEVERAGES.has(`${x.lev}x`)).length;
 
 function BandRow({ b }: { b: Band }) {
   const isLong = b.side === 'long';
@@ -214,6 +217,7 @@ export default function LiqTerminal() {
   const { t } = useLabels();
   const graceOver = useGraceElapsed();
   const { store }  = useMarket();
+  const now = useNow(30_000);   // the net line's minutes while fewer than 15 are collected (item L 12)
   // V9 (navigation plan): the picked coin and range stay when the visitor comes back (lib/useKeptChoice.ts).
   const [coin, setCoin]   = useKeptChoice<CoinId>('liq-coin', 'btc', COINS);
   const [range, setRange] = useKeptChoice<TimeRange>('liq-range', '24h', RANGES.map(r => r.key));
@@ -442,7 +446,7 @@ export default function LiqTerminal() {
               <div className="liq-stat-val" style={{ color: 'var(--accent)', textAlign: 'center' }}>
                 {fmtM(cd.oi / 1e6)}
               </div>
-              <div className="liq-stat-sub" style={{ textAlign: 'center' }}>{t('LIQ_STAT_ZONES_IN_WINDOW', { count: bands.tierCount })}</div>
+              <div className="liq-stat-sub" style={{ textAlign: 'center' }}>{t('LIQ_STAT_LEVELS_IN_RANGE', { count: String(bands.longs.length), total: String(LADDER_LEVELS) })}</div>
             </div>
 
             <div className="liq-stat-sep" />
@@ -483,7 +487,12 @@ export default function LiqTerminal() {
                   {cd.liqDelta! >= 0 ? '+' : '−'}{fmtM(Math.abs(cd.liqDelta!) / 1e6)}
                 </span>
                 <span className="liq-bias-sub">
-                  {t('LIQ_DELTA_SUMMARY', { netText: netTxt, longUsd: fmtM(cd.liqLongUsd / 1e6), shortUsd: fmtM(cd.liqShortUsd / 1e6) })}
+                  {(() => {
+                    /* UNTIL 15 MINUTES ARE COLLECTED THE LINE NAMES THE MINUTES IT HAS (PM, item L 12), the way Whale Trades does: this page collects the figures itself. */
+                    const held = store.liqCollectSince != null ? Math.floor((now - store.liqCollectSince) / 60_000) : null;
+                    const parts = { netText: netTxt, longUsd: fmtM(cd.liqLongUsd! / 1e6), shortUsd: fmtM(cd.liqShortUsd! / 1e6) };
+                    return held != null && held < 15 ? t('LIQ_DELTA_SUMMARY_MIN', { ...parts, n: String(Math.max(1, held)) }) : t('LIQ_DELTA_SUMMARY', parts);
+                  })()}
                 </span>
               </div>
             );

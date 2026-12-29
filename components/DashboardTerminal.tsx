@@ -325,9 +325,12 @@ function TCascadeAlertBanner() {
 
   if (!alert) return null;
 
-  const usdStr = alert.totalUsd >= 1e6
-    ? `$${(alert.totalUsd / 1e6).toFixed(1)}M`
-    : `$${(alert.totalUsd / 1e3).toFixed(0)}K`;
+  /* THE NAMED SIDE'S OWN AMOUNT (PM, item L 9): "Long liquidation cascade: $X in 60 seconds. Longs were liquidated" read the longs and shorts
+     together. A banner that names a side shows that side's amount; only the one that names no side (both, or neither ahead) shows the total. */
+  const amount = alert.side === 'LONG' ? alert.longUsd ?? alert.totalUsd : alert.side === 'SHORT' ? alert.shortUsd ?? alert.totalUsd : alert.totalUsd;
+  const usdStr = amount >= 1e6
+    ? `$${(amount / 1e6).toFixed(1)}M`
+    : `$${(amount / 1e3).toFixed(0)}K`;
   const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG2')
               : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT2')
               : t('DASH_CASCADE_LABEL_NEUTRAL2');
