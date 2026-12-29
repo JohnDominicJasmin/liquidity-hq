@@ -186,9 +186,9 @@ export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>
       lines.push('', `MACRO EVENTS (recent + upcoming; calendar written ${utcDayHM(srv.econ.writtenAt)}):`);
       for (const e of urgent) {
         const lh = (e.at - now) / 3600000;
-        /* Y2: the figures as the calendar shows them, from the same snapshot; an event that is over without an actual says so. */
+        /* Y2: the figures as the calendar shows them, from the same snapshot; an event that is over without an actual says the data has none (a speech or minutes never get one). */
         const figs = [e.estimate && `estimate ${e.estimate}`, e.previous && `previous ${e.previous}`].filter(Boolean).join(', ');
-        if (lh < 0) lines.push(`  ⚡ JUST RELEASED: ${e.type} - ${e.name} (${Math.round(-lh * 60)}m ago; ${e.actual ? `actual ${e.actual}` : 'no figure yet'}${figs ? `, ${figs}` : ''})`);
+        if (lh < 0) lines.push(`  ⚡ JUST RELEASED: ${e.type} - ${e.name} (${Math.round(-lh * 60)}m ago; ${e.actual ? `actual ${e.actual}` : 'no figure in this data'}${figs ? `, ${figs}` : ''})`);
         else lines.push(`  ${e.type}: ${e.name} in ${hToHM(lh)} (${e.impact} impact${figs ? `; ${figs}` : ''})`);
       }
     }
