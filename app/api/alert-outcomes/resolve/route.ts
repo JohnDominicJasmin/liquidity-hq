@@ -204,7 +204,7 @@ export function lateRows(due: readonly FireRow[], priced: ReadonlySet<number>, h
   const late = due.filter(r => {
     if (priced.has(r.id)) return false;
     const t = outcomeTargetMs(r.fired_at, hours);
-    return t != null && nowMs - t > WAIT_ALARM_MS;
+    return t != null && nowMs - t > 0;
   });
   return { count: late.length, coins: [...new Set(late.map(r => r.coin))].sort() };
 }
