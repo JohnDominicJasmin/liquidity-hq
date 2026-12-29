@@ -43,8 +43,7 @@ for (const lang of ['ru', 'ko']) test(`D chat quick questions ${lang} 390`, asyn
     await page.goto('/arena?coin=btc&tf=1h', { waitUntil: 'domcontentloaded', timeout: 60_000 }); await page.waitForTimeout(8000);
     await shot(page, `look-chat-arena-${lang}-390-before`);
     /* the chat is the last tab of the bottom bar on a phone ("Ask AI"); the page is not left until it is opened */
-    const h = await page.evaluateHandle(() => { const els = Array.from(document.querySelectorAll<HTMLElement>('a, button')).filter((e) => { const r = e.getBoundingClientRect(); const fixed = (() => { for (let x: HTMLElement | null = e; x; x = x.parentElement) if (getComputedStyle(x).position === 'fixed') return true; return false; })(); return fixed && r.top > window.innerHeight - 100 && r.top < window.innerHeight && r.height > 30 && r.width > 40; }); els.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left); return els[els.length - 1] ?? null; });
-    const el = h.asElement(); say(`chat ${lang}: the last item of the bottom bar: ${el ? ((await el.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 30) : 'none'}`); if (el) await el.click({ timeout: 8000 }).catch(() => undefined);
+    const ask = page.getByRole('button', { name: /Ask AI|Спросить ИИ|AI.{0,8}(질문|문의|물어)|질문/ }).first(); const askN = await ask.count(); say(`chat ${lang}: ${askN} ask-AI button(s)`); if (askN) { await ask.scrollIntoViewIfNeeded().catch(() => undefined); await ask.click({ timeout: 8000 }).catch(() => undefined); }
     await page.waitForTimeout(2500); await overlapsOf(page, `chat ${lang} 390`); await shot(page, `look-chat-${lang}-390`);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await shot(page, `look-chat-${lang}-390-down`);
   } finally { await ctx.close().catch(() => undefined); }
