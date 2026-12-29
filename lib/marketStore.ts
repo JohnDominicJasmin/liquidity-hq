@@ -253,10 +253,14 @@ export type MarketStore = {
     coin: string;              // e.g. 'BTC', 'MARKET'
     side: 'LONG' | 'SHORT' | 'MIXED';
     totalUsd: number;          // USD liquidated in the detection window
+    longUsd?: number;          // of which longs (the banner shows the named side's own amount)
+    shortUsd?: number;         // of which shorts
     ts: number;                // unix ms when cascade fired
   } | null;
   /** When the liquidation feed behind that alert started receiving without a break (lib/liqWatch.ts); null while no feed is open. */
   liqWatchSince: number | null;
+  /** When this page began collecting liquidations for the 15-minute net line (the first socket of either venue to open); never moved on by a later reconnect. Null until then. */
+  liqCollectSince: number | null;
 };
 
 export const defaultStore: MarketStore = {
@@ -309,6 +313,7 @@ export const defaultStore: MarketStore = {
   btcGexLevels: [],
   cascadeAlert: null,
   liqWatchSince: null,
+  liqCollectSince: null,
 };
 
 export const MarketContext = createContext<{
