@@ -23,7 +23,9 @@ const SCAN_FROM = 600, LEAD_IN = 30, HOLD = 5, TOUCH_WAIT = 6, QUIET = 10;
 type Dir = 1 | -1;
 
 /** The pullback signal on the last candle for direction d, with its stop; null when none. */
-function pullbackAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: number[], e100: number[], e200: number[], a: number[], d: Dir): { stop: number } | null {
+/* `far` is set when the rule met every condition on the last candle except its distance limit (the close more than 2 ATR from the EMA 20): text only,
+   so the wait can say the signal was skipped for being too far (PM, item J 6). It never changes what is returned. */
+function pullbackAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: number[], e100: number[], e200: number[], a: number[], d: Dir, far?: { v: boolean }): { stop: number } | null {
   const n = c.length;
   let held = 0, armed = false, touch = -1, hit: { stop: number } | null = null;
   for (let i = SCAN_FROM - LEAD_IN; i < n; i++) {
@@ -42,7 +44,7 @@ function pullbackAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: numbe
           let ext = Infinity;
           for (let j = touch; j <= i; j++) ext = Math.min(ext, d === 1 ? c[j].low : -c[j].high);
           hit = { stop: d * Math.min(ext, E50) };
-        }
+        } else if (i === n - 1 && far) far.v = true;
         touch = -1; armed = false;
       }
     }
@@ -51,12 +53,12 @@ function pullbackAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: numbe
 }
 
 /** The break signal on the last candle for direction d, with its stop; null when none. */
-function breakAt(c: readonly OHLCV[], cl: number[], E: number[][], a: number[], d: Dir): { stop: number } | null {
+function breakAt(c: readonly OHLCV[], cl: number[], E: number[][], a: number[], d: Dir, far?: { v: boolean }): { stop: number } | null {
   const n = c.length, k = n - 1;
   const out = (i: number) => E.every(e => d * cl[i] > d * e[i]);
   if (!out(k) || !(d * E[0][k] > d * E[0][k - 3])) return null;
   for (let i = k - QUIET; i < k; i++) if (out(i)) return null;
-  if (d * cl[k] - Math.max(...E.map(e => d * e[k])) > a[k]) return null;
+  if (d * cl[k] - Math.max(...E.map(e => d * e[k])) > a[k]) { if (far) far.v = true; return null; }   // only the distance limit refused it (1 ATR beyond the furthest EMA)
   let ext = Infinity;
   for (let j = k - 5; j <= k; j++) ext = Math.min(ext, d === 1 ? c[j].low : -c[j].high);
   return { stop: d * ext };
@@ -77,8 +79,9 @@ export function detectEmaStack(candles: readonly OHLCV[], _ctx: StrategyContext)
   const k = n - 1;
   /* PM's reference (quiet/pic-alt.mts): the pullback rule first, then the break; of the two directions the later one checked (Sell) stands if both fire. */
   let found: { d: Dir; stop: number; pullback: boolean } | null = null;
-  for (const d of [1, -1] as const) { const p = pullbackAt(candles, closes, e20, e50, e100, e200, a, d); if (p) found = { d, stop: p.stop, pullback: true }; }
-  if (!found) for (const d of [1, -1] as const) { const b = breakAt(candles, closes, [e20, e50, e100, e200], a, d); if (b) found = { d, stop: b.stop, pullback: false }; }
+  const far = { v: false };
+  for (const d of [1, -1] as const) { const p = pullbackAt(candles, closes, e20, e50, e100, e200, a, d, far); if (p) found = { d, stop: p.stop, pullback: true }; }
+  if (!found) for (const d of [1, -1] as const) { const b = breakAt(candles, closes, [e20, e50, e100, e200], a, d, far); if (b) found = { d, stop: b.stop, pullback: false }; }
   if (!found || !Number.isFinite(found.stop)) {
     /* THE WAIT SAYS WHICH IS TRUE NOW (PM 2026-12-28: "EMAs mixed, or the stack formed too long ago" while the four lines stood in clean bearish order):
        the four in bullish order (20 > 50 > 100 > 200) or bearish order (the reverse) on the last candle, and the candle that order began on, read back
@@ -97,7 +100,9 @@ export function detectEmaStack(candles: readonly OHLCV[], _ctx: StrategyContext)
     let j = k;
     if (order !== 0) while (j > first && ord(j - 1) === order) j--;
     const orderSince = order !== 0 && j > first ? candles[j].time : null;
-    return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
+    /* `chased` (no call at all, and a rule was refused only by its distance limit): the wait reads "Signal skipped: the price had already moved too far",
+       the same line S/R flip and FVG give (lib/strategies/chaseGate.ts reasonKeyFor). Text only: no call, stop or target changes. */
+    return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
   const dir = found.d === 1 ? 'long' : 'short';
   const ts = candles[k].time;
