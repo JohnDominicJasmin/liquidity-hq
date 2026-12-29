@@ -3,9 +3,9 @@ import SeoExplainer from '@/components/SeoExplainer';
 import { faqJsonLd } from '@/lib/seoExplainers';
 
 export const metadata: Metadata = {
-  title: 'Crypto Correlation Heatmap',
+  title: 'Crypto Correlation: Which Coins Move Together',
   description:
-    'A heatmap of how the major coins have moved relative to one another, so you can see what is genuinely diversified and what is one position in disguise.',
+    'Pick a coin and see which coins have moved with it over 24 hours, 7 days or 30 days, the most and least alike, and every pair of the major coins at once.',
   /* #1740: a SELF-REFERENCING canonical. Deliberately not set on the root layout, where it would be
      INHERITED by every page that does not define its own - so each of those would declare itself to
      be `/`, which is worse than having no canonical at all. One per page, or none. */

@@ -754,6 +754,19 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE CORRELATION PAGE BY COIN (#3688) AND THE OPEN TRACKER BOXES (#3707), one release. Text: Dev's lines as PM accepted them, 2026-12-29;
+       #3707 adds no line (its pages are hidden). `date` and `tag` are the UTC day of the merge into main and the tag PM cuts (PM: today, 29 Dec; if the merge into main slips past 24:00 UTC, back to '2026-12-30' / 'v2026.12.30'); nothing else depends on them. */
+    date: '2026-12-29',
+    tag: 'v2026.12.29.2',
+    items: [
+      "The Correlation page shows one coin at a time. Pick a coin and a range of 24 hours, 7 days or 30 days to see how closely every other coin moved with it, and the five most and least alike.",
+      "Beside it are the grid of every pair and the pairs that moved most alike. On a phone both are folded, and you tap a square to read its pair.",
+      "The help text under the Correlation page describes the new page.",
+      "On a phone, the page name in the top bar is cut off less often: the market session name beside it shortens first.",
+      "The macro cards, the alt-season line and the weakest pairs are no longer on the page.",
+    ],
+  },
+  {
     /* THE ARENA BATCH AFTER THE NEW SIGNAL RULES (#3706). Text: PM's wording, 2026-12-29. PENDING until PM tags it: `date` and `tag` are the UTC date of the day it goes live
        and the tag PM cuts (the merge to main is after 00:00 UTC on 29 Dec); nothing else depends on them. */
     date: '2026-12-29',

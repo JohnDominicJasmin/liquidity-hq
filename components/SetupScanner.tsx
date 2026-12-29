@@ -198,9 +198,11 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
     return sorted.filter(r => r.dir === filter && (filter !== 'NEUTRAL' || r.enough));
   }, [sorted, filter]);
 
+  /* THE COUNT IS THE LIST'S OWN (#1185, 2026-12-29): it counted strong setups over every coin, while the list under it also keeps only the chosen direction
+     and the searched coins, so "Strong only (5)" could stand over a list of 2 (filter Short) or of 1 (a search). Counted now from the same rows the list shows. */
   const strongCount = useMemo(
-    () => sorted.filter(r => r.score >= 65 && r.dir !== 'NEUTRAL').length,
-    [sorted],
+    () => filtered.filter(r => r.score >= 65 && r.dir !== 'NEUTRAL' && (!search.trim() || coinMatches(r.id, search))).length,
+    [filtered, search],
   );
 
   const displayed = useMemo(() => {
