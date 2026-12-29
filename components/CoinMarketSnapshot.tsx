@@ -44,6 +44,8 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
      Confluence score, the Dashboard and the alerts keep the 1 hour change (lib/useOI1h.ts). The strip and the cards read this one hook, so one screen shows one figure. */
   const oi1h = useOIWindow(coin, tf);
   const oiWin = { tf: oi1h.window };
+  /* No timeframe yet (the Arena holds it, item U): the label names no window. */
+  const oiLabel = tf ? t('COIN_MARKET_SNAPSHOT_OI_LABEL_TF', oiWin) : t('COIN_MARKET_SNAPSHOT_OI_LABEL');
 
   const price = d?.price;
   /* A COIN OUTSIDE THE 50 HAS NO VWAP IN THE SNAPSHOT (row 245, TSLA read "Unavailable"): it is worked out from that coin's own 15m candles, the same
@@ -117,7 +119,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
           {vwapAbove !== null && <span className="cms-strip-sub" style={{ color: vwapCol }}>{t('COIN_MARKET_SNAPSHOT_VWAP_SIGNAL', { arrow: vwapAbove ? '▲' : '▼', pct: vwapPct != null ? (vwapPct >= 0 ? '+' : '') + vwapPct.toFixed(2) + '%' : '' })}</span>}
         </span>
         <span className="cms-strip-item">
-          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_OI_LABEL_TF', oiWin)}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI_TF', oiWin)}</span></Tip></span>
+          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}><span className="cms-lbl-full">{oiLabel}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI_TF', oiWin)}</span></Tip></span>
           {/* ON PHONES (<= 640 px) A MISSING OPEN INTEREST READS N/A (PM, 2026-12-26): "OI (15m) Unavailable" broke the one-row line at 390 and moved the chart 18.5 px when the answer
               landed (#3591 added the window). The short form is the verdict row's own N/A; screen readers still get the full words; wider screens and the Market tab's cards keep them.
               A missing funding rate (below) reads the same way. */}
@@ -149,7 +151,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
 
       <div className="edge-card">
         <div className="edge-card-label">
-          <Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}>{t('COIN_MARKET_SNAPSHOT_OI_LABEL_TF', oiWin)}</Tip>
+          <Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}>{oiLabel}</Tip>
         </div>
         {oiMeta ? (
           <>

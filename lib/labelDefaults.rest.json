@@ -997,7 +997,6 @@
   "AUTH_CALLBACK_LINK_EXPIRED": "This sign-in link has expired or was already used. Send yourself a new one.",
   "AUTH_CALLBACK_NEW_LINK": "Send a new link",
   "AUTH_CALLBACK_SIGNING_IN": "Signing you in…",
-  "COMMON_LOADING": "Loading…",
   "MARKET_DATA_FAILED_LINE": "Market data didn't load. Check your connection, then try again.",
   "MARKET_DATA_EXCHANGES_DOWN": "Market data isn't coming through from the exchanges right now. This page fills in by itself when it returns.",
   "PAGE_ERROR_BODY": "This page didn't load. Nothing you saved is lost. Try again, or check your connection.",
