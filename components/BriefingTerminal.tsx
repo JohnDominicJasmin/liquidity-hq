@@ -7,7 +7,7 @@ import { eventName } from '@/lib/eventName';
 import Link from 'next/link';
 import {
   useMarket, COINS, COIN_DEC, COIN_LABELS, fmtPrice, fmtChg,
-  classifyFunding, computeSqueezeScore, type CoinId, type MarketStore, type CoinData,
+  classifyFunding, computeSqueezeScore, type CoinId, type CoinData,
 } from '@/lib/marketStore';
 import { useNews } from '@/components/NewsProvider';
 import { Warn } from '@/components/icons';
@@ -34,12 +34,12 @@ import { signedUsd } from '@/lib/numberFormat';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { onPageResume } from '@/lib/socketResume';
 import { useSettings } from '@/lib/settings';
-import { describeIndicatorSettings, INDICATOR_SETTINGS_RULE } from '@/lib/indicatorSettingsText';
+import { describeIndicatorSettings } from '@/lib/indicatorSettingsText';
 import { dateLocale } from '@/lib/dateLocale';
 import { ageLabel } from '@/lib/ageLabel';
 import { GEO_TAG_KEYS } from '@/lib/newsGeoLabels';
-import { notableSignals, notableEnglish, type Notable } from '@/lib/briefingSignals';
-import { cvdSourceExists } from '@/lib/cvdRule';
+import { notableSignals, type Notable } from '@/lib/briefingSignals';
+import { BRIEFING_TOP_SETUP_MIN } from '@/lib/briefingContext';
 import { poolReopensOn } from '@/lib/aiErrorText';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
@@ -52,18 +52,10 @@ const OI_COLORS: Record<string, string> = {
   weak_up: 'var(--amber)', weak_down: 'var(--txt-dim)',
 };
 
-const TOP_SETUP_MIN_SCORE = 40;
+/* One floor for the page and the AI (lib/briefingContext.ts). */
+const TOP_SETUP_MIN_SCORE = BRIEFING_TOP_SETUP_MIN;
 
-function hToHM(h: number): string {
-  if (h < 0.017) return 'NOW';
-  const totalMins = Math.round(h * 60);
-  if (totalMins < 60) return `${totalMins}m`;
-  const hrs = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
-}
-
-/* hToHM for the SCREEN: the same text with the unit words from labels (#1185). hToHM itself stays English because it also writes the AI-prompt line. */
+/* The hours-and-minutes text for the SCREEN, with the unit words from labels (#1185). The AI prompt's English one is in lib/briefingContext.ts. */
 function hToHMt(h: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
   const totalMins = Math.round(h * 60);
   if (totalMins < 60) return t('BRIEFING_DUR_MIN', { m: totalMins });
@@ -142,77 +134,7 @@ function getSignalTags(
   return tags;
 }
 
-function buildBriefingContext(
-  store: MarketStore,
-  coinRows: Array<{ id: CoinId; c: MarketStore['coins'][CoinId] }>,
-  urgentEcon: Array<{ type: string; name: string; h: number; impact: string; dt: Date }>,
-  recentGeo:  Array<{ tag: string; headline: string }>,
-  nowMs: number,
-  jpy: { rate: number | null; ageMin: number | null; source: string | null },
-  indicatorSettings: string | undefined,
-  calendarUnavailable = false,
-  /* WHAT THE PAGE SHOWS, GIVEN TO THE AI TOO (path 13 hunt, PM 2026-12-12): the day the Fear & Greed value belongs to, the most-crowded-positioning list and the notable-signals list with their cut-offs. */
-  shown: { fngDate: string | null; topSetups: string[]; notable: string[] } = { fngDate: null, topSetups: [], notable: [] },
-): string {
-  const nowUtc = new Date().toLocaleString('en-GB', {
-    timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
-  /* THE RATE, ITS AGE AND ITS SOURCE ONLY (path 13 hunt): the 158 and 160 bands were fixed constants labelled SAFE and WARNING; neither the page nor the AI carries them now. */
-  const jpyAge = jpy.ageMin == null ? '' : jpy.ageMin < 1 ? 'just now' : jpy.ageMin < 90 ? `${jpy.ageMin} minutes ago` : `${Math.round(jpy.ageMin / 60)} hours ago`;
-  const jpyStatus = jpy.rate == null ? '-' : `${jpy.rate.toFixed(2)}${jpyAge || jpy.source ? ` (rate ${jpyAge ? `as of ${jpyAge}` : ''}${jpyAge && jpy.source ? ', ' : ''}${jpy.source ? `source ${jpy.source}` : ''})` : ''}`;
-  const lines = [
-    `Time: ${nowUtc} UTC`,
-    // ONE MARK FOR "NO READING", "-", the same as the chat's (#1651); the system prompt of /api/briefing names it.
-    `Fear & Greed${shown.fngDate ? ` (daily value, ${shown.fngDate})` : ''}: ${store.fng != null ? `${store.fng} - ${store.fngLabel ?? '-'}` : '-'}`,
-    `BTC Dominance: ${store.btcDom != null ? `${store.btcDom.toFixed(1)}%` : '-'}`,
-    `DXY: ${store.dxy != null ? `${store.dxy.toFixed(2)} (${store.dxyChg != null ? (store.dxyChg >= 0 ? '+' : '') + store.dxyChg.toFixed(2) + '%' : '-'} 24h)` : '-'}`,
-    `USD/JPY (Yen Watch): ${jpyStatus}`,
-    `BTC ETF Flow (latest settled US session${store.etfFlowDays?.[0]?.date ? ' ' + store.etfFlowDays[0].date : ''}): ${store.etfNetFlow != null && store.etfFlowDays?.[0]?.date ? signedUsd(store.etfNetFlow, 'M', 0) : '-'}`,
-    '',
-    'COINS (24h change | FR | RSI 15m | CVD divergence | OI trend):',
-  ];
-  for (const { id, c } of coinRows) {
-    if (!c) continue;
-    const chg = c.change != null ? (c.change >= 0 ? '+' : '') + c.change.toFixed(2) + '%' : '-';
-    const fr  = c.fundingRate != null ? (c.fundingRate * 100).toFixed(3) + '%' : '-';
-    const rsi = c.rsi14 != null ? Math.round(c.rsi14) : '-';
-    const cvd = !cvdSourceExists(id) ? 'unavailable' : c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
-    const oi  = c.oiTrend ?? '-';
-    lines.push(`${id.toUpperCase()}: ${chg} | FR ${fr} | RSI ${rsi} | CVD ${cvd} | OI trend (60 min) ${oi}`);
-  }
-  /* THE TWO LISTS THE PAGE LEADS WITH, the same ones, so "what stands out" cannot name a reading the page does not show. */
-  if (shown.topSetups.length) {
-    lines.push('', 'MOST CROWDED POSITIONING (squeeze score 40 or more; the score says how one-sided funding, long/short share, taker flow and volume are, not which way price will go):');
-    shown.topSetups.forEach(l => lines.push(`  ${l}`));
-  } else {
-    lines.push('', 'MOST CROWDED POSITIONING: no coin scores 40 or more right now.');
-  }
-  if (shown.notable.length) {
-    lines.push('', 'NOTABLE SIGNALS (the page lists these; cut-offs: 15-minute RSI 70 or above or 30 or below, funding 0.05% or above or -0.03% or below per 8 h, volume 1.5x or more, strong open interest moves over 60 minutes, CVD divergence):');
-    shown.notable.forEach(l => lines.push(`  ${l}`));
-  }
-  // The trader's own RSI / EMA settings (#1651), the same line the chat gets; absent when all are the defaults.
-  if (indicatorSettings) lines.push('', `Trader's chart settings: ${indicatorSettings}.`, INDICATOR_SETTINGS_RULE);
-  if (calendarUnavailable) {
-    lines.push('', 'MACRO EVENTS: the economic calendar is unavailable right now, so no events are listed (this does not mean none are scheduled).');
-  } else if (urgentEcon.length) {
-    lines.push('', 'MACRO EVENTS (recent + upcoming):');
-    urgentEcon.forEach(e => {
-      const lh = (e.dt.getTime() - nowMs) / 3600000;
-      if (lh < 0) {
-        const minsAgo = Math.round(-lh * 60);
-        lines.push(`  ⚡ JUST RELEASED: ${e.type} - ${e.name} (${minsAgo}m ago; the result is not in this data)`);
-      } else {
-        lines.push(`  ${e.type}: ${e.name} in ${hToHM(lh)} (${e.impact} impact)`);
-      }
-    });
-  }
-  if (recentGeo.length) {
-    lines.push('', 'RECENT MARKET NEWS:');
-    recentGeo.slice(0, 4).forEach(e => lines.push(`  ${e.tag}: ${e.headline}`));   // the four the page shows
-  }
-  return lines.join('\n');
-}
+/* THE BRIEFING PROMPT IS BUILT ON THE SERVER (lib/briefingContext.ts, PM R row 3): this page sends only its per-coin readings as numbers (briefingCoins below). */
 
 /* ── flat panel ── */
 function TPanel({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
@@ -314,18 +236,15 @@ export default function BriefingTerminal() {
       // indefinitely.
       const token = await getAuthToken();
       if (!token) { setBriefErr(t('BRIEFING_SESSION_EXPIRED')); setGen(false); return; }
-      const ctx = buildBriefingContext(store, coinRows, urgentEcon, recentGeo, nowMs,
-        { rate: jpyUsd, ageMin: jpyUpdated ? Math.max(0, Math.round((nowMs - jpyUpdated.getTime()) / 60_000)) : null, source: jpySource },
-        describeIndicatorSettings(settings.strategy_params), econStale || !eventsLoaded,
-        {
-          fngDate: fngDateStr,
-          topSetups: top3Setups.map(({ id, sq }) => `${COIN_LABELS[id]}: ${sq.dir === 'SHORT_SQ' ? 'shorts crowded' : 'longs crowded'}, squeeze score ${sq.score}/100`),
-          notable: notableRows.slice(0, 10).map(r => `${COIN_LABELS[r.id]}: ${r.items.map(notableEnglish).join('; ')}`),
-        });
+      /* THE PAGE'S OWN READINGS, AS NUMBERS AND KNOWN WORDS (PM, R row 3): the server checks each, reads every other figure itself and writes the prompt. */
+      const coins = Object.fromEntries(coinRows.filter(r => r.c).map(({ id, c, sq }) => [id, {
+        price: c!.price ?? null, change: c!.change ?? null, fundingRate: c!.fundingRate ?? null, rsi14: c!.rsi14 ?? null, volRatio: c!.volRatio ?? null,
+        oiTrend: c!.oiTrend ?? null, cvd: c!.cvdDivergence ?? (c!.cvd != null ? 'none' : null), squeeze: { dir: sq.dir, score: sq.score },
+      }]));
       const res = await fetch('/api/briefing', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ context: ctx, locale }),   // F5: the briefing is written in the page's language
+        body:    JSON.stringify({ coins, settings: describeIndicatorSettings(settings.strategy_params), locale }),   // F5: the briefing is written in the page's language
         /* 50 s: the server gives up at 45 and refunds, so the browser never waits on a call the server has already ended. */
         signal:  AbortSignal.timeout(50_000),
       });

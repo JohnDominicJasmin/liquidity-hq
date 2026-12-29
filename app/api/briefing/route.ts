@@ -14,6 +14,8 @@ import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
+import { parseBriefingCoins, briefingSettingsLine, buildBriefingContext } from '@/lib/briefingContext';
+import { readBriefingServerData } from '@/lib/briefingServerData';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,30 +68,23 @@ export async function POST(req: NextRequest) {
   }
   const userId = userData.user.id;
 
-  let context: string;
+  /* THE PROMPT IS BUILT HERE, NOT IN THE BROWSER (PM, R row 3): the request carries the per-coin readings as numbers and known words (lib/briefingContext.ts
+     parseBriefingCoins: known coins, numbers in range, the rest dropped as missing) and the trader's settings line in its fixed shape. Any other field, the old
+     free-text `context` included (an open tab from before this change), is ignored. With no usable coin reading there is nothing to brief: no AI call, no use. */
   let rawLocale: unknown;
+  let parsed: ReturnType<typeof parseBriefingCoins>;
+  let settingsLine: string | undefined;
   try {
-    ({ context, locale: rawLocale } = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as { context: string; locale?: unknown });
-    if (!context?.trim()) throw new Error('empty');
+    const body = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as { coins?: unknown; settings?: unknown; locale?: unknown };
+    rawLocale = body?.locale;
+    parsed = parseBriefingCoins(body?.coins);
+    settingsLine = briefingSettingsLine(body?.settings);
+    if (parsed.usable === 0) throw new Error('no readings');
   } catch {
     return NextResponse.json({ error: 'context required' }, { status: 400 });
   }
-
-  /* The context is assembled in the browser (components/BriefingTerminal.tsx, buildBriefingContext) and sent
-   * whole, so its length is caller-controlled. The daily cap counts CALLS, not tokens.
-   *
-   * THE DOLLAR CAP CANNOT COVER THIS, and that is the reason this bound has to exist rather than a reason to
-   * skip it: lib/aiSpendCap.ts checks BEFORE the call, so an account sitting at $0.00 passes the check and
-   * then spends whatever the call costs. The input bound is the only thing limiting the FIRST oversized call.
-   * At grok-4.3's input rate roughly half a megabyte of text would pass a Free account's whole daily cap in
-   * one call, and lib/aiCost.ts records that its own estimates run about 4x low.
-   *
-   * 64,000 is not a new number - app/api/grok/route.ts:129 already uses it for exactly this, so it carries
-   * its review with it. buildBriefingContext assembles a fixed-shape block over a bounded set of rows and
-   * runs far under it; anything larger is not the app talking. */
-  if (context.length > 64_000) {
-    return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
-  }
+  const receivedAt = Date.now();
+  if (parsed.refused) console.warn(`[briefing] values refused=${parsed.refused}`);
 
   /* ── Rate limit check ── */
   const today = todayUtc();
@@ -114,6 +109,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    /* The server's own figures (lib/briefingServerData.ts): in parallel under one short deadline; a source that fails or is late is written as missing. */
+    const context = buildBriefingContext(parsed.coins, await readBriefingServerData(), receivedAt, settingsLine);
     const res = await xaiFetch('https://api.x.ai/v1/chat/completions', {
       method: 'POST',
       headers: {
