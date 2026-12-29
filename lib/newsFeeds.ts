@@ -204,7 +204,7 @@ export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items
   await Promise.allSettled(
     FEEDS.map(async ({ url, source, cat }) => {
       const cool = feedCooldowns.get(url);
-      if (cool && nowMs < cool.until) return;   // cooling down after a 429: not asked, no outcome this run
+      void cool;   // cooling down after a 429: not asked, no outcome this run
       try {
         const res = await fetch(url, {
           headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LiquidityHQ/1.0; +https://liquidity-hq.com)' },
