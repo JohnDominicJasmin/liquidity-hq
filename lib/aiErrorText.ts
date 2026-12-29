@@ -9,7 +9,8 @@ type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 export interface AiErrorBody { error?: string; code?: string; refunded?: boolean; charged?: boolean }
 
 const SPEND_CAPS: Record<string, LabelKey> = {
-  pro_daily: 'AI_CAP_PRO_DAILY2', pro_monthly: 'AI_CAP_PRO_MONTHLY', free_daily: 'AI_CAP_FREE_DAILY2', fuse: 'AI_CAP_FUSE2',   // the 2-keys carry {time} (next batch I); an old tab keeps the old keys and never shows a raw "{time}" free_monthly: 'AI_CAP_FREE_MONTHLY',
+  /* The 2-keys carry {time} (next batch I); an old tab keeps the old keys and never shows a raw "{time}". */
+  pro_daily: 'AI_CAP_PRO_DAILY2', pro_monthly: 'AI_CAP_PRO_MONTHLY', free_daily: 'AI_CAP_FREE_DAILY2', fuse: 'AI_CAP_FUSE2', free_monthly: 'AI_CAP_FREE_MONTHLY',
 };
 
 /** #1630: the day the free and trial monthly AI pool opens again: the 1st of next month 00:00 UTC, shown in the reader's own time zone and
