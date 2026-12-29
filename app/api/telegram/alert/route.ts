@@ -16,7 +16,7 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { readFng, type FNGData } from '@/lib/fng';
 import { fundingBandOf, SHARE_EDGES } from '@/lib/fundingBands';
 import { selectAllRows } from '@/lib/selectAllRows';
-import { loadHeldUserIds, sendPlanLapseNotices } from '@/lib/telegramAlertHolds';
+import { loadHeldUserIds, sendPlanLapseNotices, sendPlanBackNotices } from '@/lib/telegramAlertHolds';
 import { recordApiHealth, reportHealth, healthError } from '@/lib/apiHealth';
 import { onCooldown, markSent, lastSentAt, exportCooldownState, importCooldownState, beginStagedMarks, commitStagedMarks, discardStagedMarks } from '@/lib/alertCooldown';
 import { apiError } from '@/lib/apiError';
@@ -2907,6 +2907,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
       if (kind === 'trial') trialUserIds.add(row.user_id as string);
     }
     void sendPlanLapseNotices(token, data ?? [], now); // one "plan ended" message per lapse (lib/planLapse.ts); never throws
+    void sendPlanBackNotices(token, data ?? [], now); // X3: one "alerts are on again" line when Pro is back after the pause message; never throws
   } catch { /* admin key not configured - allChatIds falls back to the env var below */ }
   alertPhase = 'held-users';
   HELD_USERS = await loadHeldUserIds(Date.now());

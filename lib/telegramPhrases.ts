@@ -201,6 +201,7 @@ export const TG_PHRASES: ReadonlyArray<readonly [string, TgPhraseKind]> = [
   ['TG_PLAN_ENDED_TRIAL', 'phrase'],
   ['TG_PLAN_ENDED_PRO', 'phrase'],
   ['TG_PLAN_UPGRADE', 'phrase'],
+  ['TG_ALERTS_ON_AGAIN', 'line'],   // X3
   ['TG_WH_DISCONNECTED', 'phrase'],
   ['TG_WH_CONNECT_Q', 'phrase'],
   ['TG_WH_CONNECT_WARN', 'phrase'],
