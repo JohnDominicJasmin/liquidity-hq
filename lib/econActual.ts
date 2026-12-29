@@ -85,7 +85,7 @@ function periodBefore(period: 'month' | 'quarter', start: number): number {
  *  number FRED has published. FOMC: the rate in effect before the decision (the last row dated on or before its day; the Actual is the row after it). */
 export function fredPrevious(rows: [number, number][], eventTs: number, type: string, nowMs: number = Date.now()): string | undefined {
   const cfg = FRED_CFG[type];
-  if (!cfg || rows.length < 1) return undefined;
+  if (rows.length < 1) return undefined;
   if (eventTs > nowMs) return formatRow(rows, rows.length - 1, cfg.fmt);
   if (cfg.period === 'daily') {
     const d = new Date(eventTs);
@@ -96,7 +96,7 @@ export function fredPrevious(rows: [number, number][], eventTs: number, type: st
   }
   const want = referencePeriodStart(cfg.period, eventTs);
   if (want == null) return undefined;
-  const before = periodBefore(cfg.period === 'quarter' ? 'quarter' : 'month', want);
+  const before = want;
   const i = rows.findIndex(r => r[0] === before);
   return i < 0 ? undefined : formatRow(rows, i, cfg.fmt);
 }
