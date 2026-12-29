@@ -3906,7 +3906,7 @@ html[data-theme="light"] { background: var(--bg0); }
 
 /* ── WHALE TRADES FEED ──────────────────────────────────────────────────── */
 .wf-wrap        { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); overflow: hidden; margin-bottom: 10px; }
-.wf-header      { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; border-bottom: 0.5px solid var(--bdr); }
+.wf-header      { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 8px; border-bottom: 0.5px solid var(--bdr); }   /* gap: the live dot never touches the "All markets" line (PM, item Q: ru at 360) */
 .wf-dot         { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .wf-dot-live       { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .wf-dot-connecting { background: #d97706; box-shadow: 0 0 6px #d97706; }
@@ -10677,9 +10677,14 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 }
 @media (min-width: 981px) and (max-width: 1199px) {
   /* TWO ROWS, ALWAYS, AND THE HEIGHT RESERVED (QA, #3496: 0.28 to 0.30 layout shift at 981 px). The strip used to wrap only when the values arrived (VWAP, then OI and funding), which pushed the chart down 26 px. Now the VWAP is the first row and open interest and funding the second, whatever the values are, in a box that is two rows tall from the first paint. */
-  .arena-mkt-strip { height: 52px; min-height: 52px; overflow: visible; }
-  .arena-mkt-strip .cms-strip { flex-wrap: wrap; align-content: center; height: 52px; min-height: 52px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; box-sizing: border-box; }
+  /* THE PLACE GROWS WITH ITS ROWS (PM, item Q): a fixed 52 px left Russian's third row (open interest and funding no longer fit side by side at 981 to
+     1024 px) cut by the header strip above and lying on the chart's top edge. The height follows the content and 52 px stays the reserve; Russian gets
+     one row per number at these widths, so its three rows are there from the first paint and nothing jumps when the values arrive. */
+  .arena-mkt-strip { height: auto; min-height: 52px; overflow: visible; }
+  .arena-mkt-strip .cms-strip { flex-wrap: wrap; align-content: center; height: auto; min-height: 52px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; box-sizing: border-box; }
   .arena-mkt-strip .cms-strip > .cms-strip-item:first-child { flex: 0 0 100%; }
+  html:lang(ru) .arena-mkt-strip, html:lang(ru) .arena-mkt-strip .cms-strip { min-height: 80px; }
+  html:lang(ru) .arena-mkt-strip .cms-strip > .cms-strip-item:not(.cms-strip-extra) { flex: 0 0 100%; }
 }
 @media (min-width: 981px) { .arena-ws-body .strat-auto { display: none; } }
 

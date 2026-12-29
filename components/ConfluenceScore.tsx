@@ -306,7 +306,7 @@ export default function ConfluenceScore(
                and "12" for a bullish one. Same defect as the seven Math.abs
                sites; different mechanism, which is why a grep for Math.abs
                said this file was clean and I repeated that. */
-            : (f.dir === 'neutral' ? '-' : `${f.dir === 'bull' ? '▲' : '▼'} ${f.dir === 'bull' ? '+' : '-'}${f.weight}`);
+            : (f.dir === 'neutral' ? '-' : `${f.dir === 'bull' ? '▲' : '▼'}\u00a0${f.dir === 'bull' ? '+' : '-'}${f.weight}`);
           return (
             <div key={i} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -314,7 +314,7 @@ export default function ConfluenceScore(
               background: active ? withAlpha(col, '0c') : 'transparent',
             }}>
               <span style={{ color: 'var(--txt2)' }}>{LIB_FACTOR_KEYS[f.label] ? t(LIB_FACTOR_KEYS[f.label]) : f.label}</span>
-              <span className={!isPenalty && f.dir === 'bull' ? 'cs-val-bull' : undefined} style={{ color: col, fontWeight: 700 }}>{valueText}</span>
+              <span className={!isPenalty && f.dir === 'bull' ? 'cs-val-bull' : undefined} style={{ color: col, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 8 }}>{valueText}</span>   {/* the triangle and its number never part (PM, item Q: "▼ -20" broke between them in ru at 1024-1440) */}
             </div>
           );
         })}

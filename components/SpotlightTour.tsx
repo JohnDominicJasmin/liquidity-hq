@@ -215,8 +215,8 @@ function Step5Visual() {
               <circle r="7" fill={withAlpha(GREEN, '1a')} />
               {/* Upward triangle */}
               <polygon points="0,-6.5 -5.5,3.5 5.5,3.5" fill={GREEN} />
-              {/* BUY label */}
-              <text x="9" y="2.5" fontSize="7" fill={GREEN} fontWeight="700"
+              {/* BUY label, centred under the triangle (PM, item Q): to its right it ran past the chart's edge ("ПОКУ" in ru at 390; en, ko and zh also touched it) */}
+              <text x="0" y="21" textAnchor="middle" fontSize="7" fill={GREEN} fontWeight="700"
                 fontFamily="var(--font-mono,'IBM Plex Mono',monospace)">{t('STRAT_VERDICT_BUY')}</text>
             </g>
           )}
