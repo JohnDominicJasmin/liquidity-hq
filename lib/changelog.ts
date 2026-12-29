@@ -755,7 +755,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE RELEASE AFTER THE CORRELATION PAGE: #3715, #3719, #3722, #3720, #3721. Only what a visitor can notice: #3722 (calculator line, Arena chat starter, explain
-       questions) and #3720 (the landing News card). #3715 (the Telegram Undo at shutdown), #3719 (where alert results are read, shown nowhere today) and #3721
+       questions), #3720 (the landing News card) and #3724 (the bot's button name). #3715 (the Telegram Undo at shutdown), #3719 (where alert results are read, shown nowhere today) and #3721
        (a feed that answers 429 is read more slowly) change nothing a visitor sees, so they add no line. PENDING until PM sets them: `date` and `tag`. */
     date: '2026-12-31',
     tag: 'v2026.12.31',
@@ -764,6 +764,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "In the Arena, the questions the explain buttons prepare for the AI are in your language, and ask what the signal and its checks mean.",
       "The Arena's chat starter asks for the trend, key levels, bias and what would invalidate the read, in your language.",
       "The News card on the home page says how often the feeds are checked and how many sources there are.",
+      "The Telegram bot names the Connect Telegram button the way the app shows it in your language.",
     ],
   },
   {
