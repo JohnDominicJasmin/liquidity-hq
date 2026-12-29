@@ -44,24 +44,12 @@ export async function xaiFetch(url: string, init: RequestInit): Promise<Response
       body: withGuardrail(init.body),
     });
     reportHealth(XAI_SOURCE, 'ai', res.ok, res.ok ? 'ok' : `HTTP ${res.status}`);
-    return trackBody(res, stop, settle);
+    settle('answered');   // the headers came; the joined signal still cuts the body if the stop comes while it is read
+    return res;
   } catch (e) {
     /* Our own shutdown is not xAI failing: no health row, so the AI provider is not marked down for a deploy. */
     if (stop.aborted) settle('stopped');
     else { settle('failed'); reportHealth(XAI_SOURCE, 'ai', false, healthError(e)); }
     throw e;
   }
-}
-
-/* THE CALL IS FINISHED WHEN ITS WHOLE ANSWER HAS BEEN READ, not when its headers came (PM's review of P): a stop that cuts the body halfway is counted as a
-   stop. The body is passed through unchanged (status, headers and bytes), so every caller's res.ok / res.json() / res.text() reads exactly as before. */
-function trackBody(res: Response, stop: AbortSignal, settle: (o: 'finished' | 'stopped' | 'failed') => void): Response {
-  if (!res.body) { settle('finished'); return res; }
-  let done = false;
-  const onStop = () => { if (!done) { done = true; settle('stopped'); } };
-  stop.addEventListener('abort', onStop, { once: true });
-  const body = res.body.pipeThrough(new TransformStream({
-    flush() { done = true; stop.removeEventListener('abort', onStop); settle('finished'); },
-  }));
-  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
