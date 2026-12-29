@@ -152,12 +152,18 @@ export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>
 
   const top = COINS.flatMap(id => { const c = coins[id]; return c?.priced && c.squeeze && c.squeeze.dir !== 'NEUTRAL' && c.squeeze.score >= BRIEFING_TOP_SETUP_MIN ? [{ id, sq: c.squeeze }] : []; })
     .sort((a, b) => b.sq.score - a.sq.score).slice(0, 3);
-  if (top.length) {
+  /* "No coin scores 40" is a claim only about coins whose score was read: none read says so, some missing says how many. */
+  const scored = COINS.filter(id => coins[id]?.priced && coins[id]?.squeeze).length;
+  const unscored = COINS.length - scored;
+  if (scored === 0) {
+    lines.push('', 'MOST CROWDED POSITIONING: the squeeze scores could not be read right now.');
+  } else if (top.length) {
     lines.push('', `MOST CROWDED POSITIONING (squeeze score ${BRIEFING_TOP_SETUP_MIN} or more; the score says how one-sided funding, long/short share, taker flow and volume are, not which way price will go):`);
     top.forEach(({ id, sq }) => lines.push(`  ${COIN_LABELS[id] ?? id.toUpperCase()}: ${sq.dir === 'SHORT_SQ' ? 'shorts crowded' : 'longs crowded'}, squeeze score ${sq.score}/100`));
   } else {
     lines.push('', `MOST CROWDED POSITIONING: no coin scores ${BRIEFING_TOP_SETUP_MIN} or more right now.`);
   }
+  if (scored > 0 && unscored > 0) lines.push(`(${unscored} of ${COINS.length} coins have no squeeze score in this data.)`);
   const notable = COINS.flatMap(id => {
     const c = coins[id];
     if (!c?.priced) return [];
@@ -174,7 +180,9 @@ export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>
     lines.push('', 'MACRO EVENTS: the economic calendar is unavailable right now, so no events are listed (this does not mean none are scheduled).');
   } else {
     const urgent = srv.econ.events.filter(e => { const lh = (e.at - now) / 3600000; return lh > -6 && lh < 24; }).slice(0, 8);
-    if (urgent.length) {
+    if (!urgent.length) {
+      lines.push('', `MACRO EVENTS: no high-impact events in the last 6 h or the next 24 h in the calendar (written ${utcDayHM(srv.econ.writtenAt)}).`);
+    } else {
       lines.push('', `MACRO EVENTS (recent + upcoming; calendar written ${utcDayHM(srv.econ.writtenAt)}):`);
       for (const e of urgent) {
         const lh = (e.at - now) / 3600000;
@@ -185,7 +193,9 @@ export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>
   }
   if (!srv.news) {
     lines.push('', 'RECENT MARKET NEWS: could not be read right now (this does not mean there is none).');
-  } else if (srv.news.items.length) {
+  } else if (!srv.news.items.length) {
+    lines.push('', `RECENT MARKET NEWS: no war or politics headline in the last 12 h${srv.news.stale ? ' (the news list could not be refreshed; this is the last list read)' : ''}.`);
+  } else {
     lines.push('', `RECENT MARKET NEWS${srv.news.stale ? ' (the news list could not be refreshed; these are the last stories read)' : ''}:`);
     srv.news.items.slice(0, 4).forEach(e => lines.push(`  ${e.tag}: ${e.headline} (${e.source}, ${ago(e.at, now)})`));
   }

@@ -245,7 +245,7 @@ export default function BriefingTerminal() {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body:    JSON.stringify({ coins, settings: describeIndicatorSettings(settings.strategy_params), locale }),   // F5: the briefing is written in the page's language
-        /* 50 s: the server gives up at 45 and refunds, so the browser never waits on a call the server has already ended. */
+        /* 50 s: the server reads its own figures for up to 3 s, gives the AI 40 s and refunds on a timeout, so it always answers before the browser stops waiting. */
         signal:  AbortSignal.timeout(50_000),
       });
       const data = await res.json() as {

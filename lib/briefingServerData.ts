@@ -28,6 +28,8 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
+/* A request made in this process has no client address, so each route's per-address limit counts every briefing in one shared bucket (120 a minute for
+   /api/cmc, /api/macro and /api/forex/jpy, 600 for /api/proxy). */
 async function routeJson(get: (req: NextRequest) => Promise<Response>, path: string): Promise<unknown> {
   const res = await get(new NextRequest(new URL(path, 'http://briefing.internal')));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

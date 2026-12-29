@@ -127,8 +127,9 @@ export async function POST(req: NextRequest) {
         /* 700, was 350 (F5): Korean, Chinese and Russian take about twice the tokens for the same text, and a cut briefing is refused. The prompt still sets the length. */
         max_tokens: 700,
       }),
-      /* 45 SECONDS, NOT THE 180 s FLOOR (PM audit 2026-11-17: "Generating…" for up to three minutes). The browser gives up at 50. */
-      signal: AbortSignal.timeout(45_000),
+      /* 40 SECONDS, NOT THE 180 s FLOOR (PM audit 2026-11-17: "Generating…" for up to three minutes). The browser gives up at 50; the server's own reads take
+         up to 3 s before this call, so the server always answers (and gives the use back) before the browser stops waiting. */
+      signal: AbortSignal.timeout(40_000),
     });
 
     if (!res.ok) {
