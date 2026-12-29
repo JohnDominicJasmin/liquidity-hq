@@ -34,7 +34,7 @@ import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
 import { isStreamStalled, STREAM_WATCH_EVERY_MS, BYBIT_PING_EVERY_MS, STREAM_SUSPECT_MS } from '@/lib/streamWatch';
 import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, periodMs } from '@/lib/chartSync';
-import { afterChartLibFailure, afterChartLibLoaded, chartLibStore } from '@/lib/chartLibLoad';
+import { afterPartFailure, partLoaded } from '@/lib/lazyPart';
 import { resumeAction } from '@/lib/chartResume';
 import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
 import { emaInk, lineInk, type EmaPeriod } from '@/lib/chartInk';
@@ -1262,7 +1262,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
   const loadGenRef     = useRef(0);
   /* A LONE LIVE CANDLE ON A FAILED FIRST LOAD (PM, 2026-11-20, QA's failing-text-2731 C2): the websocket handlers below called `callback(bar)` on every frame with no regard for the history, so when every kline request failed the chart still drew the one live bar next to the "Couldn't load price history" line. A live frame is now used only once the history of THIS load generation has been delivered (deliveredGenRef === loadGenRef; before that the frame is dropped, the next one a second later is used), and never over an empty chart whose history failed (historyFailedRef, kept in step with the failure state by markHistoryFailed). A refresh that fails but keeps the last good candles is unchanged (the chart still has bars); a legitimately empty history (nothing failed) still lets the first live frame start the chart. */
   const historyFailedRef = useRef(false);
-  /* Z4: the chart library failed to load (lib/chartLibLoad.ts). The same message as a failed history read, and the creating effect runs again on libAttempt. */
+  /* Z4: the chart library failed to load (lib/lazyPart.ts). The same message as a failed history read, and the creating effect runs again on libAttempt. */
   const [libFailed, setLibFailed] = useState(false);
   const [libAttempt, setLibAttempt] = useState(0);
   const libFailuresRef = useRef(0);
@@ -1596,15 +1596,16 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
       try {
         kcLib = await import('klinecharts');
       } catch {
-        /* Z4: never left on "Loading". Tried again on the history read's backoff (effect below); from the second failure in a row the page reloads once. */
+        /* Z4: never left on "Loading". Tried again on the history read's backoff (effect below); from the second failure in a row the page reloads
+           once, only when our server answers (lib/lazyPart.ts): with the internet gone it keeps the page and the message. */
         if (disposed) return;
         libFailuresRef.current += 1;
-        if (afterChartLibFailure(libFailuresRef.current, chartLibStore()) === 'reload') { window.location.reload(); return; }
-        setLibFailed(true);
+        if ((await afterPartFailure('chart')) === 'reload') { window.location.reload(); return; }
+        if (!disposed) setLibFailed(true);
         return;
       }
       libFailuresRef.current = 0;
-      afterChartLibLoaded(chartLibStore());
+      partLoaded('chart');
       setLibFailed(false);
       /* every overlay we register goes through the paint guard above (guardFigures); the rest of the library is the library's own */
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
