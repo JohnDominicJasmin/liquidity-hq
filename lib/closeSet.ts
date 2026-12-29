@@ -72,7 +72,6 @@ async function readCoin(id: string, interval: '1h' | '4h', limit: number, fetchF
 export async function loadCloseSet(interval: '1h' | '4h', limit: number, fetchFn: Fetch, deadlineMs: number = CLOSE_SET_DEADLINE_MS, nowMs: () => number = Date.now): Promise<CloseSet> {
   /* THE READ'S TIME IS ITS START (PM 2026-12-29): a read that starts at 12:59:58 and ends at 13:00:01 holds candles of the 12:00 hour with an unfinished close,
      so it belongs to that candle, and closeSetTtl keeps it no later than 13:00. */
-  const ts = nowMs();
   const coins: Record<string, CloseRow[]> = {};
   const reads = COINS.map(id => readCoin(id, interval, limit, fetchFn).then(rows => { if (rows) coins[id] = rows; }));
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,5 +80,5 @@ export async function loadCloseSet(interval: '1h' | '4h', limit: number, fetchFn
   /* THE LATE ONES ARE NOT WAITED FOR AND NOT KEPT, AND NOT ABORTED: an abort of ours lands in exchangeFetch as a failed call (lib/exchangeGuard.ts failStreak,
      which the status page reads). Left to finish, a late read is an ordinary answer under its own timeout; this copy is taken now and nothing later enters it. */
   const done = { ...coins };
-  return { interval, limit, coins: done, missing: COINS.filter(id => !done[id]), ts };
+  return { interval, limit, coins: done, missing: COINS.filter(id => !done[id]), ts: nowMs() };
 }
