@@ -2468,9 +2468,9 @@ function ArenaContent() {
                 reasoning: result.reasoning,
               })
             : t('ARENA_CHAT_PROMPT_NO_RESULT2', { coin: selectedCoin.toUpperCase() }))
+            /* the trader's indicators, in the reader's language too (row 255): the names are the chips' own, which every language shows as they are */
             + (describeSelection(selection)
-                ? ['', '', 'I am weighing these indicators: '
-                    + describeSelection(selection) + '.'].join('\n')
+                ? ['', '', t('ARENA_CHAT_PROMPT_INDICATORS', { list: describeSelection(selection)! })].join('\n')
                 : ''),
         },
       }));

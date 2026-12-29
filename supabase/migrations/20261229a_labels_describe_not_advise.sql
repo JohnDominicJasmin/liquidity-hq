@@ -1,7 +1,7 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- Row 255 (PM 2026-12-29): texts that describe instead of telling the reader what to do with a trade. The R:R line shared by the Risk/Reward card and the
 -- Position Sizer, the Arena chat starter, and the two "explain" questions of the strategy card, which were English for every reader and are now labels.
--- New keys only; the keys they replace stay as they are. en, ko, ru, zh; upserts only. 88 rows. md5 of each value:
+-- New keys only; the keys they replace stay as they are. en, ko, ru, zh; upserts only. 92 rows. md5 of each value:
 --   CALC_RR_WARN_LOW_RR2 en 39e13f20c8ce6ef78cf5561bd864bdd6
 --   CALC_RR_WARN_LOW_RR2 ko 70b80f2e4e3d6fd2c3dc66381ca018f7
 --   CALC_RR_WARN_LOW_RR2 ru a3173df33d4dee4bc8ce4bd1dd579159
@@ -10,6 +10,10 @@
 --   ARENA_CHAT_PROMPT_NO_RESULT2 ko 09160b0813ea64cda56d4e247679d34a
 --   ARENA_CHAT_PROMPT_NO_RESULT2 ru e577c858f7352712f3a3fe2b2546c6e4
 --   ARENA_CHAT_PROMPT_NO_RESULT2 zh d62431d72780caf3232fef171d50e5b2
+--   ARENA_CHAT_PROMPT_INDICATORS en 1abcc7aa0c2ffc01d4c88fb6399d0729
+--   ARENA_CHAT_PROMPT_INDICATORS ko 4ea66929063102e3facb56603f1b4c9c
+--   ARENA_CHAT_PROMPT_INDICATORS ru 7a9d00bd0692b5fd94867e8c84c39d71
+--   ARENA_CHAT_PROMPT_INDICATORS zh 61ef50a74f22cad11dd7778dbd5fa04b
 --   EMA_EXPLAIN_SIGNAL_INTRO en 500f313e186dc078d07d91e9c31e6f1d
 --   EMA_EXPLAIN_SIGNAL_INTRO ko b4708d49f554a004cecafcdc96e8a480
 --   EMA_EXPLAIN_SIGNAL_INTRO ru 56b370b8936e19893300aa7a8f387d2a
@@ -101,6 +105,10 @@ insert into lhq_labels (key, locale, value) values
   ('ARENA_CHAT_PROMPT_NO_RESULT2','ko','지금 {coin}/USDT를 종합적으로 분석해 주세요: 추세, 주요 가격대, 방향성, 그리고 이 판단을 무효로 만드는 조건.'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','ru','Дай полный анализ {coin}/USDT прямо сейчас: тренд, ключевые уровни, направленный уклон и что опровергло бы этот вывод.'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','zh','请现在对 {coin}/USDT 做一次完整分析：趋势、关键价位、方向倾向，以及什么情况会使判断失效。'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','en','I am weighing these indicators: {list}.'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','ko','제가 보고 있는 지표: {list}.'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','ru','Я учитываю эти индикаторы: {list}.'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','zh','我正在参考这些指标：{list}。'),
   ('EMA_EXPLAIN_SIGNAL_INTRO','en','Explain this {coin} trading signal to me like I''m a beginner. Use plain words, no jargon.'),
   ('EMA_EXPLAIN_SIGNAL_INTRO','ko','이 {coin} 트레이딩 신호를 초보자에게 설명하듯 알려 주세요. 전문 용어 없이 쉬운 말로 설명해 주세요.'),
   ('EMA_EXPLAIN_SIGNAL_INTRO','ru','Объясни мне этот торговый сигнал по {coin} как новичку. Простыми словами, без жаргона.'),
@@ -193,6 +201,10 @@ insert into lhq_dev_labels (key, locale, value) values
   ('ARENA_CHAT_PROMPT_NO_RESULT2','ko','지금 {coin}/USDT를 종합적으로 분석해 주세요: 추세, 주요 가격대, 방향성, 그리고 이 판단을 무효로 만드는 조건.'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','ru','Дай полный анализ {coin}/USDT прямо сейчас: тренд, ключевые уровни, направленный уклон и что опровергло бы этот вывод.'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','zh','请现在对 {coin}/USDT 做一次完整分析：趋势、关键价位、方向倾向，以及什么情况会使判断失效。'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','en','I am weighing these indicators: {list}.'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','ko','제가 보고 있는 지표: {list}.'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','ru','Я учитываю эти индикаторы: {list}.'),
+  ('ARENA_CHAT_PROMPT_INDICATORS','zh','我正在参考这些指标：{list}。'),
   ('EMA_EXPLAIN_SIGNAL_INTRO','en','Explain this {coin} trading signal to me like I''m a beginner. Use plain words, no jargon.'),
   ('EMA_EXPLAIN_SIGNAL_INTRO','ko','이 {coin} 트레이딩 신호를 초보자에게 설명하듯 알려 주세요. 전문 용어 없이 쉬운 말로 설명해 주세요.'),
   ('EMA_EXPLAIN_SIGNAL_INTRO','ru','Объясни мне этот торговый сигнал по {coin} как новичку. Простыми словами, без жаргона.'),

@@ -795,6 +795,7 @@
   "ARENA_ALERT_MAIN_COINS_ONLY": "Price alerts cover the main coins only.",
   "ARENA_CHAT_PROMPT_WITH_RESULT": "I just ran a full market read on {coin}: {signal} signal at {confidence}% confidence. {reasoning} What should I watch out for, and are there any scenarios that would invalidate this signal?",
   "ARENA_CHAT_PROMPT_NO_RESULT": "Give me a complete analysis of {coin}/USDT right now. What's the trend, key levels, directional bias, best entry if any, and should I trade or wait?",
+  "ARENA_CHAT_PROMPT_INDICATORS": "I am weighing these indicators: {list}.",
   "ARENA_CHAT_PROMPT_NO_RESULT2": "Give me a complete analysis of {coin}/USDT right now: the trend, key levels, directional bias, and what would invalidate it.",
   "ARENA_ASK_LIQUIDITYAI_BUTTON": "Ask LiquidityAI",
   "ARENA_ALERT_SET_SUCCESS": "✓ Alert set for {coin}",
