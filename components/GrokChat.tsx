@@ -128,9 +128,9 @@ function isEducational(text: string): boolean {
 const QUICK_KEYS = ['CHAT_QUICK_1', 'CHAT_QUICK_2', 'CHAT_QUICK_3', 'CHAT_QUICK_4', 'CHAT_QUICK_5', 'CHAT_QUICK_6', 'CHAT_QUICK_7', 'CHAT_QUICK_8'] as const;
 const QUICK = [
   'Full analysis now',
-  'Best entry zone?',
+  'Where are support and resistance?',
   'Key risks?',
-  'Where to set stop?',
+  'What would change the picture?',
   'Describe this setup',
   'Any whale activity?',
   'What are liq levels?',
