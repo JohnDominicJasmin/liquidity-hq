@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     const held = cachedPeek<CloseSet>(key, CLOSE_SET_FULL_TTL_MS[shape.interval]);
     const ttl = held ? Math.max(0, closeSetExpiresAt(held.data, shape.interval) - held.ts) : CLOSE_SET_FULL_TTL_MS[shape.interval];
     const set = await cached(key, ttl, () => loadCloseSet(shape.interval, shape.limit, exchangeFetch as never));
-    return NextResponse.json(set, { headers: { 'Cache-Control': polledCacheControl(Math.floor(closeSetRemainingMs(set, shape.interval) / 1000)) } });
+    return NextResponse.json(set, { headers: { 'Cache-Control': polledCacheControl(Math.floor(CLOSE_SET_FULL_TTL_MS[shape.interval] / 1000)) } });
   } catch (e) {
     return apiError('market-close-set', e, 502, 'Upstream unavailable');
   }
