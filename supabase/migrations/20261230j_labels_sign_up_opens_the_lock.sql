@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- A signed-out visitor at a lock the trial opens is told a first account comes with the trial and is sent to sign up and back (PM 2026-12-30, next batch M); the timeframe locks name the timeframe; the Alerts sign-in box asks to sign up. Upserts only. 28 rows.
+-- A signed-out visitor at a lock the trial opens is told a first account comes with the trial and is sent to sign up and back (PM 2026-12-30, next batch M); the timeframe locks name the timeframe; the Alerts sign-in box asks to sign up; Help's first answer says what the trial covers (English is the code default). Upserts only. 31 rows.
 -- New keys (no old value): UPGRADE_GATE_TRIAL_LINE, UPGRADE_GATE_SIGN_UP_FREE.
 -- THE VALUES THESE ROWS REPLACE, to put back if needed (the same upsert with these values):
 --   ARENA_TF_LABEL_1M en: 1 minute
@@ -22,6 +22,9 @@
 --   ALERTS_AUTHGATE_DESC2 ko: 텔레그램 알림과 가격 알림은 Pro에 포함되며, 14일 무료 체험에도 포함됩니다. 계속하려면 로그인하세요.
 --   ALERTS_AUTHGATE_DESC2 zh: Telegram 提醒和价格提醒属于 Pro，14 天免费试用也包含在内。请登录后继续。
 --   ALERTS_AUTHGATE_DESC2 ru: Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает. Войдите, чтобы продолжить.
+--   HELP_Q_START_A ko: 계정을 만들고 대시보드를 여세요. Free 플랜의 모든 기능은 바로 이용할 수 있으며, Pro 기능은 처음 14일 동안 열려 있어 결정하기 전에 어떤 기능인지 확인할 수 있습니다.
+--   HELP_Q_START_A zh: 创建账户并打开仪表盘。Free 套餐的所有功能可立即使用，前 14 天还会解锁 Pro 功能，让您在决定之前先看看它们能做什么。
+--   HELP_Q_START_A ru: Создайте аккаунт и откройте панель управления. Всё, что входит в Free, доступно сразу, а функции Pro открыты первые 14 дней, чтобы вы увидели, что они дают, прежде чем решать.
 -- md5 of each value:
 --   UPGRADE_GATE_TRIAL_LINE en 68f7c20f2f38f39a0a473bf3bfa6f2cd
 --   UPGRADE_GATE_TRIAL_LINE ko b603bcbd2a89fa7d65d2d10fa2eed6d2
@@ -51,6 +54,9 @@
 --   ALERTS_AUTHGATE_DESC2 ko 9adc43b436849b7c965e41f1854b188d
 --   ALERTS_AUTHGATE_DESC2 zh b549a6ff89a307b911f645b0cf17f9d3
 --   ALERTS_AUTHGATE_DESC2 ru f329b7b7a341d9552f909936b2d83027
+--   HELP_Q_START_A ko f7eb48626b20a6b123f8396fe14b657a
+--   HELP_Q_START_A zh d36fb1cff3cb59f892f12c964b21aed2
+--   HELP_Q_START_A ru cd82cf2cedfd051f4f128d9bf24ba343
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -81,7 +87,10 @@ insert into lhq_labels (key, locale, value) values
   ('ALERTS_AUTHGATE_DESC2','en','Telegram and price alerts are part of Pro, and the 14-day free trial includes them.'),
   ('ALERTS_AUTHGATE_DESC2','ko','텔레그램 알림과 가격 알림은 Pro에 포함되며, 14일 무료 체험에도 포함됩니다.'),
   ('ALERTS_AUTHGATE_DESC2','zh','Telegram 提醒和价格提醒属于 Pro，14 天免费试用也包含在内。'),
-  ('ALERTS_AUTHGATE_DESC2','ru','Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает.')
+  ('ALERTS_AUTHGATE_DESC2','ru','Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает.'),
+  ('HELP_Q_START_A','ko','계정을 만들고 대시보드를 여세요. Free 플랜의 모든 기능은 바로 이용할 수 있으며, 처음 14일 동안 Pro가 열리고 신호는 BTC, ETH, SOL에서 제공되어 결정하기 전에 어떤 기능인지 확인할 수 있습니다.'),
+  ('HELP_Q_START_A','zh','创建账户并打开仪表盘。Free 套餐的所有功能可立即使用，前 14 天还会解锁 Pro，信号覆盖 BTC、ETH 和 SOL，让您在决定之前先看看它能做什么。'),
+  ('HELP_Q_START_A','ru','Создайте аккаунт и откройте панель управления. Всё, что входит в Free, доступно сразу, а Pro открыт первые 14 дней, с сигналами по BTC, ETH и SOL, чтобы вы увидели, что он даёт, прежде чем решать.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -113,5 +122,8 @@ insert into lhq_dev_labels (key, locale, value) values
   ('ALERTS_AUTHGATE_DESC2','en','Telegram and price alerts are part of Pro, and the 14-day free trial includes them.'),
   ('ALERTS_AUTHGATE_DESC2','ko','텔레그램 알림과 가격 알림은 Pro에 포함되며, 14일 무료 체험에도 포함됩니다.'),
   ('ALERTS_AUTHGATE_DESC2','zh','Telegram 提醒和价格提醒属于 Pro，14 天免费试用也包含在内。'),
-  ('ALERTS_AUTHGATE_DESC2','ru','Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает.')
+  ('ALERTS_AUTHGATE_DESC2','ru','Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает.'),
+  ('HELP_Q_START_A','ko','계정을 만들고 대시보드를 여세요. Free 플랜의 모든 기능은 바로 이용할 수 있으며, 처음 14일 동안 Pro가 열리고 신호는 BTC, ETH, SOL에서 제공되어 결정하기 전에 어떤 기능인지 확인할 수 있습니다.'),
+  ('HELP_Q_START_A','zh','创建账户并打开仪表盘。Free 套餐的所有功能可立即使用，前 14 天还会解锁 Pro，信号覆盖 BTC、ETH 和 SOL，让您在决定之前先看看它能做什么。'),
+  ('HELP_Q_START_A','ru','Создайте аккаунт и откройте панель управления. Всё, что входит в Free, доступно сразу, а Pro открыт первые 14 дней, с сигналами по BTC, ETH и SOL, чтобы вы увидели, что он даёт, прежде чем решать.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
