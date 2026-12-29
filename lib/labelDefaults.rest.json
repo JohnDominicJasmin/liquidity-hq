@@ -710,6 +710,7 @@
   "ARENA_READ_CUT_SHORT": "This read was cut short, so nothing is shown. This read was not counted - try again in a moment.",
   "ARENA_READ_COIN_NOT_TRACKED": "The AI read covers the coins on the main list. {coin} is tradable here and its price and chart are live, but it is not one we analyse yet.",
   "ARENA_COIN_LOCK_LINE": "Buy/Sell signals, Quick Research and Deep Research for {coin} are available in Pro. Free includes BTC, ETH and SOL.",
+  "ARENA_COIN_LOCK_LINE_TRIAL": "Buy/Sell signals, Quick Research and Deep Research for {coin} come with paid Pro. Your trial includes BTC, ETH and SOL.",
   "ARENA_SIGNED_OUT_LOCK_LINE": "Sign up free to see signals on more coins",
   "ARENA_SIGNED_OUT_LOCK_CTA": "Sign up",
   "ARENA_COIN_LOCK_PANEL": "Signals for this coin are Pro only.",
