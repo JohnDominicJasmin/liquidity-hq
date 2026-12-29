@@ -35,14 +35,17 @@ const withDeadline = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
 type Candle = { t: number; c: number };
 
 /* THE SETS ALREADY READ IN THIS VISIT (PM 2026-12-29), per interval and read size: a range read once comes back at once on the next change of range and is
-   read again behind it, without blanking. `at` is when its candles were read, which is what "Prices read" shows, never the time of the click. */
-interface HeldSet { rows: Partial<Record<CoinId, Candle[]>>; at: number }
+   read again behind it, without blanking. `at` is when its candles were read, which is what "Prices read" shows, never the time of the click. Each coin
+   keeps its own read time too, because the forming candle is dropped by the time the rows were READ, not by now (PM 2026-12-29): a set read at 12:58 and
+   shown again at 13:05 must not count the 12:00 candle as closed at its 12:58 price. */
+interface HeldSet { rows: Partial<Record<CoinId, { rows: Candle[]; at: number }>>; at: number }
 const HELD = new Map<string, HeldSet>();
 
 /* EVERY COIN IN ONE REQUEST (app/api/market/close-set): the server reads each coin from the same source this page used to and answers within about
    4 seconds with what it has; a coin it names as missing is read here on its own, as before. Null when the request itself failed: every coin is then
    read on its own. */
 async function fetchCloseSet(interval: string, limit: number): Promise<{ rows: Partial<Record<CoinId, Candle[]>>; missing: CoinId[]; at: number } | null> {
+  const askedAt = serverNow();   // only if the answer carries no read time: the start of the request, never its end
   try {
     const res = await fetch(`/api/market/close-set?interval=${interval}&limit=${limit}`, { signal: deadlineSignal(FETCH_DEADLINE_MS) });
     noteServerDateHeader(res.headers.get('date'));
@@ -50,7 +53,7 @@ async function fetchCloseSet(interval: string, limit: number): Promise<{ rows: P
     const d = await res.json() as { coins?: Record<string, [number, number][]>; missing?: string[]; ts?: number };
     const rows: Partial<Record<CoinId, Candle[]>> = {};
     for (const id of COINS) { const k = d.coins?.[id]; if (Array.isArray(k) && k.length) rows[id] = k.map(([t, c]) => ({ t: Number(t), c: Number(c) })); }
-    return { rows, missing: COINS.filter(id => !rows[id]), at: typeof d.ts === 'number' ? d.ts : Date.now() };
+    return { rows, missing: COINS.filter(id => !rows[id]), at: typeof d.ts === 'number' ? d.ts : askedAt };
   } catch {
     return null;
   }
@@ -127,11 +130,12 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
     let cancelled = false;
     const key = `${interval}:${read}`;
     const held = HELD.get(key);
-    /* the range's own candles from a read set: its newest `limit` candles, so 24h cut from the 7d set is exactly a direct 24h read */
-    const toReturns = (rows: Candle[]) => timedReturns(closedByTime(rows.slice(-limit), ms, serverNow()), ms);
-    const show = (set: Partial<Record<CoinId, Candle[]>>) => {
+    /* the range's own candles from a read set: its newest `limit` candles, so 24h cut from the 7d set is exactly a direct 24h read. The candle that was
+       forming when the rows were read (`at`, the server's clock) is dropped, whenever they are shown. */
+    const toReturns = (rows: Candle[], at: number) => timedReturns(closedByTime(rows.slice(-limit), ms, at), ms);
+    const show = (set: HeldSet['rows']) => {
       const out: Partial<Record<CoinId, TimedReturns>> = {};
-      for (const id of COINS) { const rows = set[id]; if (rows) { const r = toReturns(rows); if (r.r.length > 0) out[id] = r; } }
+      for (const id of COINS) { const h = set[id]; if (h) { const r = toReturns(h.rows, h.at); if (r.r.length > 0) out[id] = r; } }
       return out;
     };
     if (!again.current) {
@@ -145,15 +149,16 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
     }
     again.current = false;
     setPending(COINS.length);
-    const keep = (id: CoinId, rows: Candle[]) => { const h = HELD.get(key) ?? { rows: {}, at: 0 }; h.rows[id] = rows; HELD.set(key, h); };
+    const keep = (id: CoinId, rows: Candle[], at: number) => { const h = HELD.get(key) ?? { rows: {}, at: 0 }; h.rows[id] = { rows, at }; HELD.set(key, h); };
     const land = (id: CoinId, rows: Candle[], at: number) => {
       if (cancelled) return;
-      const r = toReturns(rows);
-      if (r.r.length > 0) { keep(id, rows); setAll(prev => ({ ...prev, [id]: r })); setReadAt(at); }
+      const r = toReturns(rows, at);
+      if (r.r.length > 0) { keep(id, rows, at); setAll(prev => ({ ...prev, [id]: r })); setReadAt(at); }
       setDone(prev => new Set(prev).add(id));
       setPending(n => Math.max(0, n - 1));
     };
-    const one = async (id: CoinId) => land(id, await withDeadline(fetchCandles(id, interval, read), COIN_DEADLINE_MS, [] as Candle[]), Date.now());
+    /* a coin read on its own: `at` is the START of its read on the server's clock, so a read crossing a candle close drops the candle it began in */
+    const one = async (id: CoinId) => { const at = serverNow(); land(id, await withDeadline(fetchCandles(id, interval, read), COIN_DEADLINE_MS, [] as Candle[]), at); };
     void (async () => {
       const set = await fetchCloseSet(interval, read);
       if (cancelled) return;
