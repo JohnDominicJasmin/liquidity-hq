@@ -1,8 +1,8 @@
 /* SERVER ONLY. Knows when this process has been told to stop (row 217).
  *
  * The platform sends SIGTERM when it replaces or stops this copy of the server, then waits before it kills it. From that moment the process should
- * start nothing that depends on it staying up. Today one reader uses this: the Telegram Undo (lib/telegramRestore.ts), which keeps its guards in
- * process memory and so stops at shutdown.
+ * start nothing that depends on it staying up. Readers: the Telegram Undo (lib/telegramRestore.ts), which keeps its guards in process memory and so stops
+ * at shutdown; the AI usage reservation (lib/aiUsage.ts); both AI callers (lib/xai.ts, lib/aiProvider.ts); the liquidation collector (lib/liqCollector.ts).
  *
  * ARMED AT SERVER START from instrumentation.ts (node runtime), so the line below prints even if no route that reads it was loaded yet. Once per process:
  * the state is one globalThis entry (`__lhqShutdown`), shared by every bundle; lib/telegramRestore.ts reads that entry directly. Keep the name in step.
@@ -15,7 +15,7 @@
 
 /* THE ONE SIGTERM LISTENER OF THE APP (PM, item P). Besides noting the time it now does two things:
  *  - runs the hooks that must act AT ONCE (the liquidation collector's flush, lib/liqCollector.ts), at the signal, not after the grace;
- *  - gives the running AI calls READ_GRACE_MS to finish, then aborts them through readStopSignal(), which lib/xai.ts joins to every call. Each route's own
+ *  - gives the running AI calls READ_GRACE_MS to finish, then aborts them through readStopSignal(), which lib/xai.ts and lib/aiProvider.ts join to every call. Each route's own
  *    failure path then gives the use back and answers the page (the same path its deadline takes), and Next's own handler, which waits for the open
  *    requests (next start: server.close() before process.exit(143)), exits inside the platform's grace instead of being killed with the reads in flight.
  * A read that arrives after the signal is refused before its use is reserved (lib/aiUsage.ts incrementUsageColumn): the next try reaches the new server.

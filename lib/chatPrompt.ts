@@ -143,7 +143,7 @@ export const FOLLOW_UPS_MARKER = 'FOLLOW-UPS:';
    buffer, EMA9/20 spread, WaveTrend), but the chat's data has none of those values, so the model was told to apply rules it could not
    check; and "it will reverse" was a forecast. Both are gone. One missing-value rule: "-" means no reading. */
 const HEAD = [
-  'You are a crypto derivatives data assistant embedded in Liquidity Hunter HQ.',
+  'You are a crypto derivatives data assistant embedded in LiquidityHQ.',
   'The trader asks short, direct questions. Give concise, bullet-pointed answers that describe what the data shows. Do not predict prices or tell the trader to buy or sell.',
   'A value of "-" means no reading: say it is missing, never estimate it. Never invent numbers. Be honest about uncertainty.',
 ];
@@ -214,7 +214,7 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
   ];
   if (opts.minimal && !opts.search) {
     return [
-      'You are a crypto data assistant embedded in Liquidity Hunter HQ.',
+      'You are a crypto data assistant embedded in LiquidityHQ.',
       'Answer concisely and directly. Do not predict prices or tell the trader to buy or sell. Flag uncertainty.',
       `Coin: ${c}/USDT` + (ctx.price != null ? ` · Price: ${fmtPrice(ctx.price)}` : ''),
       NO_TOOLS,
@@ -240,7 +240,7 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     ln('CVD (1h)', !cvdSourceExists(ctx.coin) ? 'unavailable for this coin' : ctx.cvd != null ? cvdUsdText(ctx.cvd) : '-'),
     ln('Funding', or(ctx.funding)),
     ln('Open Interest', ctx.oi != null ? '$' + (ctx.oi / 1e9).toFixed(2) + 'B' : '-'),
-    ln(ctx.ratioVenue ? `Long/Short % (${ctx.ratioVenue}, accounts, 1h)` : 'Long/Short %', ctx.longRatio != null ? (ctx.longRatio * 100).toFixed(1) + '% / ' + ((ctx.shortRatio ?? 0) * 100).toFixed(1) + '%' + ratioNote(ctx.longRatio, ctx.shortRatio ?? 0) : '-'),
+    ln(ctx.ratioVenue ? `Long/Short % (${ctx.ratioVenue}, accounts, 1h)` : 'Long/Short %', ctx.longRatio != null && ctx.shortRatio != null ? (ctx.longRatio * 100).toFixed(1) + '% / ' + (ctx.shortRatio * 100).toFixed(1) + '%' + ratioNote(ctx.longRatio, ctx.shortRatio) : '-'   /* both sides or neither: a missing short side is not 0% */),
     ln('Squeeze score', or(ctx.squeeze)),
     ln('Basis', ctx.basisPct != null ? ctx.basisPct.toFixed(4) + '%' : '-'),
     ln('Order book', ctx.bidWalls?.length ? 'Bids: ' + ctx.bidWalls.map(fmtPrice).join(', ') : '-'),
