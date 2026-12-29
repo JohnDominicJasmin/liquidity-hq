@@ -119,7 +119,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
           {vwapAbove !== null && <span className="cms-strip-sub" style={{ color: vwapCol }}>{t('COIN_MARKET_SNAPSHOT_VWAP_SIGNAL', { arrow: vwapAbove ? '▲' : '▼', pct: vwapPct != null ? (vwapPct >= 0 ? '+' : '') + vwapPct.toFixed(2) + '%' : '' })}</span>}
         </span>
         <span className="cms-strip-item">
-          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}><span className="cms-lbl-full">{oiLabel}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI_TF', oiWin)}</span></Tip></span>
+          <span className="cms-strip-label">{tf ? <Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}><span className="cms-lbl-full">{oiLabel}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI_TF', oiWin)}</span></Tip> : <><span className="cms-lbl-full">{oiLabel}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI')}</span></>}</span>
           {/* ON PHONES (<= 640 px) A MISSING OPEN INTEREST READS N/A (PM, 2026-12-26): "OI (15m) Unavailable" broke the one-row line at 390 and moved the chart 18.5 px when the answer
               landed (#3591 added the window). The short form is the verdict row's own N/A; screen readers still get the full words; wider screens and the Market tab's cards keep them.
               A missing funding rate (below) reads the same way. */}
@@ -151,7 +151,7 @@ export default function CoinMarketSnapshot({ coin, tf = '1h', variant = 'cards',
 
       <div className="edge-card">
         <div className="edge-card-label">
-          <Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}>{oiLabel}</Tip>
+          {tf ? <Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP_TF', oiWin)}>{oiLabel}</Tip> : oiLabel}
         </div>
         {oiMeta ? (
           <>
