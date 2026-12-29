@@ -62,7 +62,7 @@ export function friendlyAuthError(message: string, t?: TFn): string {
 /** The provider's message with what could name a person or open a session taken out: email addresses, links, and long tokens (a JWT, a code, an id). */
 export function scrubAuthMessage(message: string): string {
   return String(message)
-    .replace(/[^\s@<>"']+@[^\s@<>"']+/g, '<email>')
+    
     .replace(/https?:\/\/\S+/gi, '<link>')
     .replace(/[A-Za-z0-9_\-]{20,}(?:\.[A-Za-z0-9_\-]+)*/g, '<token>')
     .replace(/\b\d{6,}\b/g, '<number>')
