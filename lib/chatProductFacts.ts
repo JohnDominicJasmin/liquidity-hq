@@ -42,7 +42,7 @@ export function chatProductFacts(strategyId?: string): string {
     `Free: Arena signals and AI reads on ${coins}; timeframes ${freeTfs}. ${GATED_TFS.join(', ')} are Pro.`,
     `Trial: Pro timeframes and the Pro tools; signals and AI reads on ${coins}.`,
     'Pro: every coin and every timeframe.',
-    `AI uses per UTC day. Free and trial: ${counts('free')}. Pro: ${counts('pro')}. Tools (shared across tools): trial ${tp('trial')}, Pro ${tp('pro')}, Free none. Free and trial AI also has a monthly limit; the app says when it starts again.`,
+    `AI uses per UTC day (Quick and Deep are the Arena's AI reads). Free and trial: ${counts('free')}. Pro: ${counts('pro')}. Tools (shared across tools): trial ${tp('trial')}, Pro ${tp('pro')}, Free none. Free and trial AI also has a monthly limit; the app says when it starts again.`,
     'Alerts: set on the Alerts page (/alerts); Telegram is connected there too.',
     'Cancelling: Settings (/settings), Subscription section. Refunds and cancelling are explained on the Refund Policy page (/refund) and in the Terms (/terms).',
     `Pages: ${pages}.`,
