@@ -545,8 +545,10 @@ export default function GrokChat() {
 
     try {
       // Auto-detect live search first - needed before context decision
-      const autoSearch = !liveActive && needsLiveSearch(text, origin);
-      const useSearch  = liveActive || autoSearch;
+      /* A SEARCH WE CHOSE NEVER COSTS THE ANSWER (PM, item V): with the day's live searches used up, a question with a trigger word goes as a normal chat
+         message; Live chosen by the reader's own hand is unchanged. */
+      const autoSearch = !liveActive && !searchExhausted && needsLiveSearch(text, origin);
+      let useSearch    = liveActive || autoSearch;
 
       /* #1631 E: the browser sends DATA (the context below) and the conversation; /api/grok-chat writes the system prompt
          (lib/chatPrompt.ts). An educational question with no search gets the short prompt (minimal), as before. #985 gap 2: the
@@ -556,21 +558,30 @@ export default function GrokChat() {
       const apiMsgs = history.slice(-8).map(m => ({ role: m.role, content: m.content }));
 
       // Live search → mode:'search' (web + X, the search pool); otherwise mode:'chat' (no tools, the chat pool). Same answer shape.
-      const res = await fetch('/api/grok-chat', {
+      const ask = (search: boolean) => fetch('/api/grok-chat', {
         method:  'POST',
         headers: reqHeaders,
         // Never waits for ever (OWNER-RULES 21): live search is allowed just over the server's own 180 s abort, a plain answer less.
-        signal:  deadlineSignal(useSearch ? 200_000 : 90_000),
+        signal:  deadlineSignal(search ? 200_000 : 90_000),
         body:    JSON.stringify({
-          mode:       useSearch ? 'search' : 'chat',
+          mode:       search ? 'search' : 'chat',
           context,
-          minimal:    isEducational(text) && !useSearch,
+          minimal:    isEducational(text) && !search,
           locale,
           messages:   apiMsgs,
           max_tokens: 600,
         }),
       });
-      const j = await res.json().catch(() => ({}));
+      let res = await ask(useSearch);
+      let j = await res.json().catch(() => ({}));
+      /* The server says the day's live searches are used up (counts not loaded yet, another tab) for a search WE chose: the same question goes once more as a
+         normal chat message. Only the daily search cap ('user'): a monthly cap or any other refusal is answered as it is, with no second try. */
+      if (!res.ok && j?.code === 'RATE_LIMIT' && autoSearch && res.headers.get('x-ai-reason') === 'user') {
+        if (j.usage && usage) setUsage({ ...usage, ...j.usage });
+        useSearch = false;
+        res = await ask(false);
+        j = await res.json().catch(() => ({}));
+      }
       if (!res.ok) {
         if (j?.code === 'AUTH_REQUIRED') { putBack(true); setShowLoginModal(true); setLoading(false); return; }
         if (j?.code === 'RATE_LIMIT') {
@@ -615,7 +626,7 @@ export default function GrokChat() {
       setLoading(false);
       setPendingText(null);
     }
-  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
+  }, [msgs, coin, liveActive, searchExhausted, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
 
   /* ── Open-with-prompt event from Arena ── */
   /* THE LISTENER IS ADDED ONCE (owner 2026-12-21, Arena lag): `sendMsg` is rebuilt whenever the market store changes (it lists `store` among its dependencies), and this effect used to depend on it, so the
@@ -786,7 +797,7 @@ export default function GrokChat() {
      will bill. Falls back to the box, which is correct for typed messages. */
   const pricedText      = pendingText ?? input;
   const inputOrigin: QuestionOrigin = prefillRef.current && prefillRef.current.text === input.trim() ? prefillRef.current.origin : 'typed';
-  const willSearch      = liveActive || needsLiveSearch(pricedText, pendingText != null ? pendingOrigin : inputOrigin);
+  const willSearch      = liveActive || (!searchExhausted && needsLiveSearch(pricedText, pendingText != null ? pendingOrigin : inputOrigin));
   const activeRemaining = willSearch ? searchRemaining : chatRemaining;
   /* The quota line in the visitor's language. No plural noun: Russian and Arabic need the count first ("Осталось сообщений: 3"), so each language has one form for any n, and 0 and 1 have their own lines (the same cases `quotaLabel` makes). */
   const quotaText = (n: number, search: boolean): string => {
