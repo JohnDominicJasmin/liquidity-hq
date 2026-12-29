@@ -59,13 +59,45 @@ export function fredActual(rows: [number, number][], eventTs: number, type: stri
   const want = referencePeriodStart(cfg.period, eventTs);
   const i = rows.findIndex(r => r[0] === want);
   if (i < 0) return undefined;
+  return formatRow(rows, i, cfg.fmt);
+}
+
+/** Row `i` in the release's own unit: a level, or the change from the row before it. Undefined when that change has no row before it. */
+function formatRow(rows: [number, number][], i: number, fmt: FredFmt): string | undefined {
   const cur = rows[i][1];
-  if (cfg.fmt === 'level_pct') return signed(cur, 1) + '%';
+  if (fmt === 'rate') return cur.toFixed(2) + '%';
+  if (fmt === 'level_pct') return signed(cur, 1) + '%';
   if (i < 1) return undefined;
   const prev = rows[i - 1][1];
-  if (cfg.fmt === 'mom_change') return signed(Math.round(cur - prev), 0) + 'K';
+  if (fmt === 'mom_change') return signed(Math.round(cur - prev), 0) + 'K';
   if (!prev) return undefined;
   return signed(((cur - prev) / prev) * 100, 1) + '%';
+}
+
+/** The first day of the period before the one starting at `start` (a month or a quarter earlier). */
+function periodBefore(period: 'month' | 'quarter', start: number): number {
+  const d = new Date(start);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - (period === 'quarter' ? 3 : 1), 1);
+}
+
+/** THE PREVIOUS NUMBER, from the same FRED rows the actual comes from (#1185, PM next batch E). For a release that has happened: the period directly
+ *  before the one it reports, in the same unit as its Actual, or undefined when FRED does not hold that exact period. For a coming release: the last
+ *  number FRED has published. FOMC: the rate in effect before the decision (the last row dated on or before its day; the Actual is the row after it). */
+export function fredPrevious(rows: [number, number][], eventTs: number, type: string, nowMs: number = Date.now()): string | undefined {
+  const cfg = FRED_CFG[type];
+  if (!cfg || rows.length < 1) return undefined;
+  if (eventTs > nowMs) return formatRow(rows, rows.length - 1, cfg.fmt);
+  if (cfg.period === 'daily') {
+    const d = new Date(eventTs);
+    const nextDay = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+    let at = -1;
+    for (let k = 0; k < rows.length && rows[k][0] < nextDay; k++) at = k;
+    return at < 0 ? undefined : formatRow(rows, at, cfg.fmt);
+  }
+  const want = referencePeriodStart(cfg.period, eventTs);
+  if (want == null) return undefined;
+  const i = rows.findIndex(r => r[0] === periodBefore(cfg.period, want));
+  return i < 0 ? undefined : formatRow(rows, i, cfg.fmt);
 }
 
 /** Market impact per event type. FOMC, CPI and NFP move markets; the rest are scheduled data of lower weight. */
