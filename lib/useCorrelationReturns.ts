@@ -132,7 +132,7 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
     const held = HELD.get(key);
     /* the range's own candles from a read set: its newest `limit` candles, so 24h cut from the 7d set is exactly a direct 24h read. The candle that was
        forming when the rows were read (`at`, the server's clock) is dropped, whenever they are shown. */
-    const toReturns = (rows: Candle[], at: number) => timedReturns(closedByTime(rows.slice(-limit), ms, at), ms);
+    const toReturns = (rows: Candle[], at: number) => timedReturns(closedByTime(rows.slice(-limit), ms, serverNow()), ms);
     const show = (set: HeldSet['rows']) => {
       const out: Partial<Record<CoinId, TimedReturns>> = {};
       for (const id of COINS) { const h = set[id]; if (h) { const r = toReturns(h.rows, h.at); if (r.r.length > 0) out[id] = r; } }
