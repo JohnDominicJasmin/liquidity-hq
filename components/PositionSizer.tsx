@@ -10,6 +10,7 @@ import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcPositionSize } from '@/lib/positionSizer';
 import { liveFill } from '@/lib/liveFill';
+import { fmtBreakeven } from '@/lib/riskReward';
 
 function fmtUSD(v: number) {
   // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
@@ -263,7 +264,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
             <div className="ps-warn"><Warn /> {t('CALC_SIZER_WARN_HIGH_LEVERAGE')}</div>
           )}
           {result.rrRatio != null && result.rrRatio < 1.5 && (
-            <div className="ps-warn"><Warn /> {t('CALC_SIZER_WARN_LOW_RR')}</div>
+            <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_LOW_RR2', { breakeven: fmtBreakeven(result.rrRatio) })}</div>
           )}
           {result.tpOnWrongSide && (
             <div className="ps-warn"><Warn /> {t('CALC_SIZER_WARN_TP_WRONG_SIDE', { side: result.isLong ? t('CALC_SIZER_LONG_WORD') : t('CALC_SIZER_SHORT_WORD') })}</div>

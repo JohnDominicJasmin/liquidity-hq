@@ -152,7 +152,7 @@ export const en: LandingDict = {
       { title: 'AI Arena', desc: 'Live chart and AI read for the coin you pick, its signals side by side.', pills: ['AI', 'Multi-signal', '50 markets'] },
       { title: 'Telegram Alerts', desc: 'A Telegram message when traders crowd one side, a whale trades, or news breaks.', pills: ['Squeeze alerts', 'Whale trades', 'Breaking news'] },
       { title: 'Morning Briefing', desc: "A daily look at the wider market: Bitcoin's share, the dollar, stocks, ETF flows.", pills: ['Macro events', 'ETF flows', 'Hot setups'] },
-      { title: 'News Feed', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph and more - all classified and scored. Breaking geo-political news that moves crypto.', pills: ['12+ sources', 'Auto-classify', '~1 min lag'] },
+      { title: 'News Feed', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph and more - all classified and scored. Breaking geo-political news that moves crypto.', pills: ['10+ sources', 'Auto-classify', 'Checked every minute'] },
       { title: 'Whale Tracker', desc: 'Large trades on 47 coins, updated about every 5 minutes, plus Telegram alerts on 48 coins checked on a timer.', pills: ['Binance + Bybit', '47 coins', 'Telegram alerts'] },
       { title: 'Trading Sessions', desc: 'Which trading session is open now and when the next one starts, in your local time.', pills: ['Local time', 'Live', 'Session windows'] },
     ],
@@ -271,7 +271,7 @@ export const ko: LandingDict = {
       { title: 'AI 아레나', desc: '선택한 코인의 실시간 차트와 AI 분석, 시장 신호를 한눈에.', pills: ['AI', '멀티 신호', '50개 마켓'] },
       { title: '텔레그램 알림', desc: '트레이더가 한쪽에 몰리거나, 고래가 거래하거나, 뉴스가 나오면 텔레그램으로 알림.', pills: ['스퀴즈 알림', '고래 거래', '속보'] },
       { title: '모닝 브리핑', desc: '시장 전체를 매일 한눈에: 비트코인 비중, 달러, 주식, ETF 자금 흐름.', pills: ['매크로 이벤트', 'ETF 자금 흐름', '핫 셋업'] },
-      { title: '뉴스 피드', desc: 'BBC, 알자지라, 폭스뉴스, 폴리티코, 코인데스크, 코인텔레그래프 등 - 모두 분류되고 점수화됩니다. 암호화폐를 움직이는 지정학적 속보까지.', pills: ['12개 이상 소스', '자동 분류', '약 1분 지연'] },
+      { title: '뉴스 피드', desc: 'BBC, 알자지라, 폭스뉴스, 폴리티코, 코인데스크, 코인텔레그래프 등 - 모두 분류되고 점수화됩니다. 암호화폐를 움직이는 지정학적 속보까지.', pills: ['10개 이상 소스', '자동 분류', '매분 확인'] },
       { title: '고래 트래커', desc: '47개 코인의 대형 거래를 약 5분마다 갱신하며, 코인 48개를 대상으로 한 텔레그램 알림도 주기적으로 확인합니다.', pills: ['Binance + Bybit', '47개 코인', '텔레그램 알림'] },
       { title: '거래 세션', desc: '지금 열려 있는 거래 세션과 다음 세션이 시작되는 시간을 내 현지 시간으로 보여 줍니다.', pills: ['현지 시간', '실시간', '세션 구간'] },
     ],
@@ -387,7 +387,7 @@ export const zh: LandingDict = {
       { title: 'AI竞技场', desc: '所选币种的实时图表与AI解读,各项信号一目了然。', pills: ['AI', '多信号', '50个市场'] },
       { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知您。', pills: ['挤压提醒', '巨鲸交易', '突发新闻'] },
       { title: '晨间简报', desc: '每日市场全景:比特币占比、美元、股市、ETF资金流向。', pills: ['宏观事件', 'ETF资金流', '热门形态'] },
-      { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等，全部经过分类与评分。影响加密市场的地缘政治突发新闻。', pills: ['12+信息源', '自动分类', '约1分钟延迟'] },
+      { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等，全部经过分类与评分。影响加密市场的地缘政治突发新闻。', pills: ['10+信息源', '自动分类', '每分钟检查'] },
       { title: '巨鲸追踪', desc: '覆盖47种币的大额交易,约每5分钟更新一次,另有覆盖48种币的Telegram提醒,定期检查。', pills: ['Binance + Bybit', '47种币', 'Telegram提醒'] },
       { title: '交易时段', desc: '当前开放的交易时段和下一个时段的开始时间,按您的本地时间显示。', pills: ['本地时间', '实时', '时段窗口'] },
     ],
@@ -599,7 +599,7 @@ export const ar: LandingDict = {
  * between a working Russian product and a Russian entry point.
  *
  * TRANSLATED WORD FOR WORD IN MEANING, WITH NO NEW CLAIMS. Every number, product name and limit is
- * the English one: 50 markets, 47 coins on the whale feed, 12+ sources, updated about every 5 minutes, 4h cooldown, the Pro price (lib/pricing.ts). The
+ * the English one: 50 markets, 47 coins on the whale feed, 10+ sources, updated about every 5 minutes, 4h cooldown, the Pro price (lib/pricing.ts). The
  * `{quick}` `{deep}` `{chat}` `{search}` `{tools}` placeholders are untouched - they interpolate from
  * `lib/limits.ts` at render, so a hand-typed number here would be the per-locale drift #1152 removed.
  *
@@ -644,7 +644,7 @@ export const ru: LandingDict = {
       { title: 'AI Арена', desc: 'Живой график и AI-разбор выбранной монеты, сигналы рядом друг с другом.', pills: ['AI', 'Мультисигнал', '50 рынков'] },
       { title: 'Оповещения в Telegram', desc: 'Сообщение в Telegram, когда трейдеры скапливаются на одной стороне, кит торгует или выходит новость.', pills: ['Оповещения о сквизе', 'Сделки китов', 'Срочные новости'] },
       { title: 'Утренний брифинг', desc: 'Ежедневный обзор рынка: доля биткоина, доллар, акции, потоки ETF.', pills: ['Макрособытия', 'Потоки ETF', 'Горячие сетапы'] },
-      { title: 'Лента новостей', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph и другие - всё классифицировано и оценено. Срочные геополитические новости, которые двигают крипторынок.', pills: ['12+ источников', 'Автоклассификация', 'Задержка ~1 мин'] },
+      { title: 'Лента новостей', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph и другие - всё классифицировано и оценено. Срочные геополитические новости, которые двигают крипторынок.', pills: ['10+ источников', 'Автоклассификация', 'Проверка каждую минуту'] },
       { title: 'Трекер китов', desc: 'Крупные сделки по 47 монетам обновляются примерно каждые 5 минут, плюс оповещения в Telegram по 48 монетам по таймеру.', pills: ['Binance + Bybit', '47 монет', 'Оповещения в Telegram'] },
       { title: 'Торговые сессии', desc: 'Какая торговая сессия открыта сейчас и когда начнётся следующая, по вашему местному времени.', pills: ['Местное время', 'Онлайн', 'Окна сессий'] },
     ],

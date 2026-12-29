@@ -70,47 +70,55 @@ function fireExplain(prompt: string, coin: CoinId) {
   window.dispatchEvent(new CustomEvent('grok-chat', { detail: { coin, prompt, prefillOnly: true } }));
 }
 
-function buildSignalPrompt(signal: StrategySignal, coin: CoinId, tf: string, cfg: { label: string }): string {
+type Translate = (key: LabelKey, vars?: Record<string, string | number>) => string;
+/** A check as the card shows it: its name and its reading in the reader's language (the English when the map has no key for it). */
+type CondText = (c: StrategyCondition) => { label: string; detail: string };
+
+/* THE EXPLAIN QUESTIONS ARE IN THE READER'S LANGUAGE (row 255, PM 2026-12-29). They were English for every reader, so a Korean, Chinese or Russian
+   customer sent an English question and the chat, which answers in the page's language unless the question is clearly written in another one
+   (lib/chatPrompt.ts withChatLanguage), answered in English. They ask the AI to describe the signal, never what to do with a trade. */
+function buildSignalPrompt(t: Translate, signal: StrategySignal, coin: CoinId, tf: string, signalLabel: string, phase: string, condText: CondText): string {
   const passing = signal.conditions.filter(c => c.pass === true);
   const failing  = signal.conditions.filter(c => c.pass === false);
+  const line = (mark: string, c: StrategyCondition) => { const x = condText(c); return `  ${mark} ${x.label}: ${x.detail}`; };
   const condLines = [
-    ...passing.map(c => `  ✓ ${c.label}: ${c.detail}`),
-    ...failing.map(c  => `  ✗ ${c.label}: ${c.detail}`),
+    ...passing.map(c => line('✓', c)),
+    ...failing.map(c  => line('✗', c)),
   ].join('\n');
   const sltp = signal.sl && signal.tp
-    ? `Stop loss: ${currencyPrefix(coin)}${fmt(signal.sl)} · Take profit: ${currencyPrefix(coin)}${fmt(signal.tp)}`
+    ? t('EMA_EXPLAIN_LINE_SLTP', { sl: `${currencyPrefix(coin)}${fmt(signal.sl)}`, tp: `${currencyPrefix(coin)}${fmt(signal.tp)}` })
     : '';
 
   return [
-    `Explain this ${coin.toUpperCase()} trading signal to me like I'm a beginner. Use plain English - no jargon.`,
+    t('EMA_EXPLAIN_SIGNAL_INTRO', { coin: coin.toUpperCase() }),
     '',
-    `Coin: ${coin.toUpperCase()} · Timeframe: ${tf.toUpperCase()}`,
-    `Signal: ${cfg.label}`,
-    `What's happening: ${signal.phase}`,
-    `Conditions: ${passing.length} passing, ${failing.length} failing out of ${signal.conditions.length}`,
+    t('EMA_EXPLAIN_LINE_COIN', { coin: coin.toUpperCase(), tf: tf.toUpperCase() }),
+    t('EMA_EXPLAIN_LINE_SIGNAL', { signal: signalLabel }),
+    t('EMA_EXPLAIN_LINE_PHASE', { phase }),
+    t('EMA_EXPLAIN_LINE_CONDITIONS', { passing: passing.length, failing: failing.length, total: signal.conditions.length }),
     condLines,
     sltp,
     '',
-    'Answer these 3 things simply:',
-    '1. What is this signal actually telling me about the market right now?',
-    '2. Should I buy, sell, or wait - and exactly why?',
-    '3. What would need to change for this to become a clear entry?',
+    t('EMA_EXPLAIN_ASK3_SIMPLY'),
+    t('EMA_EXPLAIN_SIGNAL_Q1'),
+    t('EMA_EXPLAIN_SIGNAL_Q2'),
+    t('EMA_EXPLAIN_SIGNAL_Q3'),
   ].filter(Boolean).join('\n');
 }
 
-function buildConditionPrompt(label: string, pass: boolean | null, detail: string, coin: CoinId, tf: string): string {
-  const status = pass === true ? 'PASSING' : pass === false ? 'FAILING' : 'NOT YET RELEVANT';
+function buildConditionPrompt(t: Translate, label: string, pass: boolean | null, detail: string, coin: CoinId, tf: string): string {
+  const status = t(pass === true ? 'EMA_EXPLAIN_STATUS_PASSING' : pass === false ? 'EMA_EXPLAIN_STATUS_FAILING' : 'EMA_EXPLAIN_STATUS_NOT_YET');
   return [
-    `Explain the "${label}" condition to me in plain English. I'm new to trading - avoid jargon.`,
+    t('EMA_EXPLAIN_COND_INTRO', { label }),
     '',
-    `Coin: ${coin.toUpperCase()} · Timeframe: ${tf.toUpperCase()}`,
-    `Status: ${status}`,
-    `Current value: ${detail}`,
+    t('EMA_EXPLAIN_LINE_COIN', { coin: coin.toUpperCase(), tf: tf.toUpperCase() }),
+    t('EMA_EXPLAIN_LINE_STATUS', { status }),
+    t('EMA_EXPLAIN_LINE_VALUE', { value: detail }),
     '',
-    'Answer these 3 things:',
-    `1. What does "${label}" mean in simple terms?`,
-    '2. Why does this condition matter before entering a trade?',
-    `3. What does the current status (${status.toLowerCase()}) tell me - should I act or wait?`,
+    t('EMA_EXPLAIN_ASK3'),
+    t('EMA_EXPLAIN_COND_Q1', { label }),
+    t('EMA_EXPLAIN_COND_Q2'),
+    t('EMA_EXPLAIN_COND_Q3', { status }),
   ].join('\n');
 }
 
@@ -202,9 +210,11 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   const vKey = VERDICT_CONFIG[v].labelKey;
   const shownLabel = vKey ? (weak ? `${t(vKey)}, ${t('EMA_SIGNAL_WEAK_EDGE')}` : t(vKey)) : cfg.label;
   const canExplain = coin && !signal.loading && signal.verdict !== 'LOADING' && !signal.signalLock;
-  /* The phase line is built in English (the AI prompt reads that string); the card shows it in the reader's language, and falls back to the English for a sentence the map does not know. */
+  /* The phase line is built in English; the card, and the explain question (row 255), show it in the reader's language, and fall back to the English for a sentence the map does not know. */
   const ph = phaseI18n(signal.phase);
   const shownPhase = ph ? `${t(ph.key, ph.params)}${ph.counterSuffix ? ` - ${t('EMA_PHASE_COUNTER_SUFFIX')}` : ''}` : signal.phase;
+  /* A check in the reader's language, as the ledger shows it: for the explain questions. */
+  const condText: CondText = c => ({ label: COND_LABEL_KEYS[c.label] ? t(COND_LABEL_KEYS[c.label]) : c.label, detail: c.detailKey ? t(c.detailKey, c.detailVars) : c.detail });
 
   /* Locked coin: the verdict, checklist, levels, pending setup and record are replaced by the lock; the ribbon values stay. */
   if (signal.signalLock) {
@@ -337,7 +347,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
         const checks = signal.conditions.filter(c => !c.warn);
         /* What the verdict column says: the check's own answer, or, where something was read and it has none, the reading judged for the same side.
            The check's own answer is kept beside it for the explain question. */
-        const explain = (c: StrategyCondition) => fireExplain(buildConditionPrompt(c.label, c.pass, c.detail, coin!, tf), coin!);
+        const explain = (c: StrategyCondition) => { const x = condText(c); fireExplain(buildConditionPrompt(t, x.label, c.pass, x.detail, coin!, tf), coin!); };
         const rows = checks.map(c => ({ ...c, pass: c.pass ?? c.judged ?? null }));
         const agree = rows.filter(c => c.pass === true).length;
         const against = rows.filter(c => c.pass === false).length;
@@ -478,7 +488,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
       {canExplain && (
         <button
           className="ema-explain"
-          onClick={() => fireExplain(buildSignalPrompt(signal, coin!, tf, cfg), coin!)}
+          onClick={() => fireExplain(buildSignalPrompt(t, signal, coin!, tf, shownLabel, shownPhase, condText), coin!)}
           style={{
             marginTop: 10,
             width: '100%',
