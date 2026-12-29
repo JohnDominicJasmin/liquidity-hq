@@ -17,9 +17,19 @@ export function utcOffsetLabel(tz: string, at: Date = new Date()): string | null
   } catch { return null; }
 }
 
+/* Every zone, plain UTC first and once: the browsers' list leaves "UTC" out (Chrome), and /api/settings accepts it like any IANA name. */
 function allZones(): string[] {
   const fn = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
-  try { return fn ? fn('timeZone') : []; } catch { return []; }
+  let list: string[] = [];
+  try { list = fn ? fn('timeZone') : []; } catch { list = []; }
+  return ['UTC', ...list.filter(z => z !== 'UTC')];
+}
+
+/* Run `fn` once the page is idle (requestIdleCallback, or a short timer where it is missing); returns the cancel. */
+function whenIdle(fn: () => void): () => void {
+  const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+  if (w.requestIdleCallback) { const h = w.requestIdleCallback(fn, { timeout: 3000 }); return () => w.cancelIdleCallback?.(h); }
+  const h = window.setTimeout(fn, 1500); return () => window.clearTimeout(h);
 }
 
 export default function SettingsTimeZone() {
@@ -29,13 +39,19 @@ export default function SettingsTimeZone() {
   const [deviceTz, setDeviceTz] = useState<string | null>(null);
   useEffect(() => { try { setDeviceTz(Intl.DateTimeFormat().resolvedOptions().timeZone || null); } catch { setDeviceTz(null); } }, []);
   const saved = settings.timezone;
+  /* THE FULL LIST IS BUILT WHEN THE PAGE IS IDLE, NOT DURING THE RENDER (PM): each of the ~420 options needs its own Intl formatter for the offset.
+     Until then the select holds only the saved zone, which is all it shows closed. Idle rather than "on the first focus or press": a phone opens
+     its native picker on that same tap, before a list added by the handler could render, so the first press could show one option. Building it
+     on idle has the list ready long before anyone reaches the row. */
+  const [full, setFull] = useState(false);
+  useEffect(() => whenIdle(() => setFull(true)), []);
   const zones = useMemo(() => {
-    const list = allZones();
+    let list = full ? allZones() : (saved ? [saved] : []);
     /* a saved zone the runtime does not list (an alias) is still shown, so the select never pretends another zone is saved */
-    if (saved && !list.includes(saved)) list.unshift(saved);
+    if (saved && !list.includes(saved)) list = [saved, ...list];
     const now = new Date();
     return list.map(z => ({ z, label: `${z.replace(/_/g, ' ')} (${utcOffsetLabel(z, now) ?? z})` }));
-  }, [saved]);
+  }, [saved, full]);
   if (settingsLoadStatus !== 'ready') return null;
 
   return (
