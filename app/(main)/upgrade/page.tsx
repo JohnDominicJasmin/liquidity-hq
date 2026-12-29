@@ -1,5 +1,6 @@
 'use client';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLazyPart } from '@/lib/useLazyPart';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
@@ -21,7 +22,6 @@ import { currentBackMark, useBackCloses } from '@/lib/useBackCloses';
 import { PICKED_PLAN_KEY } from '@/lib/userDraft';
 
 /* #1606: the embedded Whop checkout. Loaded only when a plan is picked (client only), so the Whop SDK is not part of this page's first load. */
-const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
 /** Stands in for the address while the sentence label is split around it, so the address can be rendered bold. */
 const EMAIL_TOKEN = '\u0000EMAIL\u0000';
 
@@ -148,6 +148,9 @@ export default function UpgradePage() {
   const [panelOpen, setPanelOpen] = useState(false);
   /* #1606: the embedded checkout could not load (Whop's script blocked, network down): the panel shows the hosted link instead. */
   const [embedFailed, setEmbedFailed] = useState(false);
+  /* Z5: the checkout's file is loaded by lib/useLazyPart.ts, not React.lazy: a file that fails to load shows the existing fallback (its line and the
+     hosted checkout) and a Try again, instead of the page's error screen while someone is about to pay. */
+  const [embedAttempt, setEmbedAttempt] = useState(0);
   /* #1606 follow-up: at phone width the embedded checkout gets the full width (owner, "this look squeezed"). Our page gutter, our box padding and Whop's own band and
      card used to stack to a ~262 px form at 390 px; now only a 12 px gutter is left around it. Desktop is unchanged. */
   const [narrow, setNarrow] = useState(false);
@@ -421,6 +424,9 @@ export default function UpgradePage() {
   const paidSignedOut = returnStatus === 'succeeded' && !loading && !user;
 
 
+  const embedPart = useLazyPart('checkout', () => import('@/components/WhopCheckoutEmbed'), embed && accountEmail && !embedFailed ? embedAttempt : null);
+  const WhopCheckoutEmbed = embedPart.Comp;
+  useEffect(() => { if (embedPart.failed) setEmbedFailed(true); }, [embedPart.failed]);
   const embedded = !!(embed && accountEmail && !embedFailed);
   const embedPhone = embedded && narrow;
   const methodPanel = selectedPlan && panelOpen && (
@@ -476,12 +482,10 @@ export default function UpgradePage() {
           {/* While the checkout is open the floating Ask AI button is hidden: on a phone it sat over the right end of Whop's Address field (owner,
               #1606 review). Scoped to this page and this state with an inline rule, so nothing global changes. */}
           <style>{'.gchat-fab{display:none !important}'}</style>
-          <Suspense fallback={<p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}>
             {/* key: Whop's Checkout opens its session for the plan it first got and does not reload when the plan prop changes, so a second pick left the card on one plan and the payment on another. A new plan is a new mount. */}
-            {binding === undefined
+            {binding === undefined || !WhopCheckoutEmbed
               ? <p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>
-              : <WhopCheckoutEmbed key={embed.planId} planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} metadata={binding ?? undefined} compact={narrow} />}
-          </Suspense>
+              : <WhopCheckoutEmbed key={`${embed.planId}:${embedAttempt}`} planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} metadata={binding ?? undefined} compact={narrow} />}
           {/* Near the Join button (owner, #1606): the payment is made in the element above, so it is not "finish on Whop" here. */}
           <p data-testid="checkout-method-whop-final-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
             {t('UPGRADE_WHOP_FINAL_NOTE')}
@@ -489,6 +493,10 @@ export default function UpgradePage() {
         </>
       ) : (
         <>
+          {embedFailed && (
+            <button type="button" data-testid="checkout-method-whop-embed-retry" className="lt-inline-hit" onClick={() => { setEmbedFailed(false); setEmbedAttempt(a => a + 1); }}
+              style={{ alignSelf: 'center', minHeight: 44, background: 'none', border: 'none', color: 'var(--accent)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+          )}
           {embedFailed && (
             <p data-testid="checkout-method-whop-embed-fallback" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', margin: 0, lineHeight: 1.6, textAlign: 'center' }}>{t('UPGRADE_WHOP_EMBED_FALLBACK')}</p>
           )}
