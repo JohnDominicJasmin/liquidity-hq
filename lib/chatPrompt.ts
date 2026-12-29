@@ -236,17 +236,17 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     ln('RSI 15m/1h/4h/1D', [0, 1, 2, 3].map((i) => (rsi[i] != null ? (rsi[i] as number).toFixed(0) : '-')).join(' / ')),
     ln('CVD Divergence', !cvdSourceExists(ctx.coin) ? 'unavailable for this coin' : cvdDivergenceText(ctx.cvdDivergence, ctx.cvd != null)),
     ln('MA20 (15m)', ctx.ma20 != null ? fmtPrice(ctx.ma20) : '-'),
-    ln('Vol ratio', ctx.volRatio != null ? ctx.volRatio.toFixed(2) + 'x' : '-'),
+    ln('Volume ratio (last closed 15m candle vs the average of the last 99, Bybit)', ctx.volRatio != null ? ctx.volRatio.toFixed(2) + 'x' : '-'),
     ln('CVD (1h)', !cvdSourceExists(ctx.coin) ? 'unavailable for this coin' : ctx.cvd != null ? cvdUsdText(ctx.cvd) : '-'),
-    ln('Funding', or(ctx.funding)),
-    ln('Open Interest', ctx.oi != null ? '$' + (ctx.oi / 1e9).toFixed(2) + 'B' : '-'),
+    ln('Funding (the app\'s band for the rate per 8 hours)', or(ctx.funding)),
+    ln('Open Interest (Bybit perpetual, USD)', ctx.oi != null ? '$' + (ctx.oi / 1e9).toFixed(2) + 'B' : '-'),
     ln(ctx.ratioVenue ? `Long/Short % (${ctx.ratioVenue}, accounts, 1h)` : 'Long/Short %', ctx.longRatio != null && ctx.shortRatio != null ? (ctx.longRatio * 100).toFixed(1) + '% / ' + (ctx.shortRatio * 100).toFixed(1) + '%' + ratioNote(ctx.longRatio, ctx.shortRatio) : '-'   /* both sides or neither: a missing short side is not 0% */),
     ln('Squeeze score', or(ctx.squeeze)),
-    ln('Basis', ctx.basisPct != null ? ctx.basisPct.toFixed(4) + '%' : '-'),
-    ln('Order book', ctx.bidWalls?.length ? 'Bids: ' + ctx.bidWalls.map(fmtPrice).join(', ') : '-'),
+    ln('Basis (perpetual price over the spot price; the venue depends on the coin)', ctx.basisPct != null ? ctx.basisPct.toFixed(4) + '%' : '-'),
+    ln('Order book (Binance spot, the 3 largest bids in the top 50 levels)', ctx.bidWalls?.length ? 'Bids: ' + ctx.bidWalls.map(fmtPrice).join(', ') : '-'),
     '',
     '=== MACRO ===',
-    ln('Fear & Greed', ctx.fng != null ? `${ctx.fng} (${or(ctx.fngLabel)})` : '-'),
+    ln('Fear & Greed (Alternative.me, daily value)', ctx.fng != null ? `${ctx.fng} (${or(ctx.fngLabel)})` : '-'),
     ln('BTC Dominance', ctx.btcDom != null ? ctx.btcDom.toFixed(2) + '%' : '-'),
     // BTC's option market says nothing direct about another coin's: only a BTC chat gets it (#1631 B).
     ...(isBtc ? [
@@ -255,19 +255,18 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
         ? fmtPrice(ctx.btcMaxPain) + (maxPainExpiryText(ctx.btcMaxPainExpiry) ? ` (expiry ${maxPainExpiryText(ctx.btcMaxPainExpiry)})` : '')
         : '-'),
     ] : []),
-    ln('Stablecoin supply', ctx.stablecoinSupply != null
+    ln('USDT+USDC supply (DefiLlama)', ctx.stablecoinSupply != null
       ? '$' + ctx.stablecoinSupply.toFixed(1) + 'B' + (ctx.stablecoinChg30d != null
         ? ` (30d ${signedUsd(ctx.stablecoinChg30d, 'B', 1)}${ctx.stablecoinChg30d <= -0.5 ? ' - shrinking, not dry powder' : ''})` : '')
       : '-'),
     /* NEVER AN UNDATED FIGURE (#1651 L117): the flow is the latest SETTLED US session, so it is printed with its day and left out when the day is unknown. */
     ln('BTC ETF flow', ctx.etfNetFlow != null && ctx.etfFlowDate ? `${signedUsd(ctx.etfNetFlow, 'M', 0)} (settled session ${ctx.etfFlowDate})` : '-'),
     ln('ETH ETF flow', ctx.ethEtfNetFlow != null && ctx.ethEtfFlowDate ? `${signedUsd(ctx.ethEtfNetFlow, 'M', 0)} (settled session ${ctx.ethEtfFlowDate})` : '-'),
-    ln('BTC exchange net flow', ctx.btcExchangeNetFlow != null ? signedUsd(ctx.btcExchangeNetFlow, 'M', 1) : '-'),
     ln('Sector rotation', or(ctx.sectorRotation)),
     ln('Structure break (1h)', or(ctx.structure)),
     ln('Session', or(ctx.session)),
     '',
-    '=== LIVE NEWS FEED ===',
+    '=== RECENT HEADLINES (newest first; their times are not in this data) ===',
     ctx.headlines?.length ? ctx.headlines.map((h, i) => `${i + 1}. ${h}`).join('\n') : (opts.search ? 'No alerts yet - use live search tools.' : 'No alerts loaded.'),
     '',
     '=== GEOPOLITICAL EVENTS (last 12h) ===',
