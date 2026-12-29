@@ -294,6 +294,7 @@ export async function resolveWindow(
   }
   const waiting = lateRows(due, new Set(updates.map(u => u.id)), hours, Date.now());
   /* H3: ROWS DUE AND NONE PRICED IS NOT A QUIET HOUR (both venues refusing the candles looked exactly like nothing due): it is reported, so the job reads not ok; the rows stay for the next run. */
+  if (waiting.count > 0) return { resolved: updates.length, error: `${hours}h: ${waiting.count} rows late`, waiting };
   if (updates.length === 0) return due.length > 0 ? { resolved: 0, error: `${hours}h: ${due.length} rows due, none could be priced`, waiting } : { resolved: 0, waiting };
 
   // #1282: ONE round trip per window. This used to be a PATCH per row, awaited
