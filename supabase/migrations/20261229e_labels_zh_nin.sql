@@ -119,7 +119,7 @@
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
   ('ABOUT_WHAT_THIS_IS_BODY','zh','围绕流动性构建的加密货币看板：止损聚集区、资金费率拥挤和清算区，另有挤压评分、AI和提醒。决策由您自己做出。'),
-  ('ALERTS_CONNECT_SECURITY_NOTE','zh','该代码将此 Telegram 聊天关联到您的账户。仅可使用一次。'),
+  ('ALERTS_CONNECT_SECURITY_NOTE','zh','该代码将此 Telegram 聊天关联到您的账户。仅可使用一次。。'),
   ('ALERTS_CONNECTED_DESC2','zh','您的提醒会发送到您的 Telegram 聊天。'),
   ('ALERTS_DISCONNECT_DIALOG_BODY','zh','提醒将不再发送到 Telegram。您的提醒和设置会保留，随时可以重新连接。'),
   ('ALERTS_EMA_SIGNAL_DESC','zh','EMA 均线带买/卖信号，附入场、止损和目标。忽略您图表上的指标。在下方选择时间周期。'),
@@ -179,7 +179,7 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
   ('ABOUT_WHAT_THIS_IS_BODY','zh','围绕流动性构建的加密货币看板：止损聚集区、资金费率拥挤和清算区，另有挤压评分、AI和提醒。决策由您自己做出。'),
-  ('ALERTS_CONNECT_SECURITY_NOTE','zh','该代码将此 Telegram 聊天关联到您的账户。仅可使用一次。'),
+  ('ALERTS_CONNECT_SECURITY_NOTE','zh','该代码将此 Telegram 聊天关联到您的账户。仅可使用一次。。'),
   ('ALERTS_CONNECTED_DESC2','zh','您的提醒会发送到您的 Telegram 聊天。'),
   ('ALERTS_DISCONNECT_DIALOG_BODY','zh','提醒将不再发送到 Telegram。您的提醒和设置会保留，随时可以重新连接。'),
   ('ALERTS_EMA_SIGNAL_DESC','zh','EMA 均线带买/卖信号，附入场、止损和目标。忽略您图表上的指标。在下方选择时间周期。'),
