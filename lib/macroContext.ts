@@ -10,7 +10,7 @@
    catches null and undefined - so it flowed into the prompt as "NaN%" and into the card as
    +0.00%. A price with no comparable prior close is a price whose change is UNKNOWN, and the
    type now says so instead of carrying a number that is not one. */
-export interface MacroMetric { price: number; chg: number | null }
+export interface MacroMetric { price: number; chg: number | null; /** The quote's own time (ms), when the source gave one. */ asOf?: number | null }
 
 export function pctChange(price: number, prev: number | null | undefined): number | null {
   if (prev == null || !Number.isFinite(prev) || prev === 0) return null;
@@ -35,21 +35,23 @@ export function buildMacroPrompt(d: {
      not support, and the model will reason from it.
      Carries its own " today" so the unknown case does not read "change unavailable today". */
   const chgStr = (c: number | null) =>
-    c == null ? 'change unavailable' : (c >= 0 ? '+' : '') + c.toFixed(2) + '% today';
+    c == null ? 'change unavailable' : (c >= 0 ? '+' : '') + c.toFixed(2) + '% vs the previous close';
+  /* Each quote with its own time (Yahoo's regularMarketTime), so a weekend or closed-market value is read as the last close it is. */
+  const at = (m: MacroMetric) => (m.asOf ? `, quote of ${new Date(m.asOf).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '');
 
   const lines: string[] = [];
   const unavailable: string[] = [];
-  if (d.dxy) lines.push(`DXY (US Dollar Index): ${fmt(d.dxy.price)} (${chgStr(d.dxy.chg)})`); else unavailable.push('DXY');
-  if (d.vix) lines.push(`VIX (Fear Index):       ${fmt(d.vix.price)} (${chgStr(d.vix.chg)})`); else unavailable.push('VIX');
-  if (d.gold) lines.push(`Gold (XAU/USD):         $${fmt(d.gold.price, 0)} (${chgStr(d.gold.chg)})`); else unavailable.push('Gold');
-  if (d.oil) lines.push(`WTI Oil:                $${fmt(d.oil.price, 1)} (${chgStr(d.oil.chg)})`); else unavailable.push('WTI Oil');
-  if (d.tnx) lines.push(`10Y Treasury Yield:     ${fmt(d.tnx.price, 2)}% (${chgStr(d.tnx.chg)})`); else unavailable.push('10Y Treasury Yield');
+  if (d.dxy) lines.push(`DXY (US Dollar Index): ${fmt(d.dxy.price)} (${chgStr(d.dxy.chg)}${at(d.dxy)})`); else unavailable.push('DXY');
+  if (d.vix) lines.push(`VIX (Fear Index):       ${fmt(d.vix.price)} (${chgStr(d.vix.chg)}${at(d.vix)})`); else unavailable.push('VIX');
+  if (d.gold) lines.push(`Gold (XAU/USD):         $${fmt(d.gold.price, 0)} (${chgStr(d.gold.chg)}${at(d.gold)})`); else unavailable.push('Gold');
+  if (d.oil) lines.push(`WTI Oil:                $${fmt(d.oil.price, 1)} (${chgStr(d.oil.chg)}${at(d.oil)})`); else unavailable.push('WTI Oil');
+  if (d.tnx) lines.push(`10Y Treasury Yield:     ${fmt(d.tnx.price, 2)}% (${chgStr(d.tnx.chg)}${at(d.tnx)})`); else unavailable.push('10Y Treasury Yield');
   if (d.goldOilRatio != null) lines.push(`Gold/Oil Ratio:         ${fmt(d.goldOilRatio, 1)}x`);
 
   return [
     'You are a macro strategist specializing in crypto market correlations. Analyze the following macro indicators and classify the current macro backdrop for crypto traders.',
     '',
-    '=== CURRENT MACRO DATA (live) ===',
+    '=== MACRO DATA (Yahoo Finance; each quote with its own time) ===',
     ...lines,
     ...(unavailable.length
       ? ['', `UNAVAILABLE (could not be fetched - do not assume a value or invent one for these): ${unavailable.join(', ')}.`]
@@ -65,11 +67,10 @@ export function buildMacroPrompt(d: {
     '   Which indicators are conflicting? What is the dominant narrative?',
     '',
     '3. CRYPTO_IMPLICATIONS - What conditions does this macro backdrop describe for BTC and crypto? DESCRIBE conditions; never tell the reader what to do with positions.',
-    '   - How BTC has tended to behave in similar macro regimes, stated as a past tendency and not as a forecast',
     '   - The correlation that matters most right now (DXY strength, VIX spike, etc.) and what it currently shows',
     '   - What the backdrop says about risk conditions (calm, stressed, mixed). Do NOT advise increasing, holding or reducing exposure or position size, and do not tell the reader to buy, sell or wait.',
     '',
-    '4. WATCH_LEVEL - One specific macro level or threshold that would CHANGE the regime classification if crossed.',
+    '4. WATCH_LEVEL - One level of an indicator above at which your classification would change, by the reasons you gave in MACRO_ANALYSIS. A threshold of your reading, not a forecast.',
     '',
     'Output using EXACTLY these headers:',
     'MACRO_SIGNAL:',

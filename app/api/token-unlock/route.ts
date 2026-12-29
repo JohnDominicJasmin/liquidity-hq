@@ -32,7 +32,7 @@ function buildUnlockPrompt(symbol: string): string {
   return [
     `You are a crypto tokenomics analyst specializing in vesting schedules and token unlock events. Analyze "${symbol}" for upcoming unlock-driven sell pressure.`,
     '',
-    'Use your training data on vesting schedules, tokenomics documents, and historical unlock events. If you lack specific data for this token, state that clearly and analyze what is known about the token category.',
+    'Use only the unlock-schedule data given with this request. If it has none for this token, say so clearly and do not fill it in from memory.',
     '',
     'Output using EXACTLY these headers (no markdown bold, no extra text before each header):',
     'CURRENT_SUPPLY:',
@@ -44,7 +44,7 @@ function buildUnlockPrompt(symbol: string): string {
     'SELL_PRESSURE_90D:',
     '[Same rating for 30-90 day window. Note any major cliff events.]',
     'HISTORICAL_PATTERN:',
-    '[How has this token historically reacted to unlock events? Has the market absorbed unlocks well or seen sustained sell pressure?]',
+    '[Past unlock events of this token found in the data given, with their dates. If none is in the data, write: No unlock history in the data.]',
   ].join('\n');
 }
 

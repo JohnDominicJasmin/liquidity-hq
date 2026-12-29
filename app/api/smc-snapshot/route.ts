@@ -109,7 +109,7 @@ function buildSMCPrompt(asset: string, tf: string, candles: Candle[], priceNow: 
   const lo50  = Math.min(...candles.map(c => c.low));
 
   return [
-    `You are a Smart Money Concepts (SMC) analyst. Analyze the ${tf} price data for ${asset}USDT and identify key SMC structures.`,
+    `You are a Smart Money Concepts (SMC) analyst. Describe the SMC structures the ${tf} price data for ${asset}USDT shows. Describe; do not forecast or advise.`,
     '',
     `Price now: $${px(cur)} (the candle still forming is not in the list below)`,
     `Range of the closed candles read: $${px(lo50)} to $${px(hi50)}`,
@@ -121,15 +121,15 @@ function buildSMCPrompt(asset: string, tf: string, candles: Candle[], priceNow: 
     'MARKET_STRUCTURE:',
     '[Bullish or bearish structure. Most recent BoS or ChoCH price level and what it means]',
     'FAIR_VALUE_GAPS:',
-    '[1-3 significant FVGs: direction, price range, and whether price is approaching]',
+    '[1-3 significant FVGs: direction, price range, and where price is now relative to each]',
     'ORDER_BLOCKS:',
     '[Most relevant demand and supply OB zones with price ranges and validity]',
     'LIQUIDITY_ZONES:',
-    '[Where are equal highs/lows, stop clusters, and session liquidity? Which is price targeting?]',
+    '[Equal highs and equal lows in these candles, with their prices, and where price is relative to them. The data has no orders or sessions: name none.]',
     'BIAS:',
-    '[BULLISH / BEARISH / NEUTRAL - one sentence primary reason based on SMC principles]',
+    '[BULLISH / BEARISH / NEUTRAL - what the structure shows now, in one sentence; a reading, not a forecast]',
     'KEY_LEVELS:',
-    '[2-3 specific price levels most important for the next 1-3 candles]',
+    '[2-3 price levels from these candles that the structure rests on, each with what it is]',
   ].join('\n');
 }
 

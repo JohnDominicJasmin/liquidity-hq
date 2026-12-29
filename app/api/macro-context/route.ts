@@ -176,11 +176,11 @@ export async function GET(req: NextRequest) {
       // #1309 item 11: no fallback stand-ins - a metric that failed to fetch
       // stays null all the way through (prompt and response both), instead
       // of being replaced with a plausible-looking made-up number.
-      const dxy  = dxyData  && { price: dxyData.price,  chg: pctChange(dxyData.price,  dxyData.prev) };
-      const vix  = vixData  && { price: vixData.price,  chg: pctChange(vixData.price,  vixData.prev) };
-      const gold = goldData && { price: goldData.price, chg: pctChange(goldData.price, goldData.prev) };
-      const oil  = oilData  && { price: oilData.price,  chg: pctChange(oilData.price,  oilData.prev) };
-      const tnx  = tnxData  && { price: tnxData.price,  chg: pctChange(tnxData.price,  tnxData.prev) };
+      const dxy  = dxyData  && { price: dxyData.price,  chg: pctChange(dxyData.price,  dxyData.prev), asOf: dxyData.asOf };
+      const vix  = vixData  && { price: vixData.price,  chg: pctChange(vixData.price,  vixData.prev), asOf: vixData.asOf };
+      const gold = goldData && { price: goldData.price, chg: pctChange(goldData.price, goldData.prev), asOf: goldData.asOf };
+      const oil  = oilData  && { price: oilData.price,  chg: pctChange(oilData.price,  oilData.prev), asOf: oilData.asOf };
+      const tnx  = tnxData  && { price: tnxData.price,  chg: pctChange(tnxData.price,  tnxData.prev), asOf: tnxData.asOf };
       const goldOilRatio = gold && oil ? gold.price / oil.price : null;
 
       const payload = {
