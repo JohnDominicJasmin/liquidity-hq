@@ -15,7 +15,7 @@ test('S1. the signed-out line and button are labelled, and the link is the sign-
   const src = read('components/EMASignal.tsx');
   assert.ok(src.includes("{t('ARENA_SIGNED_OUT_LOCK_LINE2', planCopyVars(locale))}</span>"));
   assert.ok(src.includes("{t('ARENA_SIGNED_OUT_LOCK_CTA')}</Link>"));
-  assert.ok(src.includes('<Link href={copy.href} data-testid="signal-locked-link"'));
+  assert.ok(src.includes('href={coin ? signInWallHref(') && src.includes(': copy.href} data-testid="signal-locked-link"'));
   assert.equal(/\{copy\.(text|cta)\}/.test(src), false, 'the untranslated copy is still printed');
   assert.equal(signalLockCopy('signed_out').href, '/login?signup=1&next=/arena');
 });

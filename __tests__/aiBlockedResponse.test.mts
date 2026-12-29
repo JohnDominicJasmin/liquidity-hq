@@ -110,7 +110,7 @@ test('B1. isOurFaultBlock: error, not_enabled and disabled are OUR state; user, 
 });
 test('B2. blockedResponse: ours -> 503 UNAVAILABLE, a cap -> 429 RATE_LIMIT; the message is kept, extra fields are merged, and extra can never override the code', async () => {
   const ours = blockedResponse('error', 'try again', { usage: { used: 3 } }); const b1 = await ours.json();
-  assert.equal(ours.status, 503); assert.deepEqual(b1, { error: 'try again', usage: { used: 3 }, code: 'UNAVAILABLE' });
+  assert.equal(ours.status, 503); assert.deepEqual(b1, { error: 'try again', usage: { used: 3 }, code: 'UNAVAILABLE', charged: false });
   const cap = blockedResponse('free_daily', 'limit reached', { usage: { used: 9 } }); const b2 = await cap.json();
   assert.equal(cap.status, 429); assert.deepEqual(b2, { error: 'limit reached', usage: { used: 9 }, code: 'RATE_LIMIT' });
   const sneaky = await blockedResponse('error', 'x', { code: 'RATE_LIMIT' } as Record<string, unknown>).json() as { code: string };

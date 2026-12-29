@@ -1,5 +1,5 @@
 /* #2403: News > Events table, a11y and phone-layout items from the UI audit (#1185). Source/CSS pins (rendering is the browser cell at 390/768/1280, dark+light).
- *   N1  the events grid is ONE class (.ne-row) for the header and every row: 5 columns wide (70px / flexible event / 72 / 72 / 72) and 4 columns under 480 px with the Previous column (.ne-prev) hidden in BOTH the header and the rows, so the columns cannot drift; the header has 5 cells and a row has 5 children
+ *   N1  the events grid is ONE class (.ne-row) for the header and every row: 5 columns wide (70px / flexible event / 72 / 72 / 72) and 3 columns under 480 px with the Previous column (.ne-prev) hidden in BOTH the header and the rows, so the columns cannot drift; the header has 5 cells and a row has 5 children
  *   N2  there is NO Impact column, and the reason holds: the calendar route marks every event it returns 'high' (so a fixed HIGH on each row said nothing)
  *   N3  the Free vs Pro table says Yes and No in words (never a glyph alone) with real column and row headers, through registered keys with English defaults (#3654: it replaced the Free card)
  *   N4  the chart toolbar's S/R, price-action and Liq toggles expose aria-pressed; the Journal thesis ticker/direction/date inputs have a labelled name through registered keys
@@ -12,15 +12,15 @@ import { readFileSync } from 'node:fs';
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const css = read('app/globals.css'), news = read('app/(main)/news/page.tsx'), en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>, keys = read('lib/labelKeys.ts');
 
-test('N1. one .ne-row class for header and rows: 6 columns, 4 under 480 px with Previous and Impact hidden in both', () => {
-  assert.ok(/\.ne-row\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*70px minmax\(140px, 1fr\) 72px 72px 72px 72px;/.test(css), 'the wide grid is not 6 columns');
+test('N1. one .ne-row class for header and rows: 5 columns, 3 under 480 px with Previous and Impact hidden in both', () => {
+  assert.ok(/\.ne-row\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*70px minmax\(140px, 1fr\) 72px 72px 72px;/.test(css), 'the wide grid is not 5 columns');
   const m = css.match(/@media \(max-width: 479px\)\s*\{\s*\.ne-row\s*\{\s*grid-template-columns:\s*([^;]+);[^}]*\}\s*\.ne-prev,\s*\.ne-imp\s*\{\s*display:\s*none;\s*\}/);
-  assert.ok(m, 'the phone rule (4 columns, .ne-prev and .ne-imp hidden) is gone'); assert.equal(m![1].trim().split(/\s+(?![^(]*\))/).length, 4, `phone grid is not 4 columns: ${m![1]}`);
+  assert.ok(m, 'the phone rule (3 columns, .ne-prev and .ne-imp hidden) is gone'); assert.equal(m![1].trim().split(/\s+(?![^(]*\))/).length, 3, `phone grid is not 3 columns: ${m![1]}`);
   const hdrAt = news.indexOf('<div className="ne-row"'); assert.ok(hdrAt > 0, 'CONTROL: header row not found'); const hdr = news.slice(hdrAt, news.indexOf('</div>', hdrAt));
-  assert.equal((hdr.match(/<span/g) ?? []).length, 6, 'the header does not have 6 cells'); assert.equal((hdr.match(/className="ne-prev"/g) ?? []).length, 1, 'the header Previous cell lost .ne-prev'); assert.equal((hdr.match(/className="ne-imp"/g) ?? []).length, 1, 'the header Impact cell lost .ne-imp');
+  assert.equal((hdr.match(/<span/g) ?? []).length, 5, 'the header does not have 5 cells'); assert.equal((hdr.match(/className="ne-prev"/g) ?? []).length, 1, 'the header Previous cell lost .ne-prev'); assert.equal((hdr.match(/className="ne-imp"/g) ?? []).length, 1, 'the header Impact cell lost .ne-imp');
   const rowAt = news.indexOf('<div key={ei} className="ne-row"'); assert.ok(rowAt > 0, 'CONTROL: event row not found'); const rowEnd = news.indexOf('\n                  );', rowAt); const row = news.slice(rowAt, rowEnd);
   assert.equal((row.match(/className="ne-prev"/g) ?? []).length, 1, 'the row Previous cell lost .ne-prev'); assert.equal((row.match(/className="ne-imp"/g) ?? []).length, 1, 'the row Impact cell lost .ne-imp');
-  assert.equal((row.match(/^\s{22}<(span|div)\b/gm) ?? []).length, 6, 'an event row does not have 6 direct cells (the grid would shift)');
+  assert.equal((row.match(/^\s{22}<(span|div)\b/gm) ?? []).length, 5, 'an event row does not have 5 direct cells (the grid would shift)');
 });
 test('N2. Impact column: the cell shows the route\'s impact (High / Medium), "-" when missing or unknown, NEVER defaulted to high; the route only returns high or med', () => {
   const at = news.indexOf('className="ne-imp" style={{ fontSize'); assert.ok(at > 0, 'CONTROL: Impact cell not found'); const cell = news.slice(at, news.indexOf('</span>', at));
