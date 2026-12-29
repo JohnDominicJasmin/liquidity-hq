@@ -657,6 +657,25 @@ export async function retryRefusedWhopDeliveries(sb: Admin, env: Record<string, 
 export interface ClaimResult { granted: number; refused: string[]; error?: unknown }
 
 /** Called for a signed-in account with a CONFIRMED email. Grants every pending paid Whop payment for that email, once each. */
+/** ANY TRACE OF A PAYMENT IN OUR OWN RECORDS (account deletion, X5): a payment applied to this account, a claim waiting for this address (of any age),
+ *  or a stored Whop delivery that names this address as the payer (data.customer_email or data.user.email, as lib/whopEntitlement.ts reads them).
+ *  true when one exists, false when none does, and true when a read fails: an unread record counts as a trace. */
+export async function paymentTraceInRecords(sb: Admin, accountId: string, email: string | null | undefined): Promise<boolean> {
+  try {
+    const one = async (q: PromiseLike<{ data: unknown[] | null; error: unknown }>): Promise<boolean> => { const { data, error } = await q; return !!error || (data ?? []).length > 0; };
+    const ev = () => sb.from(T.whop_webhook_events).select('payload_hash');
+    if (await one(ev().eq('event', WHOP_APPLIED_EVENT).eq('body->>account_id', accountId).limit(1))) return true;
+    const raw = (email ?? '').trim();
+    if (!raw) return false;
+    const forms = [...new Set([raw, raw.toLowerCase()])];
+    if (await one(ev().eq('event', WHOP_PENDING_CLAIM_EVENT).eq('body->>payer_email', raw.toLowerCase()).limit(1))) return true;
+    if (await one(ev().in('body->data->>customer_email', forms).limit(1))) return true;
+    return await one(ev().in('body->data->user->>email', forms).limit(1));
+  } catch {
+    return true;
+  }
+}
+
 /** Whether any pending claim is waiting for this email: true / false, or null when the read failed (the caller then takes the full path).
  *  Lets /api/whop/claim skip asking Auth on the page loads where there is nothing to claim, which is nearly all of them (#1397). */
 export async function hasPendingClaim(sb: Admin, email: string): Promise<boolean | null> {
