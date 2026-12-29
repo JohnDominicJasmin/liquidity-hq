@@ -4315,6 +4315,7 @@
   "SETTINGS_SUB_CANCEL_KEEPS_ACCESS": "Cancelling keeps your access until the end of the period you have paid for.",
   "SETTINGS_SUB_LOAD_FAILED": "Couldn't load your subscription.",
   "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
+  "PAID_ENDED_NOTICE": "Your Pro plan has ended. You're on Free.",
   "TRIAL_ENDED_UPGRADE": "Upgrade",
   "ACCOUNT_DELETE_HINT": "Permanently deletes your account and the data in it.",
   "ACCOUNT_DELETE_BUTTON": "Delete my account",
