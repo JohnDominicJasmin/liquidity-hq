@@ -339,7 +339,9 @@ function ArenaContent() {
   const { latestNews, econEvents, whaleAlerts, eventsLoaded, alertsLoaded, econStale } = useNews();
   /* the crypto stories of the last 7 days, for the read's "about this coin" headlines only (row 242); the News feed itself is unchanged */
   const cryptoWeek = useCryptoWeek();
-  const { user, loading: authLoading, entitlementStatus, entitlementsLoading, retryEntitlements, isPro } = useAuth();
+  const { user, loading: authLoading, entitlementStatus, entitlementsLoading, retryEntitlements, isPro, isTrial } = useAuth();
+  /* A trial account holds Pro and is still locked on most coins: its line says the trial covers three coins, never "Free includes" (PM, next batch A). */
+  const coinLockKey = isTrial ? 'ARENA_COIN_LOCK_LINE_TRIAL' : 'ARENA_COIN_LOCK_LINE';
   const { settings, settingsLoadStatus, update, refresh: refreshSettings } = useSettings();
   const searchParams = useSearchParams();
   /* THE WHOLE UNIVERSE IS VALID IN THE URL, not just the rendered 50 (#1263).
@@ -2273,7 +2275,7 @@ function ArenaContent() {
         return;
       }
       if ((e as { code?: string }).code === 'COIN_LOCKED') {
-        setReadError(t('ARENA_COIN_LOCK_LINE', { coin: selectedCoin.toUpperCase() }));
+        setReadError(t(coinLockKey, { coin: selectedCoin.toUpperCase() }));
         setReadProLocked(true);
         return;
       }
@@ -2505,14 +2507,14 @@ function ArenaContent() {
       /* USED UP IS NOT "DISABLED" (PM, 2026-12-23): the button stays tappable (aria-disabled), makes no request, and opens the Read tab where the counts line says why. */
       usedUp: !!(user && grokUsage && grokUsage.quick_used >= grokUsage.quick_limit),
       onLocked: () => lockedClick(t('ARENA_QUICK_RESEARCH_BUTTON')),
-      title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : coinLocked ? t('ARENA_COIN_LOCK_LINE', { coin: selectedCoin.toUpperCase() }) : !user && !authLoading ? t('ARENA_QUICK_SIGNIN_TITLE') : t('ARENA_QUICK_LOCAL_ONLY_TITLE'),
+      title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : coinLocked ? t(coinLockKey, { coin: selectedCoin.toUpperCase() }) : !user && !authLoading ? t('ARENA_QUICK_SIGNIN_TITLE') : t('ARENA_QUICK_LOCAL_ONLY_TITLE'),
     },
     deep: {
       locked: (!user && !authLoading) || coinLocked,
       disabled: aboveAnalysisCeiling || readLoading || authLoading || planUnsettled,
       usedUp: !!(user && grokUsage && grokUsage.deep_used >= grokUsage.deep_limit),
       onLocked: () => lockedClick(t('ARENA_DEEP_RESEARCH_BUTTON')),
-      title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : coinLocked ? t('ARENA_COIN_LOCK_LINE', { coin: selectedCoin.toUpperCase() }) : !user && !authLoading ? t('ARENA_DEEP_SIGNIN_TITLE') : t('ARENA_DEEP_WEB_SEARCH_TITLE'),
+      title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : coinLocked ? t(coinLockKey, { coin: selectedCoin.toUpperCase() }) : !user && !authLoading ? t('ARENA_DEEP_SIGNIN_TITLE') : t('ARENA_DEEP_WEB_SEARCH_TITLE'),
     },
     ask: {
       locked: false,
