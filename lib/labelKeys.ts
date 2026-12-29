@@ -4540,7 +4540,9 @@ export const LABEL_KEYS = [
   'AI_CAP_PRO_MONTHLY',
   'AI_CAP_FREE_MONTHLY',
   'AI_CAP_FREE_DAILY',
+  'AI_CAP_FREE_DAILY2',
   'AI_CAP_FUSE',
+  'AI_CAP_FUSE2',
   // Chart setup chip tooltips (#1569): moved out of KLineProChart.tsx so the wording is a label, in every language.
   'CHART_SETUP_PRIME_LONG_TIP',
   'CHART_SETUP_PRIME_LABEL',

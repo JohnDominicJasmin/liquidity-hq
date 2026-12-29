@@ -532,7 +532,8 @@ export async function POST(req: NextRequest) {
       || usageResult.reason === 'disabled';
     const blockedBody = { error: rateLimitMessage(usageResult.reason, limit, label), usage: allUsage() };
     if (ourFault) {
-      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE' }, { status: 503, headers: { 'x-ai-reason': usageResult.reason } });
+      // `charged: false`: refused before the reservation (our own state: the spend ledger unreadable, AI switched off), so no read was taken (next batch I).
+      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE', charged: false }, { status: 503, headers: { 'x-ai-reason': usageResult.reason } });
     }
     // F4: which cap was hit, as blockedResponse sends it, so the page can tell a monthly cap from a daily one.
     return NextResponse.json({ ...blockedBody, code: 'RATE_LIMIT' }, { status: 429, headers: { 'x-ai-reason': usageResult.reason } });

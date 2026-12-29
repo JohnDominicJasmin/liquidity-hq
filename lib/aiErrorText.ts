@@ -6,10 +6,10 @@ import { nextResetLocalTime } from './resetTime.ts';
 
 type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 
-export interface AiErrorBody { error?: string; code?: string; refunded?: boolean }
+export interface AiErrorBody { error?: string; code?: string; refunded?: boolean; charged?: boolean }
 
 const SPEND_CAPS: Record<string, LabelKey> = {
-  pro_daily: 'AI_CAP_PRO_DAILY2', pro_monthly: 'AI_CAP_PRO_MONTHLY', free_daily: 'AI_CAP_FREE_DAILY', fuse: 'AI_CAP_FUSE', free_monthly: 'AI_CAP_FREE_MONTHLY',
+  pro_daily: 'AI_CAP_PRO_DAILY2', pro_monthly: 'AI_CAP_PRO_MONTHLY', free_daily: 'AI_CAP_FREE_DAILY2', fuse: 'AI_CAP_FUSE2',   // the 2-keys carry {time} (next batch I); an old tab keeps the old keys and never shows a raw "{time}" free_monthly: 'AI_CAP_FREE_MONTHLY',
 };
 
 /** #1630: the day the free and trial monthly AI pool opens again: the 1st of next month 00:00 UTC, shown in the reader's own time zone and
@@ -30,7 +30,7 @@ export function aiErrorText(t: T, res: { status: number; headers?: { get(name: s
     return t(SPEND_CAPS[reason] ?? (reason === 'global' || reason === 'pool' ? 'AI_ERR_BUSY2' : 'AI_ERR_LIMIT_TOOL2'), { time: nextResetLocalTime(siteLocale), date });
   }
   /* "Nothing was charged" only when the route says the use came back (row 215); a 503 before or without a refund gets the plain line. */
-  if (res.status === 503) return t(body.refunded === true ? 'AI_ERR_UNAVAILABLE' : 'AI_ERR_UNAVAILABLE_PLAIN');
+  if (res.status === 503) return t(body.refunded === true || body.charged === false ? 'AI_ERR_UNAVAILABLE' : 'AI_ERR_UNAVAILABLE_PLAIN');   // charged: false = refused before any use was taken
   if (body.error === 'NO_TRADES') return t('AI_ERR_NO_TRADES');
   if (res.status === 400 || res.status === 413) return t('AI_ERR_INPUT');
   return t(fallback);
