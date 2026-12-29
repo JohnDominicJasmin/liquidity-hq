@@ -19,7 +19,7 @@ export default function FeedDownNotice({ alsoEmpty = true }: { alsoEmpty?: boole
   }, []);
   /* Every price source failed and nothing ever arrived. It clears by itself as soon as one price lands. */
   const down = store.pricesFailed && !Object.values(store.coins).some(c => Number.isFinite(c?.price));
-  if (!down || !alsoEmpty || !online) return null;
+  if (!down || !alsoEmpty) return null;
 
   return (
     <div role="alert" data-testid="feed-down-notice" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: '32px 16px', textAlign: 'center' }}>

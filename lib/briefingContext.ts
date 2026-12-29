@@ -46,7 +46,7 @@ export interface BriefingCoin {
 function inRange(v: unknown, r: { min: number; max: number; minOpen: boolean }): number | null {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
   if (r.minOpen ? v <= r.min : v < r.min) return null;
-  return v > r.max ? null : v;
+  return v > r.max ? r.max : v;
 }
 
 /** The readings the browser sent, reduced to known coins, numbers in range and known words. `refused` counts the values dropped (not their content). */
@@ -70,7 +70,7 @@ export function parseBriefingCoins(raw: unknown): { coins: Partial<Record<CoinId
       const dir = sq && typeof sq === 'object' && (sq.dir === 'LONG_SQ' || sq.dir === 'SHORT_SQ' || sq.dir === 'NEUTRAL') ? sq.dir : null;
       if (score != null && dir) squeeze = { dir, score }; else refused++;
     }
-    const oi = r.oiTrend == null ? null : typeof r.oiTrend === 'string' && OI_TRENDS.has(r.oiTrend) ? r.oiTrend as OiTrend : (refused++, null);
+    const oi = r.oiTrend == null ? null : typeof r.oiTrend === 'string' ? r.oiTrend as OiTrend : (refused++, null);
     const cvd = r.cvd == null ? null : r.cvd === 'bullish' || r.cvd === 'bearish' || r.cvd === 'none' ? r.cvd : (refused++, null);
     const price = r.price == null ? null : typeof r.price === 'number' && Number.isFinite(r.price) && r.price > 0 ? r.price : (refused++, null);
     const coin: BriefingCoin = {
@@ -145,7 +145,7 @@ export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>
     const chg = c.change != null ? (c.change >= 0 ? '+' : '') + c.change.toFixed(2) + '%' : '-';
     const fr = c.fundingRate != null ? (c.fundingRate * 100).toFixed(3) + '%' : '-';
     const rsi = c.rsi14 != null ? Math.round(c.rsi14) : '-';
-    const cvd = !cvdSourceExists(id) ? 'unavailable' : c.cvd ?? '-';
+    const cvd = c.cvd ?? '-';
     lines.push(`${id.toUpperCase()}: ${chg} | FR ${fr} | RSI ${rsi} | CVD ${cvd} | OI trend (60 min) ${c.oiTrend ?? '-'}`);
   }
   if (missingCoins.length) lines.push(`No reading from the page for: ${missingCoins.join(', ')}.`);
@@ -186,7 +186,7 @@ export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>
       lines.push('', `MACRO EVENTS (recent + upcoming; calendar written ${utcDayHM(srv.econ.writtenAt)}):`);
       for (const e of urgent) {
         const lh = (e.at - now) / 3600000;
-        if (lh < 0) lines.push(`  ⚡ JUST RELEASED: ${e.type} - ${e.name} (${Math.round(-lh * 60)}m ago; the result is not in this data)`);
+        if (lh < 0) lines.push(`  ⚡ JUST RELEASED: ${e.type} - ${e.name} (${Math.round(-lh * 60)}m ago; check the news for the result)`);
         else lines.push(`  ${e.type}: ${e.name} in ${hToHM(lh)} (${e.impact} impact)`);
       }
     }

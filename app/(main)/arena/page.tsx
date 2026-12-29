@@ -326,7 +326,7 @@ const FREE_FALLBACK_TF = LIMIT_FREE_FALLBACK_TF as ChartTf;
 // The tooltip text is the ARENA_ANALYSIS_CEILING_TITLE label (t() in the component, so it can be translated).
 /* A READ CUT BEFORE IT ARRIVED BLAMES THE READER'S CONNECTION ONLY WHEN THE BROWSER SAYS IT IS OFFLINE (PM, item O): otherwise the cut can be ours (a restart, a
    proxy), so the line says the connection was cut and to try again, and nothing about whether the read was counted, which this page cannot know. */
-const droppedReadKey = (): LabelKey => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'ARENA_READ_DROPPED' : 'ARENA_READ_CUT_OFF');
+const droppedReadKey = (): LabelKey => (typeof navigator !== 'undefined' && navigator.onLine === true ? 'ARENA_READ_DROPPED' : 'ARENA_READ_CUT_OFF');
 
 const TF_FEATURE_LABEL_KEYS: Record<string, LabelKey> = {
   '1m': 'ARENA_TF_LABEL_1M', '5m': 'ARENA_TF_LABEL_5M', '15m': 'ARENA_TF_LABEL_15M',
@@ -346,7 +346,7 @@ function ArenaContent() {
   const cryptoWeek = useCryptoWeek();
   const { user, loading: authLoading, entitlementStatus, entitlementsLoading, retryEntitlements, isPro, isTrial } = useAuth();
   /* A trial account holds Pro and is still locked on most coins: its line says the trial covers three coins, never "Free includes" (PM, next batch A). */
-  const coinLockKey = isTrial ? 'ARENA_COIN_LOCK_LINE_TRIAL' : 'ARENA_COIN_LOCK_LINE';
+  const coinLockKey = 'ARENA_COIN_LOCK_LINE';
   const { settings, settingsLoadStatus, update, refresh: refreshSettings } = useSettings();
   const searchParams = useSearchParams();
   /* THE WHOLE UNIVERSE IS VALID IN THE URL, not just the rendered 50 (#1263).

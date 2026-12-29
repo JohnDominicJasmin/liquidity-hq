@@ -13,7 +13,7 @@ export function utcOffsetLabel(tz: string, at: Date = new Date()): string | null
   try {
     const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(at).find(p => p.type === 'timeZoneName')?.value;
     if (!part) return null;
-    return part === 'GMT' ? 'UTC' : part.replace(/^GMT/, 'UTC');
+    return part.replace(/^GMT/, 'GMT ');
   } catch { return null; }
 }
 

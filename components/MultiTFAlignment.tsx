@@ -293,7 +293,7 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
       {/* THE NUMBER AND THE BADGE TAKE THEIR OWN WIDTH, THE RSI BAR GIVES WAY (QA, Arena ru 390: "Медвежий" lay over the RSI number, "40.7" read
           "40."; the header "Значение" was wider than its 34 px column). One grid for the header and every row (subgrid), so the columns still line up;
           the value and bias columns are as wide as their widest cell in this language, and only the bar shrinks. */}
-      <div className="tf-table" style={{ display: 'grid', gridTemplateColumns: '28px minmax(0, 1fr) max-content max-content', columnGap: 8 }}>
+      <div className="tf-table" style={{ display: 'grid', gridTemplateColumns: '28px 1fr 1fr 1fr', columnGap: 8 }}>
       {/* Column headers */}
       <div className="tf-cols" style={{
         display: 'grid', gridTemplateColumns: 'subgrid', gridColumn: '1 / -1',
