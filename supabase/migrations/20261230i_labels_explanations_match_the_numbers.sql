@@ -207,27 +207,27 @@
 --   DASH_SIDEBAR_SIG_SMART_SELLERS ko bd60d657fdcbee5ed97ad3c2073d299e
 --   DASH_SIDEBAR_SIG_SMART_SELLERS zh 43876b4fd5103b0a73676f14cde425f0
 --   DASH_SIDEBAR_SIG_SMART_SELLERS ru 3deaf09d9a8d1a3f0a490343a3c38ce5
---   DASH_SIDEBAR_SIG_FELL_BUYERS en 1ce537f3659fc488ff50f5fdcb4b35a1
+--   DASH_SIDEBAR_SIG_FELL_BUYERS en 1fbb52b4a9e5c998f76b437a4f9ca021
 --   DASH_SIDEBAR_SIG_FELL_BUYERS ko ec75f3e435debb2b4d7ff6e529757daa
 --   DASH_SIDEBAR_SIG_FELL_BUYERS zh a52c27274ad46ea3f7f538b9b5cc7340
 --   DASH_SIDEBAR_SIG_FELL_BUYERS ru f6b2e31bfded52234ab99a71b813cb0f
---   DASH_SIDEBAR_SIG_ROSE_SELLERS en 1a45e9ebb68cf5f3552578f0a279743a
+--   DASH_SIDEBAR_SIG_ROSE_SELLERS en 300b76d48f339692eb96c81cc5ac8827
 --   DASH_SIDEBAR_SIG_ROSE_SELLERS ko eab67e1c80711d50a06c0f841f673514
 --   DASH_SIDEBAR_SIG_ROSE_SELLERS zh d0dde850226c182d99205aea459c1690
 --   DASH_SIDEBAR_SIG_ROSE_SELLERS ru 6b1250d76e97ba7e1538e7daba125134
 --   DASH_SIDEBAR_SIG_LONGS_PAY en 50f5d6ae996a7ae08b0e3e76117ca525
 --   DASH_SIDEBAR_SIG_LONGS_PAY ko 18dedd709a60a215c03a18dce13499bf
 --   DASH_SIDEBAR_SIG_LONGS_PAY zh c16b039858877ba135436ec7369429b1
---   DASH_SIDEBAR_SIG_LONGS_PAY ru 1a49a88659246bbfb02b3f2457f55d10
+--   DASH_SIDEBAR_SIG_LONGS_PAY ru 899734d17ba2b3d64e4a7bae13f6ef19
 --   DASH_SIDEBAR_SIG_SHORTS_PAY en bf14bac8a08e11637ca51a9bbdb5e6f3
 --   DASH_SIDEBAR_SIG_SHORTS_PAY ko 1b92e60ef5e12a19f1b52c4fd37c868f
 --   DASH_SIDEBAR_SIG_SHORTS_PAY zh 500b37945698642a04f57666e239a514
---   DASH_SIDEBAR_SIG_SHORTS_PAY ru 4a895d577148d6228325c81d275d1234
---   MARKETS_SIGNAL_SMART_BUYERS_SHORT en 1ce537f3659fc488ff50f5fdcb4b35a1
+--   DASH_SIDEBAR_SIG_SHORTS_PAY ru f48033bf87e2957421b6fd44f00c339e
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT en 1fbb52b4a9e5c998f76b437a4f9ca021
 --   MARKETS_SIGNAL_SMART_BUYERS_SHORT ko ec75f3e435debb2b4d7ff6e529757daa
 --   MARKETS_SIGNAL_SMART_BUYERS_SHORT zh a52c27274ad46ea3f7f538b9b5cc7340
 --   MARKETS_SIGNAL_SMART_BUYERS_SHORT ru f6b2e31bfded52234ab99a71b813cb0f
---   MARKETS_SIGNAL_SMART_SELLERS_SHORT en 1a45e9ebb68cf5f3552578f0a279743a
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT en 300b76d48f339692eb96c81cc5ac8827
 --   MARKETS_SIGNAL_SMART_SELLERS_SHORT ko eab67e1c80711d50a06c0f841f673514
 --   MARKETS_SIGNAL_SMART_SELLERS_SHORT zh d0dde850226c182d99205aea459c1690
 --   MARKETS_SIGNAL_SMART_SELLERS_SHORT ru 6b1250d76e97ba7e1538e7daba125134
@@ -354,27 +354,27 @@ insert into lhq_labels (key, locale, value) values
   ('DASH_SIDEBAR_SIG_SMART_SELLERS','ko','지난 1시간 가격은 상승했지만 매도세가 더 강했습니다'),
   ('DASH_SIDEBAR_SIG_SMART_SELLERS','zh','过去一小时价格上涨，但卖方更强'),
   ('DASH_SIDEBAR_SIG_SMART_SELLERS','ru','За последний час цена выросла, но продавцы были сильнее'),
-  ('DASH_SIDEBAR_SIG_FELL_BUYERS','en','Fell, buyers stronger'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','en','Fell, buyers ahead'),
   ('DASH_SIDEBAR_SIG_FELL_BUYERS','ko','하락, 매수 우위'),
   ('DASH_SIDEBAR_SIG_FELL_BUYERS','zh','下跌，买方更强'),
   ('DASH_SIDEBAR_SIG_FELL_BUYERS','ru','Упала, покупают'),
-  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','en','Rose, sellers stronger'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','en','Rose, sellers ahead'),
   ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ko','상승, 매도 우위'),
   ('DASH_SIDEBAR_SIG_ROSE_SELLERS','zh','上涨，卖方更强'),
   ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ru','Выросла, продают'),
   ('DASH_SIDEBAR_SIG_LONGS_PAY','en','Longs pay {pct}'),
   ('DASH_SIDEBAR_SIG_LONGS_PAY','ko','롱 지불 {pct}'),
   ('DASH_SIDEBAR_SIG_LONGS_PAY','zh','多头支付 {pct}'),
-  ('DASH_SIDEBAR_SIG_LONGS_PAY','ru','Лонги платят {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','ru','Лонг платит {pct}'),
   ('DASH_SIDEBAR_SIG_SHORTS_PAY','en','Shorts pay {pct}'),
   ('DASH_SIDEBAR_SIG_SHORTS_PAY','ko','숏 지불 {pct}'),
   ('DASH_SIDEBAR_SIG_SHORTS_PAY','zh','空头支付 {pct}'),
-  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ru','Шорты платят {pct}'),
-  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','en','Fell, buyers stronger'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ru','Шорт платит {pct}'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','en','Fell, buyers ahead'),
   ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ko','하락, 매수 우위'),
   ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','zh','下跌，买方更强'),
   ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ru','Упала, покупают'),
-  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','en','Rose, sellers stronger'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','en','Rose, sellers ahead'),
   ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ko','상승, 매도 우위'),
   ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','zh','上涨，卖方更强'),
   ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ru','Выросла, продают'),
@@ -502,27 +502,27 @@ insert into lhq_dev_labels (key, locale, value) values
   ('DASH_SIDEBAR_SIG_SMART_SELLERS','ko','지난 1시간 가격은 상승했지만 매도세가 더 강했습니다'),
   ('DASH_SIDEBAR_SIG_SMART_SELLERS','zh','过去一小时价格上涨，但卖方更强'),
   ('DASH_SIDEBAR_SIG_SMART_SELLERS','ru','За последний час цена выросла, но продавцы были сильнее'),
-  ('DASH_SIDEBAR_SIG_FELL_BUYERS','en','Fell, buyers stronger'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','en','Fell, buyers ahead'),
   ('DASH_SIDEBAR_SIG_FELL_BUYERS','ko','하락, 매수 우위'),
   ('DASH_SIDEBAR_SIG_FELL_BUYERS','zh','下跌，买方更强'),
   ('DASH_SIDEBAR_SIG_FELL_BUYERS','ru','Упала, покупают'),
-  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','en','Rose, sellers stronger'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','en','Rose, sellers ahead'),
   ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ko','상승, 매도 우위'),
   ('DASH_SIDEBAR_SIG_ROSE_SELLERS','zh','上涨，卖方更强'),
   ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ru','Выросла, продают'),
   ('DASH_SIDEBAR_SIG_LONGS_PAY','en','Longs pay {pct}'),
   ('DASH_SIDEBAR_SIG_LONGS_PAY','ko','롱 지불 {pct}'),
   ('DASH_SIDEBAR_SIG_LONGS_PAY','zh','多头支付 {pct}'),
-  ('DASH_SIDEBAR_SIG_LONGS_PAY','ru','Лонги платят {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','ru','Лонг платит {pct}'),
   ('DASH_SIDEBAR_SIG_SHORTS_PAY','en','Shorts pay {pct}'),
   ('DASH_SIDEBAR_SIG_SHORTS_PAY','ko','숏 지불 {pct}'),
   ('DASH_SIDEBAR_SIG_SHORTS_PAY','zh','空头支付 {pct}'),
-  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ru','Шорты платят {pct}'),
-  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','en','Fell, buyers stronger'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ru','Шорт платит {pct}'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','en','Fell, buyers ahead'),
   ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ko','하락, 매수 우위'),
   ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','zh','下跌，买方更强'),
   ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ru','Упала, покупают'),
-  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','en','Rose, sellers stronger'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','en','Rose, sellers ahead'),
   ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ko','상승, 매도 우위'),
   ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','zh','上涨，卖方更强'),
   ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ru','Выросла, продают'),
