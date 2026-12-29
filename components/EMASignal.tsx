@@ -101,7 +101,7 @@ function buildSignalPrompt(t: Translate, signal: StrategySignal, coin: CoinId, t
     '',
     t('EMA_EXPLAIN_ASK3_SIMPLY'),
     t('EMA_EXPLAIN_SIGNAL_Q1'),
-    t('EMA_EXPLAIN_SIGNAL_Q2'),
+    '2. Which conditions are met and which are not?',
     t('EMA_EXPLAIN_SIGNAL_Q3'),
   ].filter(Boolean).join('\n');
 }
