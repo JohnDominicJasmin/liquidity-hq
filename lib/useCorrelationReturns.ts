@@ -144,7 +144,7 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
       const shown = held ? show(held.rows) : {};
       const dueNow = Math.floor(serverNow() / ms) * ms - ms;
       const current = Object.values(shown).some(x => x && x.ts.length && x.ts[x.ts.length - 1] >= dueNow - ms);
-      if (held && current) { setAll(shown); setDone(new Set(COINS)); setReadAt(held.at); }
+      if (held && current) { setAll(shown); setDone(new Set(COINS)); setReadAt(serverNow()); }
       else { setDone(new Set()); setAll({}); }
     }
     again.current = false;
