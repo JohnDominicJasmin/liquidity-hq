@@ -588,7 +588,7 @@ export default function SettingsPage() {
   }
 
   if (authLoading) {
-    return <LoadingState message={t('COMMON_LOADING')} fullPage />;
+    return <LoadingState message="Loading…" fullPage />;
   }
 
   const num = (v: string | number) => {
