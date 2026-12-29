@@ -99,7 +99,7 @@
 insert into lhq_labels (key, locale, value) values
   ('CALC_RR_WARN_LOW_RR2','en','R:R below 1.5: breaks even only above a {breakeven}% win rate, before fees'),
   ('CALC_RR_WARN_LOW_RR2','ko','손익비 1.5 미만: 수수료 전 기준, 승률 {breakeven}% 이상이어야 손익분기입니다'),
-  ('CALC_RR_WARN_LOW_RR2','ru','R:R ниже 1.5: без учёта комиссий безубыточно только при доле прибыльных сделок выше {breakeven}%'),
+  ('CALC_RR_WARN_LOW_RR2','ru','R:R ниже 1.5: без учёта комиссий безубыточно только при доле прибыльных сделок выше N%'),
   ('CALC_RR_WARN_LOW_RR2','zh','盈亏比低于 1.5：未计手续费，胜率需高于 {breakeven}% 才能保本'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','en','Give me a complete analysis of {coin}/USDT right now: the trend, key levels, directional bias, and what would invalidate it.'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','ko','지금 {coin}/USDT를 종합적으로 분석해 주세요: 추세, 주요 가격대, 방향성, 그리고 이 판단을 무효로 만드는 조건.'),
@@ -195,7 +195,7 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 insert into lhq_dev_labels (key, locale, value) values
   ('CALC_RR_WARN_LOW_RR2','en','R:R below 1.5: breaks even only above a {breakeven}% win rate, before fees'),
   ('CALC_RR_WARN_LOW_RR2','ko','손익비 1.5 미만: 수수료 전 기준, 승률 {breakeven}% 이상이어야 손익분기입니다'),
-  ('CALC_RR_WARN_LOW_RR2','ru','R:R ниже 1.5: без учёта комиссий безубыточно только при доле прибыльных сделок выше {breakeven}%'),
+  ('CALC_RR_WARN_LOW_RR2','ru','R:R ниже 1.5: без учёта комиссий безубыточно только при доле прибыльных сделок выше N%'),
   ('CALC_RR_WARN_LOW_RR2','zh','盈亏比低于 1.5：未计手续费，胜率需高于 {breakeven}% 才能保本'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','en','Give me a complete analysis of {coin}/USDT right now: the trend, key levels, directional bias, and what would invalidate it.'),
   ('ARENA_CHAT_PROMPT_NO_RESULT2','ko','지금 {coin}/USDT를 종합적으로 분석해 주세요: 추세, 주요 가격대, 방향성, 그리고 이 판단을 무효로 만드는 조건.'),
