@@ -75,7 +75,7 @@ async function fetchCandles(id: CoinId, interval: string, limit: number): Promis
     const d = await fetchBybitKlinesRetry(bbSym, interval === '1h' ? '60' : '240', limit, { attemptTimeoutMs: FETCH_DEADLINE_MS });
     if (d === null) return [];
     /* Bybit sends newest first: sorted by time, so a range cut from the end of the set (24h from 169) takes the NEWEST candles (PM 2026-12-29) */
-    return ((d.result?.list ?? []) as string[][]).map(k => ({ t: Number(k[0]), c: parseFloat(k[4]) })).sort((a, b) => a.t - b.t);   // Bybit: [start, open, high, low, close, ...]
+    return ((d.result?.list ?? []) as string[][]).map(k => ({ t: Number(k[0]), c: parseFloat(k[4]) }));   // Bybit: [start, open, high, low, close, ...]
   }
   return [];
 }
