@@ -5,7 +5,7 @@ import { Warn, IconCheck, IconCross } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
-import { calcRiskReward } from '@/lib/riskReward';
+import { calcRiskReward, fmtBreakeven } from '@/lib/riskReward';
 import { capInput } from '@/lib/calcInput';
 import { useKeptText, readKeptText } from '@/lib/useKeptChoice';
 import { liveFill } from '@/lib/liveFill';
@@ -166,7 +166,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
           ) : (
             <>
               {result.rr < 1.5 && (
-                <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_LOW_RR')}</div>
+                <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_LOW_RR2', { breakeven: fmtBreakeven(result.rr) })}</div>
               )}
               {result.ev < 0 && (
                 <div className="ps-warn"><Warn /> {winRateChosen ? t('CALC_RR_WARN_NEGATIVE_EV2', { winRate }) : t('CALC_RR_WARN_NEGATIVE_EV3', { winRate })}</div>

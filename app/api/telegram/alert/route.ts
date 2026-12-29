@@ -23,7 +23,7 @@ import { apiError } from '@/lib/apiError';
 import { fmtAlertPrice } from '@/lib/alertPrice';
 import { evaluatePriceAlert, type Candle1m } from '@/lib/priceAlertEval';
 import {
-  EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS,
+  EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS, heldCandleVenue,
 } from '@/lib/ribbonCandles';
 import { detectStructureSignals } from '@/lib/priceAction';
 import {
@@ -116,12 +116,12 @@ async function fetchOrSkip(url: string, opts: RequestInit, skipCounts: SkipCount
  *     listing at all. Falls back to linear here - a materially different
  *     instrument (perp mark price, not spot) for this one coin, accepted as
  *     the least-bad option rather than leaving TAO on Binance alone.
- *   - FETUSDT has a Bybit SPOT listing despite having NO Bybit linear perp
- *     (lib/coins.ts's own comment). Confirmed live: 200 OK, real ticker
- *     data. So FET moves to Bybit spot with everything else here, even
- *     though it has no entry in BYBIT_SYMS at all.
- * Checked against all 49 BYBIT_SYMS coins, not sampled: TAO is the ONLY one
- * missing a spot listing. */
+ *   - FETUSDT had a Bybit SPOT listing and NO Bybit linear perp on 2026-09-12. Bybit has
+ *     listed the perp since (BYBIT_SYMS.fet), so FET now reads like every other coin:
+ *     Bybit spot here, Bybit linear for its whales (checkWhales) and its result
+ *     (lib/outcomeVenue.ts). The FET-only Binance branches below stay as guards and do not run.
+ * Checked on 2026-09-12 against the 49 BYBIT_SYMS coins of that day, not sampled: TAO was
+ * the ONLY one missing a spot listing. */
 function bybitSpotOrLinear(coin: string): { category: 'spot' | 'linear'; symbol: string } | null {
   if (coin === 'tao') {
     const linSym = BYBIT_SYMS[coin];
@@ -162,6 +162,9 @@ interface SignalEntry {
   coin: string; title: string; body: string; name: string;
   dir?: 'long' | 'short'; ruleKey: string; price?: number;
   metricValue?: number; thresholdKind?: 'rsi_ob' | 'rsi_os' | 'squeeze'; canonicalHit?: boolean;
+  /* Set only on ema_signal entries: the candle venue the entry price came from (lib/ribbonCandles.ts heldCandleVenue), written with the fire as `source`
+     so its result is read from the same exchange (lib/outcomeVenue.ts). Not part of any message. */
+  source?: string;
   // Set only on ema_signal entries: which filter mode produced this one
   // (Arena's Anti-Chop Filter). Undefined on every other rule_key, which
   // passesThreshold() reads as "no filter-mode gating, always eligible".
@@ -2285,6 +2288,8 @@ async function checkEMASignal(
       // it closes back across EMA50. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
       const candles = closedCandles(await fetchRibbonCandles(coin, tf), tf);
       if (candles.length < 55) return; // same minimum runway the chart's own hook requires
+      /* the venue these candles came from, read at once (the same held set): the entry price below is one of their closes */
+      const entryVenue = heldCandleVenue(coin, tf) ?? undefined;
 
       for (const mode of MODES) {
         const { signalLongs, signalShorts } = detectEMASignals(candles, tf, mode.params);
@@ -2330,6 +2335,7 @@ async function checkEMASignal(
 
         queue.push({
           coin, dir: latest.dir, ruleKey, name: `${label} ${dirWord} signal (${tfLabel})`, price: latest.entryPrice,
+          source: entryVenue,
           title: `${dirWord} Signal (${tfLabel})`,
           antiChopMode: mode.antiChopMode,
           // Both mode variants share this ruleKey with no other field to tell
@@ -3206,6 +3212,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
         agreeNet: a?.net,
         metricValue: e.metricValue,
         thresholdKind: e.thresholdKind,
+        source: e.source,
       };
     });
   alertPhase = 'fire-log';

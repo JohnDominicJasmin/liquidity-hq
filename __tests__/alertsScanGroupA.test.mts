@@ -59,7 +59,7 @@ async function scan(tf: string, spec: Spec, seen = new Map<string, number>()) {
     return { signalLongs: [{ timestamp: c[arm].time, index: k, fillIndex: fill, armIndex: arm, dir: 'long', entryPrice: strict ? 101 : 100, sl: 99, tp: 102, pending: false }], signalShorts: [] };
   };
   const fn = run<(stamp: string, q: Entry[], muted: Set<string>, tf: string) => Promise<string[]>>(`${checkSrc}\nreturn checkEMASignal;`, scopeOf({
-    COINS: ['btc'], LABELS: { btc: 'BTC' }, fmtSignalPrice: (n: number) => String(n), TF_MS, closedCandles, fetchRibbonCandles: async () => candlesFor(tf), detectEMASignals: detect,
+    COINS: ['btc'], LABELS: { btc: 'BTC' }, fmtSignalPrice: (n: number) => String(n), TF_MS, closedCandles, fetchRibbonCandles: async () => candlesFor(tf), heldCandleVenue: () => 'binance-futures', detectEMASignals: detect,
     DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, emaSignalLastTs: seen,
   }));
   await fn('stamp', queue, new Set(), tf);

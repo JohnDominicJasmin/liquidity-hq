@@ -151,7 +151,9 @@ function migViolations(raw: string, defs: Record<string, string>, labelKeys: rea
 
 /* ═════════════════════════ A. friendlyAuthError ═════════════════════════ */
 /* the sign-in answer rows: the earlier ones plus 20261210f (#3049, 142qd2) */
-const authRows = [...prodRows, ...(blocksOf(read('supabase/migrations/20261210f_labels_sign_in_errors.sql')).find((b) => b.table === 'lhq_labels')?.rows ?? [])];
+const authRows = [...prodRows, ...(blocksOf(read('supabase/migrations/20261210f_labels_sign_in_errors.sql')).find((b) => b.table === 'lhq_labels')?.rows ?? []),
+  /* #3724: AUTH_ERR_UNKNOWN (an error the list does not know) has its rows in the bot-button migration */
+  ...(blocksOf(read('supabase/migrations/20261229b_labels_bot_button_and_page_titles.sql')).find((b) => b.table === 'lhq_labels')?.rows ?? [])];
 const KNOWN: Array<[string, string, string]> = [
   ['Email not confirmed', 'AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.'],
   ['AuthApiError: email not confirmed', 'AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.'],
@@ -169,7 +171,9 @@ const KNOWN: Array<[string, string, string]> = [
   ['Signups not allowed for this instance', 'AUTH_ERR_SIGNUPS_CLOSED', 'New accounts cannot be created right now. Try again later.'],
   ['Unable to validate email address: invalid format', 'AUTH_ERR_BAD_EMAIL', 'That email address does not look right.'],
 ];
-const UNKNOWN = [''];
+/* RE-ANCHORED for #3724 (PM, 29 Dec): an error the list does not know is never shown as the provider wrote it; the reader gets AUTH_ERR_UNKNOWN (through t), or its English line without t */
+const UNKNOWN = ['', 'something unrelated', 'The provider said something odd: code 4711'];
+const UNKNOWN_EN = 'That did not work. Try again in a moment, or sign in again.';
 type AuthFn = (m: string, t?: (k: string, v?: Record<string, string | number>) => string) => string;
 function rowsT(lang: Lang) { return (k: string) => { const v = newRow(authRows, k, lang); if (v === undefined) throw new Error(`no ${lang} row for ${k}`); return v; }; }
 
@@ -183,9 +187,10 @@ function authViolations(fn: AuthFn): string[] {
     for (const l of LANGS) { const lt = fn(msg, rowsT(l)); if (lt !== newRow(authRows, key, l)) v.push(`${l}: "${msg.slice(0, 30)}" -> "${lt}"`); }
   }
   for (const msg of UNKNOWN) {
-    let called = 0; const rec = (k: string) => { called++; return `<${k}>`; };
-    if (fn(msg) !== msg) v.push(`unknown "${msg}" changed without t`);
-    if (fn(msg, rec) !== msg || called) v.push(`unknown "${msg}" changed or called t with t`);
+    const calls: string[] = []; const rec = (k: string) => { calls.push(k); return `<${k}>`; };
+    const bare = fn(msg); if (bare !== UNKNOWN_EN) v.push(`unknown "${msg}" without t: "${bare}"`);
+    const withT = fn(msg, rec); if (withT !== '<AUTH_ERR_UNKNOWN>' || calls.join() !== 'AUTH_ERR_UNKNOWN') v.push(`unknown "${msg}" with t: ${withT} calls ${calls}`);
+    for (const l of LANGS) { const lt = fn(msg, rowsT(l)); const want = newRow(authRows, 'AUTH_ERR_UNKNOWN', l); if (lt !== want || (msg.length > 3 && lt.includes(msg))) v.push(`${l}: unknown "${msg}" -> "${lt}"`); }
   }
   return v;
 }

@@ -3449,7 +3449,10 @@ html[data-theme="light"] { background: var(--bg0); }
   border-bottom: 0.5px solid var(--bdr);
 }
 .liqfeed-stat { display: flex; flex-direction: column; gap: 2px; }
-.liqfeed-stat-lbl { font-size: var(--fs-caption); color: var(--txt3); }
+.liqfeed-stat-lbl { font-size: var(--fs-caption); color: var(--txt3); hyphens: auto; overflow-wrap: break-word; }
+/* bug 258: on a phone the three stats take the room the separators held (ru "Ликвидировано" is 100 px; each column had 93 at 390). Below about 370 px a word
+   longer than its column is hyphenated in the page's language rather than cut. */
+@media (max-width: 480px) { .liqfeed-stats { grid-template-columns: minmax(0, 1fr) 9px minmax(0, 1fr) 9px minmax(0, 1fr); padding: 10px 10px; } }
 .liqfeed-stat-val { font-size: var(--fs-data); font-weight: 800; }
 .liqfeed-stat-sep { width: 0.5px; background: var(--bdr); height: 32px; justify-self: center; }
 
@@ -3940,7 +3943,7 @@ html[data-theme="light"] { background: var(--bg0); }
 .wf-row-time    { font-size: var(--fs-caption); color: #9aa1b8; text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 480px) {
-  .wf-row         { grid-template-columns: 38px 70px 70px 1fr 46px; padding: 7px 10px; gap: 2px; }
+  .wf-row         { grid-template-columns: 38px 70px 70px minmax(0, 1fr) max-content; padding: 7px 10px; gap: 2px; }   /* bug 258: the time keeps its width ("12:42:05" is 50 px, the column was 46) */
   .wf-stat-val    { font-size: 0.8125rem; }
 }
 [data-theme="light"] .wf-wrap  { background: #fafafa; }
@@ -9717,6 +9720,7 @@ html[data-theme="light"] { color-scheme: light; }
 .strat-layer-chip:disabled { opacity: 0.45; color: var(--txt3); cursor: not-allowed; }
 .strat-layer-chip:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
 /* Compact panel, second pass (PM review of QA run 44074697943): the settings link, chip name line height, two-across layer toggles. */
+.strat-edit-ghost { display: none; }
 .strat-edit-link { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; margin-top: 4px; padding: 0; background: none; border: none; color: var(--accent); font-size: var(--fs-caption); font-weight: 700; cursor: pointer; font-family: inherit; }
 .strat-edit-chevron { transition: transform 150ms; }
 .strat-edit-chevron[data-open="true"] { transform: rotate(180deg); }
@@ -10585,6 +10589,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .strat-title { font-size: var(--fs-caption); font-weight: 600; color: var(--txt3); }
   .strat-auto-note { display: block; margin: 4px 0 8px; font-size: var(--fs-label); color: var(--txt); line-height: 1.4; }
   .arena-ws-body .strat-edit-link { position: absolute; top: 0; right: 0; margin: 0; }
+  /* bug 257: the row keeps the link's own width (an invisible copy of its text, StrategyPanel.tsx), not a fixed 110 px */
+  .arena-ws-body .strat-title-row { padding-right: 0; }
+  .arena-ws-body .strat-edit-ghost { display: inline-flex; float: right; visibility: hidden; gap: 4px; margin-left: 10px; min-height: 22px; font-size: var(--fs-caption); font-weight: 700; }
+  .arena-ws-body .strat-edit-ghost-chev { display: inline-block; width: 10px; }
   .arena-ws-body .strat-ind-grid { grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .arena-ws-body .strat-ind-chip, .arena-ws-body .strat-ind-chip.on { background: none !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important; min-height: 26px; box-shadow: none !important; }
   .arena-ws-body .strat-lbl { font-size: var(--fs-caption); }
@@ -11112,8 +11120,10 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
 .uo-state{position:relative;height:30px;margin:0 0 10px;font-size:1.1875rem;font-weight:700;color:var(--txt)}
 .uo-state span{position:absolute;inset:0}
 .uo-busy{opacity:0}
-.uo-read dl{margin:0;display:grid;gap:7px}
-.uo-read dl div{display:grid;grid-template-columns:104px 1fr;gap:12px}
+.uo-read dl{margin:0;display:grid;gap:7px 12px;grid-template-columns:max-content minmax(0,1fr)}
+/* bug 258: the label column is as wide as the longest label in the reader's language (ru "Сопротивление" is 131 px; the column was a fixed 104) */
+.uo-read dl div{display:grid;grid-template-columns:104px 1fr;gap:12px;grid-column:1/-1}
+@supports (grid-template-columns:subgrid){.uo-read dl div{grid-template-columns:subgrid}}
 .uo-read dt{color:var(--txt3)}
 .uo-read dd{margin:0;color:var(--txt);font-variant-numeric:tabular-nums}
 .uo-under{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:.8125rem;color:var(--txt3);margin-top:4px}
@@ -11186,5 +11196,5 @@ button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border
  .uo-cmp th,.uo-cmp td{overflow-wrap:break-word;hyphens:auto}
  .uo-cmp thead th{font-size:.9375rem}
  .uo-cmp thead .f,.uo-cmp thead .p{white-space:nowrap}
- .uo-read dl div{grid-template-columns:84px 1fr}
+ @supports not (grid-template-columns:subgrid){.uo-read dl div{grid-template-columns:84px 1fr}}   /* with subgrid the label column is the longest label's width (bug 258) */
 }

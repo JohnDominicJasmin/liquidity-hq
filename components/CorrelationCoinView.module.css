@@ -22,8 +22,10 @@
 :where(.root) :where(h1, h2, p) { margin: 0; }   /* weaker than .say / .read / .note / .h2, so their margins apply (8, 8, 8, 14, 2 px as in the picture) */
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.title { font-size: 28px; line-height: 1.1; font-weight: 600; display: flex; align-items: baseline; gap: .28em; }
-.pick { position: relative; color: var(--cv-gold); display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+.title { font-size: 28px; line-height: 1.1; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: .28em; }
+/* the coin choice keeps its width and never wraps inside (`.root *` gives every element min-width 0, which let it shrink below its name in Russian):
+   when the words before it and the coin do not fit one line, the coin moves to the next line whole */
+.pick { position: relative; color: var(--cv-gold); display: inline-flex; align-items: center; gap: 7px; min-height: 44px; flex-shrink: 0; min-width: max-content; white-space: nowrap; }
 .pick svg { width: 13px; height: 9px; }
 .pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
 .pick:focus-within { outline: 2px solid var(--cv-gold); outline-offset: 4px; }
