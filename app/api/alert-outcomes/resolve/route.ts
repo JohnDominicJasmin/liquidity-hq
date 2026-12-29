@@ -387,7 +387,7 @@ export async function GET(req: Request) {
   const result = await Promise.race([runResolve(), timeout]);
   clearTimeout(timerId!);
   /* A HEARTBEAT AT EVERY RUN, also when nothing was due (lib/scheduledJobs.json): /api/health reports its age, so a scheduler that stopped calling this route is seen although the site is healthy. */
-  if ('resolved24h' in result) reportHealth('alert-outcomes', 'market', result.errors.length === 0, `${result.resolved24h + result.resolved48h} resolved, ${result.errors.length} errors`, result.resolved24h + result.resolved48h);   /* ok = the pass finished and the database answered; a price that could not be read leaves its rows for the next run and is not an error */
+  if ('resolved24h' in result) reportHealth('alert-outcomes', 'market', result.errors.length === 0, `${result.resolved24h + result.resolved48h} resolved, ${result.errors.length} errors, ${result.waiting?.count ?? 0} waiting`, result.resolved24h + result.resolved48h);   /* ok = the pass finished and the database answered; a price that could not be read leaves its rows for the next run and is not an error */
   else reportHealth('alert-outcomes', 'market', false, 'timeout');
   /* ITS OWN ROW, NOT THE HEARTBEAT: rows waiting long past their time make `alert-outcomes:waiting` not ok; the job's heartbeat, its answer and the rest of the run are untouched. */
   if ('resolved24h' in result && result.waiting) {
