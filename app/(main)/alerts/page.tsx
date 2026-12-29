@@ -1143,6 +1143,7 @@ export default function AlertsPage() {
       <AuthGate
         title={t('ALERTS_AUTHGATE_TITLE')}
         desc={t('ALERTS_AUTHGATE_DESC2')}
+        signUp
       >
         {entitlementsResolving ? (
           <div className="ax-panel"><SkeletonBar width={160} height={14} /></div>

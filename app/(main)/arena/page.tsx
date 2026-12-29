@@ -88,6 +88,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { arenaPriceUnit, binanceKlineSource, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
 import { reportShownError } from '@/lib/shownErrors';
 import { GATED_TFS as LIMIT_GATED_TFS, FREE_FALLBACK_TF as LIMIT_FREE_FALLBACK_TF, CHART_TFS, ARENA_TFS } from '@/lib/limits';
+import { decideOpeningTf, readPlanMemo, writePlanMemo, OPENING_PLAN_WAIT_MS, type OpeningPlan } from '@/lib/arenaOpeningTf';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal, type PASignal } from '@/lib/priceAction';
 import { usePerpSpot } from '@/lib/usePerpSpot';
@@ -388,6 +389,10 @@ function ArenaContent() {
     const valid: readonly ChartTf[] = CHART_TFS;
     return valid.includes(tf as ChartTf) ? tf as ChartTf : '15m';
   });
+  /* THE CHART OPENS ONCE, ON ITS FINAL TIMEFRAME (item U, lib/arenaOpeningTf.ts). Until the timeframe is decided the chart holds (its empty frame, no candles
+     read) and nothing reads candles for the placeholder above. A link's timeframe that every plan may see is final at once. */
+  const [linkTf] = useState<ChartTf | null>(() => { const tf = searchParams.get('tf') ?? ''; return (CHART_TFS as readonly string[]).includes(tf) ? tf as ChartTf : null; });
+  const [tfReady, setTfReady] = useState<boolean>(() => linkTf != null && !(LIMIT_GATED_TFS as readonly string[]).includes(linkTf));
   /* "Lost VWAP" (the distribution score's price-below-VWAP input) keeps its last live value while this coin's price is stale, none if it never was live (PM, #2783): an hour-old price must not move a verdict. */
   const selCoinData = store.coins[selectedCoin];
   const belowVwapLive = selCoinData?.vwap != null && selCoinData.price ? selCoinData.price < selCoinData.vwap : null;
@@ -412,6 +417,15 @@ function ArenaContent() {
   });
   // Which Pro feature the user just tried to open (null = modal closed)
   const [upgradeGate, setUpgradeGate] = useState<string | null>(null);
+  /* THE TIMEFRAME THEY CLICKED (PM, item M): a signed-out visitor sent to sign up from the 1m/5m/15m lock comes back on that timeframe, which the trial opens; every
+     other lock on this page brings them back on the timeframe they were on. Cleared when the sheet closes. */
+  const [gateTf, setGateTf] = useState<string | null>(null);
+  /* THE WAY BACK AFTER SIGN-UP (item U): the clicked lock's timeframe, else the decided one; while the timeframe is not decided yet, the coin only (the page
+     then opens by its own rules after sign-up, never on the placeholder). */
+  const signUpBackHref = (tf: string | null) => {
+    const back = tf ?? (tfReady ? readTf : null);
+    return back ? `/arena?coin=${selectedCoin}&tf=${back}` : `/arena?coin=${selectedCoin}`;
+  };
   /* "Checking your plan…": shown for a few seconds when a gated timeframe is clicked while the plan has not been read yet (the plan arrives 2-5 s after load), instead of an Upgrade modal that would pitch Pro to someone who may already have it. */
   const [planChecking, setPlanChecking] = useState(false);
   const planCheckingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -486,7 +500,7 @@ function ArenaContent() {
   /* THE LIQUIDATION LAYER FOLLOWS THE TIMEFRAME (owner bug, 2026-12-10): a longer look-back and a wider price range on the higher timeframes, realized levels from the
      stored feed plus the estimated ones the Liq map page computes (lib/liqLayers.ts). While the longer read is loading the live 24 h clusters stand in, never an empty
      layer. The AI read and the strategies keep reading the 24 h clusters above. */
-  const liqProf = useMemo(() => liqProfile(readTf), [readTf]);
+  const liqProf = useMemo(() => liqProfile(tfReady ? readTf : ''), [readTf, tfReady]);   // item U: no multi-day read for the placeholder
   const liqWin = useLiqWindow(selectedCoin, liqProf.days);
   const selLiqCoin = store.coins[selectedCoin];
   const liqHistStatus: 'loading' | 'unavailable' | null = liqProf.days > 1 && !liqWin.buckets ? (liqWin.failed ? 'unavailable' : 'loading') : null;
@@ -629,7 +643,7 @@ function ArenaContent() {
     update({ strategy_params: next });
   }, [update]);
   const strategyLiqLevels = useMemo(() => (chartLiqClusters ?? []).map(c => c.price), [chartLiqClusters]);
-  const strategyState = useStrategySignal(selectedCoin, readTf, arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null);
+  const strategyState = useStrategySignal(selectedCoin, tfReady ? readTf : '', arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null);
   const oi1h          = useOI1h(selectedCoin);
   // Default OFF: a 3-year majors/1h backtest showed raw signals (this filter off) beat
   // the stricter persistence-based filter on every metric - see STRICT_FILTER_PARAMS
@@ -682,7 +696,7 @@ function ArenaContent() {
   const deferredStrategySelection = useDeferredValue(strategySelection);
   const rawEmaSignal = useEMAStrategy(
     selectedCoin,
-    aboveAnalysisCeiling ? '1d' : readTf,
+    !tfReady ? '' : aboveAnalysisCeiling ? '1d' : readTf,   // '' = no candles read until the timeframe is decided (item U)
     store.coins[selectedCoin]?.fundingRate ?? null,
     oi1h.coin === selectedCoin ? oi1h.pct : null,
     filterParams,
@@ -978,7 +992,7 @@ function ArenaContent() {
      cannot find its step again and leaves a dead Back behind. And when such a step is taken away, the entry under it still holds the address from before (an older timeframe), so the
      address is written again then; only on /arena, and only when it differs. */
   useEffect(() => {
-    if (settingsLoadStatus === 'loading') return;
+    if (settingsLoadStatus === 'loading' || !tfReady) return;   // item U: the placeholder timeframe is never written to the address
     const write = (onlyIfDifferent: boolean) => {
       const url = new URL(window.location.href);
       if (onlyIfDifferent && (url.pathname !== '/arena' || (url.searchParams.get('coin') === selectedCoin && url.searchParams.get('tf') === readTf))) return;
@@ -991,7 +1005,7 @@ function ArenaContent() {
     const onStepGone = () => write(true);
     window.addEventListener(BACK_STEP_GONE, onStepGone);
     return () => window.removeEventListener(BACK_STEP_GONE, onStepGone);
-  }, [selectedCoin, readTf, settingsLoadStatus]);
+  }, [selectedCoin, readTf, settingsLoadStatus, tfReady]);
 
   /* ── Fetch alerts for selected coin (chart overlay lines) ── */
   useEffect(() => {
@@ -1214,6 +1228,7 @@ function ArenaContent() {
   /* THE CHAT KNOWS WHAT THIS PAGE SHOWS (owner chart <-> chat sweep, 2026-12-10): the timeframe, the latest AI read for THIS coin and timeframe (dropped when the strategy, indicators or settings changed since), the picked strategy's own
      call as the panel words it, and the latest Buy/Sell marker. Republished on every change; the chat reads it when a message is sent (lib/arenaChatState.ts). */
   useEffect(() => {
+    if (!tfReady) return;   // item U: the chat never hears the placeholder timeframe
     const def = findStrategy(pickedStrategyId);
     const sr = pickedStrategyId ? strategyState.result : null;
     const marker = pickedStrategyId
@@ -1226,7 +1241,7 @@ function ArenaContent() {
       strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t, currencyPrefix(selectedCoin)) } : null,
       marker,
     });
-  }, [selectedCoin, readTf, pickedStrategyId, result, selectionChanged, strategyState, emaSignal, t]);
+  }, [selectedCoin, readTf, pickedStrategyId, result, selectionChanged, strategyState, emaSignal, t, tfReady]);
   useEffect(() => () => publishArenaChatState(null), []);
   const notifCooldown = useRef<Set<string>>(new Set());
 
@@ -1268,14 +1283,11 @@ function ArenaContent() {
     if (!hadCoinParamAtMount && !coinTouchedRef.current && COINS.includes(settings.default_coin as CoinId)) {
       setSelectedCoin(settings.default_coin as CoinId);
     }
-    if (!hadTfParamAtMount && !tfTouchedRef.current && ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'].includes(settings.default_tf)) {
-      setReadTf(settings.default_tf as ChartTf);
-    }
+    /* The timeframe is not set here: the opening decision below sets it once (item U). */
     /* Row 203: within one visit, the last coin and timeframe come back instead of the defaults (lib/arenaVisit.ts says when they do not). A link
        that names them still wins, and so does a choice made while the settings were loading. */
     const visit = arenaVisitChoice(readArenaVisit(), user?.id ?? null, arenaDefaultsStamp(settings.default_coin, settings.default_tf), UNIVERSE_COINS as string[], CHART_TFS);
     if (visit.coin && !hadCoinParamAtMount && !coinTouchedRef.current) setSelectedCoin(visit.coin as CoinId);
-    if (visit.tf && !hadTfParamAtMount && !tfTouchedRef.current) setReadTf(visit.tf as ChartTf);
     // #1020: seed the Strategy Panel selection from the account, once, the
     // same way coin/tf are seeded above. Uses the raw setters, not the
     // update()-wrapped handlers below - this is a read, not a user edit,
@@ -1300,15 +1312,52 @@ function ArenaContent() {
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
   }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* THE ONE OPENING DECISION (item U). One clock from the page's opening: within OPENING_PLAN_WAIT_MS it waits for sign-in, the settings and, only when the
+     wanted timeframe is a fast one, the plan (or a remembered PAID plan; a remembered Free plan is never trusted for that, a reader who has just paid must not be
+     kept on 30m). Signed out needs no plan read. When the clock runs out it decides with what it has (an unknown plan, as Free for the fast timeframes) and
+     that stays. Then one setReadTf. A click on a timeframe before that (tfTouchedRef) wins. */
+  const [openWaitOver, setOpenWaitOver] = useState(false);
+  useEffect(() => {
+    if (tfReady) return;
+    const id = setTimeout(() => setOpenWaitOver(true), OPENING_PLAN_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [tfReady]);
+  useEffect(() => {
+    if (tfReady) return;
+    if (authLoading && !openWaitOver) return;
+    if (settingsLoadStatus === 'loading' && !openWaitOver) return;
+    const signedOut = !authLoading && !user;
+    const saved = settingsLoadStatus === 'ready' && (ARENA_TFS as readonly string[]).includes(settings.default_tf) ? settings.default_tf as ChartTf : null;
+    const visit = settingsLoadStatus === 'ready'
+      ? arenaVisitChoice(readArenaVisit(), user?.id ?? null, arenaDefaultsStamp(settings.default_coin, settings.default_tf), UNIVERSE_COINS as string[], CHART_TFS)
+      : null;
+    const wanted = { handTf: tfTouchedRef.current ? readTf : null, linkTf, visitTf: visit?.tf ? visit.tf as ChartTf : null, savedTf: saved };
+    const needsPlan = (LIMIT_GATED_TFS as readonly string[]).includes(decideOpeningTf<ChartTf>({ ...wanted, plan: 'entitled' }));
+    let plan: OpeningPlan;
+    if (signedOut) plan = 'not_entitled';
+    else if (user && !entitlementsLoading && entitlementStatus !== 'unknown') plan = entitlementStatus;
+    else if (!needsPlan) plan = 'unknown';   // a timeframe every plan may see: the plan changes nothing
+    else if (user && readPlanMemo(user.id) === 'entitled') plan = 'entitled';
+    else if (openWaitOver) plan = 'unknown';
+    else return;
+    setReadTf(decideOpeningTf<ChartTf>({ ...wanted, plan }));
+    setTfReady(true);
+  }, [tfReady, authLoading, openWaitOver, settingsLoadStatus, user, entitlementsLoading, entitlementStatus, settings.default_tf, settings.default_coin, linkTf, readTf]);
+  /* The plan this browser saw for the account, for the next opening (lib/arenaOpeningTf.ts readPlanMemo). */
+  useEffect(() => {
+    if (!user || authLoading || entitlementsLoading || entitlementStatus === 'unknown') return;
+    writePlanMemo(user.id, entitlementStatus);
+  }, [user, authLoading, entitlementsLoading, entitlementStatus]);
+
   /* Row 203: this visit's coin and timeframe, kept once the page has seeded from the account (before that the state holds placeholders).
      While the plan is not known yet (loading, or a read that failed), a coin outside the Free list is kept as locked, so it is not brought back:
      if the person leaves before the plan arrives, the next opening falls back to the saved default coin. Once the plan is known the entry is
      written again with the real answer. */
   const visitCoinLocked = coinLocked || ((signalPlan === 'pending' || signalPlan === null) && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin));
   useEffect(() => {
-    if (settingsLoadStatus !== 'ready' || !arenaInitRef.current) return;
+    if (settingsLoadStatus !== 'ready' || !arenaInitRef.current || !tfReady) return;
     writeArenaVisit({ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp(settings.default_coin, settings.default_tf), uid: user?.id ?? null, coinLocked: visitCoinLocked });
-  }, [selectedCoin, readTf, settingsLoadStatus, settings.default_coin, settings.default_tf, user?.id, visitCoinLocked]);
+  }, [selectedCoin, readTf, settingsLoadStatus, settings.default_coin, settings.default_tf, user?.id, visitCoinLocked, tfReady]);
 
   /* ── Pro gate: fast timeframes ──
      Intercepts every timeframe switch (chart toolbar buttons come through
@@ -1328,11 +1377,13 @@ function ArenaContent() {
         planCheckingTimer.current = setTimeout(() => setPlanChecking(false), 4000);
         return;
       }
+      setGateTf(tf);
       setUpgradeGate(t(TF_FEATURE_LABEL_KEYS[tf] ?? 'ARENA_TF_LABEL_FALLBACK'));
       return;
     }
     tfTouchedRef.current = true;
     setReadTf(tf);
+    setTfReady(true);   // the reader's own pick is final (item U)
   };
 
   /* Clamp: a free user can still land on a gated timeframe without clicking -
@@ -1360,9 +1411,9 @@ function ArenaContent() {
      placeholder. A free account is still clamped, a moment later, when its
      plan is known. components/GlobalMacroContext.tsx guards the same way. */
   useEffect(() => {
-    if (authLoading || entitlementsLoading || entitlementStatus !== 'not_entitled') return;
+    if (!tfReady || authLoading || entitlementsLoading || entitlementStatus !== 'not_entitled') return;   // item U: before the decision, the decision applies the plan
     if (GATED_TFS.includes(readTf)) setReadTf(FREE_FALLBACK_TF);
-  }, [authLoading, entitlementsLoading, entitlementStatus, readTf]);
+  }, [tfReady, authLoading, entitlementsLoading, entitlementStatus, readTf]);
 
   /* ── Sync OI 1h hook data → ref (used by Grok context builder) ── */
   useEffect(() => {
@@ -2531,7 +2582,7 @@ function ArenaContent() {
   const staleMountedAt = useRef(Date.now());
   const [, setStaleKick] = useState(0); // a re-render trigger for the effect below, nothing reads it
   useEffect(() => {
-    if (staleRerunDone.current || !user || planUnsettled) return;
+    if (staleRerunDone.current || !user || planUnsettled || !tfReady) return;   // item U: never compared with the placeholder timeframe
     let pending: { kind?: string; coin?: string; tf?: string; at?: number } | null = null;
     try { pending = JSON.parse(sessionStorage.getItem(STALE_RERUN_KEY) ?? 'null'); } catch { pending = null; }
     if (!pending) return;
@@ -3158,7 +3209,7 @@ function ArenaContent() {
         <div className="arena-ws-chart">
         <div className="arena-ws-a">
       {/* VWAP, open interest and funding rate as one line above the chart, from 981 px (approved layout, 2026-12-22); the Market tab's cards carry them below that. */}
-      <div className="arena-mkt-strip" data-arena-part="market-strip"><CoinMarketSnapshot coin={selectedCoin} tf={readTf} variant="strip" extra={(() => {
+      <div className="arena-mkt-strip" data-arena-part="market-strip"><CoinMarketSnapshot coin={selectedCoin} tf={tfReady ? readTf : ''} variant="strip" extra={(() => {
         /* THE PHONE'S ONE SMALL LINE ENDS WITH THE HEALTH GRADE (approved phone layout, 2026-12-22): the picker's own grade chip is not drawn there. */
         const hs = computeCoinHealth(store.coins[selectedCoin], selectedCoin);
         return <><span className="cms-strip-label">{t('ARENA_HEAD_HEALTH')}</span><b className="cms-strip-val" data-arena-part="coin-grade-line" title={healthGradeName(hs.grade, hs.labelKey, t)} {...healthGradeA11y(hs.grade, hs.labelKey, t)} style={{ color: hs.color }}>{hs.partial ? '-' : hs.grade}</b></>;
@@ -3170,7 +3221,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
+      <KLineProChart hold={!tfReady} onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {
@@ -3248,13 +3299,13 @@ function ArenaContent() {
           four sections down. */}
       <div className="arena-pane" data-pane="signals" data-ptp="ribbon" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-ribbon">
       <div data-arena-part="ema-ribbon" id="arena-panel-ema">
-      <EMASignal signal={emaSignal} tf={readTf} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} pullbackWarning={pullbackLine} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
+      <EMASignal signal={emaSignal} tf={tfReady ? readTf : ''} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} pullbackWarning={pullbackLine} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
       </div>
       </div>
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
       <div className="av-rail-panel" data-arena-part="market-snapshot" data-pane="market" data-ptp="market" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-market">
         <div className="av-rail-panel-h">{t('ARENA_MARKET_SNAPSHOT_HEADER')}</div>
-        <CoinMarketSnapshot coin={selectedCoin} tf={readTf} />
+        <CoinMarketSnapshot coin={selectedCoin} tf={tfReady ? readTf : ''} />
         {/* SQUEEZE AND FLUSH, IN WORDS, NEXT TO THE FUNDING CARD (PM, 2026-12-23): the coin bar's colour-only dot is gone; when the scanner finds a squeeze building or a flush risk it is said here with the read card's own words. Nothing is drawn when it is quiet or unknown. */}
         {scannerRows.some(x => x.sq.enough) && (sqzCount > 0 || flushCount > 0) && (
           <p className="av-squeeze-note" data-testid="market-squeeze-note">
@@ -3462,7 +3513,7 @@ function ArenaContent() {
         </div>
         <aside className="arena-ws-rail">
         <div className="arena-line-wrap" data-arena-part="strategy-vs-market">
-          <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} />
+          <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], tfReady ? readTf : '')} />
         </div>
       {/* Confluence Score - EMA Ribbon + Order Flow + Multi-TF RSI combined, plus a
           separate macro/event risk overlay (econ calendar + JPY carry-trade risk).
@@ -3492,12 +3543,13 @@ function ArenaContent() {
       ) : entitlementStatus === 'unknown' ? (
         <EntitlementUnknownCard title={t('ARENA_CONFLUENCE_GATE_TITLE')} onRetry={retryEntitlements} />
       ) : proCardOpen ? (
-        <ProInlineCard feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => setProCardOpen(false)} />
+        <ProInlineCard feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => setProCardOpen(false)} signUpBack={signUpBackHref(null)} />
       ) : (
         <LockedFeatureCard
           title={t('ARENA_CONFLUENCE_GATE_TITLE')}
           description={t('ARENA_CONFLUENCE_GATE_DESC')}
           onUnlock={() => setUpgradeGate(t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL'))}
+          signUpBack={signUpBackHref(null)}
         />
       )}
       </div>
@@ -4072,7 +4124,7 @@ function ArenaContent() {
       {/* Informational only (not a filter - see component header for why): flags when
           the 4h has already moved a lot, so a same-direction lower-TF signal doesn't
           look more trustworthy than it is. Only shows on 1m/5m/15m/30m. */}
-      <div className="arena-pane" data-pane="ai-read" data-ptp="ai-read" data-seq="4"><HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} /></div>
+      <div className="arena-pane" data-pane="ai-read" data-ptp="ai-read" data-seq="4"><HigherTfMoveBadge coin={selectedCoin} tf={tfReady ? readTf : ''} signalDir={activeSignal.signalDir} /></div>
         <ArenaAskEntry coin={selectedCoin} variant="rail" />
         </aside>
       </div>
@@ -4080,8 +4132,11 @@ function ArenaContent() {
       {/* Pro upgrade modal - opened by the timeframe gate and locked cards */}
       <UpgradeGateModal
         open={upgradeGate !== null}
-        onClose={() => setUpgradeGate(null)}
+        onClose={() => { setUpgradeGate(null); setGateTf(null); }}
         feature={upgradeGate ?? undefined}
+        /* Every lock this sheet opens for a SIGNED-OUT visitor is one the trial opens (the timeframes, the layers, a price alert from the chart, the
+           Confluence Score; a locked coin's run buttons send them to sign in instead): table in the PR. Signed in, the sheet ignores this. */
+        signUpBack={signUpBackHref(gateTf)}
       />
     </div>
   );

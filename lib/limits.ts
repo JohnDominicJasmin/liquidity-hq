@@ -28,6 +28,10 @@ export type UsageTier = 'free' | 'trial' | 'pro';
 // lived only in Arena, Settings happily let a free user save `5m` and Arena
 // then silently rewrote it to 1h on load with no explanation.
 export const GATED_TFS = ['1m', '5m', '15m'] as const;
+/* THE TRIAL'S LENGTH, for the words that promise it (PM, item M). The trial itself is granted by the database: lhq_grant_signup_trial() on auth.users insert
+   (latest: supabase/migrations/20261208p_trial_fingerprints.sql, `now() + interval '14 days'`), once per email address, never for a disposable domain.
+   This number must equal that interval; QA pins the two together. */
+export const TRIAL_DAYS = 14;
 /** The NEAREST Free timeframe to the gated ones (PM 2026-11-18: a lapsed Pro with a saved 15m lands on 30m, not 1h). */
 export const FREE_FALLBACK_TF = '30m';
 export function isGatedTf(tf: string): boolean {
