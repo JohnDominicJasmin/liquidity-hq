@@ -34,6 +34,7 @@ import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
 import { isStreamStalled, STREAM_WATCH_EVERY_MS, BYBIT_PING_EVERY_MS, STREAM_SUSPECT_MS } from '@/lib/streamWatch';
 import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, periodMs } from '@/lib/chartSync';
+import { afterChartLibFailure, afterChartLibLoaded, chartLibStore } from '@/lib/chartLibLoad';
 import { resumeAction } from '@/lib/chartResume';
 import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
 import { emaInk, lineInk, type EmaPeriod } from '@/lib/chartInk';
@@ -1261,9 +1262,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
   const loadGenRef     = useRef(0);
   /* A LONE LIVE CANDLE ON A FAILED FIRST LOAD (PM, 2026-11-20, QA's failing-text-2731 C2): the websocket handlers below called `callback(bar)` on every frame with no regard for the history, so when every kline request failed the chart still drew the one live bar next to the "Couldn't load price history" line. A live frame is now used only once the history of THIS load generation has been delivered (deliveredGenRef === loadGenRef; before that the frame is dropped, the next one a second later is used), and never over an empty chart whose history failed (historyFailedRef, kept in step with the failure state by markHistoryFailed). A refresh that fails but keeps the last good candles is unchanged (the chart still has bars); a legitimately empty history (nothing failed) still lets the first live frame start the chart. */
   const historyFailedRef = useRef(false);
+  /* Z4: the chart library failed to load (lib/chartLibLoad.ts). The same message as a failed history read, and the creating effect runs again on libAttempt. */
+  const [libFailed, setLibFailed] = useState(false);
+  const [libAttempt, setLibAttempt] = useState(0);
+  const libFailuresRef = useRef(0);
   const markHistoryFailed = (v: boolean) => { historyFailedRef.current = v; setHistoryFailed(v); };
   /* The "couldn't load" line below is on screen: tell us (lib/shownErrors.ts). */
-  useEffect(() => { if (historyFailed) reportShownError('chart', 'CHART_HISTORY_FAILED', { coin: coin.toLowerCase() }); }, [historyFailed, coin]);
+  useEffect(() => { if (historyFailed || libFailed) reportShownError('chart', 'CHART_HISTORY_FAILED', { coin: coin.toLowerCase() }); }, [historyFailed, libFailed, coin]);
   const liveFrameAllowed = (): boolean =>
     deliveredGenRef.current === loadGenRef.current
     && !(historyFailedRef.current && (chartRef.current?.getDataList().length ?? 0) === 0);
@@ -1587,7 +1592,20 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
     let disposed = false;
 
     (async () => {
-      const kcLib = await import('klinecharts');
+      let kcLib: typeof import('klinecharts');
+      try {
+        kcLib = await import('klinecharts');
+      } catch {
+        /* Z4: never left on "Loading". Tried again on the history read's backoff (effect below); from the second failure in a row the page reloads once. */
+        if (disposed) return;
+        libFailuresRef.current += 1;
+        if (afterChartLibFailure(libFailuresRef.current, chartLibStore()) === 'reload') { window.location.reload(); return; }
+        setLibFailed(true);
+        return;
+      }
+      libFailuresRef.current = 0;
+      afterChartLibLoaded(chartLibStore());
+      setLibFailed(false);
       /* every overlay we register goes through the paint guard above (guardFigures); the rest of the library is the library's own */
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const kc = { ...kcLib, registerOverlay: (def: Record<string, any>) => (kcLib as any).registerOverlay(guardFigures(def)) } as typeof kcLib;
@@ -3473,10 +3491,26 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
       wsRef.current = null;
       import('klinecharts').then(({ dispose }) => {
         if (containerEl) dispose(containerEl);
-      });
+      }).catch(() => { /* never loaded: nothing to dispose */ });
       chartRef.current = null;
     };
-  }, [hold]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hold, libAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Z4: the library's next try, on the same backoff as a failed history read and at once when the browser is back online. */
+  useEffect(() => {
+    if (!libFailed) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = (ms: number) => {
+      timer = setTimeout(() => {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) { schedule(ms); return; }
+        setLibAttempt(a => a + 1);
+      }, ms);
+    };
+    schedule(historyRetryDelayMs(libFailuresRef.current - 1));
+    const onOnline = () => { clearTimeout(timer); setLibAttempt(a => a + 1); };
+    window.addEventListener('online', onOnline);
+    return () => { clearTimeout(timer); window.removeEventListener('online', onOnline); };
+  }, [libFailed, libAttempt]);
 
   // ── Reload on coin / tf change ───────────────────────────────────────
   useEffect(() => {
@@ -5075,7 +5109,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
             {tl('COMMON_LOADING')}
           </div>
         )}
-        {loadingTf && !historyFailed && (
+        {loadingTf && !historyFailed && !libFailed && (
           <div
             role="status"
             aria-live="polite"
@@ -5265,7 +5299,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
             then Binance spot+futures where that fallback exists) has come back
             with nothing; a coin that genuinely has no candles yet, or one
             still mid-retry, does not trigger this. */}
-        {historyFailed && (
+        {(historyFailed || libFailed) && (
           <div style={{
             position: 'absolute',
             inset: 0,
