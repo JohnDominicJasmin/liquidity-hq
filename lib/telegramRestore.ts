@@ -18,6 +18,11 @@
  * works the Undo works. The raw key never touches the data. No key = no value handed out, and the page's Undo then says it could not undo. */
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 
+/* NONE WHILE THE SERVER SHUTS DOWN (row 217). Once this process has received SIGTERM, it seals no value and opens none, so the Undo answers "could not undo,
+   connect again" from that copy, as it does inside the start margin below. The signal is noted by lib/shutdownSignal.ts, armed at server start from
+   instrumentation.ts; it is read here through the same globalThis entry (`__lhqShutdown`), so this file keeps no import beyond node:crypto. */
+const shuttingDown = (): boolean => (globalThis as { __lhqShutdown?: { at: number | null } }).__lhqShutdown?.at != null;
+
 /* WHAT THE ROW CANNOT SAY, KEPT BY THIS SERVER (security review of #3622). Two facts the guard above cannot see, because the row's timestamp alone is not a once-only guard
  * and because a chat that says /stop is cleared only from rows that still hold it (the disconnected row holds none):
  *   USED   each value carries a random nonce, spent on its first PATCH, so a value cannot be replayed;
@@ -95,6 +100,7 @@ function key(env: Env): Buffer | null {
 
 /** The sealed value for one disconnect, or null when the server has no key or the facts are not usable. */
 export function sealRestore(c: Omit<RestoreClaim, 'exp' | 'nonce' | 'issuedAt'>, env: Env = process.env, nowMs: number = Date.now(), startedAt: number = PROCESS_STARTED_AT): string | null {
+  if (shuttingDown()) return null;   // this copy is stopping (row 217)
   if (!fromRunningCopy(nowMs, startedAt)) return null;   // inside the start margin: no value is offered that would be refused
   const k = key(env);
   if (!k || !UUID.test(c.userId) || !c.chatId || !c.updatedAt) return null;
@@ -107,6 +113,7 @@ export function sealRestore(c: Omit<RestoreClaim, 'exp' | 'nonce' | 'issuedAt'>,
 
 /** What a sealed value says, only when it opens with our key, is well formed and has not expired; otherwise null. The caller still checks the account and the row. */
 export function openRestore(value: unknown, env: Env = process.env, nowMs: number = Date.now(), startedAt: number = PROCESS_STARTED_AT): RestoreClaim | null {
+  if (shuttingDown()) return null;   // this copy is stopping (row 217)
   const k = key(env);
   if (!k || typeof value !== 'string' || value.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   const raw = Buffer.from(value, 'base64url');
