@@ -1,10 +1,11 @@
 /* THE LIVE RE-CHECK OF THE ARENA BATCH (#3706, release v2026.12.29.x), SIGNED OUT, on https://liquidity-hq.com (QA, 29 Dec; PM's order). Reads only; no account, no paid read, nothing saved. One [LIVE3706] line per point.
  *   M1 TSLA (a coin outside the main 50): VWAP and Funding show values; they are compared with a SECOND SOURCE read by the test process from OKX (TSLA-USDT-SWAP: its last 100 fifteen-minute candles give the VWAP, its funding endpoint the rate); tolerance 2 % for the VWAP, the funding on the 8-hour basis within 0.02 percentage points. A second source that cannot be read is reported, not judged.
+ *   M1b BTC control: VWAP and Funding still show
  *   M2 the VWAP help says 25 hours (en)
  *   M3 Russian: the market line at 1280 and the page name at 390 and 768 are whole
  *   M4 the Settings lines, signed out: EMA ribbon line 1 changed to 10 shows "The Buy and Sell marks always use 9, 20 and 50." (en and ru, 390 and 1280); RSI length 21 shows the RSI divergence line; the default lengths show none
  *   M5 S/R flip picked on ETH 1h, 15m, 4h: marks are drawn within 3 s of the pick and some of them are near the right edge of the chart (the newest third)
- *   M6 the phone row at 320, 360, 390 (en, ru): height without a strategy, and after picking one (steps, never down)
+ *   M6 the phone row at 320, 360, 390 (en, ko, zh, ru): height without a strategy, and after picking one (steps, never down)
  * Dispatch: local-db-e2e.yml with -f base_url=https://liquidity-hq.com -f spec=live-recheck-3706 */
 import { test, expect, type Page, type Browser } from '@playwright/test';
 import { textRecorderInit } from './_textRecorder';
@@ -13,7 +14,7 @@ const say = (s: string) => console.log(`[LIVE3706] ${s}`);
 test.skip(!/^https:\/\/liquidity-hq\.com\/?$/.test(BASE), 'live check: dispatch with base_url=https://liquidity-hq.com');
 test.describe.configure({ retries: 0, timeout: 600_000 });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough: the viewports are set here'); });
-type Loc = 'en' | 'ru';
+type Loc = 'en' | 'ko' | 'zh' | 'ru';
 async function ctxFor(browser: Browser, w: number, lang: Loc = 'en') {
   const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, baseURL: BASE, colorScheme: 'dark', ...(w < 500 ? { hasTouch: true, isMobile: true } : {}) });
   await ctx.addInitScript(([l]) => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('theme', 'dark'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } }, [lang] as [string]);
@@ -43,6 +44,16 @@ test('M1 TSLA VWAP and funding against a second source', async ({ browser }) => 
     say(`M1 TSLA: page VWAP ${pageV ?? 'none'} vs OKX second source ${okxV ? okxV.toFixed(2) : 'not readable'} (${pageV && okxV ? (Math.abs(pageV - okxV) / okxV * 100).toFixed(2) + ' % apart' : '-'}); page funding ${pageF ?? 'none'} % vs OKX ${Number.isFinite(okxF) ? okxF.toFixed(4) : 'not readable'} %`);
     expect(pageV, 'VWAP has no value for TSLA').not.toBeNull(); if (pageV && okxV) expect(Math.abs(pageV - okxV) / okxV, 'the page VWAP is more than 2 % from the second source').toBeLessThan(0.02);
     expect(pageF, 'Funding Rate has no value for TSLA').not.toBeNull(); if (pageF != null && Number.isFinite(okxF)) expect(Math.abs(pageF - okxF), 'the page funding is more than 0.02 points from the second source').toBeLessThan(0.02);
+  } finally { await ctx.close().catch(() => undefined); }
+});
+
+test('M1b BTC control: VWAP and funding still show', async ({ browser }) => {
+  const ctx = await ctxFor(browser, 1280); const page = await ctx.newPage();
+  try {
+    await open(page, '/arena?coin=btc&tf=15m', 12_000); const s = await strip(page);
+    const vm = /VWAP\s*(?:ⓘ)?\s*\$?([\d,]+(?:\.\d+)?)/i.exec(s); const fm = /Funding Rate\s*(?:ⓘ)?\s*([+-]?[\d.]+)%/i.exec(s);
+    say(`M1b BTC: VWAP ${vm ? vm[1] : 'none'}, funding ${fm ? fm[1] + ' %' : 'none'}`); await test.info().attach('live3706-m1b-btc', { body: await page.screenshot(), contentType: 'image/png' });
+    expect(vm, 'BTC VWAP has no value').not.toBeNull(); expect(fm, 'BTC funding has no value').not.toBeNull();
   } finally { await ctx.close().catch(() => undefined); }
 });
 
@@ -94,7 +105,7 @@ for (const w of [390, 1280]) for (const tf of ['15m', '1h', '4h']) test(`M5 S/R 
   } finally { await ctx.close().catch(() => undefined); }
 });
 
-for (const w of [320, 360, 390]) for (const loc of ['en', 'ru'] as Loc[]) test(`M6 phone row ${loc} at ${w}`, async ({ browser }) => {
+for (const w of [320, 360, 390]) for (const loc of ['en', 'ko', 'zh', 'ru'] as Loc[]) test(`M6 phone row ${loc} at ${w}`, async ({ browser }) => {
   const ctx = await ctxFor(browser, w, loc); const page = await ctx.newPage();
   try {
     await open(page, '/arena?coin=btc&tf=1h'); const h = () => page.evaluate(() => Math.round(document.querySelector('[data-arena-part="verdict-row"]')?.getBoundingClientRect().height ?? -1));
