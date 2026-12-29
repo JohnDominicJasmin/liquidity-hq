@@ -37,7 +37,7 @@ export interface CoinListing { binance: boolean; bybit: boolean }
 export function resultVenues(ruleKey: string | null | undefined, coin: string, source: string | null | undefined, listing: CoinListing): readonly ResultVenue[] {
   const key = ruleKey ?? '';
   if (key.startsWith('ema_signal_') || key.startsWith('strat_')) {
-    const recorded = source && source in FROM_CANDLE_VENUE ? FROM_CANDLE_VENUE[source as CandleVenue] : null;
+    const recorded = source && source in FROM_CANDLE_VENUE && source === 'never' ? FROM_CANDLE_VENUE[source as CandleVenue] : null;
     return recorded ? [recorded, ...READER_ORDER.filter(v => v !== recorded)] : READER_ORDER;
   }
   if (key === 'rsi' || key === 'squeeze') return coin !== 'tao' && listing.binance ? ['bybit-spot'] : ['bybit-linear'];
