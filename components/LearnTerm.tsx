@@ -1,5 +1,7 @@
 'use client';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { signInWallHref } from '@/lib/signInWall';
 import { useAuth } from '@/components/AuthProvider';
 import { LEARN_CSS } from '@/components/LearnContent';
 import { GLOSSARY, CATEGORY_TOOL } from '@/lib/glossary';
@@ -14,6 +16,7 @@ const LINE = { fontSize: 'var(--fs-body)', color: 'var(--txt2)', lineHeight: 1.7
 const LINK = { color: 'var(--accent)', textDecoration: 'underline' } as const;
 
 export default function LearnTerm({ slug }: { slug: string }) {
+  const pathname = usePathname();   // sign-up comes back to the page being read (PM, item M)
   const { t } = useLabels();
   const { user } = useAuth();
   const cat = GLOSSARY.find(c => c.entries.some(e => e.slug === slug));
@@ -54,7 +57,7 @@ export default function LearnTerm({ slug }: { slug: string }) {
       {!user && (
         <div className="gl-cta">
           <span>{t('LEARN_CONTENT_CTA_HEADING')}</span>
-          <Link href="/login?signup=1">{t('LEARN_CONTENT_CTA_BUTTON')}</Link>
+          <Link href={signInWallHref(pathname, '/learn')}>{t('LEARN_CONTENT_CTA_BUTTON')}</Link>
         </div>
       )}
     </div>

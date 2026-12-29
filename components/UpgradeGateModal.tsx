@@ -6,44 +6,50 @@ import { useLabels } from '@/lib/labels';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import { Lock } from '@/components/icons';
 import { useBackCloses } from '@/lib/useBackCloses';
+import { signInWallHref } from '@/lib/signInWall';
+import { TRIAL_DAYS } from '@/lib/limits';
 
 /* ONE PRO ROW PER PAGE (owner, 2026-11-17: at most two upgrade texts per page). Locked PANELS do not render as cards or rows of their own: each registers its name here, and the first one on the page renders a single
    row where it sits - the lock icon and "With Pro: <names>" - that opens the shared upgrade sheet. The provider is keyed by the route, so a navigation starts a fresh list. Locked CONTROLS (buttons, chips) are lock
    icons with no words and open the same sheet through their own handlers. Without a provider (a test, a page outside the shell) a panel falls back to its own one-line row. */
-interface ProLockItem { id: string; title: string }
-interface ProLockCtx { items: ProLockItem[]; register: (i: ProLockItem) => void; unregister: (id: string) => void; openSheet: (feature: string) => void }
+/* `signUpBack`: the page a signed-out visitor returns to after a free sign-up, given only by a panel whose lock the TRIAL opens (PM, item M). */
+interface ProLockItem { id: string; title: string; signUpBack?: string }
+interface ProLockCtx { items: ProLockItem[]; register: (i: ProLockItem) => void; unregister: (id: string) => void; openSheet: (feature: string, signUpBack?: string) => void }
 const ProLockContext = createContext<ProLockCtx | null>(null);
 
 export function ProLockProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ProLockItem[]>([]);
-  const [sheet, setSheet] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ feature: string; signUpBack?: string } | null>(null);
   const register = useCallback((i: ProLockItem) => setItems(prev => (prev.some(p => p.id === i.id) ? prev.map(p => (p.id === i.id ? i : p)) : [...prev, i])), []);
   const unregister = useCallback((id: string) => setItems(prev => prev.filter(p => p.id !== id)), []);
-  const value = useMemo(() => ({ items, register, unregister, openSheet: setSheet }), [items, register, unregister]);
+  const openSheet = useCallback((feature: string, signUpBack?: string) => setSheet({ feature, signUpBack }), []);
+  const value = useMemo(() => ({ items, register, unregister, openSheet }), [items, register, unregister, openSheet]);
   return (
     <ProLockContext.Provider value={value}>
       {children}
-      <UpgradeGateModal open={sheet !== null} onClose={() => setSheet(null)} feature={sheet ?? undefined} />
+      <UpgradeGateModal open={sheet !== null} onClose={() => setSheet(null)} feature={sheet?.feature} signUpBack={sheet?.signUpBack} />
     </ProLockContext.Provider>
   );
 }
 
 /* A locked panel's registration. Returns whether THIS panel is the one that draws the row, and the names to list. Layout effects run before paint, so the first row appears with the page and nothing shifts. */
-export function useProLock(title: string): { ready: boolean; leader: boolean; names: string[]; open: () => void } {
+export function useProLock(title: string, signUpBack?: string): { ready: boolean; leader: boolean; names: string[]; open: () => void } {
   const ctx = useContext(ProLockContext);
   const id = useId();
   const { register, unregister } = ctx ?? { register: () => {}, unregister: () => {} };
   useLayoutEffect(() => {
     if (!ctx) return;
-    register({ id, title });
+    register({ id, title, signUpBack });
     return () => unregister(id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, title, !!ctx]);
+  }, [id, title, signUpBack, !!ctx]);
   const first = useRef(title);
   first.current = title;
   if (!ctx) return { ready: true, leader: true, names: [title], open: () => {} };
   const leaderId = ctx.items[0]?.id;
-  return { ready: ctx.items.length > 0, leader: leaderId === id, names: ctx.items.map(i => i.title), open: () => ctx.openSheet(ctx.items[0]?.title ?? title) };
+  /* The sheet promises the trial only when EVERY panel it names is one the trial opens. */
+  const back = ctx.items.length > 0 && ctx.items.every(i => i.signUpBack) ? ctx.items[0].signUpBack : undefined;
+  return { ready: ctx.items.length > 0, leader: leaderId === id, names: ctx.items.map(i => i.title), open: () => ctx.openSheet(ctx.items[0]?.title ?? title, back) };
 }
 
 /* The one row. */
@@ -70,6 +76,16 @@ interface Props {
   // Short human-readable name of the thing that was locked, e.g.
   // "5 minute timeframe" or "Absorption Detector" - shown in the headline.
   feature?: string;
+  /** Set only by a lock the trial opens: a signed-out visitor is offered the free sign-up, back to this page. */
+  signUpBack?: string;
+}
+
+/* A FREE SIGN-UP OPENS WHAT THIS LOCK SHOWS (PM, item M): a signed-out visitor at a lock the trial opens is told a first account comes with the trial and
+   is sent to sign up and back to the page, not to Pricing. Null for a signed-in account (today's sheet, word for word), while the account is still being
+   read, and for a lock the trial does not open. */
+export function useSignUpOffer(signUpBack: string | undefined): string | null {
+  const { user, loading } = useAuth();
+  return signUpBack && !loading && !user ? signInWallHref(signUpBack) : null;
 }
 
 // In-place stand-in rendered where a Pro-only card would normally sit, so the
@@ -84,19 +100,22 @@ interface Props {
  * design left, rather than being deleted as inert. */
 const SURFACE = { background: 'var(--bg1)', border: '1px solid var(--bdr)', boxShadow: 'none' };
 
-export function LockedFeatureCard({ title, description, onUnlock }: {
+export function LockedFeatureCard({ title, description, onUnlock, signUpBack }: {
   title: string;
   description: string;
   onUnlock: () => void;
+  /** Only for a panel the trial opens: a signed-out visitor's row opens the sheet with the free sign-up instead of `onUnlock`. */
+  signUpBack?: string;
 }) {
   const { t } = useLabels();
-  const lock = useProLock(title);
+  const lock = useProLock(title, signUpBack);
+  const signUp = useSignUpOffer(signUpBack);
   /* Not the first locked panel on the page: nothing of its own (its name is in the page's one row). Before the first registration lands (same commit, before paint) nothing renders either. */
   if (!lock.ready || !lock.leader) return null;
   const standalone = lock.names.length === 1 && lock.names[0] === title;
   return (
     <div title={description}>
-      <ProRow names={lock.names} onOpen={standalone ? onUnlock : lock.open} />
+      <ProRow names={lock.names} onOpen={standalone && !signUp ? onUnlock : lock.open} />
     </div>
   );
 }
@@ -258,9 +277,11 @@ export function FullPageUpgradeGate({ title, description }: { title: string; des
 
 // Paywall modal shown when a free user taps a Pro-only feature. The CTA goes
 // to /upgrade (see useUpgradeHref above), never straight to a payment page.
-export default function UpgradeGateModal({ open, onClose, feature }: Props) {
+export default function UpgradeGateModal({ open, onClose, feature, signUpBack }: Props) {
   // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
-  const ctaHref = useUpgradeHref();
+  const upgradeHref = useUpgradeHref();
+  const signUp = useSignUpOffer(signUpBack);
+  const ctaHref = signUp ?? upgradeHref;
   const { t } = useLabels();
   // #1243: focus-in/trap/restore. Escape is now handled inside this hook -
   // the window keydown listener below is body-scroll-lock only.
@@ -284,7 +305,7 @@ export default function UpgradeGateModal({ open, onClose, feature }: Props) {
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={t('UPGRADE_GATE_CTA')}
+      aria-label={signUp ? t('UPGRADE_GATE_SIGN_UP_FREE') : t('UPGRADE_GATE_CTA')}
       className="upgrade-modal-term-wrap"
       style={{
         position: 'fixed', inset: 0, zIndex: 10000,
@@ -316,6 +337,13 @@ export default function UpgradeGateModal({ open, onClose, feature }: Props) {
           {feature ? t('UPGRADE_GATE_HEADLINE_FEATURE', { feature }) : t('UPGRADE_GATE_HEADLINE_DEFAULT')}
         </h2>
 
+        {/* Signed out at a lock the trial opens: the trial line in the body's place. The body and the bullets ("signals on every coin", "on every coin")
+            are left out beside it, so the trial is not read as signals on every coin (PM, item M). */}
+        {signUp ? (
+          <p data-testid="upgrade-gate-trial-line" style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', lineHeight: 1.7, margin: '0 0 20px' }}>
+            {t('UPGRADE_GATE_TRIAL_LINE', { days: String(TRIAL_DAYS) })}
+          </p>
+        ) : (<>
         <p style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', lineHeight: 1.7, margin: '0 0 20px' }}>
           {t('UPGRADE_GATE_BODY')}
         </p>
@@ -341,6 +369,7 @@ export default function UpgradeGateModal({ open, onClose, feature }: Props) {
             </li>
           ))}
         </ul>
+        </>)}
 
         {/* CTA */}
         <a
@@ -353,7 +382,7 @@ export default function UpgradeGateModal({ open, onClose, feature }: Props) {
             textDecoration: 'none',
           }}
         >
-          {t('UPGRADE_GATE_CTA')}
+          {signUp ? t('UPGRADE_GATE_SIGN_UP_FREE') : t('UPGRADE_GATE_CTA')}
         </a>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
