@@ -60,7 +60,7 @@ async function readCoin(id: string, interval: '1h' | '4h', limit: number, fetchF
       if (r.ok) {
         const d = await r.json() as { result?: { list?: string[][] } };
         /* Bybit sends newest first; the page sorted nothing and paired by time, so the order only has to be by time. */
-        const rows = (d.result?.list ?? []).map(k => [Number(k[0]), parseFloat(k[4])] as CloseRow).filter(([t, c]) => Number.isFinite(t) && Number.isFinite(c)).sort((a, b) => a[0] - b[0]);
+        const rows = (d.result?.list ?? []).map(k => [Number(k[0]), parseFloat(k[4])] as CloseRow).filter(([t, c]) => Number.isFinite(t) && Number.isFinite(c));
         if (rows.length > 0) return rows;
       }
     } catch { /* missing */ }
