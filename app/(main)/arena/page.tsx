@@ -324,7 +324,7 @@ const FREE_FALLBACK_TF = LIMIT_FREE_FALLBACK_TF as ChartTf;
 /* The AI read, the EMA signal and Draw Structure cover up to the 1D chart (#1263). On a weekly or
    monthly chart their buttons are disabled with this tooltip rather than silently doing nothing. */
 // The tooltip text is the ARENA_ANALYSIS_CEILING_TITLE label (t() in the component, so it can be translated).
-/* A READ CUT BEFORE IT ARRIVED BLAMES HIS CONNECTION ONLY WHEN THE BROWSER SAYS IT IS OFFLINE (PM, item O): otherwise the cut can be ours (a restart, a
+/* A READ CUT BEFORE IT ARRIVED BLAMES THE READER'S CONNECTION ONLY WHEN THE BROWSER SAYS IT IS OFFLINE (PM, item O): otherwise the cut can be ours (a restart, a
    proxy), so the line says the connection was cut and to try again, and nothing about whether the read was counted, which this page cannot know. */
 const droppedReadKey = (): LabelKey => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'ARENA_READ_DROPPED' : 'ARENA_READ_CUT_OFF');
 
@@ -421,8 +421,8 @@ function ArenaContent() {
   });
   // Which Pro feature the user just tried to open (null = modal closed)
   const [upgradeGate, setUpgradeGate] = useState<string | null>(null);
-  /* THE TIMEFRAME HE CLICKED (PM, item M): a signed-out visitor sent to sign up from the 1m/5m/15m lock comes back on that timeframe, which the trial opens; every
-     other lock on this page brings him back on the timeframe he was on. Cleared when the sheet closes. */
+  /* THE TIMEFRAME THEY CLICKED (PM, item M): a signed-out visitor sent to sign up from the 1m/5m/15m lock comes back on that timeframe, which the trial opens; every
+     other lock on this page brings them back on the timeframe they were on. Cleared when the sheet closes. */
   const [gateTf, setGateTf] = useState<string | null>(null);
   /* "Checking your plan…": shown for a few seconds when a gated timeframe is clicked while the plan has not been read yet (the plan arrives 2-5 s after load), instead of an Upgrade modal that would pitch Pro to someone who may already have it. */
   const [planChecking, setPlanChecking] = useState(false);
@@ -4134,7 +4134,7 @@ function ArenaContent() {
         onClose={() => { setUpgradeGate(null); setGateTf(null); }}
         feature={upgradeGate ?? undefined}
         /* Every lock this sheet opens for a SIGNED-OUT visitor is one the trial opens (the timeframes, the layers, a price alert from the chart, the
-           Confluence Score; a locked coin's run buttons send him to sign in instead): table in the PR. Signed in, the sheet ignores this. */
+           Confluence Score; a locked coin's run buttons send them to sign in instead): table in the PR. Signed in, the sheet ignores this. */
         signUpBack={`/arena?coin=${selectedCoin}&tf=${gateTf ?? readTf}`}
       />
     </div>
