@@ -2467,7 +2467,7 @@ function ArenaContent() {
                 entryZone: '-',  // #260: no levels; ARENA_CHAT_PROMPT_WITH_RESULT still names one - needs a DB row edit
                 reasoning: result.reasoning,
               })
-            : t('ARENA_CHAT_PROMPT_NO_RESULT', { coin: selectedCoin.toUpperCase() }))
+            : t('ARENA_CHAT_PROMPT_NO_RESULT2', { coin: selectedCoin.toUpperCase() }))
             + (describeSelection(selection)
                 ? ['', '', 'I am weighing these indicators: '
                     + describeSelection(selection) + '.'].join('\n')
