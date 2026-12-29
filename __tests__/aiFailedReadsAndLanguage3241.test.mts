@@ -24,7 +24,7 @@ test('F2. withChatLanguage ends with the reply sentence for ko, zh, ru and ar (f
 });
 test('F3. the chat deadlines are under the page\'s (80 s plain, 180 s live search against 90 s and 200 s), and the page still waits 90 and 200', () => {
   assert.equal(GROK_SERVER_CHAT_MS, 80_000); assert.equal(GROK_SERVER_CHAT_SEARCH_MS, 180_000);
-  const page = read('components/GrokChat.tsx'); assert.ok(page.includes('deadlineSignal(useSearch ? 200_000 : 90_000)'), 'the page deadline changed'); assert.ok(GROK_SERVER_CHAT_MS < 90_000 && GROK_SERVER_CHAT_SEARCH_MS < 200_000);
+  const page = read('components/GrokChat.tsx'); assert.ok(page.includes('deadlineSignal(search ? 200_000 : 90_000)'), 'the page deadline changed'); assert.ok(GROK_SERVER_CHAT_MS < 90_000 && GROK_SERVER_CHAT_SEARCH_MS < 200_000);
 });
 test('F4. reset times take the site language: nextResetLocalTime, utcHourToLocalTime and localZoneAbbr with "ko" differ in form from the browser default, and an unset locale behaves as before; aiErrorText passes it on (fifth argument)', () => {
   const dflt = nextResetLocalTime(); assert.equal(nextResetLocalTime(undefined), dflt); assert.notEqual(nextResetLocalTime('ko'), dflt, 'ko looks like the default: the site language is ignored');

@@ -605,8 +605,9 @@ test('T2. every call of the time helpers passes t; the alert source id and the s
   assert.equal(/const pushAlert = useCallback\([\s\S]*?\n  \}, (\[[^\]]*\])\);/.exec(SRC.provider)?.[1], '[]', 'pushAlert has dependencies again (it would rebuild on a language change)');
   assert.ok(SRC.chat.includes("t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })"), 'the chat history row does not read its message-count key');
   /* RE-ANCHORED for #3258: the briefing's AI CONTEXT builder writes the yen rate's age in English on purpose (it is a prompt for the model, not page text), so it is cut out of the page source before the scan; every page-text site is still covered. */
-  const pageBriefing = SRC.briefing.slice(0, SRC.briefing.indexOf('function buildBriefingContext(')) + SRC.briefing.slice(SRC.briefing.indexOf('/* ── flat panel ── */'));
-  assert.ok(SRC.briefing.includes('function buildBriefingContext(') && pageBriefing.length < SRC.briefing.length && SRC.briefing.indexOf('/* ── flat panel ── */') > 0, 'CONTROL: the context builder was not cut out');
+  /* BATCH R: the context builder is no longer in the page (lib/briefingContext.ts writes the prompt in English on purpose), so the whole page is scanned; the control is that the builder is NOT on the page any more and the lib one holds the English wording. */
+  const pageBriefing = SRC.briefing;
+  assert.ok(!SRC.briefing.includes('function buildBriefingContext(') && readFileSync(new URL('../lib/briefingContext.ts', import.meta.url), 'utf8').includes('minutes ago'), 'CONTROL: the context builder moved to lib/briefingContext.ts');
   assert.doesNotMatch(SRC.chat + pageBriefing + SRC.ms + SRC.ticker, /\bjust now'|\}m ago`|\}h ago`|\}d ago`|'m ago'|'h ago'/, 'an English relative-time literal is back');
   assert.match(SRC.briefing, /mb-event-time[\s\S]{0,300}isPast \? t\('ALERTS_AGO_MINUTES'/, 'the event row moved');
 });

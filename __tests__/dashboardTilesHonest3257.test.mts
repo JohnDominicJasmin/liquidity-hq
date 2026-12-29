@@ -57,7 +57,7 @@ test('D5. the Coinbase premium words say what was compared (cut-offs unchanged: 
   assert.equal(chain, "cbPct >= 0.1 ? t('DASH_EDGE_CB_WELL_ABOVE') : cbPct >= 0.05 ? t('DASH_EDGE_CB_ABOVE') : cbPct <= -0.1 ? t('DASH_EDGE_CB_WELL_BELOW') : cbPct <= -0.05 ? t('DASH_EDGE_CB_BELOW') : t('DASH_EDGE_CB_CLOSE')");
   assert.deepEqual([EN.DASH_EDGE_CB_WELL_ABOVE, EN.DASH_EDGE_CB_ABOVE, EN.DASH_EDGE_CB_CLOSE, EN.DASH_EDGE_CB_BELOW, EN.DASH_EDGE_CB_WELL_BELOW], ['Coinbase well above Binance ▲', 'Coinbase above Binance', 'Close to Binance', 'Coinbase below Binance', 'Coinbase well below Binance ▼']);
   for (const old of ['DASH_EDGE_CB_FOMO', 'DASH_EDGE_CB_MILD_BUY', 'DASH_EDGE_CB_RETAIL_SELLING', 'DASH_EDGE_CB_MILD_SELL', 'DASH_EDGE_CB_NEUTRAL']) assert.ok(!src.includes(old), old + ' (a cause: "retail FOMO") is printed again');
-  assert.ok(/BTC\/USD/.test(EN.DASH_EDGE_CB_TIP2) && /BTC\/USDT/.test(EN.DASH_EDGE_CB_TIP2) && /USD and USDT/.test(EN.DASH_EDGE_CB_TIP2) && /does not by itself say who is buying/.test(EN.DASH_EDGE_CB_TIP2), EN.DASH_EDGE_CB_TIP2);
+  assert.ok(/Binance's/.test(EN.DASH_EDGE_CB_TIP2) && /both in US dollars/.test(EN.DASH_EDGE_CB_TIP2) && /does not by itself say who is buying/.test(EN.DASH_EDGE_CB_TIP2) && !/USD and USDT/.test(EN.DASH_EDGE_CB_TIP2), EN.DASH_EDGE_CB_TIP2);
   assert.ok(src.includes("t('DASH_EDGE_CB_TIP2')") && !/DASH_EDGE_CB_TIP'/.test(src));
 });
 

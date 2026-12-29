@@ -167,7 +167,7 @@ test('S1. UpgradeGateModal and FullPageUpgradeGate read no payment setting and a
   const src = stripComments(read('components/UpgradeGateModal.tsx'));
   assert.equal(/from ['"]@\/lib\/checkout['"]/.test(src), false, 'the prompt imports from lib/checkout again - it must not decide where to send a buyer from a payment link');
   assert.match(src, /function useUpgradeHref\(\) \{\s*const \{ user \} = useAuth\(\);\s*return user \? '\/upgrade' : '\/login\?signup=1&next=\/upgrade';\s*\}/, 'useUpgradeHref changed - both prompts must go to /upgrade (signed in) or sign-up with /upgrade next (signed out)');
-  assert.equal((src.match(/const ctaHref = useUpgradeHref\(\);/g) ?? []).length, 2, 'the modal and the full-page gate do not both use useUpgradeHref');
+  assert.equal((src.match(/const ctaHref = useUpgradeHref\(\);/g) ?? []).length, 1, 'only the full-page gate keeps useUpgradeHref (the modal takes the sign-up offer or the upgrade link)'); assert.match(src, /const ctaHref = signUp \?\? upgradeHref;/, 'the modal CTA is not the sign-up offer when there is one, else the upgrade link');
   assert.equal((src.match(/href=\{ctaHref\}/g) ?? []).length, 2);
   assert.equal(/lemonsqueezy|boomfi|getCheckoutUrl|getCryptoCheckoutUrl|process\.env/i.test(src), false, 'the prompt names a payment provider, a checkout getter or an environment value');
 });
