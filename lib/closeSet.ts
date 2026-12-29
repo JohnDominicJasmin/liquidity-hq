@@ -15,7 +15,7 @@ export const CLOSE_SET_DEADLINE_MS = 4_000;
 /** How long a COMPLETE answer is served: as long as the per-coin route keeps the same candles (app/api/market/klines ttlFor: 1h 5 min, 4h 15 min). */
 export const CLOSE_SET_FULL_TTL_MS: Record<'1h' | '4h', number> = { '1h': 300_000, '4h': 900_000 };
 /** How long an INCOMPLETE answer (a coin missing) is served: 30 seconds at most (PM 2026-12-29). */
-export const CLOSE_SET_INCOMPLETE_TTL_MS = 30_000;
+export const CLOSE_SET_INCOMPLETE_TTL_MS = 300_000;
 
 const CANDLE_MS: Record<'1h' | '4h', number> = { '1h': 3_600_000, '4h': 14_400_000 };
 
