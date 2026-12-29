@@ -39,7 +39,7 @@ export function resultVenues(ruleKey: string | null | undefined, coin: string, s
     const recorded = source && source in FROM_CANDLE_VENUE ? FROM_CANDLE_VENUE[source as CandleVenue] : null;
     return recorded ? [recorded, ...READER_ORDER.filter(v => v !== recorded)] : READER_ORDER;
   }
-  if (key === 'rsi' || key === 'squeeze') return coin !== 'tao' && listing.binance ? ['bybit-spot'] : ['bybit-linear'];
+  if (key === 'rsi' || key === 'squeeze') return coin !== 'tao' && listing.binance ? ['bybit-spot', 'binance-futures'] : ['bybit-linear'];
   if (key === 'whales') return listing.bybit ? ['bybit-linear'] : ['binance-futures'];
   return LEGACY_ORDER;
 }
