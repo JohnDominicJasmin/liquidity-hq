@@ -1188,7 +1188,7 @@ export default function SettingsPage() {
 
       {/* Its own last section, apart from Sign out (page 1 review): a destructive control does not sit under a routine one. */}
       <Section title={t('ACCOUNT_DELETE_SECTION')}>
-        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} paidUntil={sub?.currentPeriodEnd ?? null} />
       </Section>
 
     </div>
