@@ -667,10 +667,11 @@ export async function paymentTraceInRecords(sb: Admin, accountId: string, email:
     if (await one(ev().eq('event', WHOP_APPLIED_EVENT).eq('body->>account_id', accountId).limit(1))) return true;
     const raw = (email ?? '').trim();
     if (!raw) return false;
-    const forms = [...new Set([raw, raw.toLowerCase()])];
+    /* Whop's bodies keep the address as typed: compared without regard to case, the pattern's own wildcards escaped so "a_b" matches only "a_b". */
+    const exact = raw.replace(/[\\%_]/g, (c) => `\\${c}`);
     if (await one(ev().eq('event', WHOP_PENDING_CLAIM_EVENT).eq('body->>payer_email', raw.toLowerCase()).limit(1))) return true;
-    if (await one(ev().in('body->data->>customer_email', forms).limit(1))) return true;
-    return await one(ev().in('body->data->user->>email', forms).limit(1));
+    if (await one(ev().ilike('body->data->>customer_email', exact).limit(1))) return true;
+    return await one(ev().ilike('body->data->user->>email', exact).limit(1));
   } catch {
     return true;
   }
