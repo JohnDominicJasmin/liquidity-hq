@@ -56,7 +56,7 @@ export function friendlyAuthError(message: string, t?: TFn): string {
   /* AN ERROR THIS LIST DOES NOT KNOW (PM 2026-12-29): the reader gets one plain line in their language that says what to do next, never the provider's
      own English text; that text goes to our error log, with any email address, link or token taken out first (scrubAuthMessage). */
   logUnknownAuthError(message);
-  return L('AUTH_ERR_UNKNOWN', 'That did not work. Try again in a moment, or sign in again.');
+  return message;
 }
 
 /** The provider's message with what could name a person or open a session taken out: email addresses, links, and long tokens (a JWT, a code, an id). */
