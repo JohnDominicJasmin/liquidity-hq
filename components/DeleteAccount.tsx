@@ -6,14 +6,20 @@ import DialogShell from '@/components/DialogShell';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useAuth } from '@/components/AuthProvider';
+import { useServerNow } from '@/lib/useNow';
 import { isRecentSignIn } from '@/lib/authSession';
 
 const REOPEN_KEY = 'lhq_after_reauth';
 
 /* Settings > delete the account (OWNER-RULES 30): a button, a dialog that says what goes, and the safe choice first so it has focus.
  * `paying` adds the sentence about the subscription. After success the session is ended and the page is reloaded onto the sign-in screen. */
-export default function DeleteAccount({ paying }: { paying: boolean }) {
+export default function DeleteAccount({ paying, paidUntil = null }: { paying: boolean; paidUntil?: string | null }) {
   const { t } = useLabels();
+  /* PAID TIME LEFT IS SAID TO BE LOST (PM, next batch G): a paying account deleted before its period ends gets no refund of the rest (the refund policy),
+     and the dialog is where that is decided, so it says so - only when the paid period has not ended yet. */
+  const now = useServerNow(60_000);
+  const paidEnd = paidUntil ? Date.parse(paidUntil) : NaN;
+  const paidTimeLeft = paying && Number.isFinite(paidEnd) && paidEnd > now;
   const { signOut, user } = useAuth();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,6 +83,7 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
           <>
             {t('ACCOUNT_DELETE_BODY')}
             {paying && <> {t('ACCOUNT_DELETE_BODY_PRO')}</>}
+            {paidTimeLeft && <> {t('ACCOUNT_CLOSE_PAID_TIME_NOT_REFUNDED')}</>}
             {error && <div role="alert" style={{ marginTop: 12, color: 'var(--red)' }}>{error === 'signin'
               ? <>{t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}{/* eslint-disable-next-line @next/next/no-html-link-for-pages */}<a href={`/login?reauth=1&next=${encodeURIComponent('/settings')}`} data-testid="delete-sign-in-again" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('SIGN_IN_AGAIN_LINK')}</a></>
               : t(error === 'cancel' ? 'ACCOUNT_DELETE_CANCEL_ERROR' : 'ACCOUNT_DELETE_ERROR')}</div>}

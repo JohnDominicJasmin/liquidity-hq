@@ -4322,6 +4322,7 @@
   "ACCOUNT_DELETE_TITLE": "Delete your account?",
   "ACCOUNT_DELETE_BODY": "Deletes your account and everything in it: settings, watchlist, alerts and journal. This can't be undone.",
   "ACCOUNT_DELETE_BODY_PRO": "Your subscription ends now and you won't be charged again.",
+  "ACCOUNT_CLOSE_PAID_TIME_NOT_REFUNDED": "The paid time that is left is not refunded.",
   "ACCOUNT_DELETE_KEEP": "Keep my account",
   "ACCOUNT_DELETE_WORKING": "Deleting…",
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
