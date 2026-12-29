@@ -97,7 +97,7 @@ test('I2. the whales text on /alerts names the thresholds the alert route uses, 
 /* ───────────── I3 ───────────── */
 test('I3. a falling coin with falling open interest never reads "Selling into strength"', () => {
   const src = read('components/DashboardTerminal.tsx');
-  const from = src.indexOf('let sig: { text: string; col: string } | null = null;'), to = src.indexOf('const barCol', from);
+  const from = src.indexOf('let sig: { text: string; col: string; title?: string } | null = null;'), to = src.indexOf('const barCol', from);
   assert.ok(from > 0 && to > from, 'CONTROL: the signal block was not found');
   const block = strip(src.slice(from, to));
   const line = (d: Record<string, unknown>) => run<{ text: string } | null>(`${block}\nreturn sig;`, scopeOf({ d, t: (k: string) => EN[k] ?? k, fmtSignedPct: (n: number) => String(n), patternWord: (_t: unknown, p: string) => p, fundingBandOf: () => 'neutral' }))?.text ?? null;
