@@ -27,6 +27,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { spendCapBlock, spendCapLabelKey, type SpendReason } from '@/lib/aiSpendCap';
 import { reportHealth, healthError } from '@/lib/apiHealth';
+import { shuttingDown, noteGivenBackAtShutdown } from '@/lib/shutdownSignal';
 import labelDefaults from '@/lib/labelDefaults.en.json';
 
 // The ONLY place "what day is it" gets decided for daily-cap bucketing.
@@ -164,6 +165,9 @@ export async function incrementUsageColumn(
   // checking here instead of per-route means the admin kill switch
   // (/ops/config) covers every one of them, including the 12 one-shot tools
   // that have no other Grok-specific gate of their own.
+  /* A READ THAT ARRIVES AFTER SIGTERM IS REFUSED BEFORE ITS USE IS RESERVED (PM, item P): this server is about to stop, so nothing is taken and the answer
+     is our own 503 (the "nothing was charged" line where the page has it); the next try reaches the new server. No health row: a deploy is not a fault. */
+  if (shuttingDown()) return { blocked: true, reason: 'error', limit: 0 };
   if (!(await isFeatureEnabled('grok'))) return { blocked: true, reason: 'disabled', limit };
 
   // Dollar caps (#1399 part 2) - checked here, at the same choke point as the
@@ -339,6 +343,11 @@ export async function refundUsageColumn(userId: string, column: string, reserved
 export type RefundOutcome = { state: 'given'; count: number } | { state: 'queued' } | { state: 'refused' };
 
 export async function refundUsageOutcome(userId: string, column: string, reservedOn: string): Promise<RefundOutcome> {
+  const out = await refundUsageOutcomeInner(userId, column, reservedOn);
+  if (out.state === 'given') noteGivenBackAtShutdown();   // for the closing shutdown line only; nothing is counted before SIGTERM
+  return out;
+}
+async function refundUsageOutcomeInner(userId: string, column: string, reservedOn: string): Promise<RefundOutcome> {
   let r = await refundUsageColumnOnce(userId, column, reservedOn);
   for (const wait of REFUND_QUICK_RETRY_MS) {
     if (r.kind !== 'failed') break;
