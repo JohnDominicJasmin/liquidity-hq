@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
+import { track } from '@/lib/analytics';
 import { useOnboarding } from './OnboardingProvider';
 import { useAuth } from './AuthProvider';
 import { useSettings } from '@/lib/settings';
@@ -228,7 +229,8 @@ function AcctGrid({ acct, setAcct }: { acct: Acct | null; setAcct: (v: Acct) => 
 /* ── Main onboarding component ── */
 export default function OnboardingFlow({ onStartTour }: Props) {
   const { t }                       = useLabels();
-  const { user }                    = useAuth();
+  const { user, signOut }           = useAuth();
+  const [signingOut, setSigningOut] = useState(false);   // the set-up's own sign-out: one press, then the sign-in page, as the menu does
   const { state, loaded, markDone } = useOnboarding();
   const { saveNow }                 = useSettings();
 
@@ -559,6 +561,15 @@ export default function OnboardingFlow({ onStartTour }: Props) {
           {t('ONBOARDING_FLOW_FOOTER_DISCLAIMER')}
         </p>
         <div className="obw-footer-links">
+          {/* A WAY OUT OF SET-UP (#1185, PM next batch D): someone who signed in with the wrong address could not leave the wizard. Signing out loses nothing:
+              the answers so far are kept on this device for this account (useFormDraft above) and nothing is marked finished, so signing in again opens the
+              set-up again where it was left. The same sign-out as the menu's. */}
+          {user && (
+            <button type="button" className="obw-footer-link" data-testid="obw-sign-out" disabled={signingOut} onClick={async () => { if (signingOut) return; setSigningOut(true); track.signOut(); await signOut(); window.location.assign('/login'); }}
+              style={{ background: 'none', border: 0, cursor: 'pointer' }}>
+              {t('NAV_SIGN_OUT_MENU')}
+            </button>
+          )}
           <a href="/terms" target="_blank" rel="noopener noreferrer" className="obw-footer-link">{t('ONBOARDING_FLOW_FOOTER_TERMS')}</a>
           <a href="/privacy" target="_blank" rel="noopener noreferrer" className="obw-footer-link">{t('ONBOARDING_FLOW_FOOTER_PRIVACY')}</a>
           <a href="/disclaimer" target="_blank" rel="noopener noreferrer" className="obw-footer-link">{t('ONBOARDING_FLOW_FOOTER_DISCLAIMER_LINK')}</a>
