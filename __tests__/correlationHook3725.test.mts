@@ -17,7 +17,7 @@ const H = 3_600_000;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const seed = (id: string) => [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
 /** oldest-first candles of one coin, the last one OPEN at `lastOpen` (the forming one when the clock is inside it) */
-const candles = (id: string, limit: number, lastOpen: number) => Array.from({ length: limit }, (_, i) => { const t = lastOpen - (limit - 1 - i) * H; return [t, 100 + (seed(id) % 50) + Math.sin(t / H / 3 + seed(id)) * 5] as [number, number]; });
+const candles = (id: string, limit: number, lastOpen: number, ms: number = H) => Array.from({ length: limit }, (_, i) => { const t = lastOpen - (limit - 1 - i) * ms; return [t, 100 + (seed(id) % 50) + Math.sin(t / ms / 3 + seed(id)) * 5] as [number, number]; });
 const symOf: Record<string, string> = {}; for (const c of COINS) { const b = (BINANCE_SYMS as Record<string, string>)[c], y = (BYBIT_SYMS as Record<string, string>)[c]; if (b) symOf[b] = c; if (y) symOf[y] = c; }
 
 const world = { mode: 'batch' as 'batch' | 'no-batch-no-binance' | 'down' | 'hold', lastOpen: Date.UTC(2026, 11, 29, 12, 0, 0), readTs: Date.UTC(2026, 11, 29, 12, 58, 0), calls: [] as string[] };
@@ -26,17 +26,17 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   const u = new URL(String(input instanceof Request ? input.url : input), 'http://localhost'); const url = u.pathname + u.search; world.calls.push(url);
   if (world.mode === 'down') throw new Error('network down');
   if (world.mode === 'hold') return new Promise<Response>(() => undefined);
-  const limit = Number(u.searchParams.get('limit'));
-  if (u.pathname === '/api/market/close-set') { if (world.mode === 'no-batch-no-binance') return json(500, { error: 'down' }); const coins: Record<string, [number, number][]> = {}; for (const id of COINS) coins[id] = candles(id, limit, world.lastOpen); return json(200, { interval: u.searchParams.get('interval'), limit, coins, missing: [], ts: world.readTs }); }
+  const limit = Number(u.searchParams.get('limit')); const iv = u.searchParams.get('interval'); const ms = iv === '4h' || iv === '240' ? 4 * H : H;
+  if (u.pathname === '/api/market/close-set') { if (world.mode === 'no-batch-no-binance') return json(500, { error: 'down' }); const coins: Record<string, [number, number][]> = {}; for (const id of COINS) coins[id] = candles(id, limit, world.lastOpen, ms); return json(200, { interval: u.searchParams.get('interval'), limit, coins, missing: [], ts: world.readTs }); }
   if (u.pathname === '/api/market/klines') {
     const id = symOf[u.searchParams.get('symbol') ?? '']; const source = u.searchParams.get('source');
-    if (source === 'bybit') return json(200, { result: { list: [...candles(id, limit, world.lastOpen)].reverse().map((r) => [String(r[0]), '1', '2', '0.5', String(r[1]), '10', '10']) } });
+    if (source === 'bybit') return json(200, { result: { list: [...candles(id, limit, world.lastOpen, ms)].reverse().map((r) => [String(r[0]), '1', '2', '0.5', String(r[1]), '10', '10']) } });
     return json(451, { error: 'refused' });
   }
   throw new Error(`unexpected request ${url}`);
 }) as typeof fetch;
 after(() => { globalThis.fetch = realFetch; mock.timers.reset(); });
-beforeEach(() => { world.calls = []; world.mode = 'batch'; });
+beforeEach(() => { mock.timers.reset(); world.calls = []; world.mode = 'batch'; });
 const settle = async (h: { current: { loading: boolean } }, rounds = 60) => { for (let i = 0; i < rounds && h.current.loading; i++) { await flush(2); await new Promise((r) => setTimeout(r, 5)); } };
 
 test('H1. (a) the batch fails and Binance refuses: 24h has every coin from Bybit rows (sorted) and the numbers of a direct 25-candle read', async () => {
