@@ -9,7 +9,7 @@ import { cached, cachedPeek } from '@/lib/apiCache';
 import { exchangeFetch } from '@/lib/exchangeGuard';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { apiError } from '@/lib/apiError';
-import { polledCacheControl } from '@/lib/cacheHeaders';
+
 import { CLOSE_SET_SHAPES, CLOSE_SET_FULL_TTL_MS, closeSetExpiresAt, closeSetRemainingMs, loadCloseSet, type CloseSet } from '@/lib/closeSet';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     const held = cachedPeek<CloseSet>(key, CLOSE_SET_FULL_TTL_MS[shape.interval]);
     const ttl = held ? Math.max(0, closeSetExpiresAt(held.data, shape.interval) - held.ts) : CLOSE_SET_FULL_TTL_MS[shape.interval];
     const set = await cached(key, ttl, () => loadCloseSet(shape.interval, shape.limit, exchangeFetch as never));
-    return NextResponse.json(set, { headers: { 'Cache-Control': polledCacheControl(Math.floor(closeSetRemainingMs(set, shape.interval) / 1000)) } });
+    return NextResponse.json(set, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return apiError('market-close-set', e, 502, 'Upstream unavailable');
   }
