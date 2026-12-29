@@ -2349,7 +2349,8 @@ function ArenaContent() {
       }
       {
         const code = (e as { code?: string }).code;
-        const sentence = code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
+        /* UNAVAILABLE refused before any use was taken (the server says charged: false) is our own state, not the plan: the plain "AI is unavailable right now. Nothing was charged." (next batch I) */
+        const sentence = code === 'UNAVAILABLE' && (e as { charged?: boolean }).charged === false ? 'AI_ERR_UNAVAILABLE' : code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
         if (sentence) {
           setReadCanRetry(true);
           setReadError(t(sentence));

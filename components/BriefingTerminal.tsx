@@ -330,7 +330,7 @@ export default function BriefingTerminal() {
         signal:  AbortSignal.timeout(50_000),
       });
       const data = await res.json() as {
-        briefing?: string; error?: string; code?: string; refunded?: boolean;
+        briefing?: string; error?: string; code?: string; refunded?: boolean; charged?: boolean;
         usage?: { briefing_used: number; briefing_limit: number };
         _usage?: { briefing_used: number; briefing_limit: number };
       };
@@ -344,7 +344,7 @@ export default function BriefingTerminal() {
             : data.code === 'RATE_LIMIT'
             ? t('BRIEFING_LIMIT', { resetTime: nextResetLocalTime(locale) })
             : res.status === 503
-              ? (data.refunded === true ? t('AI_ERR_UNAVAILABLE') : t('AI_ERR_UNAVAILABLE_PLAIN'))   // F3: "nothing was charged" only when the use came back
+              ? (data.refunded === true || data.charged === false ? t('AI_ERR_UNAVAILABLE') : t('AI_ERR_UNAVAILABLE_PLAIN'))   // F3: "nothing was charged" only when the use came back
               : res.status === 504
               ? t('BRIEFING_TOO_SLOW')
               : res.status === 502 && !data.code
