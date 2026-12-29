@@ -96,7 +96,8 @@ export function fredPrevious(rows: [number, number][], eventTs: number, type: st
   }
   const want = referencePeriodStart(cfg.period, eventTs);
   if (want == null) return undefined;
-  const i = rows.findIndex(r => r[0] === periodBefore(cfg.period, want));
+  const before = periodBefore(cfg.period === 'quarter' ? 'quarter' : 'month', want);
+  const i = rows.findIndex(r => r[0] === before);
   return i < 0 ? undefined : formatRow(rows, i, cfg.fmt);
 }
 
