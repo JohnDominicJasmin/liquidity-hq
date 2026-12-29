@@ -84,6 +84,7 @@ function askGrok(a: { headline: string; source: string; ts: number; type: 'red' 
       prompt,
       // #1631 (owner 2026-10-21, applied here by PM): fill the question in and wait for Send - a click spends no AI use.
       prefillOnly: true,
+      origin: 'news',   // a question about a news story: it may start a live search (lib/searchTriggers.ts, item V)
     },
   }));
 }
