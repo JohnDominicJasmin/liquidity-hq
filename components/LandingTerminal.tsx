@@ -460,7 +460,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                 {!isDesktop && <span style={{ color: 'var(--accent)', fontSize: 10 }}>{stepArrow}</span>}
               </h3>
               <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--txt2)', marginTop: 10, minHeight: 66 }}>{card.desc}</p>
-              <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--txt3)', margin: 0, marginTop: 14 }}>{card.pills.join(', ')}</p>
+              <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--txt3)', margin: 0, marginTop: 14, whiteSpace: 'nowrap' }}>{card.pills.join(', ')}</p>
               {isDesktop && (
                 <div style={{
                   marginTop: 'auto', paddingTop: 14, borderTop: '1px solid var(--bdr2)',
