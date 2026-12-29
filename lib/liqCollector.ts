@@ -17,6 +17,7 @@ import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor } from './coins.ts';
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
 import { reportHealth } from './apiHealth.ts';
+import { onShutdownNow } from './shutdownSignal.ts';
 import { liqEventTs } from './liqEventTs.ts';
 
 /** Same floor the browser used (LiqFeed MIN_SHOW): smaller liquidations are noise for the clusters and are not stored. */
@@ -222,5 +223,6 @@ export function startLiqCollector(): void {
   }, HEARTBEAT_MS);
   beat.unref?.();
   /* Next's own start handler (next start) also listens for SIGTERM and exits with 143 after its cleanup, so this does not block the exit; it makes a best effort to write the last <5 s of rows and stops the sockets reconnecting. */
-  process.once('SIGTERM', () => { c.stopped = true; for (const s of c.sockets) { try { s?.close(); } catch { /* */ } } void flush(c); });
+  /* ONE SIGTERM LISTENER IN THE APP (PM, item P): the collector's stop is a hook on lib/shutdownSignal.ts, run AT the signal (not after the AI calls' grace). */
+  onShutdownNow(() => { c.stopped = true; for (const s of c.sockets) { try { s?.close(); } catch { /* */ } } void flush(c); });
 }

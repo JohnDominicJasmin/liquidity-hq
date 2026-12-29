@@ -18,6 +18,7 @@
 import 'server-only';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { withGuardrail } from '@/lib/aiGuardrail';
+import { readStopSignal, aiCallStarted } from '@/lib/shutdownSignal';
 
 const XAI_SOURCE = 'xai:grok';
 
@@ -27,21 +28,29 @@ const XAI_SOURCE = 'xai:grok';
  * at every call site keeps working exactly as before.
  */
 export async function xaiFetch(url: string, init: RequestInit): Promise<Response> {
+  /* THE SERVER'S OWN SHUTDOWN STOPS THE CALL (PM, item P; lib/shutdownSignal.ts): joined to the caller's signal, so a call still running READ_GRACE_MS after
+     SIGTERM ends with the same TimeoutError as the caller's own deadline and takes the route's existing give-back path. A caller-supplied signal wins over
+     the floor below; the 180 s floor is only for the call sites that set none. Generous on purpose - a deep-research call legitimately runs minutes - but
+     finite, because an xAI request that never settles holds the worker until the platform kills it. */
+  const stop = readStopSignal();
+  const signal = AbortSignal.any([init.signal ?? AbortSignal.timeout(180_000), stop]);
+  const settle = aiCallStarted();
   try {
     /* #1631 item 1: the guardrail goes in HERE rather than at the 14 call sites, because this is the one place every xAI request
        passes through and the fifteenth route will not remember. Non-chat bodies and unparsable ones are returned untouched. */
     const res = await fetch(url, {
-      /* A caller-supplied signal wins; this is only the floor for the 18 call sites that set
-         none. Generous on purpose - a deep-research call legitimately runs minutes - but finite,
-         because an xAI request that never settles holds the worker until the platform kills it. */
-      signal: AbortSignal.timeout(180_000),
       ...init,
+      signal,
       body: withGuardrail(init.body),
     });
     reportHealth(XAI_SOURCE, 'ai', res.ok, res.ok ? 'ok' : `HTTP ${res.status}`);
+    /* Counted as finished once the headers are in: a body read that the stop cuts afterwards still takes the route's give-back path. */
+    settle('finished');
     return res;
   } catch (e) {
-    reportHealth(XAI_SOURCE, 'ai', false, healthError(e));
+    /* Our own shutdown is not xAI failing: no health row, so the AI provider is not marked down for a deploy. */
+    if (stop.aborted) settle('stopped');
+    else { settle('finished'); reportHealth(XAI_SOURCE, 'ai', false, healthError(e)); }
     throw e;
   }
 }
