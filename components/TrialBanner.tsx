@@ -6,6 +6,7 @@ import { useLabels } from '@/lib/labels';
 import { useServerNow } from '@/lib/useNow';
 import CloseIcon from '@/components/CloseIcon';
 import { trialDaysLeft } from '@/lib/trialDays';
+import { trialEndParts, trialLastDay } from '@/lib/trialEndText';
 import TrialEndedNotice from '@/components/TrialEndedNotice';
 import PaidEndedNotice from '@/components/PaidEndedNotice';
 
@@ -80,9 +81,13 @@ function TrialCountdown() {
   if (!isTrial || trialEndsAt == null) return null;
 
   if (msLeft <= 0) return null;
-  const label = daysLeft === 1
-    ? t('TRIAL_BANNER_LAST_DAY')
+  /* THE LAST DAY SAYS WHEN, ON THE READER'S OWN CLOCK (PM, item N): "last day" was read as "ends tonight" when the trial ran into tomorrow morning.
+     With a day or less left the words name today or tomorrow and the time; the count stays for the days before. The hover names the end in full. */
+  const last = daysLeft === 1 ? trialLastDay(trialEndsAt, now, locale) : null;
+  const label = last
+    ? t(last.when === 'today' ? 'TRIAL_BANNER_ENDS_TODAY' : 'TRIAL_BANNER_ENDS_TOMORROW', { time: last.time })
     : t('TRIAL_BANNER_DAYS_LEFT', { days: daysLeft });
+  const endsTitle = (() => { const p = trialEndParts(trialEndsAt, locale, Intl.DateTimeFormat().resolvedOptions().timeZone); return t('TRIAL_BANNER_ENDS_ON', { day: p.day, time: p.time }); })();
   const urgent = daysLeft <= 3;
   // Last 3 days: always shown, no x. Otherwise hidden for the rest of the local day it was dismissed, and not shown before the stored day is read.
   const today = localDay(now);
@@ -136,7 +141,7 @@ function TrialCountdown() {
           </span>
           <span aria-hidden="true" style={{ color: 'var(--txt3)', marginInlineEnd: 8, visibility: wrapped ? 'hidden' : undefined }}>·</span>
         </span>
-        <strong ref={countRef} style={{ color: 'var(--txt)', fontWeight: 700, whiteSpace: 'nowrap' }}>{label}</strong>
+        <strong ref={countRef} title={endsTitle} style={{ color: 'var(--txt)', fontWeight: 700, whiteSpace: 'nowrap' }}>{label}</strong>
       </span>
       {/* A bordered pill, not a bare text link - the CTA previously differed
           from the surrounding sentence only by weight and colour, on a strip
