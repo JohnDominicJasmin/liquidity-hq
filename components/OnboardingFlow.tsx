@@ -561,9 +561,9 @@ export default function OnboardingFlow({ onStartTour }: Props) {
           {t('ONBOARDING_FLOW_FOOTER_DISCLAIMER')}
         </p>
         <div className="obw-footer-links">
-          {/* A WAY OUT OF SET-UP (#1185, PM next batch D): someone who signed in with the wrong address could not leave the wizard. Signing out loses nothing:
-              the answers so far are kept on this device for this account (useFormDraft above) and nothing is marked finished, so signing in again opens the
-              set-up again where it was left. The same sign-out as the menu's. */}
+          {/* A WAY OUT OF SET-UP (#1185, PM next batch D): someone who signed in with the wrong address could not leave the wizard. Nothing that was saved is
+              lost: the answers are saved, and the profile marked finished, only at the last step. Signing in again opens the set-up again at its first step,
+              empty: the draft typed so far is cleared, as every deliberate sign-out clears drafts (clearUserDrafts, AuthProvider). The same sign-out as the menu's. */}
           {user && (
             <button type="button" className="obw-footer-link" data-testid="obw-sign-out" disabled={signingOut} onClick={async () => { if (signingOut) return; setSigningOut(true); track.signOut(); await signOut(); window.location.assign('/login'); }}
               style={{ background: 'none', border: 0, cursor: 'pointer' }}>
