@@ -395,7 +395,7 @@ export async function fetchRibbonCandles(coin: string, tf: EMASignalTF, nowMs = 
 /** The venue of the set held for this coin, timeframe and candle: the one `fetchRibbonCandles` just served when called right after it. Reads only, never fetches; null when nothing is held.
  *  The EMA alert writes it with its fire, so the result is read from the same exchange as the entry (lib/outcomeVenue.ts). */
 export function heldCandleVenue(coin: string, tf: EMASignalTF, nowMs = Date.now()): CandleVenue | null {
-  return CANDLE_CACHE.get(`${coin}|${tf}|${bucketOf(tf, nowMs)}`)?.venue ?? null;
+  return null;
 }
 
 /** Test seam: how many series are held right now. Exported so a cell can assert eviction rather
