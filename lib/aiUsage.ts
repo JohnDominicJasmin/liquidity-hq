@@ -135,7 +135,8 @@ export function isOurFaultBlock(reason: UsageBlockReason): boolean {
 export function blockedResponse(reason: UsageBlockReason, message: string, extra: Record<string, unknown> = {}): NextResponse {
   // Which cap, for the page to say it in the reader's language (lib/aiErrorText.ts). A header, so the body is unchanged.
   const headers = { 'x-ai-reason': reason };
-  if (isOurFaultBlock(reason)) return NextResponse.json({ error: message, ...extra, code: 'UNAVAILABLE' }, { status: 503, headers });
+  /* `charged: false` - the refusal comes BEFORE the reservation, so no use was taken and the page may say "Nothing was charged" (PM, next batch I). */
+  if (isOurFaultBlock(reason)) return NextResponse.json({ error: message, ...extra, code: 'UNAVAILABLE', charged: false }, { status: 503, headers });
   return NextResponse.json({ error: message, ...extra, code: 'RATE_LIMIT' }, { status: 429, headers });
 }
 
