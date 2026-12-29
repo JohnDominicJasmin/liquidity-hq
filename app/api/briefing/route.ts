@@ -31,7 +31,7 @@ Write exactly 3 short paragraphs:
 Rules:
 - Plain language; state only what the data shows, and attribute readings to the data
 - Do not name a best setup, do not say what to buy, sell or avoid, and do not predict direction or price targets
-- For a release that is over, state only the figures the data gives; where it says no figure yet, say so and never fill one in
+- For a release that is over, state only the figures the data gives; where the data has no figure, say so and never fill one in
 - A value of "-" means there is no reading: say it is missing, never estimate it
 - No bullet points, no headers
 - Max 60 words per paragraph`;
