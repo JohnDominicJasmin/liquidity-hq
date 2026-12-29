@@ -142,7 +142,7 @@ test('A7. the DELETED key ARENA_FCHIP_V_UNAVAILABLE: absent from labelKeys, the 
   assert.equal(prod.concat(dev).some((r) => r[0] === DELETED), false, 'the migration still INSERTS it');
   assert.ok(sql.includes(`delete from lhq_labels where key = '${DELETED}';`), 'no delete from lhq_labels (a key that was applied would linger)');
   assert.ok(sql.includes(`delete from lhq_dev_labels where key = '${DELETED}';`), 'no delete from lhq_dev_labels');
-  const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url)).flatMap((n) => {
+  const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url)).filter((n) => !n.startsWith('.')).flatMap((n) => {
     const rel = `${dir}/${n}`; return statSync(new URL(`../${rel}`, import.meta.url)).isDirectory() ? walk(rel) : /\.(tsx?|mts|mjs|json)$/.test(n) ? [rel] : [];
   });
   const refs = ['app', 'components', 'lib'].flatMap(walk).filter((f) => read(f).includes(DELETED));

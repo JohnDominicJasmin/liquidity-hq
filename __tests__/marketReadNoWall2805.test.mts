@@ -50,7 +50,7 @@ test('N4. the retired wall keys are not registered, not shipped and not read any
   const critical = JSON.parse(read('lib/labelDefaults.critical.json')) as Record<string, string>;
   for (const k of RETIRED) { assert.ok(!(LABEL_KEYS as readonly string[]).includes(k), `${k} is still registered`); assert.ok(!(k in defaults) && !(k in critical), `${k} is still shipped`); }
   const files: string[] = [];
-  const walk = (dir: string) => { for (const e of readdirSync(new URL(`${dir}/`, root), { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(e.name)) files.push(p); } };
+  const walk = (dir: string) => { for (const e of readdirSync(new URL(`${dir}/`, root), { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(e.name)) files.push(p); } };
   for (const d of ['app', 'components', 'lib']) walk(d);
   assert.ok(files.length > 200, `CONTROL: only ${files.length} source files walked`);
   const hits = files.filter((f) => { const s = read(f); return RETIRED.some((k) => new RegExp(`${k}(?![A-Z0-9_])`).test(s)); });

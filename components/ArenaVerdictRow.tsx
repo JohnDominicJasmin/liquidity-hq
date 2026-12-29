@@ -1,4 +1,5 @@
 'use client';
+import { useLayoutEffect } from 'react';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useVerdict, type VerdictEntry, type VerdictTone } from '@/lib/arenaVerdicts';
 
@@ -7,6 +8,14 @@ import { useVerdict, type VerdictEntry, type VerdictTone } from '@/lib/arenaVerd
  * `buildVerdictCells` is pure so a test can run it: every state is spelled out and none shows a guess. Loading, not run yet, unavailable, signed out and Pro-only each say so in plain words. The Confluence
  * cell shows its verdict WORDS only (owner, 2026-12-22: a bare "-38" was confusing); the number and its scale stay in the Confluence score panel. */
 type T = (k: LabelKey, v?: Record<string, string | number>) => string;
+/** How the Strategy cell writes the time of its last signal ("Wait, last Buy <time>"): the Arena page and the header's fit (components/ArenaHeadFit.tsx) both use it, so the fit measures the words the cell really says. */
+export const VERDICT_TIME_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+/** The longest time this reader's clock can write in that format (day 28, 22:55, the longest month name): the header's fit measures "Wait, last Buy <time>" with it. */
+export function longestVerdictTime(loc: string | undefined): string {
+  let best = '';
+  for (let m = 0; m < 12; m++) { const s = new Date(2026, m, 28, 22, 55).toLocaleString(loc, VERDICT_TIME_OPTS); if (s.length > best.length) best = s; }
+  return best;
+}
 export type VerdictCell = { id: 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy'; label: string; text: string; tone: VerdictTone | 'muted'; target: string; tab?: 'signals'; /** The phone's shorter words (the row's text on a phone). Absent: the text is short already. */ short?: string };
 
 export interface VerdictInputs {
@@ -87,10 +96,19 @@ function keepMark(text: string) {
   return <><span className="arena-verdict-keep">{m[1] + m[2]}</span>{m[3]}</>;
 }
 
-export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpenCell }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void; onOpenCell?: (id: VerdictCell['id']) => void }) {
+/* THE PHONE ROW'S HEIGHT WHILE A STRATEGY IS PICKED (#1263, PM 2026-12-29). The Strategy cell can then say "Wait, last Buy <time>" or "Wait, last Sell <time>", its longest words, and the row grew the moment it did (English at 320 px: 54 to 86 px). So
+ * while a strategy is picked, a hidden copy of the row holds what the other four cells say NOW and, for Strategy, both wait phrases at the longest time; the header's fit (lib/arenaHeadFit.ts) keeps the height that copy needs,
+ * and for the same coin, time frame and strategy that height only goes up (a cell that gets a longer word may raise it once; it never goes back and forth). With no strategy picked ("Let the read choose", Custom) there is no copy:
+ * the wait phrase cannot come up, and the row is as it was. `fit.key` names the coin, time frame, strategy and language; `fit.time` is longestVerdictTime of the reader's clock. */
+const phoneWord = (c: VerdictCell) => (c.short ?? c.text).replace(/^([^\p{L}\p{N}\s]+)\s+/u, '$1\u00a0');
+export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpenCell, fit }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void; onOpenCell?: (id: VerdictCell['id']) => void; fit?: { key: string; time: string } }) {
   const confluence = useVerdict('confluence', coin);
   const timeframes = useVerdict('timeframes', coin);
   const cells = buildVerdictCells({ ...inputs, confluence, timeframes });
+  const live = fit ? cells.map(c => c.id === 'strategy' ? [phoneWord(c), inputs.t('ARENA_LINE_WAIT_LAST_BUY', { time: fit.time }), inputs.t('ARENA_LINE_WAIT_LAST_SELL', { time: fit.time })] : [phoneWord(c)]) : null;
+  const liveSig = live && fit ? fit.key + '\n' + live.map(w => w.join('\t')).join('\n') : '';
+  /* the copy's words changed: the header refits (components/ArenaHeadFit.tsx listens) */
+  useLayoutEffect(() => { if (typeof window !== 'undefined') window.dispatchEvent(new Event('arena-headfit')); }, [liveSig]);
   const go = (c: VerdictCell) => {
     if (c.tab) onOpenTab(c.tab);
     onOpenCell?.(c.id);
@@ -106,7 +124,7 @@ export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpen
       el.focus({ preventScroll: true });
     });
   };
-  return (
+  return (<>
     <div className="arena-verdicts" role="group" aria-label={label} data-arena-part="verdict-row">
       {cells.map(c => (
         <button key={c.id} type="button" className="arena-verdict" data-verdict={c.id} data-tone={c.tone} onClick={() => go(c)}>
@@ -115,5 +133,9 @@ export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpen
         </button>
       ))}
     </div>
-  );
+    {live && fit && (/* the words are in data attributes (drawn by CSS), not in the DOM text: nothing that looks for a word on the page can find the copy */
+      <div className="arena-vghost-l" aria-hidden="true" data-k={fit.key}>
+        {cells.map((c, i) => <span key={c.id} className="arena-vghost-pc" data-l={inputs.t(PHONE_LABEL[c.id])}><span className="arena-vghost-ps">{live[i].map((w, j) => <span key={j} className="arena-vghost-pw" data-m={w} />)}</span></span>)}
+      </div>)}
+  </>);
 }

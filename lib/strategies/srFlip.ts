@@ -1,6 +1,6 @@
 import type { OHLCV } from '../strategyCore.ts';
-import { computeSRLevels } from '../srLevels.ts';
-import { atr14, nearestLevel, srPrices, tradeCall } from './shared.ts';
+import { computeSRLevels, SR_LEVEL_BARS, type SRLevel } from '../srLevels.ts';
+import { atr14, nearestLevel, tradeCall } from './shared.ts';
 import { WAIT, type StrategyContext, type StrategyDef, type StrategyResult } from './types.ts';
 
 /* S/R FLIP (owner decision 2026-11-17, #1263; tightened by PM 2026-11-19 after a real-data audit found it signalling on 13-21% of candles). Closed candles only, on the support / resistance levels the chart draws (lib/srLevels.ts).
@@ -43,18 +43,42 @@ export function detectSrFlip(allCandles: readonly OHLCV[], _ctx: StrategyContext
     const c = candles[i].close, p = candles[i - 1].close;
     const key = `srflip:${i}:${candles[i - 1].time}`;
     let levelsAt = memo?.get(key) as ReturnType<typeof computeSRLevels> | undefined;
-    if (!levelsAt) { levelsAt = computeSRLevels(candles.slice(0, i).map(x => ({ high: x.high, low: x.low, close: x.close })), p); memo?.set(key, levelsAt); }
+    if (!levelsAt) { levelsAt = levelsBefore(candles, i); memo?.set(key, levelsAt); }
     for (const lv of levelsAt) if (lv.touches >= MIN_TOUCHES && ((c > lv.price && p <= lv.price) || (c < lv.price && p >= lv.price))) atBreak.push(lv.price);
   }
   // The TARGET stays on the chart's levels as they stand at the retest (the lines the trader sees), so the retest itself does not create or move them.
   const watched = watchedLevels(atBreak, candles[k].close);
-  const r = flipFromLevels(candles, watched, srPrices(candles.slice(0, n - 1), candles[n - 2].close));
+  const r = flipFromLevels(candles, watched, levelsBefore(candles, n - 1).map(l => l.price));
   /* WHILE IT WAITS it still shows the levels it is watching (owner, 2026-12-10: a strategy draws everything it reads), from the start of the window it looks back over. */
   if (r.verdict === 'wait' && !r.overlay && watched.length) {
     const fromTs = candles[Math.max(0, k - LOOKBACK)].time;
     return { ...r, overlay: { levels: watched.map(price => ({ price, role: 'watch' as const, fromTs, labelKey: 'STRAT_OV_SR_LEVEL' as const })), zones: [], lines: [], marker: null } };
   }
   return r;
+}
+
+/* THE LEVELS BEFORE CANDLE i, KEPT FROM ONE CUT-OFF TO THE NEXT (PM 2026-12-28: the visible marks took 0.8 to 3.7 s). The chart's levels read only the last
+   SR_LEVEL_BARS bars before i and the close before it (lib/srLevels.ts), so once the window holds that many bars before i, the levels at i are the same for
+   every later cut-off whose window still holds them, wherever that window starts. They are kept by the bar they end on, with the highs and lows they were
+   worked out from and the price, and given back only when all of those are the same again: the same input, so the same levels. With fewer bars before i
+   the levels depend on where the window starts, and they are worked out as before. The levels kept are never changed by a reader. */
+const levelsKept = new WeakMap<object, { hl: Float64Array; p: number; levels: SRLevel[] }>();
+function levelsBefore(candles: readonly OHLCV[], i: number): SRLevel[] {
+  const p = candles[i - 1].close;
+  if (i < SR_LEVEL_BARS) return computeSRLevels(candles.slice(0, i).map(x => ({ high: x.high, low: x.low, close: x.close })), p);
+  const from = i - SR_LEVEL_BARS, end = candles[i - 1];
+  const kept = levelsKept.get(end);
+  if (kept && kept.p === p) {
+    let same = true;
+    for (let j = 0; j < SR_LEVEL_BARS && same; j++) same = kept.hl[2 * j] === candles[from + j].high && kept.hl[2 * j + 1] === candles[from + j].low;
+    if (same) return kept.levels;
+  }
+  const bars = candles.slice(from, i);
+  const levels = computeSRLevels(bars.map(x => ({ high: x.high, low: x.low, close: x.close })), p);
+  const hl = new Float64Array(2 * SR_LEVEL_BARS);
+  for (let j = 0; j < SR_LEVEL_BARS; j++) { hl[2 * j] = bars[j].high; hl[2 * j + 1] = bars[j].low; }
+  levelsKept.set(end, { hl, p, levels });
+  return levels;
 }
 
 /** Levels within MERGE_PCT of each other are ONE level (the chart's centres drift a little from candle to candle, so the same level appears as many near-identical prices), and at most MAX_LEVELS are kept: the nearest to `price`. */

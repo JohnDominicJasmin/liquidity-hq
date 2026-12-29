@@ -18,7 +18,7 @@ const bools = [false, true];
 
 test('F. no component renders a retired failure sentence', () => {
   const keys = ['MARKET_FEED_FAILED', 'DRAWDOWN_CHART_ERROR', 'DRAWDOWN_CHART_EMPTY', 'LIQ_CLUSTERS_BUILDING', 'LIQ_NO_OI_DATA', 'LIQ_DELTA_WARMING_UP', 'LIQ_DELTA_UNAVAILABLE', 'LIQ_FEED_CONNECT_FAILED', 'WHALE_TRADES_FEED_CONNECT_FAILED', 'SIGNAL_ACCURACY_LOAD_ERROR'];
-  const files: string[] = []; for (const d of ['components', 'app/(main)']) { const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true })) { if (e.isDirectory()) walk(`${dir}/${e.name}`); else if (/\.tsx$/.test(e.name)) files.push(`${dir}/${e.name}`); } }; walk(d); }
+  const files: string[] = []; for (const d of ['components', 'app/(main)']) { const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true })) { if (e.name.startsWith('.')) continue; if (e.isDirectory()) walk(`${dir}/${e.name}`); else if (/\.tsx$/.test(e.name)) files.push(`${dir}/${e.name}`); } }; walk(d); }
   assert.ok(files.length > 50, 'CONTROL: the component walk found too few files'); assert.ok(files.includes('components/DrawdownChart.tsx'));
   for (const f of files) { const code = strip(rd(f)); for (const k of keys) assert.equal(code.includes(k), false, `${f} still renders ${k}`); }
   const fund = strip(rd('components/FundingTerminal.tsx')); assert.equal(/STATE_UNAVAILABLE/.test(fund), false, 'the funding detail block says Unavailable again');

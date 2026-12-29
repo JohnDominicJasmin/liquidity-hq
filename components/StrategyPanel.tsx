@@ -42,6 +42,8 @@ import {
   PARAM_LABEL_KEYS, PARAM_OPTION_KEYS,
 } from '@/lib/strategyRegistry';
 import { isParamValueInRange } from '@/lib/strategyParamRange';
+import { RIBBON_MARK_LENGTHS } from '@/lib/strategyCore';
+import { RSI_DIVERGENCE_LENGTH } from '@/lib/divergence';
 
 /* The parameter box is COLLAPSED by default (the panel had to be shorter); once the visitor opens it, it stays open for the rest of the session (module memory, not stored). */
 let paramsOpenForSession = false;
@@ -417,6 +419,14 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
                     onChange={v => onParamsChange({ ...params, [boxEntry.id]: { ...paramsFor(boxEntry), [spec.key]: v } })}
                   />
                 ))}
+                {/* THE SIGNALS KEEP THEIR TESTED LENGTHS (row 236, PM 2026-12-28): these settings move the chart's lines only, so where a saved length differs
+                    from the one the signals read, one line says which the signals use. */}
+                {boxEntry.id === 'EMA_RIBBON' && ['e1', 'e2', 'e3'].some((k, i) => Number(paramsFor(boxEntry)[k]) !== RIBBON_MARK_LENGTHS[i]) && (
+                  <div className="strat-perr" data-testid="strat-marks-lengths">{t('STRATEGY_PARAM_MARKS_FIXED_LENGTHS')}</div>
+                )}
+                {boxEntry.id === 'RSI' && Number(paramsFor(boxEntry).length) !== RSI_DIVERGENCE_LENGTH && (
+                  <div className="strat-perr" data-testid="strat-rsi-div-length">{t('STRATEGY_PARAM_RSI_DIV_FIXED_LENGTH', { n: RSI_DIVERGENCE_LENGTH })}</div>
+                )}
                 {/* The plan footnote ("Defaults on free" / "Chart line only...") is the "Edit settings" link's tooltip now, and is never set while the plan is still being read. */}
               </div>
             )}

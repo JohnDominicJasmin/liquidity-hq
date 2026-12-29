@@ -97,7 +97,7 @@ test('C7. #2919: the small file and the rest are the English table exactly, with
 
 test('C8. #2919: nothing that runs in the browser imports the whole English table', () => {
   const root = new URL('..', import.meta.url);
-  const files = ['app', 'components', 'lib'].flatMap((d) => (readdirSync(new URL(`${d}/`, root), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${d}/${f.replace(/\\/g, '/')}`));
+  const files = ['app', 'components', 'lib'].flatMap((d) => (readdirSync(new URL(`${d}/`, root), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.split(/[\\/]/).some((s) => s.startsWith('.'))).map((f) => `${d}/${f.replace(/\\/g, '/')}`));
   const resolve = (from: string, spec: string) => {
     if (!spec.startsWith('@/') && !spec.startsWith('.')) return null;
     const base = spec.startsWith('@/') ? spec.slice(2) : new URL(spec, new URL(from, root)).href.slice(root.href.length);

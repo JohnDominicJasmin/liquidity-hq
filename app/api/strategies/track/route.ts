@@ -9,7 +9,8 @@ import { STRATEGIES } from '@/lib/strategies';
 import { candlesWanted } from '@/lib/strategies/types';
 import { TF_MS } from '@/lib/candles';
 import { BINANCE_SYMS } from '@/lib/coins';
-import { ALTERNATE_LOOKBACK, sharedRawCache, shownResult, type WalkOptions } from '@/lib/strategyAlternate';
+import { ALTERNATE_LOOKBACK, missingData, sharedRawCache, shownResult, type WalkOptions } from '@/lib/strategyAlternate';
+import { liveFor } from '@/lib/arenaStrategyServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,6 +106,8 @@ export async function GET(req: Request) {
            would read as "no data" on the older candles, which ends a walk early and could let a repeat look new. The unit is skipped in this run. */
         if (taker.size < closed.length || !taker.has(closed[0].time)) { errors.push(`${def.id}/${coin}/${tf}: taker klines cover ${taker.size} of ${closed.length} candles`); return; }
       }
+      /* the live funding and open interest of a live-data strategy (see below), read with the unit's other reads so the unit counts as evaluated only after it */
+      const live = def.needsLive ? await withinLimit(liveFor(coin, tf as EMASignalTF), `live ${coin} ${tf}`) : null;
       evaluated++;
       /* EVERY RECENT CLOSED CANDLE, OLDEST FIRST (S2): the detector runs over the candles up to each one. A fire is dated at the close of the candle it was seen on, at that candle's close price, so its 24 h / 48 h
          outcome is measured from the right moment, and one signal that stays current for several candles is logged once. */
@@ -117,6 +120,31 @@ export async function GET(req: Request) {
       const ctxAt = (k: number) => ({ coin, tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? set?.historyEnded === true : false, btcCandles: btcAll?.filter(c => c.time <= closed[k].time), taker });
       /* No reader waits on the fire log, so its walk runs until the pass's own budget; a walk cut by it stores NOTHING for that signal, which the next run
          decides (a wrong row in the log is worse than a late one). The answers walked so far are kept (sharedRawCache), so the next run goes on from there. */
+      /* A LIVE-DATA STRATEGY (funding_oi_squeeze; row 240, PM 2026-12-28) IS LOGGED GOING FORWARD ONLY: its funding and open interest exist as live readings,
+         read here once per run, so only the newest closed candle can be judged, and only a signal ON that candle is logged, dated at its close. No earlier
+         reading exists to walk back to, so no earlier signal of it is known: as on the page (no past marks), each one counts as shown. Missing live data is a
+         failed read of this unit, never "no signal". */
+      if (def.needsLive) {
+        const k = closed.length - 1, at = closed[k].time;
+        const r = def.detect(closed.slice(Math.max(0, k + 1 - wanted)), { ...ctxAt(k), ...(live ?? {}) });
+        if (missingData(r.params)) { errors.push(`${def.id}/${coin}/${tf}: no live funding / open interest`); return; }
+        if (r.verdict !== 'wait' && r.signalDir && r.signalTimestamp === at) {
+          fires.push({
+            ruleKey: `strat_${def.id}_${tf}`,
+            coin,
+            dir: r.signalDir,
+            label: `${def.id} ${r.verdict} ${coin.toUpperCase()} ${tf}${r.params.sigma != null ? ` sigma ${r.params.sigma} window ${r.params.n ?? ''}` : ''}`,
+            price: closed[k].close,
+            firedAt: new Date(at + tfMs).toISOString(),
+            source: set?.venue,
+            entry: typeof r.params.entry === 'number' ? r.params.entry : null,
+            stop: typeof r.params.inv === 'number' ? r.params.inv : null,
+            target: typeof r.params.target === 'number' ? r.params.target : null,
+          });
+          tally = sumTally(tally, await persistAlertFires(fires));
+        }
+        return;
+      }
       let walk: WalkOptions | null = null;   // made only when a signal needs a walk (its kept answers too)
       const walkFor = (): WalkOptions => (walk ??= { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf), isCancelled: () => Date.now() - startedAt > BUDGET_MS });
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {

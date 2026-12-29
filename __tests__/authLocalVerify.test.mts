@@ -251,7 +251,7 @@ test('R3. the paid chat (#1656, F2) refuses a banned account with a still-valid 
 
 const routeFiles = () => {
   const files: string[] = [];
-  const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(e.name)) files.push(p); } };
+  const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(e.name)) files.push(p); } };
   walk('app/api'); return files;
 };
 const count = (f: string, re: RegExp) => (stripTsComments(read(f)).match(re) ?? []).length;

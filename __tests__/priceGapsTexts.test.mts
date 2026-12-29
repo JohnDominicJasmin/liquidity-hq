@@ -38,7 +38,7 @@ function shipped(): Record<string, Record<string, string>> {
 }
 const TWO_WEEKS = /two[- ]weeks?|2[- ]weeks?|fortnight|bi-?weekly|every two weeks|2주|두 주|격주|两周|2周|双周|две недели|2 недел|двух недел|раз в две|أسبوعين|اسبوعين/i;
 const OLD_PRICE = /\$\s?(49|490|20)(?!\d|[.,]\d)|(?<![\d,.])(49|490|20)\s?\$|(?<![\d,.])(49|490)\s?(USD|US\$)/i;
-const ALL_SOURCES = (() => { const files: string[] = []; const walk = (d: string) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) { if (!/node_modules|\.next/.test(e.name)) walk(p); } else if (/\.(tsx?|mts)$/.test(e.name)) files.push(p); } }; for (const d of ['app', 'components', 'lib']) walk(d); return files; })();
+const ALL_SOURCES = (() => { const files: string[] = []; const walk = (d: string) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const p = `${d}/${e.name}`; if (e.isDirectory()) { if (!/node_modules|\.next/.test(e.name)) walk(p); } else if (/\.(tsx?|mts)$/.test(e.name)) files.push(p); } }; for (const d of ['app', 'components', 'lib']) walk(d); return files; })();
 /** the files that READ a key to draw it: the registry of key names (lib/labelKeys.ts) only lists it */
 const readers = (key: string) => ALL_SOURCES.filter((f) => f !== 'lib/labelKeys.ts' && read(f).includes(key));
 

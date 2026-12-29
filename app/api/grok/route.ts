@@ -277,14 +277,12 @@ export async function POST(req: NextRequest) {
   }
 
   /* THE WAITS THAT NEED ONLY THE USER RUN TOGETHER (#1651). This route used to wait for the subscription row three times (the fast-timeframe gate, the coin ladder, the usage limit), then for the usage row, and
-     only then began the server's market numbers: five round trips in sequence before the AI call. Now the plan is read ONCE (getPlanSnapshot), and the plan read, today's usage row and the market numbers start
-     at the same moment; each gate below awaits what it needs, in the SAME order, so every refusal, cap and refund is exactly what it was. The numbers fetch starts before the gates have answered, so a refused
-     request (free account on a locked coin) can make one cached, shared market read it would not have made; the feeds are cached and shared with the polling routes (see below), and the reply is discarded. */
+     only then began the server's market numbers: five round trips in sequence before the AI call. Now the plan is read ONCE (getPlanSnapshot), and the plan read and today's usage row start at the same
+     moment; each gate below awaits what it needs, in the SAME order. The market numbers start after the gates and the usage check (below). */
   const todayForUsage = todayUtc();
   const planP = getPlanSnapshot(token!, userId);
   const usageRowP = getUsageRow(token!, userId, todayForUsage);
   usageRowP.catch(() => {}); // awaited below; this only stops a refusal that returns early from leaving an unhandled rejection
-  const numbersP = coin ? arenaServerNumbers(coin).catch((e): { ok: false; reason: unknown } => ({ ok: false, reason: e })) : null;
   const plan = await planP;
   // ── Fast timeframes are Pro (#1263) ───────────────────────────────────────
   // Arena only clamps 1m/5m/15m in the browser, so before this a free token
@@ -367,6 +365,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Reload the page and try again.', code: 'COIN_REQUIRED' }, { status: 400 });
   }
 
+  /* THE USAGE CHECK COMES BEFORE ANY OTHER WORK OF THE READ. Today's count against the plan's cap for this read; at the cap the read is refused here, as the
+     reservation below refuses it. The reservation stays where it is. A row that cannot be read refuses nothing here: the reservation decides, as it does
+     today (a read error gives zeros; a failed read is awaited again below, as before). */
+  const usageNow = await usageRowP.catch(() => null);
+  if (usageNow) {
+    const tierNow: UsageTier = plan.failed ? 'pro' : plan.tier;
+    const capNow = type === 'deep' ? AI_LIMITS[tierNow].deep : AI_LIMITS[tierNow].quick;
+    if ((type === 'deep' ? usageNow.deepUsed : usageNow.quickUsed) >= capNow) {
+      return NextResponse.json({
+        error: rateLimitMessage('user', capNow, type === 'deep' ? 'deep analyses' : 'quick analyses'),
+        usage: {
+          deep_used: usageNow.deepUsed, deep_limit: AI_LIMITS[tierNow].deep, quick_used: usageNow.quickUsed, quick_limit: AI_LIMITS[tierNow].quick,
+          chat_used: usageNow.chatUsed, chat_limit: AI_LIMITS[tierNow].chat, search_used: usageNow.searchUsed, search_limit: AI_LIMITS[tierNow].search,
+          briefing_used: usageNow.briefingUsed, briefing_limit: AI_LIMITS[tierNow].briefing, tool_pool_used: usageNow.toolPoolUsed, tool_pool_limit: toolPoolLimitFor(tierNow),
+        },
+        code: 'RATE_LIMIT',
+      }, { status: 429, headers: { 'x-ai-reason': 'user' } });
+    }
+  }
+  const numbersP = arenaServerNumbers(coin).catch((e): { ok: false; reason: unknown } => ({ ok: false, reason: e }));
+
   /* The indicators come from the request body, so the server applies the plan's limit itself: its own plan read says NOT ENTITLED -> only the first indicator (Free is one at a time). Unknown/failed read: as sent (#1119). */
   const planSelection = selectionForPlan(selection, plan.status === 'not_entitled') as string[];
   /* THE PICKED STRATEGY'S CALL, COMPUTED HERE (owner order 2026-11-19). Started after every gate (a refused request reads no candles) and alongside
@@ -374,7 +393,7 @@ export async function POST(req: NextRequest) {
      it never throws, a failed read is a "no reading" line in the prompt. "Let the read choose" (no strategy, no indicators) reads every strategy. */
   const strategyReadP = serverStrategyRead(coin, tf, strategyId, planSelection);
 
-  const gathered = await numbersP!;
+  const gathered = await numbersP;
   if (!gathered.ok) {
     console.warn(`[grok] market data unavailable for ${logTag(coin)}: ${String(gathered.reason).slice(0, 200)}`);
     return NextResponse.json(

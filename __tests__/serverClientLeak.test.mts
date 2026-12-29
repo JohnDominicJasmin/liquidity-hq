@@ -57,7 +57,7 @@ test('L3. the server options turn off the refresh timer and session storage, and
 
 test('L4. `createClient(` appears in app/ and lib/ only in the three client modules', () => {
   const files: string[] = [];
-  const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(ts|tsx|js|mjs)$/.test(e.name)) files.push(p); } };
+  const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(ts|tsx|js|mjs)$/.test(e.name)) files.push(p); } };
   for (const d of ['app', 'lib']) walk(d);
   assert.ok(files.length > 100, `precondition: only ${files.length} files found`);
   const makers = files.filter((f) => /\bcreateClient\(/.test(stripTsComments(read(f)))).sort();

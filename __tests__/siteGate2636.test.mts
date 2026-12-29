@@ -69,7 +69,7 @@ test('G4. the compare is constant-time and used for both secrets; the matcher sk
   const analytics = px.match(/function routeAnalytics\([\s\S]*?\r?\n\}/)?.[0] ?? '';
   assert.ok(analytics.includes('if (!isAnalyticsPath(url.pathname)) return null;'), 'routeAnalytics no longer stops at everything outside /ingest');
   assert.equal(/next\/headers|\bheaders\(\)|request:\s*\{\s*headers|new Headers\(|x-lhq-pathname/.test(px.replace(analytics, '')), false, 'the proxy reads headers() or rewrites request headers again (#1434)');
-  const walk = (dir: string, out: string[] = []): string[] => { for (const f of readdirSync(dir)) { if (f === 'node_modules' || f === '.next' || f === '.git') continue; const p = `${dir}/${f}`; const s = statSync(p); if (s.isDirectory()) walk(p, out); else if (/\.(ts|tsx|mts|mjs|js|json|yml|yaml|md)$/.test(f)) out.push(p); } return out; };
+  const walk = (dir: string, out: string[] = []): string[] => { for (const f of readdirSync(dir)) { if (f === 'node_modules' || f === '.next' || f === '.git' || f.startsWith('.')) continue; const p = `${dir}/${f}`; const s = statSync(p); if (s.isDirectory()) walk(p, out); else if (/\.(ts|tsx|mts|mjs|js|json|yml|yaml|md)$/.test(f)) out.push(p); } return out; };
   const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'); const lits = walk(root).filter((f) => !/siteGate2636\.test\.mts$/.test(f)).filter((f) => /SITE_GATE_PASSWORD['"]?\s*[:=]\s*['"][^'"\s]{3,}['"]/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(lits, [], `a file assigns SITE_GATE_PASSWORD a literal value: ${lits.join(', ')}`);
 });

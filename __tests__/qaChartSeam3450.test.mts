@@ -74,7 +74,7 @@ test('S4. wiring: installed once the chart exists, removed with it, imported now
   const chart = strip(read('components/KLineProChart.tsx'));
   assert.ok(/if \(!chartReady\) return;\s*return installQaChartSeam\(\(\) => chartRef\.current,/.test(chart), 'the chart does not install the seam only once it exists and return its cleanup');
   const hits: string[] = [];
-  const walk = (dir: string) => { for (const e of readdirSync(new URL('../' + dir + '/', import.meta.url), { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (/\.(ts|tsx)$/.test(e.name) && p !== 'lib/qaChartSeam.ts' && /qaChartSeam/.test(read(p))) hits.push(p); } };
+  const walk = (dir: string) => { for (const e of readdirSync(new URL('../' + dir + '/', import.meta.url), { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const p = `${dir}/${e.name}`; if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (/\.(ts|tsx)$/.test(e.name) && p !== 'lib/qaChartSeam.ts' && /qaChartSeam/.test(read(p))) hits.push(p); } };
   for (const d of ['app', 'components', 'lib']) walk(d);
   assert.deepEqual(hits, ['components/KLineProChart.tsx'], 'the seam is imported by something other than the chart');
 });
