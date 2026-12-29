@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- A signed-out visitor at a lock the trial opens is told a first account comes with the trial and is sent to sign up and back (PM 2026-12-30, next batch M); the timeframe locks name the timeframe. Upserts only. 20 rows.
+-- A signed-out visitor at a lock the trial opens is told a first account comes with the trial and is sent to sign up and back (PM 2026-12-30, next batch M); the timeframe locks name the timeframe; the Alerts sign-in box asks to sign up. Upserts only. 28 rows.
 -- New keys (no old value): UPGRADE_GATE_TRIAL_LINE, UPGRADE_GATE_SIGN_UP_FREE.
 -- THE VALUES THESE ROWS REPLACE, to put back if needed (the same upsert with these values):
 --   ARENA_TF_LABEL_1M en: 1 minute
@@ -14,6 +14,14 @@
 --   ARENA_TF_LABEL_15M ko: 15분
 --   ARENA_TF_LABEL_15M zh: 15分钟
 --   ARENA_TF_LABEL_15M ru: 15 минут
+--   ALERTS_AUTHGATE_TITLE en: Sign in to continue
+--   ALERTS_AUTHGATE_TITLE ko: 로그인 후 계속
+--   ALERTS_AUTHGATE_TITLE zh: 登录后继续
+--   ALERTS_AUTHGATE_TITLE ru: Войдите, чтобы продолжить
+--   ALERTS_AUTHGATE_DESC2 en: Telegram and price alerts are part of Pro, and the 14-day free trial includes them. Sign in to continue.
+--   ALERTS_AUTHGATE_DESC2 ko: 텔레그램 알림과 가격 알림은 Pro에 포함되며, 14일 무료 체험에도 포함됩니다. 계속하려면 로그인하세요.
+--   ALERTS_AUTHGATE_DESC2 zh: Telegram 提醒和价格提醒属于 Pro，14 天免费试用也包含在内。请登录后继续。
+--   ALERTS_AUTHGATE_DESC2 ru: Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает. Войдите, чтобы продолжить.
 -- md5 of each value:
 --   UPGRADE_GATE_TRIAL_LINE en 68f7c20f2f38f39a0a473bf3bfa6f2cd
 --   UPGRADE_GATE_TRIAL_LINE ko b603bcbd2a89fa7d65d2d10fa2eed6d2
@@ -35,6 +43,14 @@
 --   ARENA_TF_LABEL_15M ko d0c641af77b47ed78088151d4ba80261
 --   ARENA_TF_LABEL_15M zh 3287469ef4369ced4d17134945bb2c2d
 --   ARENA_TF_LABEL_15M ru 2750d6ee9c719edfa2c4d87aa8266d97
+--   ALERTS_AUTHGATE_TITLE en aaa3bb6f11926fdf9d23d76a7361e71a
+--   ALERTS_AUTHGATE_TITLE ko 880ca2df29e16b112f47d64bed832ccf
+--   ALERTS_AUTHGATE_TITLE zh 23be0a4c201388858ba0d8ae026a4182
+--   ALERTS_AUTHGATE_TITLE ru 7b322172dabc87074e15a137ffd4c76d
+--   ALERTS_AUTHGATE_DESC2 en 66562b44e48d8d3338537d2d11bce1c5
+--   ALERTS_AUTHGATE_DESC2 ko 9adc43b436849b7c965e41f1854b188d
+--   ALERTS_AUTHGATE_DESC2 zh b549a6ff89a307b911f645b0cf17f9d3
+--   ALERTS_AUTHGATE_DESC2 ru f329b7b7a341d9552f909936b2d83027
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -57,7 +73,15 @@ insert into lhq_labels (key, locale, value) values
   ('ARENA_TF_LABEL_15M','en','15 minute timeframe'),
   ('ARENA_TF_LABEL_15M','ko','15분 타임프레임'),
   ('ARENA_TF_LABEL_15M','zh','15分钟周期'),
-  ('ARENA_TF_LABEL_15M','ru','Таймфрейм 15 минут')
+  ('ARENA_TF_LABEL_15M','ru','Таймфрейм 15 минут'),
+  ('ALERTS_AUTHGATE_TITLE','en','Sign up free to continue'),
+  ('ALERTS_AUTHGATE_TITLE','ko','무료로 가입하고 계속하기'),
+  ('ALERTS_AUTHGATE_TITLE','zh','免费注册后继续'),
+  ('ALERTS_AUTHGATE_TITLE','ru','Зарегистрируйтесь бесплатно, чтобы продолжить'),
+  ('ALERTS_AUTHGATE_DESC2','en','Telegram and price alerts are part of Pro, and the 14-day free trial includes them.'),
+  ('ALERTS_AUTHGATE_DESC2','ko','텔레그램 알림과 가격 알림은 Pro에 포함되며, 14일 무료 체험에도 포함됩니다.'),
+  ('ALERTS_AUTHGATE_DESC2','zh','Telegram 提醒和价格提醒属于 Pro，14 天免费试用也包含在内。'),
+  ('ALERTS_AUTHGATE_DESC2','ru','Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -81,5 +105,13 @@ insert into lhq_dev_labels (key, locale, value) values
   ('ARENA_TF_LABEL_15M','en','15 minute timeframe'),
   ('ARENA_TF_LABEL_15M','ko','15분 타임프레임'),
   ('ARENA_TF_LABEL_15M','zh','15分钟周期'),
-  ('ARENA_TF_LABEL_15M','ru','Таймфрейм 15 минут')
+  ('ARENA_TF_LABEL_15M','ru','Таймфрейм 15 минут'),
+  ('ALERTS_AUTHGATE_TITLE','en','Sign up free to continue'),
+  ('ALERTS_AUTHGATE_TITLE','ko','무료로 가입하고 계속하기'),
+  ('ALERTS_AUTHGATE_TITLE','zh','免费注册后继续'),
+  ('ALERTS_AUTHGATE_TITLE','ru','Зарегистрируйтесь бесплатно, чтобы продолжить'),
+  ('ALERTS_AUTHGATE_DESC2','en','Telegram and price alerts are part of Pro, and the 14-day free trial includes them.'),
+  ('ALERTS_AUTHGATE_DESC2','ko','텔레그램 알림과 가격 알림은 Pro에 포함되며, 14일 무료 체험에도 포함됩니다.'),
+  ('ALERTS_AUTHGATE_DESC2','zh','Telegram 提醒和价格提醒属于 Pro，14 天免费试用也包含在内。'),
+  ('ALERTS_AUTHGATE_DESC2','ru','Уведомления в Telegram и ценовые оповещения входят в Pro, и 14-дневный бесплатный пробный период их включает.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
