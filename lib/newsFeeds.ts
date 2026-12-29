@@ -176,7 +176,7 @@ export function retryAfterMs(header: string | null | undefined, nowMs: number): 
     ms = at - nowMs;
   }
   if (!Number.isFinite(ms) || ms <= 0) return null;
-  return Math.min(ms, RETRY_AFTER_MAX_MS);
+  return ms;
 }
 
 /** How long a feed waits after its Nth 429 in a row: the longer of its Retry-After (when given) and 5 min doubling to at most 60 min, so a short
