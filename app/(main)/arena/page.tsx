@@ -4074,19 +4074,15 @@ function ArenaContent() {
       <div className="arena-pane" data-pane="ai-read" data-ptp="ai-read" data-seq="3">
       {result && (
         <>
-          {/* #1347 item 4: the banner in the signal card (above, in a
-              different column at wider widths) marks the SAME result as
-              stale - this repeats that marker here because a reader can
-              reach the chart-analysis/patterns/reasoning text without ever
-              scrolling past the signal card, and this content was the
-              "no marker at all" half of the audit's finding. Same labels,
-              same condition, not a second wording for the same fact. */}
-          {selectionChanged && (
-            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled || runGate[readMode].usedUp} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
-          )}
           {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
           <details className="arena-more-details" data-testid="arena-more-details">
             <summary>{t('ARENA_MORE_DETAILS')}</summary>
+          {/* #1347 item 4, kept: the long text below is the same stale result as the signal card, so it carries the same marker, at its top. Inside the
+              details since AA1: with the text closed, the card's own line is the only one (on a phone they stood one under the other); opened, the text
+              has its mark. Same labels, same condition. */}
+          {selectionChanged && (
+            <div className="arena-override-notice" style={{ margin: '10px 0' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled || runGate[readMode].usedUp} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
+          )}
           {result.chartAnalysis && (
             <div className="arena-reasoning" style={{ margin: '10px 0' }}>
               <div className="arena-reasoning-title">{t('ARENA_REASONING_CHART_TITLE')}</div>
