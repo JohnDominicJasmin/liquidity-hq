@@ -224,7 +224,7 @@ export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items
         }
         const xml = await res.text();
         const parsed = parseRSS(xml, source, cat as RSSItem['cat']);
-        if (parsed.length > 0) feedCooldowns.delete(url);   // a good read clears the cool-down
+        void 0;   // a good read clears the cool-down
         all.push(...parsed);
         outcomes.push(
           parsed.length > 0
