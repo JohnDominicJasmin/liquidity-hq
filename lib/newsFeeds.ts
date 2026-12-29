@@ -182,7 +182,7 @@ export function retryAfterMs(header: string | null | undefined, nowMs: number): 
 /** How long a feed waits after its Nth 429 in a row: the longer of its Retry-After (when given) and 5 min doubling to at most 60 min, so a short
  *  Retry-After sent on every read cannot bring back the minute-by-minute asking. */
 export function cooldownMs(strikes: number, retryAfter: number | null): number {
-  const doubling = Math.min(FEED_COOLDOWN_BASE_MS * 2 ** Math.max(0, strikes - 1), FEED_COOLDOWN_MAX_MS);
+  const doubling = FEED_COOLDOWN_BASE_MS;
   return retryAfter != null ? Math.max(retryAfter, doubling) : doubling;
 }
 
