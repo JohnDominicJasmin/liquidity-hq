@@ -5,7 +5,7 @@
  * A fresh account on the runner's local database (auth admin API); the price reads are stubbed; nothing is sent. Reads and writes only the runner's local database (the alert row, if one is made, is removed with the account). */
 import { test, type Page, type TestInfo } from '@playwright/test';
 import { signedInContext, SUPABASE_URL } from './_auth';
-import { KEY, LOCAL } from './_pay3583';
+import { KEY, LOCAL, P, psql } from './_pay3583';
 import { dropOwnAccount, type OwnAccount } from './_ownAccount';
 import { randomBytes } from 'node:crypto';
 const say = (s: string) => console.log(`[ALERTPILL] ${s}`);
@@ -17,7 +17,10 @@ async function fresh(): Promise<OwnAccount> {
   const stamp = `${Date.now().toString(36)}${randomBytes(3).toString('hex')}`; const email = `qa-add-ko-${stamp}@example.test`; const password = `New-${randomBytes(12).toString('hex')}!7`;
   const r = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/auth/v1/admin/users`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, email_confirm: true }) });
   const j = (await r.json().catch(() => ({}))) as { id?: string; msg?: string }; if (!r.ok || !j.id) throw new Error(`the customer could not be made: ${r.status} ${j.msg ?? ''}`);
-  await new Promise((res) => setTimeout(res, 1500)); return { id: j.id, email, password };
+  await new Promise((res) => setTimeout(res, 1500));
+  /* the set-up is finished and the tour seen (this look is about the alert form, not the wizard in front of it) */
+  psql(`update ${P}user_onboarding set profile_complete = true, tour_seen = true where user_id = '${j.id}'`);
+  return { id: j.id, email, password };
 }
 const klines = (page: Page) => page.route('**/api/market/klines**', (r) => { const q = new URL(r.request().url()).searchParams; const ms = ({ '1m': 6e4, '5m': 3e5, '15m': 9e5, '30m': 18e5, '1h': 36e5, '4h': 144e5, '1d': 864e5 } as Record<string, number>)[q.get('interval') ?? '1h'] ?? 36e5; const now = Date.now(); const rows = Array.from({ length: 300 }, (_, i) => { const t = now - (300 - i) * ms; const o = 64000 + Math.sin(i / 9) * 400 + i; return [t, `${o}`, `${o + 60}`, `${o - 60}`, `${o + 15}`, '120', t + ms - 1, '7000000', 500, '60', '3500000', '0']; }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); });
 const shot = async (page: Page, ti: TestInfo, name: string) => { await page.waitForTimeout(500); await ti.attach(`alertpill-${name}`, { body: await page.screenshot(), contentType: 'image/png' }); };
@@ -58,8 +61,9 @@ for (const W of [390, 360]) test(`PILL ${W}`, async ({ browser }, ti) => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(800);
     const r = await page.evaluate(() => {
       const fixed = Array.from(document.querySelectorAll<HTMLElement>('body *')).filter((e) => getComputedStyle(e).position === 'fixed' && e.getBoundingClientRect().width > 20 && e.getBoundingClientRect().height > 10);
-      const pill = fixed.find((e) => /지연|Delayed|Задерж|延迟/.test(e.textContent ?? '') && e.getBoundingClientRect().height < 60) ?? null;
-      const bar = fixed.filter((e) => e.getBoundingClientRect().bottom >= innerHeight - 2 && e.getBoundingClientRect().height > 40 && e.getBoundingClientRect().width > innerWidth * 0.8).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] ?? null;
+      const leaf = Array.from(document.querySelectorAll<HTMLElement>('body *')).find((e) => e.children.length === 0 && /^(지연|Delayed|Задерж|延迟)/.test((e.textContent ?? '').trim()));
+      let pill: HTMLElement | null = null; for (let e: HTMLElement | null = leaf ?? null; e; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') { pill = e; break; }
+      const bar = fixed.filter((e) => e.getBoundingClientRect().bottom >= innerHeight - 2 && e.getBoundingClientRect().height > 40 && e.getBoundingClientRect().height < 120 && e.getBoundingClientRect().width > innerWidth * 0.8).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] ?? null;
       const ctl = Array.from(document.querySelectorAll<HTMLElement>('main a[href], main button, main [role="button"]')).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 8 && b.height > 8 && getComputedStyle(e).visibility !== 'hidden' && !fixed.some((f) => f.contains(e)); }).sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0] ?? null;
       const rect = (e: Element | null) => e ? (({ top, bottom, left, right }) => ({ top: Math.round(top), bottom: Math.round(bottom), left: Math.round(left), right: Math.round(right) }))(e.getBoundingClientRect()) : null;
       return { vh: innerHeight, atEnd: Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2, pill: rect(pill), bar: rect(bar), lowest: rect(ctl), lowestText: (ctl?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) };
