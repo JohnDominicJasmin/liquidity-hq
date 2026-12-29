@@ -3306,6 +3306,8 @@
   "ALERTS_TF_CAP_OVER_MSG": "You have {onCount} timeframes on, above the {cap}-timeframe limit - turn some off before adding another.",
   "ARENA_DISMISS_RESULT_ARIA": "Dismiss result",
   "ALERTS_PRICE_LOCKED_DESC": "Telegram alert within 5 minutes of a coin crossing your price.",
+  "ALERTS_PRICE_SAVED_PAUSED": "Your {n} saved price alerts are paused. They start again with Pro.",
+  "ALERTS_PRICE_SAVED_PAUSED_ONE": "Your saved price alert is paused. It starts again with Pro.",
   "SETTINGS_TF_PRO_ONLY": "Fast timeframes are a Pro feature.",
   "LOGIN_EMAIL_ALREADY_REGISTERED": "This email already has an account. Sign in instead, or use Forgot password if you do not remember it.",
   "ALERTS_COIN_SELECTION_DESC": "Tap a coin to stop all alerts for it, including EMA signals. Price alerts are unaffected.",

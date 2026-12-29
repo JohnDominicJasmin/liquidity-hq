@@ -1154,11 +1154,21 @@ export default function AlertsPage() {
              everyone, so a free user's alert saved and then silently never
              fired. Lock it up front instead - same pattern as the Telegram
              card above - and the API enforces it too (PRO_REQUIRED). */
+          <>
           <LockedFeatureCard
             title={t('ALERTS_PRICE_ALERTS_LABEL')}
             description={t('ALERTS_PRICE_LOCKED_DESC')}
             onUnlock={() => setUpgradeGate(t('ALERTS_PRICE_ALERTS_LABEL'))}
           />
+          {/* SAVED ALERTS ARE KEPT, NOT LOST (PM, next batch B): an account that made price alerts on the trial or on Pro keeps them active when its plan
+              ends; the alert job only skips an owner who is not Pro (app/api/telegram/alert checkPriceAlerts), and they fire again once it is. Said here,
+              so the customer is not left thinking they were deleted or are still watching. */}
+          {priceAlerts.length > 0 && (
+            <p className="ax-small" data-testid="price-alerts-paused">
+              {priceAlerts.length === 1 ? t('ALERTS_PRICE_SAVED_PAUSED_ONE') : t('ALERTS_PRICE_SAVED_PAUSED', { n: priceAlerts.length })}
+            </p>
+          )}
+          </>
         ) : (
         <section className="ax-panel">
           <h4>{t('ALERTS_PRICE_ALERTS_LABEL')}</h4>
