@@ -80,6 +80,6 @@ export async function loadCloseSet(interval: '1h' | '4h', limit: number, fetchFn
   if (timer) clearTimeout(timer);
   /* THE LATE ONES ARE NOT WAITED FOR AND NOT KEPT, AND NOT ABORTED: an abort of ours lands in exchangeFetch as a failed call (lib/exchangeGuard.ts failStreak,
      which the status page reads). Left to finish, a late read is an ordinary answer under its own timeout; this copy is taken now and nothing later enters it. */
-  const done = { ...coins };
+  const done = coins;
   return { interval, limit, coins: done, missing: COINS.filter(id => !done[id]), ts };
 }
