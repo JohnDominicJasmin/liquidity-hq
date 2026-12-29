@@ -14,7 +14,7 @@ const TAB_TITLE_KEYS: Readonly<Record<string, LabelKey>> = {
   '/accessibility': 'TAB_TITLE_ACCESSIBILITY', '/contact': 'TAB_TITLE_CONTACT', '/login': 'TAB_TITLE_LOGIN', '/forgot-password': 'TAB_TITLE_FORGOT_PASSWORD',
   '/reset-password': 'TAB_TITLE_RESET_PASSWORD',
   /* the plan page, named as the landing footer names its link; the sign-in link's landing page, named as sign-in (PM 2026-12-29) */
-  '/upgrade': 'TAB_TITLE_UPGRADE', '/auth/callback': 'TAB_TITLE_LOGIN',
+  '/auth/callback': 'TAB_TITLE_LOGIN',
 };
 
 export function tabTitleKey(pathname: string | null): LabelKey | null {
