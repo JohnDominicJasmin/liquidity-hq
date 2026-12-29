@@ -22,6 +22,8 @@ interface WelcomeEmailArgs {
   to: string;
   /** The account's language (lib/emailCopy.ts emailLocaleForUser); English when absent. */
   locale?: Locale;
+  /** X4: 'free' for an account that got no trial (the body names the Free plan and why there is no trial); the trial form when absent. */
+  form?: 'trial' | 'free';
 }
 
 interface BanEmailArgs {
@@ -426,7 +428,7 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WELCOME_TITLE', { app: APP_NAME })}</h2>
-      <p style="margin:0 0 12px">${c('EMAIL_WELCOME_BODY')}</p>
+      <p style="margin:0 0 12px">${c(args.form === 'free' ? 'EMAIL_WELCOME_BODY_FREE' : 'EMAIL_WELCOME_BODY')}</p>
       <p style="margin:0 0 12px">${c('EMAIL_WELCOME_JUMP_IN', undefined, { link: `<a href="${arenaUrl}">${arenaUrl}</a>` })}</p>
       <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_FEEDBACK')}</p>
     </div>`;
