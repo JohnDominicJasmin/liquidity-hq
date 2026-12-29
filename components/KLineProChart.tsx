@@ -455,6 +455,8 @@ export interface LiqClusterLine {
 }
 
 interface Props {
+  /** The page has not decided the timeframe yet (item U): the chart's frame and toolbar are drawn, no timeframe is marked and nothing is read until this turns false. */
+  hold?: boolean;
   coin:          CoinId;
   tf:            ChartTf;
   onTfChange?:   (tf: ChartTf) => void;
@@ -848,7 +850,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
+export default function KLineProChart({ hold = false, ribbonMarks = true, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
   /* WITH A STRATEGY PICKED, ONLY THAT STRATEGY'S OWN MARKS (owner 2026-12-26; PM 2026-12-28: the amber "Possible reversal down (RSI divergence)" circle
      stood beside the EMA stack's marks on XRP and SOL 4h). The ribbon's general marks are left out: its Buy and Sell marks, its forming mark, its
      "markers filtered" note, the RSI reversal circles (and their hover tip) and the padlocks where a locked ribbon signal would be. The plan state is
@@ -1575,7 +1577,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
 
   // ── Init chart once ──────────────────────────────────────────────────
   useEffect(() => {
-    if (!containerRef.current) return;
+    /* HELD (item U): the chart is created, and so its first candles read, only once the page has decided the timeframe. */
+    if (!containerRef.current || hold) return;
     let disposed = false;
 
     (async () => {
@@ -3468,7 +3471,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
       });
       chartRef.current = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hold]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reload on coin / tf change ───────────────────────────────────────
   useEffect(() => {
@@ -4721,7 +4724,7 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
           return (
             <button
               key={t}
-              className={`klc-tool-btn klc-tf-btn${tf === t ? ' on' : ''}${PHONE_EXTRA_TFS.includes(t) ? ' klc-tf-extra' : ''}`}
+              className={`klc-tool-btn klc-tf-btn${tf === t && !hold ? ' on' : ''}${PHONE_EXTRA_TFS.includes(t) ? ' klc-tf-extra' : ''}`}
               onClick={() => onTfChange?.(t)}
               {...(locked ? { 'aria-label': `${t} ${tl('DRAW_STRUCTURE_PRO_TAG')}`, title: `${t} ${tl('DRAW_STRUCTURE_PRO_TAG')}`, style: { position: 'relative' as const } } : {})}
             >
@@ -4963,8 +4966,8 @@ export default function KLineProChart({ ribbonMarks = true, onShowEmaChange, onS
                 <button
                   key={t}
                   type="button"
-                  className={`klc-pmenu-row klc-pmenu-tf${tf === t ? ' on' : ''}`}
-                  aria-pressed={tf === t}
+                  className={`klc-pmenu-row klc-pmenu-tf${tf === t && !hold ? ' on' : ''}`}
+                  aria-pressed={tf === t && !hold}
                   aria-label={locked ? `${tl(TF_LONG_KEYS[t])} ${tl('DRAW_STRUCTURE_PRO_TAG')}` : tl(TF_LONG_KEYS[t])}
                   onClick={() => { onTfChange?.(t); closePhoneMenu(true); }}
                 >
