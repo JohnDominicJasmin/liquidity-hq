@@ -19,9 +19,11 @@ import { noteServerDateHeader, serverNow } from '@/lib/serverClock';
 import { closedByTime, timedReturns, type TimedReturns } from '@/lib/correlationMath';
 
 export const CORRELATION_RANGES = [
-  { key: '24h', interval: '1h', ms: 3_600_000, limit: 25 },
-  { key: '7d', interval: '1h', ms: 3_600_000, limit: 169 },
-  { key: '30d', interval: '4h', ms: 14_400_000, limit: 181 },
+  /* `limit` is how many of the newest candles a range uses (the forming one included, as the exchanges count); `read` is the set it is cut from.
+     24h IS THE LAST 25 OF THE 7d SET (PM 2026-12-29): both are 1-hour candles, so one read serves both and 24h after 7d needs no request. */
+  { key: '24h', interval: '1h', ms: 3_600_000, limit: 25, read: 169 },
+  { key: '7d', interval: '1h', ms: 3_600_000, limit: 169, read: 169 },
+  { key: '30d', interval: '4h', ms: 14_400_000, limit: 181, read: 181 },
 ] as const;
 export type CorrelationRangeKey = typeof CORRELATION_RANGES[number]['key'];
 
@@ -31,6 +33,31 @@ const withDeadline = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
   Promise.race([p.catch(() => fallback), new Promise<T>(res => setTimeout(() => res(fallback), ms))]);
 
 type Candle = { t: number; c: number };
+
+/* THE SETS ALREADY READ IN THIS VISIT (PM 2026-12-29), per interval and read size: a range read once comes back at once on the next change of range and is
+   read again behind it, without blanking. `at` is when its candles were read, which is what "Prices read" shows, never the time of the click. Each coin
+   keeps its own read time too, because the forming candle is dropped by the time the rows were READ, not by now (PM 2026-12-29): a set read at 12:58 and
+   shown again at 13:05 must not count the 12:00 candle as closed at its 12:58 price. */
+interface HeldSet { rows: Partial<Record<CoinId, { rows: Candle[]; at: number }>>; at: number }
+const HELD = new Map<string, HeldSet>();
+
+/* EVERY COIN IN ONE REQUEST (app/api/market/close-set): the server reads each coin from the same source this page used to and answers within about
+   4 seconds with what it has; a coin it names as missing is read here on its own, as before. Null when the request itself failed: every coin is then
+   read on its own. */
+async function fetchCloseSet(interval: string, limit: number): Promise<{ rows: Partial<Record<CoinId, Candle[]>>; missing: CoinId[]; at: number } | null> {
+  const askedAt = serverNow();   // only if the answer carries no read time: the start of the request, never its end
+  try {
+    const res = await fetch(`/api/market/close-set?interval=${interval}&limit=${limit}`, { signal: deadlineSignal(FETCH_DEADLINE_MS) });
+    noteServerDateHeader(res.headers.get('date'));
+    if (!res.ok) return null;
+    const d = await res.json() as { coins?: Record<string, [number, number][]>; missing?: string[]; ts?: number };
+    const rows: Partial<Record<CoinId, Candle[]>> = {};
+    for (const id of COINS) { const k = d.coins?.[id]; if (Array.isArray(k) && k.length) rows[id] = k.map(([t, c]) => ({ t: Number(t), c: Number(c) })); }
+    return { rows, missing: COINS.filter(id => !rows[id]), at: typeof d.ts === 'number' ? d.ts : askedAt };
+  } catch {
+    return null;
+  }
+}
 async function fetchCandles(id: CoinId, interval: string, limit: number): Promise<Candle[]> {
   const binSym = (BINANCE_SYMS as Record<string, string>)[id];
   const bbSym = (BYBIT_SYMS as Record<string, string>)[id];
@@ -47,7 +74,8 @@ async function fetchCandles(id: CoinId, interval: string, limit: number): Promis
   if (bbSym) {
     const d = await fetchBybitKlinesRetry(bbSym, interval === '1h' ? '60' : '240', limit, { attemptTimeoutMs: FETCH_DEADLINE_MS });
     if (d === null) return [];
-    return ((d.result?.list ?? []) as string[][]).map(k => ({ t: Number(k[0]), c: parseFloat(k[4]) }));   // Bybit: [start, open, high, low, close, ...], newest first
+    /* Bybit sends newest first: sorted by time, so a range cut from the end of the set (24h from 169) takes the NEWEST candles (PM 2026-12-29) */
+    return ((d.result?.list ?? []) as string[][]).map(k => ({ t: Number(k[0]), c: parseFloat(k[4]) })).sort((a, b) => a.t - b.t);   // Bybit: [start, open, high, low, close, ...]
   }
   return [];
 }
@@ -72,7 +100,7 @@ export interface CorrelationReturns {
 }
 
 export function useCorrelationReturns(rangeKey: CorrelationRangeKey): CorrelationReturns {
-  const { interval, ms, limit } = CORRELATION_RANGES.find(r => r.key === rangeKey)!;
+  const { interval, ms, limit, read } = CORRELATION_RANGES.find(r => r.key === rangeKey)!;
   const [all, setAll] = useState<Partial<Record<CoinId, TimedReturns>>>({});
   const [done, setDone] = useState<ReadonlySet<CoinId>>(() => new Set());
   const [pending, setPending] = useState(0);
@@ -100,19 +128,47 @@ export function useCorrelationReturns(rangeKey: CorrelationRangeKey): Correlatio
 
   useEffect(() => {
     let cancelled = false;
-    if (!again.current) { setDone(new Set()); setAll({}); }
+    const key = `${interval}:${read}`;
+    const held = HELD.get(key);
+    /* the range's own candles from a read set: its newest `limit` candles, so 24h cut from the 7d set is exactly a direct 24h read. The candle that was
+       forming when the rows were read (`at`, the server's clock) is dropped, whenever they are shown. */
+    const toReturns = (rows: Candle[], at: number) => timedReturns(closedByTime(rows.slice(-limit), ms, at), ms);
+    const show = (set: HeldSet['rows']) => {
+      const out: Partial<Record<CoinId, TimedReturns>> = {};
+      for (const id of COINS) { const h = set[id]; if (h) { const r = toReturns(h.rows, h.at); if (r.r.length > 0) out[id] = r; } }
+      return out;
+    };
+    if (!again.current) {
+      /* read before in this visit: on screen at once and read again behind it, but only the coins still current (no more than one candle behind the newest
+         closed candle, the rule `rets` applies). A held set with no current coin (30d opened two hours ago) is as good as none: the reading line shows. */
+      const shown = held ? show(held.rows) : {};
+      const dueNow = Math.floor(serverNow() / ms) * ms - ms;
+      const current = Object.values(shown).some(x => x && x.ts.length && x.ts[x.ts.length - 1] >= dueNow - ms);
+      if (held && current) { setAll(shown); setDone(new Set(COINS)); setReadAt(held.at); }
+      else { setDone(new Set()); setAll({}); }
+    }
     again.current = false;
     setPending(COINS.length);
-    COINS.forEach(async id => {
-      const rows = await withDeadline(fetchCandles(id, interval, limit), COIN_DEADLINE_MS, [] as Candle[]);
+    const keep = (id: CoinId, rows: Candle[], at: number) => { const h = HELD.get(key) ?? { rows: {}, at: 0 }; h.rows[id] = { rows, at }; HELD.set(key, h); };
+    const land = (id: CoinId, rows: Candle[], at: number) => {
       if (cancelled) return;
-      const r = timedReturns(closedByTime(rows, ms, serverNow()), ms);
-      if (r.r.length > 0) { setAll(prev => ({ ...prev, [id]: r })); setReadAt(Date.now()); }
+      const r = toReturns(rows, at);
+      if (r.r.length > 0) { keep(id, rows, at); setAll(prev => ({ ...prev, [id]: r })); setReadAt(at); }
       setDone(prev => new Set(prev).add(id));
       setPending(n => Math.max(0, n - 1));
-    });
+    };
+    /* a coin read on its own: `at` is the START of its read on the server's clock, so a read crossing a candle close drops the candle it began in */
+    const one = async (id: CoinId) => { const at = serverNow(); land(id, await withDeadline(fetchCandles(id, interval, read), COIN_DEADLINE_MS, [] as Candle[]), at); };
+    void (async () => {
+      const set = await fetchCloseSet(interval, read);
+      if (cancelled) return;
+      if (!set) { COINS.forEach(id => { void one(id); }); return; }
+      for (const id of COINS) { const rows = set.rows[id]; if (rows) land(id, rows, set.at); }
+      const h = HELD.get(key); if (h && Object.keys(set.rows).length) h.at = set.at;
+      set.missing.forEach(id => { void one(id); });
+    })();
     return () => { cancelled = true; };
-  }, [interval, ms, limit, tick]);
+  }, [interval, ms, limit, read, tick]);
 
   const dueRef = useRef<number>(Infinity);   // set on mount (an impure Date.now() is not called during render)
   useEffect(() => { dueRef.current = Date.now() + 10 * 60_000; }, []);
