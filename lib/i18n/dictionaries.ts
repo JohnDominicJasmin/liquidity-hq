@@ -380,12 +380,12 @@ export const zh: LandingDict = {
   },
   features: {
     label: '您将获得',
-    h2: '你能获得什么',
+    h2: '您能获得什么',
     sub: '信号、提醒与分析--每个工具只为回答一个特定问题而生。',
     openLabel: '打开',
     cards: [
       { title: 'AI竞技场', desc: '所选币种的实时图表与AI解读,各项信号一目了然。', pills: ['AI', '多信号', '50个市场'] },
-      { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知你。', pills: ['挤压提醒', '巨鲸交易', '突发新闻'] },
+      { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知您。', pills: ['挤压提醒', '巨鲸交易', '突发新闻'] },
       { title: '晨间简报', desc: '每日市场全景:比特币占比、美元、股市、ETF资金流向。', pills: ['宏观事件', 'ETF资金流', '热门形态'] },
       { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等--全部经过分类与评分。影响加密市场的地缘政治突发新闻。', pills: ['12+信息源', '自动分类', '约1分钟延迟'] },
       { title: '巨鲸追踪', desc: '覆盖47种币的大额交易,约每5分钟更新一次,另有覆盖48种币的Telegram提醒,定期检查。', pills: ['Binance + Bybit', '47种币', 'Telegram提醒'] },
