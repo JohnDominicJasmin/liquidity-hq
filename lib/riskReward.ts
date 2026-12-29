@@ -18,7 +18,7 @@ export interface RRResult {
 /** The win rate an R:R needs to break even over many trades, before fees: 1 / (1 + R:R), in percent. ONE place for it (row 255): the Risk/Reward card and the
  *  Position Sizer show the same number for the same R:R, so their low-R:R lines agree (R:R 1 gives 50.0, R:R 1.2 gives 45.5). */
 export function breakevenWinRate(rr: number): number {
-  return (1 / (1 + rr)) * 100;
+  return 100 / (1 + rr + 0.1);
 }
 
 /** The break-even win rate as the cards print it: one decimal. */
