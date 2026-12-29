@@ -43,6 +43,8 @@ interface AuthCtx {
   // true: every retry exhausted, still no real answer.
   entitlementStatus: EntitlementStatus;
   trialEndsAt: number | null; // ms epoch the trial ends, for the countdown banner
+  /** The end of the paid period (ms epoch) of an account whose stored role is Pro, or null. With `paidLapsed` it says when paid Pro ended (PaidEndedNotice). */
+  paidEndsAt: number | null;
   // True from the moment `user` resolves until the user_subscriptions read
   // below settles (all retries included). `role` defaults to 'free' before
   // that read completes, so a consumer that paints on `role` alone (rather
@@ -85,6 +87,7 @@ const AuthContext = createContext<AuthCtx>({
   paidLapsed: false,
   entitlementStatus: 'not_entitled',
   trialEndsAt: null,
+  paidEndsAt: null,
   entitlementsLoading: true,
   entitlementsError: false,
   retryEntitlements: () => {},
@@ -254,6 +257,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [role, setRole] = useState<'free' | 'pro'>('free');
   const [paidLapsed, setPaidLapsed] = useState(false);
   const [trialEndsAt, setTrialEndsAt] = useState<number | null>(null);
+  const [paidEndsAt, setPaidEndsAt] = useState<number | null>(null);
   // Starts true, same reasoning as `loading`: unknown until proven otherwise,
   // never a default that happens to read as correct.
   const [entitlementsLoading, setEntitlementsLoading] = useState(true);
@@ -550,7 +554,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   // Fetch subscription role + trial window whenever the user (by id) changes,
   // or a manual retry is requested.
   useEffect(() => {
-    if (!userId) { setRole('free'); setPaidLapsed(false); setTrialEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
+    if (!userId) { setRole('free'); setPaidLapsed(false); setTrialEndsAt(null); setPaidEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
     const sb = getSupabase();
     if (!sb) { setEntitlementsLoading(false); return; }
     // Set even though the initial state is already `true` - this effect also
@@ -624,6 +628,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         setPaidLapsed(data?.role === 'pro' && planKindOfRow(data, serverNow()) !== 'pro');
         const t = data?.trial_ends_at ? new Date(data.trial_ends_at as string).getTime() : null;
         setTrialEndsAt(t);
+        const pe = data?.role === 'pro' && data?.current_period_end ? new Date(data.current_period_end as string).getTime() : NaN;
+        setPaidEndsAt(Number.isFinite(pe) ? pe : null);
         setEntitlementsLoading(false);
         setEntitlementsError(false);
         return;
@@ -734,7 +740,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   return (
     <AuthContext.Provider value={{
       user, loading, role,
-      isPro, isTrial, paidLapsed, entitlementStatus, trialEndsAt,
+      isPro, isTrial, paidLapsed, entitlementStatus, trialEndsAt, paidEndsAt,
       entitlementsLoading, entitlementsError, retryEntitlements,
       signOut, signOutAllDevices,
     }}>

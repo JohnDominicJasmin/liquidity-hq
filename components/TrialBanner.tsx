@@ -7,6 +7,7 @@ import { useServerNow } from '@/lib/useNow';
 import CloseIcon from '@/components/CloseIcon';
 import { trialDaysLeft } from '@/lib/trialDays';
 import TrialEndedNotice from '@/components/TrialEndedNotice';
+import PaidEndedNotice from '@/components/PaidEndedNotice';
 
 // Slim in-flow countdown shown to users inside their 14-day Pro trial. Rendered
 // in normal document flow at the top of the content area (NOT position:fixed) so
@@ -27,11 +28,12 @@ function localDay(ms: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** The countdown while the trial runs, the one-time notice after it ends (components/TrialEndedNotice.tsx). */
+/** The countdown while the trial runs, the one-time notice after it ends (components/TrialEndedNotice.tsx), and the same for a paid plan that ended (components/PaidEndedNotice.tsx). */
 export default function TrialBanner() {
   return (
     <>
       <TrialEndedNotice />
+      <PaidEndedNotice />
       <TrialCountdown />
     </>
   );

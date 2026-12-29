@@ -4540,6 +4540,7 @@ export const LABEL_KEYS = [
   'UPGRADE_PURCHASE_PENDING_LATE',
   'SETTINGS_SUB_CANCEL_KEEPS_ACCESS',
   'TRIAL_ENDED_NOTICE',
+  'PAID_ENDED_NOTICE',
   // AI dollar caps (#1399 part 2). Owner-approved copy (PM batch with cancel copy).
   'AI_CAP_PRO_DAILY',
   'AI_CAP_PRO_DAILY2',

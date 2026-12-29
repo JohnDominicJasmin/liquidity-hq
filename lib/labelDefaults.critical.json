@@ -708,6 +708,7 @@
   "COIN_HEALTH_NO_DATA": "No data",
   "COIN_HEALTH_MIXED": "Signals point both ways",
   "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
+  "PAID_ENDED_NOTICE": "Your Pro plan has ended. You're on Free.",
   "TRIAL_ENDED_UPGRADE": "Upgrade",
   "PAYMENT_FAILED_BANNER": "Payment failed.",
   "PAYMENT_FAILED_LINK": "Update card",
