@@ -1291,7 +1291,7 @@
   "EMA_EXPLAIN_ASK3_SIMPLY": "Answer these 3 things simply:",
   "EMA_EXPLAIN_SIGNAL_Q1": "1. What is this signal actually telling me about the market right now?",
   "EMA_EXPLAIN_SIGNAL_Q2": "2. Which conditions are met and which are not, and what does that mean for the signal?",
-  "EMA_EXPLAIN_SIGNAL_Q3": "3. What would need to change for the signal to change?",
+  "EMA_EXPLAIN_SIGNAL_Q3": "Should I buy or wait? What is the best entry?",
   "EMA_EXPLAIN_COND_INTRO": "Explain the \"{label}\" condition to me in plain words. I'm new to trading, so no jargon.",
   "EMA_EXPLAIN_LINE_STATUS": "Status: {status}",
   "EMA_EXPLAIN_STATUS_PASSING": "passing",
