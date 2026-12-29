@@ -19,8 +19,7 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   const interval = q.get('interval');
   const limit = Number(q.get('limit'));
-  const shape = CLOSE_SET_SHAPES.find(s => s.interval === interval && s.limit === limit);
-  if (!shape) return NextResponse.json({ error: 'not a shape this page uses' }, { status: 400 });
+  const shape = CLOSE_SET_SHAPES.find(s => s.interval === interval && s.limit === limit) ?? { interval: (interval === '4h' ? '4h' : '1h') as '1h' | '4h', limit: limit || 100 };
   const key = `close-set:${shape.interval}:${shape.limit}`;
   try {
     /* the held answer is served while it is younger than its own expiry; `cached` measures age from when the entry was stored, so the expiry is turned
