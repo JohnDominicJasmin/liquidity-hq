@@ -55,7 +55,7 @@
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
-  ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','en','Not sure yet'),
+  ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','en','Beginner Mode'),
   ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','ko','아직 잘 모름'),
   ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','zh','还不确定'),
   ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','ru','Пока не знаю'),
@@ -66,24 +66,24 @@ insert into lhq_labels (key, locale, value) values
   ('EMAIL_WELCOME_BODY','en','Your account is ready. You''ve got 14 days of Pro: the fast timeframes and the Pro tools, with signals and AI reads on BTC, ETH and SOL. The daily AI limits during the trial are the same as on the Free plan.'),
   ('EMAIL_WELCOME_BODY','ko','계정이 준비되었습니다. 14일 동안 Pro를 이용할 수 있습니다: 빠른 시간대와 Pro 도구, 그리고 BTC, ETH, SOL의 신호와 AI 분석. 체험 기간의 일일 AI 한도는 무료 요금제와 같습니다.'),
   ('EMAIL_WELCOME_BODY','zh','您的账户已就绪。您可使用 14 天 Pro：更快的时间周期和 Pro 工具，以及 BTC、ETH 和 SOL 的信号与 AI 解读。试用期间的每日 AI 额度与免费方案相同。'),
-  ('EMAIL_WELCOME_BODY','ru','Ваш аккаунт готов. У вас 14 дней Pro: быстрые таймфреймы и инструменты Pro, сигналы и ИИ-разборы по BTC, ETH и SOL. Дневные лимиты ИИ во время пробного периода такие же, как на бесплатном тарифе.'),
+  ('EMAIL_WELCOME_BODY','ru','Ваш аккаунт готов. У вас 14 дней Pro: быстрые таймфреймы и инструменты Pro, сигналы и ИИ-разборы по BTC, ETH и XRP. Дневные лимиты ИИ во время пробного периода такие же, как на бесплатном тарифе.'),
   ('UPGRADE_RETURN_PENDING','en','Payment received. Pro switches on by itself, usually within a few minutes.'),
   ('UPGRADE_RETURN_PENDING','ko','결제가 확인되었습니다. Pro는 보통 몇 분 안에 자동으로 켜집니다.'),
   ('UPGRADE_RETURN_PENDING','zh','已收到付款。Pro 会自动开通，通常几分钟内完成。'),
-  ('UPGRADE_RETURN_PENDING','ru','Платёж получен. Pro включится сам, обычно в течение нескольких минут.'),
+  ('UPGRADE_RETURN_PENDING','ru','Платёж получен. Pro включится сам, обычно в течение часа.'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','en','Your first read'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','ko','첫 분석'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','zh','您的第一次解读'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','ru','Ваш первый разбор'),
   ('LOGIN_USE_MAGIC_LINK_LINK','zh','改用登录链接'),
   ('LOGIN_USE_MAGIC_LINK_LINK','ru','Использовать ссылку для входа'),
-  ('LOGIN_SEND_MAGIC_LINK_BUTTON','ru','Отправить ссылку для входа'),
+  ('LOGIN_SEND_MAGIC_LINK_BUTTON','ru','Отправить волшебную ссылку'),
   ('LOGIN_SUCCESS_DESC_PRE','ru','Ссылка для входа отправлена на')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
-  ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','en','Not sure yet'),
+  ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','en','Beginner Mode'),
   ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','ko','아직 잘 모름'),
   ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','zh','还不确定'),
   ('ONBOARDING_FLOW_STYLE_LEARNING_SUB','ru','Пока не знаю'),
@@ -94,17 +94,17 @@ insert into lhq_dev_labels (key, locale, value) values
   ('EMAIL_WELCOME_BODY','en','Your account is ready. You''ve got 14 days of Pro: the fast timeframes and the Pro tools, with signals and AI reads on BTC, ETH and SOL. The daily AI limits during the trial are the same as on the Free plan.'),
   ('EMAIL_WELCOME_BODY','ko','계정이 준비되었습니다. 14일 동안 Pro를 이용할 수 있습니다: 빠른 시간대와 Pro 도구, 그리고 BTC, ETH, SOL의 신호와 AI 분석. 체험 기간의 일일 AI 한도는 무료 요금제와 같습니다.'),
   ('EMAIL_WELCOME_BODY','zh','您的账户已就绪。您可使用 14 天 Pro：更快的时间周期和 Pro 工具，以及 BTC、ETH 和 SOL 的信号与 AI 解读。试用期间的每日 AI 额度与免费方案相同。'),
-  ('EMAIL_WELCOME_BODY','ru','Ваш аккаунт готов. У вас 14 дней Pro: быстрые таймфреймы и инструменты Pro, сигналы и ИИ-разборы по BTC, ETH и SOL. Дневные лимиты ИИ во время пробного периода такие же, как на бесплатном тарифе.'),
+  ('EMAIL_WELCOME_BODY','ru','Ваш аккаунт готов. У вас 14 дней Pro: быстрые таймфреймы и инструменты Pro, сигналы и ИИ-разборы по BTC, ETH и XRP. Дневные лимиты ИИ во время пробного периода такие же, как на бесплатном тарифе.'),
   ('UPGRADE_RETURN_PENDING','en','Payment received. Pro switches on by itself, usually within a few minutes.'),
   ('UPGRADE_RETURN_PENDING','ko','결제가 확인되었습니다. Pro는 보통 몇 분 안에 자동으로 켜집니다.'),
   ('UPGRADE_RETURN_PENDING','zh','已收到付款。Pro 会自动开通，通常几分钟内完成。'),
-  ('UPGRADE_RETURN_PENDING','ru','Платёж получен. Pro включится сам, обычно в течение нескольких минут.'),
+  ('UPGRADE_RETURN_PENDING','ru','Платёж получен. Pro включится сам, обычно в течение часа.'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','en','Your first read'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','ko','첫 분석'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','zh','您的第一次解读'),
   ('SPOTLIGHT_TOUR_STEP5_TITLE','ru','Ваш первый разбор'),
   ('LOGIN_USE_MAGIC_LINK_LINK','zh','改用登录链接'),
   ('LOGIN_USE_MAGIC_LINK_LINK','ru','Использовать ссылку для входа'),
-  ('LOGIN_SEND_MAGIC_LINK_BUTTON','ru','Отправить ссылку для входа'),
+  ('LOGIN_SEND_MAGIC_LINK_BUTTON','ru','Отправить волшебную ссылку'),
   ('LOGIN_SUCCESS_DESC_PRE','ru','Ссылка для входа отправлена на')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
