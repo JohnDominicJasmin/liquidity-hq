@@ -1,5 +1,5 @@
 'use client';
-import { signInReturnHref } from '@/lib/signInWall';
+import { signInReturnHref, signInWallHref } from '@/lib/signInWall';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth, BAN_NOTICE_KEY } from './AuthProvider';
@@ -9,13 +9,15 @@ interface Props {
   children: React.ReactNode;
   title?: string;
   desc?: string;
+  /** The button opens the sign-up (a member can switch to sign in there, ?next= kept) and says "Sign up free" (PM, item M: Alerts). */
+  signUp?: boolean;
 }
 
 /**
  * Shows a sign-in prompt in place of children when the user is not authenticated.
  * Renders nothing while auth state is loading (avoids flash of gate for signed-in users).
  */
-export default function AuthGate({ children, title, desc }: Props) {
+export default function AuthGate({ children, title, desc, signUp = false }: Props) {
   const { user, loading } = useAuth();
   const { t } = useLabels();
   const [banned, setBanned] = useState(false);
@@ -43,7 +45,9 @@ export default function AuthGate({ children, title, desc }: Props) {
         <div className="auth-gate-desc">
           {banned ? t('AUTH_GATE_BANNED_DESC') : (desc ?? t('AUTH_GATE_DESC'))}
         </div>
-        <Link href={signInReturnHref(here)} className="auth-gate-btn">{t('AUTH_GATE_SIGN_IN_BUTTON')}</Link>
+        {signUp
+          ? <Link href={signInWallHref(here)} className="auth-gate-btn">{t('UPGRADE_GATE_SIGN_UP_FREE')}</Link>
+          : <Link href={signInReturnHref(here)} className="auth-gate-btn">{t('AUTH_GATE_SIGN_IN_BUTTON')}</Link>}
       </div>
     );
   }

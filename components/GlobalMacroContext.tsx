@@ -1,7 +1,7 @@
 'use client';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { getAuthToken } from '@/lib/supabase';
 import { useAuth } from './AuthProvider';
 import { LockedFeatureCard } from './UpgradeGateModal';
@@ -88,6 +88,7 @@ function chgStr(chg: number) {
 export default function GlobalMacroContext({ frame = false }: { frame?: boolean } = {}) {
   const { t, locale } = useLabels();
   const router = useRouter();
+  const pathname = usePathname();   // the way back after a free sign-up from the locked card (PM, item M)
   const { user, loading: authLoading, entitlementStatus, entitlementsLoading } = useAuth();
   const [state,  setState]  = useState<LoadState>('loading');
   /* When the data on screen is an earlier copy (a refresh failed or is still out), the time it was read. */
@@ -285,6 +286,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
           title={t('GLOBAL_MACRO_CONTEXT_TITLE')}
           description={t('GLOBAL_MACRO_CONTEXT_LOCKED_DESC')}
           onUnlock={() => router.push('/upgrade')}
+          signUpBack={pathname ?? '/dashboard'}
         />
       )}
       {state === 'loading' && (

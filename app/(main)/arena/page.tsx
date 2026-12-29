@@ -415,6 +415,9 @@ function ArenaContent() {
   });
   // Which Pro feature the user just tried to open (null = modal closed)
   const [upgradeGate, setUpgradeGate] = useState<string | null>(null);
+  /* THE TIMEFRAME THEY CLICKED (PM, item M): a signed-out visitor sent to sign up from the 1m/5m/15m lock comes back on that timeframe, which the trial opens; every
+     other lock on this page brings them back on the timeframe they were on. Cleared when the sheet closes. */
+  const [gateTf, setGateTf] = useState<string | null>(null);
   /* "Checking your plan…": shown for a few seconds when a gated timeframe is clicked while the plan has not been read yet (the plan arrives 2-5 s after load), instead of an Upgrade modal that would pitch Pro to someone who may already have it. */
   const [planChecking, setPlanChecking] = useState(false);
   const planCheckingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1366,6 +1369,7 @@ function ArenaContent() {
         planCheckingTimer.current = setTimeout(() => setPlanChecking(false), 4000);
         return;
       }
+      setGateTf(tf);
       setUpgradeGate(t(TF_FEATURE_LABEL_KEYS[tf] ?? 'ARENA_TF_LABEL_FALLBACK'));
       return;
     }
@@ -3530,12 +3534,13 @@ function ArenaContent() {
       ) : entitlementStatus === 'unknown' ? (
         <EntitlementUnknownCard title={t('ARENA_CONFLUENCE_GATE_TITLE')} onRetry={retryEntitlements} />
       ) : proCardOpen ? (
-        <ProInlineCard feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => setProCardOpen(false)} />
+        <ProInlineCard feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => setProCardOpen(false)} signUpBack={`/arena?coin=${selectedCoin}&tf=${readTf}`} />
       ) : (
         <LockedFeatureCard
           title={t('ARENA_CONFLUENCE_GATE_TITLE')}
           description={t('ARENA_CONFLUENCE_GATE_DESC')}
           onUnlock={() => setUpgradeGate(t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL'))}
+          signUpBack={`/arena?coin=${selectedCoin}&tf=${readTf}`}
         />
       )}
       </div>
@@ -4118,8 +4123,11 @@ function ArenaContent() {
       {/* Pro upgrade modal - opened by the timeframe gate and locked cards */}
       <UpgradeGateModal
         open={upgradeGate !== null}
-        onClose={() => setUpgradeGate(null)}
+        onClose={() => { setUpgradeGate(null); setGateTf(null); }}
         feature={upgradeGate ?? undefined}
+        /* Every lock this sheet opens for a SIGNED-OUT visitor is one the trial opens (the timeframes, the layers, a price alert from the chart, the
+           Confluence Score; a locked coin's run buttons send them to sign in instead): table in the PR. Signed in, the sheet ignores this. */
+        signUpBack={`/arena?coin=${selectedCoin}&tf=${gateTf ?? readTf}`}
       />
     </div>
   );
