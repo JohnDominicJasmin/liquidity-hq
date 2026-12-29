@@ -154,9 +154,8 @@ export interface FeedOutcome {
  * HTML app shell containing no <item> elements at all.
  */
 /* A FEED THAT ANSWERS 429 IS READ MORE SLOWLY (row 256). Every feed is read on every ingest run, once a minute; a feed that answers "too many
- * requests" was asked again the next minute, for weeks. Now a 429 puts that feed on a cool-down, in this process: until its Retry-After when it
- * sends a readable one (honoured up to 24 h, never longer; an unreadable value counts as none), otherwise 5 minutes, doubling on each further
- * 429 up to 60 minutes. The first good read (200 with items) clears it. While a feed cools down it is not asked and reports no outcome, so its
+ * requests" was asked again the next minute, for weeks. Now a 429 puts that feed on a cool-down, in this process: 5 minutes, doubling on each
+ * further 429 up to 60 minutes, or its Retry-After when that is longer (honoured up to 24 h, never longer; an unreadable value counts as none). The first good read (200 with items) clears it. While a feed cools down it is not asked and reports no outcome, so its
  * health row counts one failure per real attempt; the failed attempt's own text says when the next read is due. Only 429 does this: a 403, a
  * 5xx or a timeout keeps the minute-by-minute retry. A restart forgets the cool-downs and reads each feed once more. Applies to every feed. */
 export const FEED_COOLDOWN_BASE_MS = 5 * 60_000;
@@ -180,10 +179,11 @@ export function retryAfterMs(header: string | null | undefined, nowMs: number): 
   return Math.min(ms, RETRY_AFTER_MAX_MS);
 }
 
-/** How long a feed waits after its Nth 429 in a row: its Retry-After when given, else 5 min doubling, at most 60 min. */
+/** How long a feed waits after its Nth 429 in a row: the longer of its Retry-After (when given) and 5 min doubling to at most 60 min, so a short
+ *  Retry-After sent on every read cannot bring back the minute-by-minute asking. */
 export function cooldownMs(strikes: number, retryAfter: number | null): number {
-  if (retryAfter != null) return retryAfter;
-  return Math.min(FEED_COOLDOWN_BASE_MS * 2 ** Math.max(0, strikes - 1), FEED_COOLDOWN_MAX_MS);
+  const doubling = Math.min(FEED_COOLDOWN_BASE_MS * 2 ** Math.max(0, strikes - 1), FEED_COOLDOWN_MAX_MS);
+  return retryAfter != null ? Math.max(retryAfter, doubling) : doubling;
 }
 
 /** "40 min", "3 h": the wait as the health text shows it. */
