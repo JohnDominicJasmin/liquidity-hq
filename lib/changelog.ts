@@ -754,6 +754,21 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE ARENA BATCH AFTER THE NEW SIGNAL RULES (#3706). Text: PM's wording, 2026-12-29. PENDING until PM tags it: `date` and `tag` are the UTC date of the day it goes live
+       and the tag PM cuts (the merge to main is after 00:00 UTC on 29 Dec); nothing else depends on them. */
+    date: '2026-12-29',
+    tag: 'v2026.12.29',
+    items: [
+      "VWAP and funding now show for coins outside the main 50, such as tokenized stocks.",
+      "The VWAP help says it covers the last 25 hours.",
+      "In Russian, the Arena's market line and the page name on a phone are no longer cut off.",
+      "The AI read of a coin now reads that coin's own news first. For Bitcoin it reads liquidations and funding first.",
+      "On a phone, the Arena's help link no longer touches the Quick and Deep counts, and the line of verdicts at the top keeps its height when a strategy's words change.",
+      "Past marks of the support / resistance flip strategy load sooner.",
+      "Where you change the EMA ribbon or RSI lengths, the settings say which lengths the Buy and Sell marks and RSI divergence keep.",
+    ],
+  },
+  {
     /* THE NEW SIGNAL RULES (#3684, owner-approved 2026-12-28). PENDING until PM tags it: `date` and `tag` are the UTC date of the day it goes live and the next
        free tag (after 00:00 UTC on 29 Dec: '2026-12-29' and 'v2026.12.29'); nothing else depends on them. Text: PM's wording. */
     date: '2026-12-28',

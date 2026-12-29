@@ -50,7 +50,7 @@ test('L4. KLineProChart: the Liq button shows for a status alone, says "…" whi
 });
 test('L5. LiqHeatmap.tsx is gone and no code file imports it', () => {
   assert.equal(existsSync(new URL('../components/LiqHeatmap.tsx', import.meta.url)), false, 'the component file is back');
-  const walk = (d: string, out: string[] = []): string[] => { for (const n of readdirSync(new URL('../' + d + '/', import.meta.url))) { if (n === 'node_modules' || n === '.next') continue; const p = d + '/' + n; const st = statSync(new URL('../' + p, import.meta.url)); if (st.isDirectory()) walk(p, out); else if (/\.(tsx?|mts|mjs)$/.test(n)) out.push(p); } return out; };
+  const walk = (d: string, out: string[] = []): string[] => { for (const n of readdirSync(new URL('../' + d + '/', import.meta.url))) { if (n === 'node_modules' || n === '.next' || n.startsWith('.')) continue; const p = d + '/' + n; const st = statSync(new URL('../' + p, import.meta.url)); if (st.isDirectory()) walk(p, out); else if (/\.(tsx?|mts|mjs)$/.test(n)) out.push(p); } return out; };
   const files = [...walk('app'), ...walk('components'), ...walk('lib')].filter((f) => existsSync(new URL('../' + f, import.meta.url)));
   assert.ok(files.length > 100, `CONTROL: the walk saw only ${files.length} files`);
   const users = files.filter((f) => /from\s+['"][^'"]*LiqHeatmap['"]|import\(['"][^'"]*LiqHeatmap['"]\)/.test(read(f)));

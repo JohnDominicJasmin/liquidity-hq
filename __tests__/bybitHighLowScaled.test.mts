@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-const walk = (d: string): string[] => readdirSync(new URL(`../${d}/`, import.meta.url), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${d}/${e.name}`] : []);
+const walk = (d: string): string[] => readdirSync(new URL(`../${d}/`, import.meta.url), { withFileTypes: true }).filter((e) => !e.name.startsWith('.')).flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${d}/${e.name}`] : []);
 const files = ['app', 'components', 'lib'].flatMap(walk);
 
 test('H1. every read of a Bybit ticker\'s highPrice24h / lowPrice24h is scaled in the same expression', () => {

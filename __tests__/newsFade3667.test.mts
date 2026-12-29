@@ -100,7 +100,7 @@ test('C2. --page-bg: declared for the dark page, the older light design and the 
 test('C3. the dead rules are gone from the CSS and from every component; the chat panel sets its own --fade-to for dark and light', () => {
   for (const dead of ['hscroll-fade-panel', 'news-scroll-fade', 'news-scroll-outer', 'news-status-sources']) {
     assert.ok(!css.includes(dead), `${dead} is still in the CSS`);
-    const walk = (dir: string): string[] => readdirSync(path.join(root, dir)).flatMap((n) => { const p = `${dir}/${n}`; return statSync(path.join(root, p)).isDirectory() ? (n === 'node_modules' || n === '.next' ? [] : walk(p)) : /\.(tsx?|css)$/.test(n) ? [p] : []; });
+    const walk = (dir: string): string[] => readdirSync(path.join(root, dir)).filter((n) => !n.startsWith('.')).flatMap((n) => { const p = `${dir}/${n}`; return statSync(path.join(root, p)).isDirectory() ? (n === 'node_modules' || n === '.next' ? [] : walk(p)) : /\.(tsx?|css)$/.test(n) ? [p] : []; });
     for (const f of [...walk('app'), ...walk('components'), ...walk('lib')]) assert.ok(!read(f).includes(dead), `${dead} is still used in ${f}`);
   }
   const panels = [...css.matchAll(/\.gchat-panel\s*\{[^}]*--fade-to:\s*([^;]+);/g)].map((m) => m[1].trim()); assert.ok(panels.includes('var(--bg1)'), 'dark: the panel colour'); assert.ok(panels.includes('#F0EDE4'), 'light: where the gradient ends at the quick-prompt row');
