@@ -43,6 +43,9 @@ type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boo
 async function readCoin(id: string, interval: '1h' | '4h', limit: number, fetchFn: Fetch): Promise<CloseRow[] | null> {
   const bn = (BINANCE_SYMS as Record<string, string>)[id];
   const by = (BYBIT_SYMS as Record<string, string>)[id];
+  if (bn && by) {
+    try { const r0 = await fetchFn(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${by}&interval=${interval === '1h' ? '60' : '240'}&limit=${limit}`); if (r0.ok) { const d0 = await r0.json() as { result?: { list?: string[][] } }; const rows0 = (d0.result?.list ?? []).map(k => [Number(k[0]), parseFloat(k[4])] as CloseRow).sort((a, b) => a[0] - b[0]); if (rows0.length) return rows0; } } catch { /* Binance next */ }
+  }
   if (bn) {
     try {
       const base = binanceKlineSource(id) === 'binance' ? 'https://api.binance.com/api/v3/klines' : 'https://fapi.binance.com/fapi/v1/klines';
