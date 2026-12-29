@@ -9,7 +9,8 @@
  *                                      (CANDLE_VENUE_ORDER); a row with no `source` takes the reader's order from the start
  *   rsi, squeeze                       Bybit spot for a coin with a Binance symbol (the symbol Bybit spot uses), Bybit linear for tao and for a coin
  *                                      with no Binance symbol: app/api/telegram/alert/route.ts bybitSpotOrLinear and its linear tickers. Keep in step.
- *   whales                             Bybit linear for a coin Bybit lists, Binance futures otherwise (fet): checkWhales in the same route
+ *   whales                             Bybit linear for a coin Bybit lists (every whale coin today, fet included), Binance futures for one it
+ *                                      does not: checkWhales in the same route
  *   anything else (old rule keys)      Binance spot, then Bybit linear, as before
  *
  * RSI, squeeze and whales have one market only, as their entry does: if a coin loses its Bybit spot listing, its RSI and squeeze rows wait until the 40-day

@@ -116,12 +116,12 @@ async function fetchOrSkip(url: string, opts: RequestInit, skipCounts: SkipCount
  *     listing at all. Falls back to linear here - a materially different
  *     instrument (perp mark price, not spot) for this one coin, accepted as
  *     the least-bad option rather than leaving TAO on Binance alone.
- *   - FETUSDT has a Bybit SPOT listing despite having NO Bybit linear perp
- *     (lib/coins.ts's own comment). Confirmed live: 200 OK, real ticker
- *     data. So FET moves to Bybit spot with everything else here, even
- *     though it has no entry in BYBIT_SYMS at all.
- * Checked against all 49 BYBIT_SYMS coins, not sampled: TAO is the ONLY one
- * missing a spot listing. */
+ *   - FETUSDT had a Bybit SPOT listing and NO Bybit linear perp on 2026-09-12. Bybit has
+ *     listed the perp since (BYBIT_SYMS.fet), so FET now reads like every other coin:
+ *     Bybit spot here, Bybit linear for its whales (checkWhales) and its result
+ *     (lib/outcomeVenue.ts). The FET-only Binance branches below stay as guards and do not run.
+ * Checked on 2026-09-12 against the 49 BYBIT_SYMS coins of that day, not sampled: TAO was
+ * the ONLY one missing a spot listing. */
 function bybitSpotOrLinear(coin: string): { category: 'spot' | 'linear'; symbol: string } | null {
   if (coin === 'tao') {
     const linSym = BYBIT_SYMS[coin];
