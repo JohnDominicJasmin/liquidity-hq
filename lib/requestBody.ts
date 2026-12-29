@@ -2,7 +2,7 @@
  * This helper counts the bytes of a body as it streams in, so it covers both a declared size and a request with no content-length (chunked), on the routes that call it.
  * A cap for EVERY /api route would need proxy.ts to run on /api, which QA's N4 pin and #1434 forbid today; that is a separate decision, listed on #1413. */
 
-export const MAX_API_BODY_BYTES = 1_000_000;
+export const MAX_API_BODY_BYTES = 2_000_000;
 
 /** The body as text, or null when it is larger than `maxBytes` (declared or actually streamed). */
 export async function readCappedText(req: Request, maxBytes: number): Promise<string | null> {

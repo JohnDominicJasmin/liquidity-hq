@@ -365,7 +365,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     if (!sb) return false;
     try {
       const { data: { session } } = await sb.auth.getSession();
-      if (!session) return true;
+      if (!session) return false;
       const { data, error } = await sb.auth.getUser();
       if (error) return error.status === 401 || error.status === 403 || error.name === 'AuthSessionMissingError';
       return !data.user;

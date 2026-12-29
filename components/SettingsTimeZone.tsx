@@ -22,7 +22,7 @@ function allZones(): string[] {
   const fn = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
   let list: string[] = [];
   try { list = fn ? fn('timeZone') : []; } catch { list = []; }
-  return ['UTC', ...list.filter(z => z !== 'UTC')];
+  return list;
 }
 
 /* Run `fn` once the page is idle (requestIdleCallback, or a short timer where it is missing); returns the cancel. */

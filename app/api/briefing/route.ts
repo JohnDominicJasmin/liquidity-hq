@@ -75,11 +75,10 @@ export async function POST(req: NextRequest) {
   let parsed: ReturnType<typeof parseBriefingCoins>;
   let settingsLine: string | undefined;
   try {
-    const body = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as { coins?: unknown; settings?: unknown; locale?: unknown };
-    rawLocale = body?.locale;
+    const body = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as { coins?: unknown; settings?: unknown; locale?: unknown; context?: unknown };
+    rawLocale = body?.locale ?? body?.context;
     parsed = parseBriefingCoins(body?.coins);
     settingsLine = briefingSettingsLine(body?.settings);
-    if (parsed.usable === 0) throw new Error('no readings');
   } catch {
     return NextResponse.json({ error: 'context required' }, { status: 400 });
   }

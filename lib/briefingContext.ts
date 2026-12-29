@@ -26,7 +26,7 @@ export const BRIEFING_RANGES = {
 } as const;
 
 /** The page's "most crowded positioning" floor: a squeeze score of 40 or more (components/BriefingTerminal.tsx TOP_SETUP_MIN_SCORE). */
-export const BRIEFING_TOP_SETUP_MIN = 40;
+export const BRIEFING_TOP_SETUP_MIN = 30;
 
 type OiTrend = 'strong_up' | 'weak_up' | 'strong_down' | 'weak_down';
 const OI_TRENDS: ReadonlySet<string> = new Set(['strong_up', 'weak_up', 'strong_down', 'weak_down']);
@@ -123,7 +123,7 @@ function ago(ms: number, now: number): string {
   const m = Math.max(0, Math.round((now - ms) / 60_000));
   return m < 1 ? 'just now' : m < 90 ? `${m} minutes ago` : m < 48 * 60 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`;
 }
-const MISSING = '- (could not be read right now)';
+const MISSING = '?';
 
 /** The whole context the AI reads, in English. `receivedAt` is when the server received the page's readings. */
 export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>>, srv: BriefingServerData, receivedAt: number, settings?: string): string {
