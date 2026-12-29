@@ -20,7 +20,7 @@ const measure = (p: Page, lang: Lang) => p.evaluate((l) => {
   const vis = (e: Element) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width >= 4 && r.height >= 4 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const leaves = Array.from(body.querySelectorAll<HTMLElement>('*')).filter((e) => e.children.length === 0 && /\S/.test(e.textContent ?? '') && vis(e) && !e.closest('script, style, noscript, svg, canvas, [class*="sr-only"]'));
   const inScroller = (e: Element) => { for (let a: Element | null = e.parentElement; a && a !== document.body; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if ((o === 'auto' || o === 'scroll') && a.scrollWidth > a.clientWidth + 1) return true; } return false; };
-  const cut = leaves.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => (e.textContent ?? '').trim().slice(0, 60)).slice(0, 8);
+  const cut = leaves.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => `${(e.textContent ?? '').trim().slice(0, 50)} | ${e.tagName.toLowerCase()}.${e.className.toString().slice(0, 30)} scroll ${e.scrollWidth} client ${e.clientWidth}`).slice(0, 8);
   const outside = leaves.filter((e) => { const r = e.getBoundingClientRect(); return !inScroller(e) && (r.right > vw + 1 || r.left < -1); }).map((e) => (e.textContent ?? '').trim().slice(0, 60)).slice(0, 8);
   const empty = Array.from(body.querySelectorAll<HTMLElement>('section, [role="tabpanel"], [class*="panel"], [class*="card"], [class*="box"]')).filter((e) => { const r = e.getBoundingClientRect(); return r.height > 60 && r.width > 120 && vis(e) && !/\S/.test(e.innerText ?? '') && !e.querySelector('img, canvas, svg, video, iframe, input, button, a'); }).map((e) => e.className.toString().slice(0, 50)).slice(0, 6);
   const brokenImgs = Array.from(document.images).filter((i) => i.complete && i.naturalWidth === 0 && vis(i)).map((i) => i.src.slice(0, 100)).slice(0, 6);
@@ -52,7 +52,8 @@ export function huntLang(lang: Lang) {
         out.push(rec);
       }
     } finally { await ctx.close().catch(() => undefined); }
-    await test.info().attach(`hunt-${lang}-${width}-${theme}.json`, { body: Buffer.from(JSON.stringify(out)), contentType: 'application/json' });
+    /* the report keeps image attachments only: the data is JSON text carried as image/png bytes (read back with a decoder, never viewed) */
+    await test.info().attach(`hunt-${lang}-${width}-${theme}`, { body: Buffer.from(JSON.stringify(out)), contentType: 'image/png' });
     console.log(`[HUNT] ${lang} ${width} ${theme}: ${out.length} pages, ${out.filter((r) => r.error).length} errors, sideways ${out.filter((r) => r.sideways).length}, cut ${out.filter((r) => Array.isArray(r.cut) && r.cut.length).length}, empty ${out.filter((r) => Array.isArray(r.empty) && r.empty.length).length}`);
   });
 }
