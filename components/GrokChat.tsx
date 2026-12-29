@@ -170,7 +170,7 @@ function buildChatContext(
     funding: fr?.label,
     oi: c?.oi, longRatio: accountRatio(c)?.long, shortRatio: accountRatio(c)?.short, ratioVenue: accountRatio(c)?.venue,
     squeeze: sq.enough ? sq.score + '/100 - ' + sq.label : 'unavailable',
-    basisPct: c?.perpPrice && c.price ? (c.perpPrice - c.price) / c.price * 100 : undefined,
+    basisPct: c?.perpPrice && c.price && c.perpPrice !== c.price ? (c.perpPrice - c.price) / c.price * 100 : undefined,   // item W: the same quote twice is no basis
     bidWalls: c?.orderBidWalls?.map(w => w.price),
     fng: store.fng ?? undefined, fngLabel: store.fngLabel, btcDom: store.btcDom || undefined,
     btcPcRatio: store.btcPcRatio || undefined, btcMaxPain: store.btcMaxPain || undefined, btcMaxPainExpiry: store.btcMaxPainExpiry ?? undefined,

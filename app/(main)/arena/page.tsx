@@ -1706,7 +1706,8 @@ function ArenaContent() {
     const cvdDivergence = !cvdPossible ? 'unavailable for this coin' : cvdDivergenceText(coin?.cvdDivergence, coin?.cvd != null);
 
     /* Basis */
-    const basis = coin?.perpPrice != null && coin?.price
+    /* No basis without a perpetual of its own (item W): a perpetual price equal to the price is the same quote twice, not a basis of 0. */
+    const basis = coin?.perpPrice != null && coin?.price && coin.perpPrice !== coin.price
       ? (() => {
           const b = ((coin.perpPrice - coin.price) / coin.price) * 100;
           return b.toFixed(4) + '%' + (b > 0.05 ? ' (perp premium - bullish)' : b < -0.05 ? ' (perp discount - bearish)' : ' (neutral)');
