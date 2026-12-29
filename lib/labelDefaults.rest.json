@@ -4099,6 +4099,7 @@
   "TG_POSITIONING_SCORE": " positioning, score ",
   "TG_WH_GROUP_NOTE": "Open a private chat with this bot to connect your account.",
   "TG_WH_WELCOME_BODY": "To connect this chat, open Alerts in the app and press Connect Telegram. It gives you a link that finishes the setup.",
+  "TG_WH_WELCOME_TITLE": "👋 Welcome to <b>LiquidityHQ</b>!",
   "TG_WH_LINK_EXPIRED": "⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.",
   "TG_WH_ACCOUNT_FALLBACK": "a LiquidityHQ account",
   "TG_TEST_CONNECTED": "✅ <b>LiquidityHQ connected!</b>",
