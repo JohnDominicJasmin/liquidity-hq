@@ -21,7 +21,7 @@ import { recordApiHealth, reportHealth, healthError } from '@/lib/apiHealth';
 import { onCooldown, markSent, lastSentAt, exportCooldownState, importCooldownState, beginStagedMarks, commitStagedMarks, discardStagedMarks } from '@/lib/alertCooldown';
 import { apiError } from '@/lib/apiError';
 import { fmtAlertPrice } from '@/lib/alertPrice';
-import { evaluatePriceAlert, type Candle1m } from '@/lib/priceAlertEval';
+import { evaluatePriceAlert, crossingSeen, type Candle1m } from '@/lib/priceAlertEval';
 import {
   EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS, heldCandleVenue,
 } from '@/lib/ribbonCandles';
@@ -455,7 +455,7 @@ const sendTally = { ok: 0, failed: 0, paused: false, reasons: new Set<string>() 
    Process memory, like the tally above: a restart drops them, and the still-active alert fires again on its next touch. Bounded by the
    active alerts - entries for alerts that are gone are pruned on every run. */
 /** What a hold owes: the touch, and the target / direction it was for (an edited alert drops its hold). */
-interface HeldTouch { target: number; direction: string; level: number; atMs: number }
+interface HeldTouch { target: number; direction: string; level: number; atMs: number; /** X2: was the crossing seen (lib/priceAlertEval.ts crossingSeen); absent = seen (a wick, or a hold from before) */ seen?: boolean | null }
 const PRICE_ALERT_PENDING = new Map<number, PendingDelivery<HeldTouch>>();
 /** Alerts whose message LANDED but whose switch-off write failed. They are not sent again while they are here; each run retries the write first. Process memory like the holds above: a restart drops it and the still-active alert fires
  *  once more, which is the most a database outage can now cost (it used to be a repeat on every 5-minute tick for as long as the outage lasted). */
@@ -1601,11 +1601,15 @@ async function checkPriceAlerts(
       await tg(token, to, `ℹ️ <b>Price alert removed</b>\n\nYour alert on <b>${escapeHtml(String(a.coin).toUpperCase())}</b> at <b>$${fmtAlertPrice(a.target_price)}</b> was switched off because LiquidityHQ no longer covers this coin. Nothing else changed.`);
     }
     const rows = allRows.filter(a => covered.has(a.coin));
+    /* The candles of a coin are read when an alert of it may have been touched by a wick (no live hit), as before, and, since X2, when an alert of
+       it has a live hit: they tell whether the crossing was seen. Only a hit adds a read, so a quiet run costs what it did. */
     const wickCoins = [...new Set(rows
       .filter(a => evaluatePriceAlert(a, prices[a.coin] ?? null, []) == null)
       .map(a => a.coin))];
+    const hitCoins = rows.filter(a => evaluatePriceAlert(a, prices[a.coin] ?? null, []) != null).map(a => a.coin);
+    const candleCoins = [...new Set([...wickCoins, ...hitCoins])];
     const candlesByCoin = new Map<string, Candle1m[]>();
-    await runBatched(wickCoins.map(coin => async () => {
+    await runBatched(candleCoins.map(coin => async () => {
       const m = bybitMarketForCoin(coin);
       if (!m) return;
       const cs = await fetchBybitCandles(m.symbol, '1', WICK_LOOKBACK_MIN, undefined, m.category);
@@ -1643,17 +1647,24 @@ async function checkPriceAlerts(
 
       const label    = LABELS[alert.coin] ?? alert.coin.toUpperCase();
       const dirLabel = alert.direction === 'above' ? '📈 Crossed Above' : '📉 Crossed Below';
+      /* X2: "Crossed" only when the crossing was seen. A live-price hit with every eligible candle already past says the price is past the level and
+         that it was reached earlier; with no candle to tell, it says only where the price is. A wick touch is a seen crossing. */
+      const seen: boolean | null = pending ? (pending.body.seen ?? true) : touch!.via === 'wick' ? true : crossingSeen(alert, candlesByCoin.get(alert.coin) ?? null);
+      const pastLabel = alert.direction === 'above' ? '📈 Price is above' : '📉 Price is below';
 
       /* What is owed is the TOUCH (QA's and PM's review of #1669). A retry rebuilds the message now, saying when the target was reached and
          today's price, instead of resending a "Current: $X" that was current hours ago. */
       const hit: HeldTouch = pending ? pending.body : touch!.via === 'wick'
         ? { target: alert.target_price, direction: alert.direction, level: touch!.level, atMs: touch!.atMs }
-        : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now() };
+        : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now(), seen };
       /* THE TOUCH TIME IS IN THE RECIPIENT'S OWN ZONE (bounty PM-B23, hunt D4): the body carries a token and tg() puts each recipient's own clock in, UTC only when the zone is unknown (alertTimeIn). */
       const at = alertAtToken(hit.atMs);
       const body = `🎯 <b>${label} Price Alert Triggered</b>\n\n` +
-        `${dirLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
-        (pending
+        `${seen === true ? dirLabel : pastLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
+        (seen === false ? 'The level was reached earlier.\n' : '') +
+        (seen !== true
+          ? (price != null ? `Current: $${fmtAlertPrice(price)}` : '')
+          : pending
           ? `Reached: $${fmtAlertPrice(hit.level)} at ${at}` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
           : touch!.via === 'wick'
             ? `Reached: $${fmtAlertPrice(touch!.level)} (1-minute ${alert.direction === 'above' ? 'high' : 'low'} at ${at})` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')

@@ -21,6 +21,20 @@ export type AlertTouch =
   | { via: 'price'; price: number }
   | { via: 'wick'; level: number; atMs: number };
 
+/** DID WE SEE THE CROSSING? (PM, X2) A live-price hit only says the price is past the target now. It was seen crossing only when an eligible one-minute
+ *  candle of the window (from the minute after the alert was made) had price on the other side of the target. true: seen; false: every eligible candle
+ *  is already past (the level was reached before the window: an alert that could not be sent, was muted, or was made with the price already past it);
+ *  null: no eligible candle to tell (the candles could not be read, or the alert is younger than a minute). */
+export function crossingSeen(alert: PriceAlertLike, candles: readonly Candle1m[] | null): boolean | null {
+  if (!candles) return null;
+  const above = alert.direction === 'above';
+  const created = alert.created_at ? Date.parse(alert.created_at) : NaN;
+  const firstEligibleStart = Number.isFinite(created) ? Math.floor(created / 60_000) * 60_000 + 60_000 : -Infinity;
+  const eligible = candles.filter(c => c.startMs >= firstEligibleStart && c.high > 0 && c.low > 0);
+  if (!eligible.length) return null;
+  return eligible.some(c => (above ? c.low < alert.target_price : c.high > alert.target_price));
+}
+
 export function evaluatePriceAlert(alert: PriceAlertLike, lastPrice: number | null, candles: readonly Candle1m[]): AlertTouch | null {
   const above = alert.direction === 'above';
   const below = alert.direction === 'below';
