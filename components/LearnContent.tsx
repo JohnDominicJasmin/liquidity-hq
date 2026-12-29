@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { signInWallHref } from '@/lib/signInWall';
 import { useAuth } from '@/components/AuthProvider';
 import { GLOSSARY, CATEGORY_TOOL } from '@/lib/glossary';
 import { CATEGORY_LABEL_KEYS, ENTRY_LABEL_KEYS } from '@/lib/glossaryLabels';
@@ -82,6 +84,7 @@ export const LEARN_CSS = `
 const catId = (key: string) => `cat-${key}`;
 
 export default function LearnContent() {
+  const pathname = usePathname();   // sign-up comes back to the page being read (PM, item M)
   const { t } = useLabels();
   const { user } = useAuth();
   // V10 (navigation plan): the search, category or range picked stays when the visitor comes back (lib/useKeptChoice.ts).
@@ -184,7 +187,7 @@ export default function LearnContent() {
       {!user && (
         <div className="gl-cta">
           <span>{t('LEARN_CONTENT_CTA_HEADING')}</span>
-          <Link href="/login?signup=1">{t('LEARN_CONTENT_CTA_BUTTON')}</Link>
+          <Link href={signInWallHref(pathname, '/learn')}>{t('LEARN_CONTENT_CTA_BUTTON')}</Link>
         </div>
       )}
 
