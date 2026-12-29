@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { BINANCE_SYMS, BYBIT_SYMS, bybitPriceFactor } from '@/lib/coins';
+import { BINANCE_SYMS, BYBIT_SYMS, OKX_SYMS, bybitPriceFactor, coinRow, symbolDenominationFactor } from '@/lib/coins';
+import { OKX_MAX_LIMIT, okxBarForBinanceInterval, okxCandlesParams, parseOkxCandles } from '@/lib/okx';
+import { resultVenues, LEGACY_ORDER, type ResultVenue } from '@/lib/outcomeVenue';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { exchangeFetch } from '@/lib/exchangeGuard';
 import { reportHealth } from '@/lib/apiHealth';
@@ -17,7 +19,7 @@ export const dynamic = 'force-dynamic';
 // trade calls with explicit levels, so "outcome" is defined as the honest
 // price move by a fixed time, misses included.
 
-interface FireRow { id: number; coin: string; dir: 'long' | 'short'; price_at_fire: number; fired_at?: string }
+interface FireRow { id: number; coin: string; dir: 'long' | 'short'; price_at_fire: number; fired_at?: string; rule_key?: string | null; source?: string | null }
 
 async function fetchCurrentPrices(): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
@@ -78,32 +80,93 @@ async function fetchKlines(coin: string, interval: KlineInterval, fromMs: number
   return null;
 }
 
+/* ONE VENUE'S CANDLES FOR A WINDOW (results are read from the same exchange as the entry, lib/outcomeVenue.ts). The symbols are the ones the entry's reader
+   uses: the candle reader's (lib/ribbonCandles.ts venueSymbols, a coin outside the curated 50 from its universe row), and Bybit spot under the Binance symbol,
+   as the alert route reads it. Null when the venue has no symbol for the coin, refused, or sent no candles: the next venue in the row's order is asked. */
+async function fetchVenueKlines(venue: ResultVenue, coin: string, interval: KlineInterval, fromMs: number, toMs: number): Promise<Kline[] | null> {
+  const universe = BINANCE_SYMS[coin] || BYBIT_SYMS[coin] ? undefined : coinRow(coin);
+  const bn = BINANCE_SYMS[coin] ?? universe?.binance ?? undefined;
+  const by = BYBIT_SYMS[coin] ?? universe?.bybit ?? undefined;
+  const bybitInterval = interval === '5m' ? '5' : '60';
+  try {
+    if (venue === 'binance-futures' || venue === 'binance-spot') {
+      if (!bn) return null;
+      const base = venue === 'binance-futures' ? 'https://fapi.binance.com/fapi/v1/klines' : 'https://api.binance.com/api/v3/klines';
+      const r = await exchangeFetch(`${base}?symbol=${bn}&interval=${interval}&startTime=${fromMs}&endTime=${toMs}&limit=${venue === 'binance-futures' ? 1500 : 1000}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+      if (!r.ok) return null;
+      const raw = await r.json() as (string | number)[][];
+      const ks = raw.map(k => ({ startMs: Number(k[0]), close: parseFloat(String(k[4])) }));
+      return ks.length > 0 ? ks : null;
+    }
+    if (venue === 'bybit-linear' || venue === 'bybit-spot') {
+      const sym = venue === 'bybit-spot' ? bn : by;
+      if (!sym) return null;
+      const r = await exchangeFetch(`https://api.bybit.com/v5/market/kline?category=${venue === 'bybit-spot' ? 'spot' : 'linear'}&symbol=${sym}&interval=${bybitInterval}&start=${fromMs}&end=${toMs}&limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+      if (!r.ok) return null;
+      const d = await r.json() as { result?: { list?: string[][] } };
+      const factor = venue === 'bybit-spot' ? 1 : symbolDenominationFactor(sym);   // the same factor the candle reader applies to a Bybit linear set
+      const ks = (d.result?.list ?? []).map(k => ({ startMs: Number(k[0]), close: parseFloat(k[4]) * factor }));
+      return ks.length > 0 ? ks : null;
+    }
+    /* OKX: the bars strictly older than `after`, newest first, at most OKX_MAX_LIMIT a call; the window of one group is at most a few hundred bars. */
+    const inst = OKX_SYMS[coin];
+    const bar = okxBarForBinanceInterval(interval);
+    if (!inst || !bar) return null;
+    const bars = Math.min(OKX_MAX_LIMIT, Math.ceil((toMs - fromMs) / STEP_MS[interval]) + 2);
+    const r = await exchangeFetch(`https://www.okx.com/api/v5/market/candles?${okxCandlesParams(inst, bar, bars, toMs + STEP_MS[interval])}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+    if (!r.ok) return null;
+    const { candles, dropped } = parseOkxCandles(await r.json());
+    if (dropped > 0 || candles.length === 0) return null;   // a half-broken window is refused, as the candle reader refuses it
+    return candles.map(c => ({ startMs: c.time, close: c.close }));
+  } catch {
+    return null;   // refused or timed out: the next venue is asked
+  }
+}
+
+/** The first venue in `venues` that gives candles for the window; the order before this change keeps its own reader (fetchKlines). */
+async function fetchResultKlines(venues: readonly ResultVenue[], coin: string, interval: KlineInterval, fromMs: number, toMs: number): Promise<Kline[] | null> {
+  if (venues === LEGACY_ORDER) return fetchKlines(coin, interval, fromMs, toMs);
+  for (const venue of venues) {
+    const ks = await fetchVenueKlines(venue, coin, interval, fromMs, toMs);
+    if (ks) return ks;
+  }
+  return null;
+}
+
 export type PriceForRow = (row: FireRow) => number | null;
 export type PriceLoader = (rows: FireRow[], hours: 24 | 48) => Promise<PriceForRow>;
 
+/** Where a row's result is read (lib/outcomeVenue.ts): by its rule, its coin and the venue its entry recorded. */
+function venuesFor(row: FireRow): readonly ResultVenue[] {
+  const universe = BINANCE_SYMS[row.coin] || BYBIT_SYMS[row.coin] ? undefined : coinRow(row.coin);
+  return resultVenues(row.rule_key, row.coin, row.source, { binance: !!(BINANCE_SYMS[row.coin] ?? universe?.binance), bybit: !!(BYBIT_SYMS[row.coin] ?? universe?.bybit) });
+}
+
 async function loadPriceAtTarget(rows: FireRow[], hours: 24 | 48): Promise<PriceForRow> {
   const now = Date.now();
-  const groups = new Map<string, { coin: string; interval: KlineInterval; lo: number; hi: number }>();
+  /* ONE READ PER COIN, SERIES AND VENUE ORDER: rows of one coin whose entries came from different markets are read from their own markets. */
+  const keyOf = (row: FireRow, interval: KlineInterval) => `${row.coin}|${interval}|${venuesFor(row).join('>')}`;
+  const groups = new Map<string, { coin: string; interval: KlineInterval; venues: readonly ResultVenue[]; lo: number; hi: number }>();
   for (const row of rows) {
     const t = outcomeTargetMs(row.fired_at, hours);
     if (t == null) continue;
     const interval = intervalFor(now, t);
-    const key = `${row.coin}|${interval}`;
+    const key = keyOf(row, interval);
     const lo = t - 2 * STEP_MS[interval];
     const hi = t + STEP_MS[interval];
     const g = groups.get(key);
-    if (!g) groups.set(key, { coin: row.coin, interval, lo, hi }); else { g.lo = Math.min(g.lo, lo); g.hi = Math.max(g.hi, hi); }
+    if (!g) groups.set(key, { coin: row.coin, interval, venues: venuesFor(row), lo, hi }); else { g.lo = Math.min(g.lo, lo); g.hi = Math.max(g.hi, hi); }
   }
   const series = new Map<string, Kline[] | null>();
   const entries = [...groups.entries()];
   for (let i = 0; i < entries.length; i += 5) {
-    await Promise.all(entries.slice(i, i + 5).map(async ([key, g]) => { series.set(key, await fetchKlines(g.coin, g.interval, g.lo, g.hi)); }));
+    await Promise.all(entries.slice(i, i + 5).map(async ([key, g]) => { series.set(key, await fetchResultKlines(g.venues, g.coin, g.interval, g.lo, g.hi)); }));
   }
   return row => {
     const t = outcomeTargetMs(row.fired_at, hours);
     if (t == null) return null;
     const interval = intervalFor(now, t);
-    const ks = series.get(`${row.coin}|${interval}`);
+    const ks = series.get(keyOf(row, interval));
     return ks ? closeAtOrBefore(ks, t, STEP_MS[interval]) : null;
   };
 }
@@ -184,7 +247,7 @@ export async function resolveWindow(
    * failure instead of a green tick over a resolver that resolved nothing. */
   const { data: rows, error: readError } = await admin
     .from(T.alert_fires)
-    .select('id, coin, dir, price_at_fire, fired_at')
+    .select('id, coin, dir, price_at_fire, fired_at, rule_key, source')
     .eq(resCol, false)
     .gte('fired_at', floor)
     .lte('fired_at', cutoff)

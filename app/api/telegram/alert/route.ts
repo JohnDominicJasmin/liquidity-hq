@@ -23,7 +23,7 @@ import { apiError } from '@/lib/apiError';
 import { fmtAlertPrice } from '@/lib/alertPrice';
 import { evaluatePriceAlert, type Candle1m } from '@/lib/priceAlertEval';
 import {
-  EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS,
+  EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS, heldCandleVenue,
 } from '@/lib/ribbonCandles';
 import { detectStructureSignals } from '@/lib/priceAction';
 import {
@@ -162,6 +162,9 @@ interface SignalEntry {
   coin: string; title: string; body: string; name: string;
   dir?: 'long' | 'short'; ruleKey: string; price?: number;
   metricValue?: number; thresholdKind?: 'rsi_ob' | 'rsi_os' | 'squeeze'; canonicalHit?: boolean;
+  /* Set only on ema_signal entries: the candle venue the entry price came from (lib/ribbonCandles.ts heldCandleVenue), written with the fire as `source`
+     so its result is read from the same exchange (lib/outcomeVenue.ts). Not part of any message. */
+  source?: string;
   // Set only on ema_signal entries: which filter mode produced this one
   // (Arena's Anti-Chop Filter). Undefined on every other rule_key, which
   // passesThreshold() reads as "no filter-mode gating, always eligible".
@@ -2285,6 +2288,8 @@ async function checkEMASignal(
       // it closes back across EMA50. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
       const candles = closedCandles(await fetchRibbonCandles(coin, tf), tf);
       if (candles.length < 55) return; // same minimum runway the chart's own hook requires
+      /* the venue these candles came from, read at once (the same held set): the entry price below is one of their closes */
+      const entryVenue = heldCandleVenue(coin, tf) ?? undefined;
 
       for (const mode of MODES) {
         const { signalLongs, signalShorts } = detectEMASignals(candles, tf, mode.params);
@@ -2330,6 +2335,7 @@ async function checkEMASignal(
 
         queue.push({
           coin, dir: latest.dir, ruleKey, name: `${label} ${dirWord} signal (${tfLabel})`, price: latest.entryPrice,
+          source: entryVenue,
           title: `${dirWord} Signal (${tfLabel})`,
           antiChopMode: mode.antiChopMode,
           // Both mode variants share this ruleKey with no other field to tell
@@ -3206,6 +3212,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
         agreeNet: a?.net,
         metricValue: e.metricValue,
         thresholdKind: e.thresholdKind,
+        source: e.source,
       };
     });
   alertPhase = 'fire-log';

@@ -22,7 +22,8 @@ export interface FireForOutcome {
   price: number;
   /* WHEN the fire happened, as an ISO time, for a fire found by replaying an earlier candle (hunt S2): stored as `fired_at` and used as the time its two-candle dedup is measured from. Absent = now, as before. */
   firedAt?: string;
-  /* The venue whose candles the fire was judged on (`binance-futures`, `bybit`, `okx`): the nullable `source` column of the fire log, written for strategy fires only. Rows before the column read as Binance futures. */
+  /* The venue whose candles the fire was judged on (`binance-futures`, `bybit`, `okx`): the nullable `source` column of the fire log, written for strategy fires and EMA signal fires. Rows before the column read as Binance futures. The result
+     of such a fire is read from this venue first (lib/outcomeVenue.ts). */
   source?: string;
   /* WHAT THE ARENA SHOWED for a strategy fire (nullable columns `entry`, `stop`, `target`, additive; PM 2026-12-24): the entry, the stop (the "wrong if" level) and the target of the call, as the strategy returned them. A rule that shows no entry or no target stores null, never a made-up one. `price` stays the price the outcome is measured from. Nothing reads them yet. */
   entry?: number | null;
