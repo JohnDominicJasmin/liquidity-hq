@@ -10,6 +10,7 @@ import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import { useFormDraft } from '@/lib/useFormDraft';
+import SignInAgainLink from './SignInAgainLink';
 
 
 interface Props { onStartTour: () => void; }
@@ -239,7 +240,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   // #1309 item 21: the profile save's failure used to be ignored - the wizard closed as if
   // done, then came back on the next load because nothing had been written.
   /* Which part did not save: the answers (settings), or the mark that setup is finished. The answers are kept once they are saved, so a retry sends only what is missing. */
-  const [saveError,   setSaveError]  = useState<false | 'answers' | 'profile'>(false);
+  const [saveError,   setSaveError]  = useState<false | 'answers' | 'profile' | 'session'>(false);
   const answersSavedRef = useRef(false);
   const [stillSaving, setStillSaving] = useState(false);
   const [displayName, setDisplayName]= useState('');
@@ -356,7 +357,21 @@ export default function OnboardingFlow({ onStartTour }: Props) {
      never showed the failure line. Now a try is given up after `tryMs` (or when the budget is spent, whichever is first) and counts as a failure; the answers stay in the form, and pressing the button
      again starts a fresh run (the answers are not re-sent once they have saved: answersSavedRef). An abandoned try may still land on the server later; that is harmless, it carries the same answers.
      `run` receives the try's signal so a request that can be cancelled is cancelled. */
-  async function withRetry(run: (signal: AbortSignal) => Promise<boolean>, budgetMs = 45_000, tryMs = 15_000): Promise<boolean> {
+  /* A REFUSED SIGN-IN IS NOT A CONNECTION PROBLEM (PM, item O): when the session has ended, a retry cannot succeed and "check your connection" blames the
+     wrong thing. After a failed try this asks the auth library whether there is still a valid session; a network error is not an answer (false), so a real
+     outage keeps its retries and its own line. */
+  async function sessionEnded(): Promise<boolean> {
+    const sb = getSupabase();
+    if (!sb) return false;
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return true;
+      const { data, error } = await sb.auth.getUser();
+      if (error) return error.status === 401 || error.status === 403 || error.name === 'AuthSessionMissingError';
+      return !data.user;
+    } catch { return false; }
+  }
+  async function withRetry(run: (signal: AbortSignal) => Promise<boolean>, budgetMs = 45_000, tryMs = 15_000, stop?: () => Promise<boolean>): Promise<boolean> {
     const start = Date.now();
     let wait = 1500;
     for (;;) {
@@ -370,6 +385,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
       ]);
       clearTimeout(timer);
       if (ok) return true;
+      if (stop && await stop()) return false;   // the session has ended: the caller says so, and nothing is retried
       if (Date.now() - start + wait > budgetMs) return false;
       await new Promise(r => setTimeout(r, wait));
       wait = Math.min(wait * 2, 6000);
@@ -401,10 +417,12 @@ export default function OnboardingFlow({ onStartTour }: Props) {
         /* the RANGE the person picked, not a dollar figure made up from it (first-hour bug hunt #3) */
         ...(acct       ? { account_range: acct              } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
-      }, signal));
+      }, signal), undefined, undefined, sessionEnded);
       if (!saved) {
         console.error('[onboarding] settings save failed, profile not marked complete');
-        setSaveError('answers');
+        /* The answers stay typed (the per-account draft is kept by an ended session, cleared only by a deliberate sign-out), so signing in again as the same
+           account brings this step back filled in. */
+        setSaveError(await sessionEnded() ? 'session' : 'answers');
         clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
@@ -425,9 +443,9 @@ export default function OnboardingFlow({ onStartTour }: Props) {
           console.error('[onboarding] profile save failed:', e);
           return false;
         }
-      });
+      }, undefined, undefined, sessionEnded);
       if (!marked) {
-        setSaveError('profile');
+        setSaveError(await sessionEnded() ? 'session' : 'profile');
         clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
@@ -548,7 +566,9 @@ export default function OnboardingFlow({ onStartTour }: Props) {
 
           {saveError && (
             <div ref={alertRef} tabIndex={-1} role="alert" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--red)', textAlign: 'center' }}>
-              {saveError === 'profile' ? t('ONBOARDING_FLOW_FINISH_FAILED') : t('ONBOARDING_FLOW_SAVE_FAILED')}
+              {saveError === 'session'
+                ? <>{t('ONBOARDING_FLOW_SESSION_ENDED')}<SignInAgainLink /></>
+                : saveError === 'profile' ? t('ONBOARDING_FLOW_FINISH_FAILED') : t('ONBOARDING_FLOW_SAVE_FAILED')}
             </div>
           )}
 

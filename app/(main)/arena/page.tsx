@@ -324,6 +324,10 @@ const FREE_FALLBACK_TF = LIMIT_FREE_FALLBACK_TF as ChartTf;
 /* The AI read, the EMA signal and Draw Structure cover up to the 1D chart (#1263). On a weekly or
    monthly chart their buttons are disabled with this tooltip rather than silently doing nothing. */
 // The tooltip text is the ARENA_ANALYSIS_CEILING_TITLE label (t() in the component, so it can be translated).
+/* A READ CUT BEFORE IT ARRIVED BLAMES THE READER'S CONNECTION ONLY WHEN THE BROWSER SAYS IT IS OFFLINE (PM, item O): otherwise the cut can be ours (a restart, a
+   proxy), so the line says the connection was cut and to try again, and nothing about whether the read was counted, which this page cannot know. */
+const droppedReadKey = (): LabelKey => (typeof navigator !== 'undefined' && navigator.onLine === false ? 'ARENA_READ_DROPPED' : 'ARENA_READ_CUT_OFF');
+
 const TF_FEATURE_LABEL_KEYS: Record<string, LabelKey> = {
   '1m': 'ARENA_TF_LABEL_1M', '5m': 'ARENA_TF_LABEL_5M', '15m': 'ARENA_TF_LABEL_15M',
 };
@@ -2363,7 +2367,7 @@ function ArenaContent() {
       /* One place for every coded failure the customer is shown below (kept apart from the branches so each keeps its own shape): the line drawn and where it came from. The daily limit, the plan lock and a missing coin are not failures, so they are not here. */
       {
         const c = (e as { code?: string }).code;
-        const drawn = c === 'CUT_SHORT' ? 'ARENA_READ_CUT_SHORT' : c === 'READ_MISMATCH' ? 'ARENA_READ_MISMATCH' : c === 'READ_TIMEOUT' ? 'ARENA_READ_TIMEOUT' : c === 'PLAN_UNKNOWN' || c === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : c === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : c === 'READ_DROPPED' ? 'ARENA_READ_DROPPED' : c === 'BAD_ANSWER' ? 'ARENA_READ_BAD_ANSWER' : '';
+        const drawn = c === 'CUT_SHORT' ? 'ARENA_READ_CUT_SHORT' : c === 'READ_MISMATCH' ? 'ARENA_READ_MISMATCH' : c === 'READ_TIMEOUT' ? 'ARENA_READ_TIMEOUT' : c === 'PLAN_UNKNOWN' || c === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : c === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : c === 'READ_DROPPED' ? droppedReadKey() : c === 'BAD_ANSWER' ? 'ARENA_READ_BAD_ANSWER' : '';
         if (drawn) shown(drawn, c === 'READ_TIMEOUT' ? 'timeout' : c === 'READ_DROPPED' ? 'network' : 'server');
       }
       if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
@@ -2411,7 +2415,7 @@ function ArenaContent() {
       }
       if ((e as { code?: string }).code === 'READ_DROPPED') {
         setReadCanRetry(true);
-        setReadError(t('ARENA_READ_DROPPED'));
+        setReadError(t(droppedReadKey()));
         setReadProLocked(false);
         return;
       }
