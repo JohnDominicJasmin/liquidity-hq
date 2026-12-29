@@ -348,7 +348,8 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
   const previousChat = typeof before?.telegram_chat_id === 'string' ? before.telegram_chat_id.trim() : '';
   noteChatRevoked(chat.id);   // this chat now belongs to the claiming account: an Undo made earlier by any account cannot take it back (#3622, one chat one account)
   const { error } = await admin.from(T.user_settings).upsert(
-    { user_id: claimed.user_id, telegram_chat_id: String(chat.id), updated_at: new Date().toISOString() },
+    /* A DIFFERENT chat clears the pause record (X3): an "alerts are on again" line goes only to the chat that got the pause message. */
+    { user_id: claimed.user_id, telegram_chat_id: String(chat.id), updated_at: new Date().toISOString(), ...(previousChat !== String(chat.id) ? { telegram_lapse_notified_at: null } : {}) },
     { onConflict: 'user_id' },
   );
   noteChatRevoked(chat.id);   // and after the write, as for /stop (#3622)
