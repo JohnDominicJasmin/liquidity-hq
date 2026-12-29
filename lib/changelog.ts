@@ -754,6 +754,19 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE RELEASE AFTER THE CORRELATION PAGE: #3715, #3719, #3722, #3720, #3721. Only what a visitor can notice: #3722 (calculator line, Arena chat starter, explain
+       questions) and #3720 (the landing News card). #3715 (the Telegram Undo at shutdown), #3719 (where alert results are read, shown nowhere today) and #3721
+       (a feed that answers 429 is read more slowly) change nothing a visitor sees, so they add no line. PENDING until PM sets them: `date` and `tag`. */
+    date: '2026-12-31',
+    tag: 'v2026.12.31',
+    items: [
+      "The Risk/Reward calculator and the Position Sizer show, below an R:R of 1.5, the win rate the trade needs to break even before fees.",
+      "In the Arena, the questions the explain buttons prepare for the AI are in your language, and ask what the signal and its checks mean.",
+      "The Arena's chat starter asks for the trend, key levels, bias and what would invalidate the read, in your language.",
+      "The News card on the home page says how often the feeds are checked and how many sources there are.",
+    ],
+  },
+  {
     /* THE CORRELATION PAGE BY COIN (#3688) AND THE OPEN TRACKER BOXES (#3707), one release. Text: Dev's lines as PM accepted them, 2026-12-29;
        #3707 adds no line (its pages are hidden). `date` and `tag` are the UTC day of the merge into main and the tag PM cuts (PM: today, 29 Dec; if the merge into main slips past 24:00 UTC, back to '2026-12-30' / 'v2026.12.30'); nothing else depends on them. */
     date: '2026-12-29',
