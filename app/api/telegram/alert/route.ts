@@ -2335,7 +2335,6 @@ async function checkEMASignal(
 
         queue.push({
           coin, dir: latest.dir, ruleKey, name: `${label} ${dirWord} signal (${tfLabel})`, price: latest.entryPrice,
-          source: entryVenue,
           title: `${dirWord} Signal (${tfLabel})`,
           antiChopMode: mode.antiChopMode,
           // Both mode variants share this ruleKey with no other field to tell
