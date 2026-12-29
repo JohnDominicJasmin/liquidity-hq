@@ -1,6 +1,6 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Explanations that say what each number is (PM 2026-12-30, next batch L): open interest and funding tips, the calendar's empty line, the liquidation map's level count and range hints, the feed tooltip, the net line's minutes, four alert settings, the correlation average. Upserts only. 88 rows.
--- New keys (no old value): LIQ_STAT_LEVELS_IN_RANGE, LIQ_DELTA_SUMMARY_MIN.
+-- Explanations that say what each number is (PM 2026-12-30, next batch L): CB premium, open interest and funding tips, the coin list's short signal words, the calendar's empty line, the liquidation map's level count and range hints, the feed tooltip, the net line's minutes, five alert settings, the correlation words and average. Upserts only. 144 rows.
+-- New keys (no old value): LIQ_STAT_LEVELS_IN_RANGE, LIQ_DELTA_SUMMARY_MIN, DASH_SIDEBAR_SIG_FELL_BUYERS, DASH_SIDEBAR_SIG_ROSE_SELLERS, DASH_SIDEBAR_SIG_LONGS_PAY, DASH_SIDEBAR_SIG_SHORTS_PAY, CORR_SAY_CLOSELY, CORR_SAY_MOSTLY, CORR_SAY_PARTLY, CORR_SAY_LITTLE.
 -- THE VALUES THESE ROWS REPLACE, to put back if needed (the same upsert with these values):
 --   DASH_EDGE_OI1H_TIP en: (the old value holds a word these files may not carry; it is the value of this key in lib/labelDefaults.en.json at origin/dev)
 --   DASH_EDGE_OI1H_TIP ko: 최근 1시간 동안 미결제 선물 총액의 변화. 상승은 신규 포지션, 하락은 포지션 청산을 뜻합니다.
@@ -82,6 +82,30 @@
 --   CORR_SAY_AVG ko: 평균 {avg}, 1은 똑같이 움직였다는 뜻입니다.
 --   CORR_SAY_AVG zh: 平均 {avg}，1 表示走势完全相同。
 --   CORR_SAY_AVG ru: В среднем {avg}; 1 означает одинаковое движение.
+--   DASH_EDGE_CB_TIP2 en: Coinbase BTC/USD price minus Binance BTC/USDT price, in %. It includes the gap between USD and USDT, so it does not by itself say who is buying. Always BTC.
+--   DASH_EDGE_CB_TIP2 ko: Coinbase BTC/USD 가격에서 Binance BTC/USDT 가격을 뺀 값(%)입니다. USD와 USDT의 차이가 포함되어 있어 그 자체로 누가 사고 있는지를 말해주지는 않습니다. 항상 BTC입니다.
+--   DASH_EDGE_CB_TIP2 zh: Coinbase BTC/USD 价格减去 Binance BTC/USDT 价格，以 % 表示。其中包含 USD 与 USDT 的差价，因此本身并不说明谁在买入。始终为 BTC。
+--   DASH_EDGE_CB_TIP2 ru: Цена BTC/USD на Coinbase минус цена BTC/USDT на Binance, в %. Включает разницу между USD и USDT, поэтому сама по себе не показывает, кто покупает. Всегда BTC.
+--   DASH_SIDEBAR_SIG_SMART_BUYERS en: Recent buying outpaces selling
+--   DASH_SIDEBAR_SIG_SMART_BUYERS ko: 최근 매수가 매도를 앞섬
+--   DASH_SIDEBAR_SIG_SMART_BUYERS zh: 近期买入多于卖出
+--   DASH_SIDEBAR_SIG_SMART_BUYERS ru: Недавние покупки преобладают
+--   DASH_SIDEBAR_SIG_SMART_SELLERS en: Recent selling outpaces buying
+--   DASH_SIDEBAR_SIG_SMART_SELLERS ko: 최근 매도가 매수를 앞섬
+--   DASH_SIDEBAR_SIG_SMART_SELLERS zh: 近期卖出多于买入
+--   DASH_SIDEBAR_SIG_SMART_SELLERS ru: Недавние продажи преобладают
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT en: Buying outpaces selling
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT ko: 매수가 매도를 앞섬
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT zh: 买入多于卖出
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT ru: Покупки преобладают
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT en: Selling outpaces buying
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT ko: 매도가 매수를 앞섬
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT zh: 卖出多于买入
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT ru: Продажи преобладают
+--   ALERTS_MACRO_NEWS_DESC en: Fed, inflation and jobs headlines, and a reminder about an hour before each release.
+--   ALERTS_MACRO_NEWS_DESC ko: 연준, 물가, 고용 관련 헤드라인과 각 발표 약 1시간 전 알림.
+--   ALERTS_MACRO_NEWS_DESC zh: 美联储、通胀和就业相关新闻，以及每次数据公布前约一小时的提醒。
+--   ALERTS_MACRO_NEWS_DESC ru: Новости о ФРС, инфляции и занятости и напоминание примерно за час до каждой публикации.
 -- md5 of each value:
 --   LIQ_STAT_LEVELS_IN_RANGE en 70408b06abe52cc0ffa30d1ec6c8a056
 --   LIQ_STAT_LEVELS_IN_RANGE ko 7b456fe29e9cb1e04b7a0a04fe789d24
@@ -161,16 +185,72 @@
 --   ALERTS_OI_SPIKE_DESC2 ru 79c890da65076acadcd15318f47947df
 --   ALERTS_FEAR_GREED_DESC2 en 006160177603ef277fde29fc27359fbf
 --   ALERTS_FEAR_GREED_DESC2 ko a393999b2a6e0b4fe063da9aa931bca1
---   ALERTS_FEAR_GREED_DESC2 zh 7aa3da80a98ce5dc309a469f8b0a34ff
+--   ALERTS_FEAR_GREED_DESC2 zh 5a8e580504692ffe5e9f9dfbe6210498
 --   ALERTS_FEAR_GREED_DESC2 ru 00db0e89a7ff41c7442a07ccbdbdfec8
 --   ALERTS_HINT_BODY en 7233849c63f7de089b4621f1abcde642
 --   ALERTS_HINT_BODY ko 8936fc07872375005f2b28ae677efd14
---   ALERTS_HINT_BODY zh b33e106c32321331144c06d1cfd2e954
+--   ALERTS_HINT_BODY zh fd4953f87c387a4bc4e1ec57aea0c1ac
 --   ALERTS_HINT_BODY ru 03739287bc0962a93123eb859eb3f0bc
 --   CORR_SAY_AVG en 8558534d1502d88876a5287217ea47f1
 --   CORR_SAY_AVG ko bf4b9a212f72bf178efecc28751b7560
 --   CORR_SAY_AVG zh 85c982e16b5cbe5a59721f0325e3fe70
 --   CORR_SAY_AVG ru e4d88d0097a6fca1338b1623ce10a1ca
+--   DASH_EDGE_CB_TIP2 en 8e957cdffa2fdf31222b63697f83b770
+--   DASH_EDGE_CB_TIP2 ko b7a4c9579770cee6dafb21e564a204d4
+--   DASH_EDGE_CB_TIP2 zh 5f4ecf1e736ad92b12d453dbc38de11f
+--   DASH_EDGE_CB_TIP2 ru 25d8b73fec80ec47f2e8a2c12f357d1d
+--   DASH_SIDEBAR_SIG_SMART_BUYERS en 8849bb5f599a554dff6224bd3726d5bb
+--   DASH_SIDEBAR_SIG_SMART_BUYERS ko 9180f823ae2eb2ea88ef175cadf02796
+--   DASH_SIDEBAR_SIG_SMART_BUYERS zh d7a70d25d80d2403b4ea89d5e0cfb517
+--   DASH_SIDEBAR_SIG_SMART_BUYERS ru 780c585423fe06ce4766abe394c8c4f9
+--   DASH_SIDEBAR_SIG_SMART_SELLERS en a303b465e4d5da8af253ae2cec52a2af
+--   DASH_SIDEBAR_SIG_SMART_SELLERS ko bd60d657fdcbee5ed97ad3c2073d299e
+--   DASH_SIDEBAR_SIG_SMART_SELLERS zh 43876b4fd5103b0a73676f14cde425f0
+--   DASH_SIDEBAR_SIG_SMART_SELLERS ru 3deaf09d9a8d1a3f0a490343a3c38ce5
+--   DASH_SIDEBAR_SIG_FELL_BUYERS en 1ce537f3659fc488ff50f5fdcb4b35a1
+--   DASH_SIDEBAR_SIG_FELL_BUYERS ko ec75f3e435debb2b4d7ff6e529757daa
+--   DASH_SIDEBAR_SIG_FELL_BUYERS zh a52c27274ad46ea3f7f538b9b5cc7340
+--   DASH_SIDEBAR_SIG_FELL_BUYERS ru f6b2e31bfded52234ab99a71b813cb0f
+--   DASH_SIDEBAR_SIG_ROSE_SELLERS en 1a45e9ebb68cf5f3552578f0a279743a
+--   DASH_SIDEBAR_SIG_ROSE_SELLERS ko eab67e1c80711d50a06c0f841f673514
+--   DASH_SIDEBAR_SIG_ROSE_SELLERS zh d0dde850226c182d99205aea459c1690
+--   DASH_SIDEBAR_SIG_ROSE_SELLERS ru 6b1250d76e97ba7e1538e7daba125134
+--   DASH_SIDEBAR_SIG_LONGS_PAY en 50f5d6ae996a7ae08b0e3e76117ca525
+--   DASH_SIDEBAR_SIG_LONGS_PAY ko 18dedd709a60a215c03a18dce13499bf
+--   DASH_SIDEBAR_SIG_LONGS_PAY zh c16b039858877ba135436ec7369429b1
+--   DASH_SIDEBAR_SIG_LONGS_PAY ru 1a49a88659246bbfb02b3f2457f55d10
+--   DASH_SIDEBAR_SIG_SHORTS_PAY en bf14bac8a08e11637ca51a9bbdb5e6f3
+--   DASH_SIDEBAR_SIG_SHORTS_PAY ko 1b92e60ef5e12a19f1b52c4fd37c868f
+--   DASH_SIDEBAR_SIG_SHORTS_PAY zh 500b37945698642a04f57666e239a514
+--   DASH_SIDEBAR_SIG_SHORTS_PAY ru 4a895d577148d6228325c81d275d1234
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT en 1ce537f3659fc488ff50f5fdcb4b35a1
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT ko ec75f3e435debb2b4d7ff6e529757daa
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT zh a52c27274ad46ea3f7f538b9b5cc7340
+--   MARKETS_SIGNAL_SMART_BUYERS_SHORT ru f6b2e31bfded52234ab99a71b813cb0f
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT en 1a45e9ebb68cf5f3552578f0a279743a
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT ko eab67e1c80711d50a06c0f841f673514
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT zh d0dde850226c182d99205aea459c1690
+--   MARKETS_SIGNAL_SMART_SELLERS_SHORT ru 6b1250d76e97ba7e1538e7daba125134
+--   CORR_SAY_CLOSELY en e05e16f8bef38148b034f97d532902c1
+--   CORR_SAY_CLOSELY ko eafa68153ff4eb054d831ba409ae2dcd
+--   CORR_SAY_CLOSELY zh 35491a2bd338006c5acb49d9b3b8aef6
+--   CORR_SAY_CLOSELY ru 2b7b8ace2ae99f870a823c641c024e99
+--   CORR_SAY_MOSTLY en e8483aeba295072985a0b947d6e19242
+--   CORR_SAY_MOSTLY ko 30af9ea7bf90dc5226c0eff10b213cde
+--   CORR_SAY_MOSTLY zh bcba1dd0054af5dcd1e32a3b6bef5723
+--   CORR_SAY_MOSTLY ru dd0c76054dc110f02cba55aaf2a6f09b
+--   CORR_SAY_PARTLY en ba2a3ff631ceb88f3b59c3a32a9059ab
+--   CORR_SAY_PARTLY ko e9d23318c2e7aff6df8eb372da5a82a9
+--   CORR_SAY_PARTLY zh b992ed09025768ef5a1bb5cf60b2a440
+--   CORR_SAY_PARTLY ru d181e63acd1722aec7deb194eb1a2ede
+--   CORR_SAY_LITTLE en e800786c04e029ed3c966e3242b9ec52
+--   CORR_SAY_LITTLE ko f4620af58d3e9fd14d27189d0328ea3a
+--   CORR_SAY_LITTLE zh 6f172f1032395b34ed711a3b838522eb
+--   CORR_SAY_LITTLE ru 3d24793da0a9da3552cdde4e136fad74
+--   ALERTS_MACRO_NEWS_DESC en 6bc64ccaecc7ded828f4dea385e2b00c
+--   ALERTS_MACRO_NEWS_DESC ko 043ed557d356feb5dfc1af420bf14d91
+--   ALERTS_MACRO_NEWS_DESC zh 49a63c73e7b2b2b9cc90fbe0cb33ed87
+--   ALERTS_MACRO_NEWS_DESC ru 94c9180484c86aab439148d4025811e0
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -252,16 +332,72 @@ insert into lhq_labels (key, locale, value) values
   ('ALERTS_OI_SPIKE_DESC2','ru','Открытый интерес резко растёт или падает в течение часа: позиции быстро открываются или закрываются. Не чаще раза в 2 часа.'),
   ('ALERTS_FEAR_GREED_DESC2','en','Fear & Greed reaches your levels from Settings (15 and 85 unless you change them). At most once every 23 hours.'),
   ('ALERTS_FEAR_GREED_DESC2','ko','공포·탐욕 지수가 설정의 내 기준에 도달 (변경하지 않으면 15와 85). 최대 23시간에 한 번.'),
-  ('ALERTS_FEAR_GREED_DESC2','zh','恐惧与贪婪指数达到你在设置中的水平（未更改时为 15 和 85）。最多每 23 小时一次。'),
+  ('ALERTS_FEAR_GREED_DESC2','zh','恐惧与贪婪指数达到您在设置中的水平（未更改时为 15 和 85）。最多每 23 小时一次。'),
   ('ALERTS_FEAR_GREED_DESC2','ru','Индекс страха и жадности достигает ваших уровней из настроек (15 и 85, если вы их не меняли). Не чаще раза в 23 часа.'),
   ('ALERTS_HINT_BODY','en','Choose your coins and switch on the alerts you want, by Telegram or push. Price alerts are set per coin.'),
   ('ALERTS_HINT_BODY','ko','코인을 고르고 원하는 알림을 켜세요. Telegram 또는 푸시로 받습니다. 가격 알림은 코인별로 설정합니다.'),
-  ('ALERTS_HINT_BODY','zh','选择你的币种并开启想要的提醒，通过 Telegram 或推送接收。价格提醒按币种设置。'),
+  ('ALERTS_HINT_BODY','zh','选择您的币种并开启想要的提醒，通过 Telegram 或推送接收。价格提醒按币种设置。'),
   ('ALERTS_HINT_BODY','ru','Выберите монеты и включите нужные алерты, через Telegram или push. Ценовые алерты задаются для каждой монеты.'),
   ('CORR_SAY_AVG','en','Average {avg}, where 1 means always in step.'),
   ('CORR_SAY_AVG','ko','평균 {avg}, 1은 항상 같은 흐름으로 움직였다는 뜻입니다.'),
   ('CORR_SAY_AVG','zh','平均 {avg}，1 表示始终同步。'),
-  ('CORR_SAY_AVG','ru','В среднем {avg}; 1 означает, что всегда синхронно.')
+  ('CORR_SAY_AVG','ru','В среднем {avg}; 1 означает, что всегда синхронно.'),
+  ('DASH_EDGE_CB_TIP2','en','Coinbase''s BTC price minus Binance''s, in %, both in US dollars. It does not by itself say who is buying. Always BTC.'),
+  ('DASH_EDGE_CB_TIP2','ko','Coinbase BTC 가격에서 Binance 가격을 뺀 값(%), 둘 다 미국 달러 기준. 그 자체로 누가 사는지를 말해주지는 않습니다. 항상 BTC입니다.'),
+  ('DASH_EDGE_CB_TIP2','zh','Coinbase 的 BTC 价格减去 Binance 的价格，以 % 表示，两者均以美元计。它本身并不能说明是谁在买入。始终为 BTC。'),
+  ('DASH_EDGE_CB_TIP2','ru','Цена BTC на Coinbase минус цена на Binance, в %, обе в долларах США. Сама по себе не показывает, кто покупает. Всегда BTC.'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','en','Price fell last hour while buyers were stronger'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','ko','지난 1시간 가격은 하락했지만 매수세가 더 강했습니다'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','zh','过去一小时价格下跌，但买方更强'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','ru','За последний час цена упала, но покупатели были сильнее'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','en','Price rose last hour while sellers were stronger'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','ko','지난 1시간 가격은 상승했지만 매도세가 더 강했습니다'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','zh','过去一小时价格上涨，但卖方更强'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','ru','За последний час цена выросла, но продавцы были сильнее'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','en','Fell, buyers stronger'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','ko','하락, 매수 우위'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','zh','下跌，买方更强'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','ru','Упала, покупают'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','en','Rose, sellers stronger'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ko','상승, 매도 우위'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','zh','上涨，卖方更强'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ru','Выросла, продают'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','en','Longs pay {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','ko','롱 지불 {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','zh','多头支付 {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','ru','Лонги платят {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','en','Shorts pay {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ko','숏 지불 {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','zh','空头支付 {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ru','Шорты платят {pct}'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','en','Fell, buyers stronger'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ko','하락, 매수 우위'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','zh','下跌，买方更强'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ru','Упала, покупают'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','en','Rose, sellers stronger'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ko','상승, 매도 우위'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','zh','上涨，卖方更强'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ru','Выросла, продают'),
+  ('CORR_SAY_CLOSELY','en','Coins moved closely with {coin}'),
+  ('CORR_SAY_CLOSELY','ko','코인들이 {coin}와(과) 밀접하게 움직였습니다'),
+  ('CORR_SAY_CLOSELY','zh','币种与 {coin} 走势紧密一致'),
+  ('CORR_SAY_CLOSELY','ru','Монеты двигались тесно вместе с {coin}'),
+  ('CORR_SAY_MOSTLY','en','Coins mostly moved with {coin}'),
+  ('CORR_SAY_MOSTLY','ko','코인들이 대체로 {coin}와(과) 함께 움직였습니다'),
+  ('CORR_SAY_MOSTLY','zh','币种大体与 {coin} 同向变动'),
+  ('CORR_SAY_MOSTLY','ru','Монеты в основном двигались вместе с {coin}'),
+  ('CORR_SAY_PARTLY','en','Coins moved partly with {coin}'),
+  ('CORR_SAY_PARTLY','ko','코인들이 부분적으로 {coin}와(과) 함께 움직였습니다'),
+  ('CORR_SAY_PARTLY','zh','币种部分与 {coin} 同向变动'),
+  ('CORR_SAY_PARTLY','ru','Монеты частично двигались вместе с {coin}'),
+  ('CORR_SAY_LITTLE','en','Coins moved little with {coin}'),
+  ('CORR_SAY_LITTLE','ko','코인들이 {coin}와(과) 거의 함께 움직이지 않았습니다'),
+  ('CORR_SAY_LITTLE','zh','币种很少与 {coin} 同向变动'),
+  ('CORR_SAY_LITTLE','ru','Монеты почти не двигались вместе с {coin}'),
+  ('ALERTS_MACRO_NEWS_DESC','en','Central bank, economic data, trade, energy, regulation and world headlines, and a reminder about an hour before each release or Fed speech.'),
+  ('ALERTS_MACRO_NEWS_DESC','ko','중앙은행, 경제 지표, 무역, 에너지, 규제, 세계 헤드라인과 각 발표 또는 연준 연설 약 1시간 전 알림.'),
+  ('ALERTS_MACRO_NEWS_DESC','zh','央行、经济数据、贸易、能源、监管和国际头条，以及每次数据发布或美联储讲话前约一小时的提醒。'),
+  ('ALERTS_MACRO_NEWS_DESC','ru','Заголовки о центробанках, экономических данных, торговле, энергетике, регулировании и мировых событиях, а также напоминание примерно за час до каждого релиза или выступления ФРС.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -344,14 +480,70 @@ insert into lhq_dev_labels (key, locale, value) values
   ('ALERTS_OI_SPIKE_DESC2','ru','Открытый интерес резко растёт или падает в течение часа: позиции быстро открываются или закрываются. Не чаще раза в 2 часа.'),
   ('ALERTS_FEAR_GREED_DESC2','en','Fear & Greed reaches your levels from Settings (15 and 85 unless you change them). At most once every 23 hours.'),
   ('ALERTS_FEAR_GREED_DESC2','ko','공포·탐욕 지수가 설정의 내 기준에 도달 (변경하지 않으면 15와 85). 최대 23시간에 한 번.'),
-  ('ALERTS_FEAR_GREED_DESC2','zh','恐惧与贪婪指数达到你在设置中的水平（未更改时为 15 和 85）。最多每 23 小时一次。'),
+  ('ALERTS_FEAR_GREED_DESC2','zh','恐惧与贪婪指数达到您在设置中的水平（未更改时为 15 和 85）。最多每 23 小时一次。'),
   ('ALERTS_FEAR_GREED_DESC2','ru','Индекс страха и жадности достигает ваших уровней из настроек (15 и 85, если вы их не меняли). Не чаще раза в 23 часа.'),
   ('ALERTS_HINT_BODY','en','Choose your coins and switch on the alerts you want, by Telegram or push. Price alerts are set per coin.'),
   ('ALERTS_HINT_BODY','ko','코인을 고르고 원하는 알림을 켜세요. Telegram 또는 푸시로 받습니다. 가격 알림은 코인별로 설정합니다.'),
-  ('ALERTS_HINT_BODY','zh','选择你的币种并开启想要的提醒，通过 Telegram 或推送接收。价格提醒按币种设置。'),
+  ('ALERTS_HINT_BODY','zh','选择您的币种并开启想要的提醒，通过 Telegram 或推送接收。价格提醒按币种设置。'),
   ('ALERTS_HINT_BODY','ru','Выберите монеты и включите нужные алерты, через Telegram или push. Ценовые алерты задаются для каждой монеты.'),
   ('CORR_SAY_AVG','en','Average {avg}, where 1 means always in step.'),
   ('CORR_SAY_AVG','ko','평균 {avg}, 1은 항상 같은 흐름으로 움직였다는 뜻입니다.'),
   ('CORR_SAY_AVG','zh','平均 {avg}，1 表示始终同步。'),
-  ('CORR_SAY_AVG','ru','В среднем {avg}; 1 означает, что всегда синхронно.')
+  ('CORR_SAY_AVG','ru','В среднем {avg}; 1 означает, что всегда синхронно.'),
+  ('DASH_EDGE_CB_TIP2','en','Coinbase''s BTC price minus Binance''s, in %, both in US dollars. It does not by itself say who is buying. Always BTC.'),
+  ('DASH_EDGE_CB_TIP2','ko','Coinbase BTC 가격에서 Binance 가격을 뺀 값(%), 둘 다 미국 달러 기준. 그 자체로 누가 사는지를 말해주지는 않습니다. 항상 BTC입니다.'),
+  ('DASH_EDGE_CB_TIP2','zh','Coinbase 的 BTC 价格减去 Binance 的价格，以 % 表示，两者均以美元计。它本身并不能说明是谁在买入。始终为 BTC。'),
+  ('DASH_EDGE_CB_TIP2','ru','Цена BTC на Coinbase минус цена на Binance, в %, обе в долларах США. Сама по себе не показывает, кто покупает. Всегда BTC.'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','en','Price fell last hour while buyers were stronger'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','ko','지난 1시간 가격은 하락했지만 매수세가 더 강했습니다'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','zh','过去一小时价格下跌，但买方更强'),
+  ('DASH_SIDEBAR_SIG_SMART_BUYERS','ru','За последний час цена упала, но покупатели были сильнее'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','en','Price rose last hour while sellers were stronger'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','ko','지난 1시간 가격은 상승했지만 매도세가 더 강했습니다'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','zh','过去一小时价格上涨，但卖方更强'),
+  ('DASH_SIDEBAR_SIG_SMART_SELLERS','ru','За последний час цена выросла, но продавцы были сильнее'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','en','Fell, buyers stronger'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','ko','하락, 매수 우위'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','zh','下跌，买方更强'),
+  ('DASH_SIDEBAR_SIG_FELL_BUYERS','ru','Упала, покупают'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','en','Rose, sellers stronger'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ko','상승, 매도 우위'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','zh','上涨，卖方更强'),
+  ('DASH_SIDEBAR_SIG_ROSE_SELLERS','ru','Выросла, продают'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','en','Longs pay {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','ko','롱 지불 {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','zh','多头支付 {pct}'),
+  ('DASH_SIDEBAR_SIG_LONGS_PAY','ru','Лонги платят {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','en','Shorts pay {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ko','숏 지불 {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','zh','空头支付 {pct}'),
+  ('DASH_SIDEBAR_SIG_SHORTS_PAY','ru','Шорты платят {pct}'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','en','Fell, buyers stronger'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ko','하락, 매수 우위'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','zh','下跌，买方更强'),
+  ('MARKETS_SIGNAL_SMART_BUYERS_SHORT','ru','Упала, покупают'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','en','Rose, sellers stronger'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ko','상승, 매도 우위'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','zh','上涨，卖方更强'),
+  ('MARKETS_SIGNAL_SMART_SELLERS_SHORT','ru','Выросла, продают'),
+  ('CORR_SAY_CLOSELY','en','Coins moved closely with {coin}'),
+  ('CORR_SAY_CLOSELY','ko','코인들이 {coin}와(과) 밀접하게 움직였습니다'),
+  ('CORR_SAY_CLOSELY','zh','币种与 {coin} 走势紧密一致'),
+  ('CORR_SAY_CLOSELY','ru','Монеты двигались тесно вместе с {coin}'),
+  ('CORR_SAY_MOSTLY','en','Coins mostly moved with {coin}'),
+  ('CORR_SAY_MOSTLY','ko','코인들이 대체로 {coin}와(과) 함께 움직였습니다'),
+  ('CORR_SAY_MOSTLY','zh','币种大体与 {coin} 同向变动'),
+  ('CORR_SAY_MOSTLY','ru','Монеты в основном двигались вместе с {coin}'),
+  ('CORR_SAY_PARTLY','en','Coins moved partly with {coin}'),
+  ('CORR_SAY_PARTLY','ko','코인들이 부분적으로 {coin}와(과) 함께 움직였습니다'),
+  ('CORR_SAY_PARTLY','zh','币种部分与 {coin} 同向变动'),
+  ('CORR_SAY_PARTLY','ru','Монеты частично двигались вместе с {coin}'),
+  ('CORR_SAY_LITTLE','en','Coins moved little with {coin}'),
+  ('CORR_SAY_LITTLE','ko','코인들이 {coin}와(과) 거의 함께 움직이지 않았습니다'),
+  ('CORR_SAY_LITTLE','zh','币种很少与 {coin} 同向变动'),
+  ('CORR_SAY_LITTLE','ru','Монеты почти не двигались вместе с {coin}'),
+  ('ALERTS_MACRO_NEWS_DESC','en','Central bank, economic data, trade, energy, regulation and world headlines, and a reminder about an hour before each release or Fed speech.'),
+  ('ALERTS_MACRO_NEWS_DESC','ko','중앙은행, 경제 지표, 무역, 에너지, 규제, 세계 헤드라인과 각 발표 또는 연준 연설 약 1시간 전 알림.'),
+  ('ALERTS_MACRO_NEWS_DESC','zh','央行、经济数据、贸易、能源、监管和国际头条，以及每次数据发布或美联储讲话前约一小时的提醒。'),
+  ('ALERTS_MACRO_NEWS_DESC','ru','Заголовки о центробанках, экономических данных, торговле, энергетике, регулировании и мировых событиях, а также напоминание примерно за час до каждого релиза или выступления ФРС.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

@@ -1358,7 +1358,9 @@ export default function MarketProvider(
     );
   }, [updateCoin]);
 
-  /* ── Coinbase Premium Index (Coinbase BTC − Bybit BTC) ── */
+  /* ── Coinbase Premium Index (Coinbase BTC − Binance spot BTC, both in US dollars) ──
+     THE OTHER PRICE IS BINANCE SPOT (PM, item L 1): `s.coins.btc.price` is written by the Binance spot socket and ticker/24hr poll; Bybit writes a price
+     only for coins Binance does not list (fetchBybit). The names `bybitPrice` / `bybitUsd` below are old and say the wrong exchange. */
   const fetchCoinbasePremium = useCallback(async () => {
     try {
       const markCb = (status: 'ok' | 'failed') => setStore(s => ({ ...s, cbPremiumStatus: s.cbPremiumStatus === 'ok' ? 'ok' : status }));
