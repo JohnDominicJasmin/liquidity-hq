@@ -186,7 +186,8 @@ async function fundingHistoryFor(coin: string): Promise<FundingPoint[] | null> {
 }
 
 /** The inputs the page hands the squeeze strategy (lib/useStrategySignal.ts), judged the same way: funding against the coin's own 90 days, open interest against its own recent changes. Either missing is left absent. */
-async function liveFor(coin: string, tf: EMASignalTF): Promise<Pick<StrategyInputs, 'fundingClass' | 'fundingPct' | 'oiChange6Pct' | 'oiExtreme'>> {
+/** The live funding and open interest a live-data strategy reads (funding_oi_squeeze), for the page's server read and the signal log alike. */
+export async function liveFor(coin: string, tf: EMASignalTF): Promise<Pick<StrategyInputs, 'fundingClass' | 'fundingPct' | 'oiChange6Pct' | 'oiExtreme'>> {
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return {};
   const [rate, history, oi] = await Promise.all([

@@ -93,7 +93,7 @@ test('S7. the emergency bootstrap owner needs the second factor as well', async 
 
 test('S8. every ops route goes through the gate; the one cron route checks the cron secret', () => {
   const files: string[] = [];
-  const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (e.name === 'route.ts') files.push(p); } };
+  const walk = (dir: string) => { for (const e of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const p = `${dir}/${e.name}`; if (e.isDirectory()) walk(p); else if (e.name === 'route.ts') files.push(p); } };
   walk('app/api/ops');
   assert.ok(files.length >= 14, `CONTROL: only ${files.length} ops routes found`);
   for (const f of files) {

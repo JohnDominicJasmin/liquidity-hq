@@ -80,7 +80,7 @@ test('M6. the one retired key stays retired: NEWS_SOURCES_DOWN is in no key list
     assert.ok(!(k in defaults), `${k} has a shipped default again`);
     const rest = JSON.parse(readFileSync(new URL('lib/labelDefaults.rest.json', root), 'utf8')) as Record<string, string>; assert.ok(!(k in rest), `${k} is in labelDefaults.rest.json again`);
     for (const f of held.filter((g) => g >= '20261227')) assert.ok(!readFileSync(new URL(f, dir), 'utf8').includes(`'${k}'`), `${f} carries ${k} again`);
-    const walk = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (/^(node_modules|\.next|\.git)$/.test(e.name) ? [] : walk(new URL(`${e.name}/`, d))) : /\.(tsx?|mts)$/.test(e.name) ? [new URL(e.name, d).href] : []));
+    const walk = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith('.')).flatMap((e) => (e.isDirectory() ? (/^(node_modules|\.next|\.git)$/.test(e.name) ? [] : walk(new URL(`${e.name}/`, d))) : /\.(tsx?|mts)$/.test(e.name) ? [new URL(e.name, d).href] : []));
     for (const sub of ['app/', 'components/']) for (const href of walk(new URL(sub, root))) assert.ok(!readFileSync(new URL(href), 'utf8').includes(k), `${href.replace(root.href, '')} reads ${k} again`);
   }
 });
@@ -88,7 +88,7 @@ test('M6. the one retired key stays retired: NEWS_SOURCES_DOWN is in no key list
 test('M7. the eleven Channel-breakout keys stay retired: in no key list, no defaults file, no page, component or lib file (#3700)', () => {
   assert.equal(RETIRED_BY_3700.size, 11);
   const rest = JSON.parse(readFileSync(new URL('lib/labelDefaults.rest.json', root), 'utf8')) as Record<string, string>; const crit = JSON.parse(readFileSync(new URL('lib/labelDefaults.critical.json', root), 'utf8')) as Record<string, string>;
-  const walk = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (/^(node_modules|\.next|\.git)$/.test(e.name) ? [] : walk(new URL(`${e.name}/`, d))) : /\.(tsx?|mts)$/.test(e.name) ? [new URL(e.name, d).href] : []));
+  const walk = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith('.')).flatMap((e) => (e.isDirectory() ? (/^(node_modules|\.next|\.git)$/.test(e.name) ? [] : walk(new URL(`${e.name}/`, d))) : /\.(tsx?|mts)$/.test(e.name) ? [new URL(e.name, d).href] : []));
   const files = ['app/', 'components/', 'lib/'].flatMap((sub) => walk(new URL(sub, root))).filter((h) => !h.endsWith('/lib/labelKeys.ts')).map((h) => [h, readFileSync(new URL(h), 'utf8')] as const);
   assert.ok(files.length > 100, `CONTROL: only ${files.length} source files were read`);
   for (const k of RETIRED_BY_3700) {

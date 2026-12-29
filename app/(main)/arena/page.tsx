@@ -14,6 +14,8 @@ import { isSafeHttpUrl } from '@/lib/safeUrl';
 import { REASONING_SPLIT, emphasisInner } from '@/lib/reasoningMarkup';
 import { plainSummary } from '@/lib/plainSummary';
 import { readDrawingFrom } from '@/lib/readOnChart';
+import { coinNewsText } from '@/lib/coinNews';
+import { useCryptoWeek } from '@/lib/useCryptoWeek';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { noCascadeLine } from '@/lib/liqWatch';
 import { staleAtFromHeaders } from '@/lib/staleAnswer';
@@ -44,7 +46,7 @@ import { oiTrend1h } from '@/lib/oiTrend1h';
 import MarketStructure, { MSData } from '@/components/MarketStructure';
 import AbsorptionDetector, { AbsorptionData } from '@/components/AbsorptionDetector';
 import EMASignal, { emaVerdictWords } from '@/components/EMASignal';
-import ArenaVerdictRow from '@/components/ArenaVerdictRow';
+import ArenaVerdictRow, { VERDICT_TIME_OPTS, longestVerdictTime } from '@/components/ArenaVerdictRow';
 import ArenaHeadFit from '@/components/ArenaHeadFit';
 import ArenaSoundPrompt from '@/components/ArenaSoundPrompt';
 import ArenaSoundLockChip from '@/components/ArenaSoundLockChip';
@@ -335,6 +337,8 @@ function ArenaContent() {
   const nowMs = useNow(30_000);
   const { store } = useMarket();
   const { latestNews, econEvents, whaleAlerts, eventsLoaded, alertsLoaded, econStale } = useNews();
+  /* the crypto stories of the last 7 days, for the read's "about this coin" headlines only (row 242); the News feed itself is unchanged */
+  const cryptoWeek = useCryptoWeek();
   const { user, loading: authLoading, entitlementStatus, entitlementsLoading, retryEntitlements, isPro } = useAuth();
   const { settings, settingsLoadStatus, update, refresh: refreshSettings } = useSettings();
   const searchParams = useSearchParams();
@@ -1885,9 +1889,10 @@ function ArenaContent() {
       btcDominance: btcDomTrend,
       session, clusters: '-',
       // #1631 A: each headline with its UTC time, age and source, newest first - a catalyst taken from it can be dated and attributed.
+      /* THE PICKED COIN'S HEADLINES FIRST, THEN THE MARKET'S NEWEST, 15 IN ALL (row 242; lib/coinNews.ts says what counts as "about" a coin). No headline
+         about the coin is said plainly, so the read cannot make one up. */
       news: latestNews.length > 0
-        ? [...latestNews].sort((a, b) => b.ts - a.ts).slice(0, 15)
-            .map(n => `- [${utcStamp(n.ts * 1000)}, ${ageText(now - n.ts * 1000)} | ${n.source || 'news feed'}] ${n.headline}`).join('\n')
+        ? coinNewsText(selectedCoin, latestNews, now, 15, cryptoWeek)
         : alertsLoaded ? 'No recent alerts' : 'News feed unavailable (not loaded) - do not assume there is no news',
       oilPrice, bonds10y, real10y, upcomingEvents: upcoming,
       etfFlows: etfDaysText(store.etfFlowDays), ethEtfFlows: etfDaysText(store.ethEtfFlowDays),
@@ -2414,7 +2419,7 @@ function ArenaContent() {
        #814 exists to fix, reproduced silently and indistinguishable from a
        browser that has genuinely watched no liquidations. It changes at most
        once per LIQ_CLUSTER_REFRESH_MS, so the identity churn is bounded. */
-  }, [selectedCoin, readTf, store, latestNews, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale, emaSignal, settingsSig]);
+  }, [selectedCoin, readTf, store, latestNews, cryptoWeek, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale, emaSignal, settingsSig]);
 
   /* #996: the one place QUICK/DEEP/ASK AI run from, so the toolbar buttons
      below and StrategyPanel's own copies of the same three buttons cannot
@@ -3096,6 +3101,7 @@ function ArenaContent() {
         coin={selectedCoin}
         label={t('ARENA_VERDICT_ROW_LABEL')}
         onOpenTab={setDtab}
+        fit={findStrategy(arenaStrategy) ? { key: `${selectedCoin}|${readTf}|${arenaStrategy}|${locale}`, time: longestVerdictTime(dateLocale(locale)) } : undefined}
         onOpenCell={id => { if (id === 'confluence' && confluenceLocked) setProCardOpen(true); setPtab(id === 'ai' ? 'ai-read' : id === 'confluence' ? 'signals' : id === 'ema' ? 'ribbon' : id === 'timeframes' ? 'times' : 'strategy'); }}
         inputs={{
           t,
@@ -3120,10 +3126,10 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), VERDICT_TIME_OPTS) },
         }}
       />
-      <ArenaHeadFit />
+      <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />
       </div>
 
       {/* ── TRADFI NOTE: what this instrument is, and the one fact that is easy to get wrong ──
