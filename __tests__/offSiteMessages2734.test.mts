@@ -199,7 +199,7 @@ function macroMsg(event: { name: string; isoDate: string; estimate?: unknown; pr
   const msgIn = build<(tz: string | null, locale: string) => string>(MACRO, 'msgIn', [], { emoji: '🔴', minsStr: 60, event, eventTimeIn: () => '14:30 UTC', tgText, labelsByLocale, telegramText: build<(v: unknown) => string>(MACRO, 'telegramText', [], {}) /* #2838: the builder escapes the calendar's text */ });
   const m = msgIn(null, locale); clean(m, 'macro reminder'); return m;
 }
-const ev = { name: 'US CPI', isoDate: '2026-11-20T14:30:00Z' };
+const ev = { name: 'US CPI', isoDate: '2026-11-20T14:30:00Z', impact: 'high' };
 const MHEAD = '🔴 <b>Macro event in ~60 min</b>\n\n<b>US CPI</b>\n🕐 14:30 UTC\n', MTAIL = '\n<i>High-impact release</i>';
 test('A1. estimate and previous both present: one line, joined by a separator', () => assert.equal(macroMsg({ ...ev, estimate: '3.1%', previous: '3.0%' }), `${MHEAD}Estimate: <b>3.1%</b>  |  Prev: 3.0%\n${MTAIL}`));
 test('A2. previous without an estimate: the line starts with "Prev:" (no leading separator); estimate alone has no trailing one', () => {
