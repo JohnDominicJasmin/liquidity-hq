@@ -57,7 +57,10 @@ interface TradingRule {
   operator: RuleOperator;
   value:    string;   // comma-separated for multi-value (coin, session)
   enabled:  boolean;
+  /** A second condition the trade must also meet (the quick-add "Only long BTC/ETH" is a coin AND a direction). */
+  also?:    RuleCondition;
 }
+type RuleCondition = Pick<TradingRule, 'field' | 'operator' | 'value'>;
 
 /**
  * An accessible name that degrades to readable English rather than to a raw key.
@@ -107,11 +110,23 @@ function ruleSessionName(live: string): string {
   return RULE_SESSION_OF_LIVE[live] ?? live;
 }
 
+type RuleFields = { coin: string; direction: string; setup_type: string; leverage: number; session: string };
+/* "ONLY LONG BTC/ETH" CHECKS THE DIRECTION TOO (#1185, 2026-12-29): the quick-add rule was stored as "coin is btc, eth" alone, so a SHORT on BTC passed a rule
+   named "only long". It now carries its second condition (direction is LONG). A rule saved before this has no `also`; it is the quick-add rule when its name,
+   field and value are the quick-add's own, and then it gets the quick-add's second condition. A custom rule keeps exactly what it says. */
+function ruleAlso(rule: TradingRule): RuleCondition | undefined {
+  if (rule.also) return rule.also;
+  const preset = RULE_PRESETS.find(p => p.name === rule.name && p.field === rule.field && p.value === rule.value);
+  return preset?.also;
+}
 /* Check a single rule against live form fields. Returns true = VIOLATION */
-function ruleViolated(rule: TradingRule, fields: {
-  coin: string; direction: string; setup_type: string; leverage: number; session: string;
-}): boolean {
+function ruleViolated(rule: TradingRule, fields: RuleFields): boolean {
   if (!rule.enabled) return false;
+  if (conditionViolated(rule, fields)) return true;
+  const also = ruleAlso(rule);
+  return also ? conditionViolated(also, fields) : false;
+}
+function conditionViolated(rule: RuleCondition, fields: RuleFields): boolean {
   // An unknown is not a violation: an older trade with no stored session cannot break a session rule.
   if (rule.field === 'session' && !fields.session) return false;
   const raw = rule.field === 'session' ? ruleSessionName(fields.session) : fields[rule.field];
@@ -125,8 +140,12 @@ function ruleViolated(rule: TradingRule, fields: {
   }
 }
 
-/* Human-readable rule summary */
+/* Human-readable rule summary: the rule's conditions, each in the words the form uses, one after the other */
 function ruleLabel(r: TradingRule, t: (key: LabelKey, vars?: Record<string, string | number>) => string): string {
+  const also = ruleAlso(r);
+  return also ? `${conditionLabel(r, t)}; ${conditionLabel(also, t)}` : conditionLabel(r, t);
+}
+function conditionLabel(r: RuleCondition, t: (key: LabelKey, vars?: Record<string, string | number>) => string): string {
   const field = t(RULE_FIELD_LABEL_KEYS[r.field]);
   const op    = t(RULE_OP_LABEL_KEYS[r.operator]);
   const val   = (r.operator === 'lte' || r.operator === 'gte')
@@ -151,7 +170,7 @@ function ruleNameText(r: TradingRule, t: (key: LabelKey) => string): string {
    exists-check and persisted rule storage; `labelKey` is the translated
    display text shown on the button. */
 const RULE_PRESETS: (Omit<TradingRule, 'id'> & { labelKey: LabelKey })[] = [
-  { name: 'Only long BTC/ETH',      field: 'coin',       operator: 'is',     value: 'btc,eth',      enabled: true, labelKey: 'TRADE_JOURNAL_RULES_PRESET_LONG_BTC_ETH' },
+  { name: 'Only long BTC/ETH',      field: 'coin',       operator: 'is',     value: 'btc,eth',      enabled: true, labelKey: 'TRADE_JOURNAL_RULES_PRESET_LONG_BTC_ETH', also: { field: 'direction', operator: 'is', value: 'LONG' } },
   { name: 'Max 20x leverage',       field: 'leverage',   operator: 'lte',    value: '20',           enabled: true, labelKey: 'TRADE_JOURNAL_RULES_PRESET_MAX_20X_LEVERAGE' },
   { name: 'Only LONG trades',       field: 'direction',  operator: 'is',     value: 'LONG',         enabled: true, labelKey: 'TRADE_JOURNAL_RULES_PRESET_ONLY_LONG' },
   { name: 'Squeeze setups only',    field: 'setup_type', operator: 'is',     value: 'Squeeze',      enabled: true, labelKey: 'TRADE_JOURNAL_RULES_PRESET_SQUEEZE_ONLY' },
@@ -194,14 +213,29 @@ function fmtUSD(v: number | null | undefined, showSign = true) {
   return sign + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** How many of a user's newest trades the journal loads. The stats cover these, and say so when the cap is reached. */
-const JOURNAL_TRADES_LIMIT = 200;
+/** How many of a user's newest trades the journal loads. The stats cover these, and say so when the cap is reached.
+ *  EVERY TRADE, NOT THE NEWEST 200 (#1185, 2026-12-29): the read stopped at 200, so a trader's 201st trade and older could not be seen in History (its pages
+ *  ended at the 200th) and were left out of the stats. The trades are now read in pages of 1000 (the database answers at most 1000 rows a request) until a
+ *  page comes back short, up to this ceiling, which only guards the browser; History's own pages show them 20 at a time as before. */
+const JOURNAL_TRADES_LIMIT = 10_000;
+const JOURNAL_READ_PAGE = 1000;
 
 /** One read of the user's trades, repeated up to twice (after 2 s, then 6 s) while it answers with an error. A single failed read (a token not
  *  ready yet, a network blip) is the common case, and it used to put "Couldn't load your trades" on screen until the button was pressed. The
  *  loading state shows meanwhile; only a read that fails all three times reaches the error and its Try again button. */
 async function readTradesWithRetry(db: NonNullable<ReturnType<typeof getSupabase>>) {
-  const read = () => db.from(T.trades).select('*').order('created_at', { ascending: false }).limit(JOURNAL_TRADES_LIMIT);
+  const read = async () => {
+    const rows: Trade[] = [];
+    for (let from = 0; from < JOURNAL_TRADES_LIMIT; from += JOURNAL_READ_PAGE) {
+      /* newest first, the id breaking a tie, so a page boundary never repeats or skips a trade with the same created_at */
+      const page = await db.from(T.trades).select('*').order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, Math.min(from + JOURNAL_READ_PAGE, JOURNAL_TRADES_LIMIT) - 1);
+      if (page.error) return { data: null, error: page.error };
+      rows.push(...((page.data ?? []) as Trade[]));
+      if ((page.data ?? []).length < JOURNAL_READ_PAGE) break;
+    }
+    return { data: rows, error: null };
+  };
   let res = await read();
   for (const waitMs of [2_000, 6_000]) {
     if (!res.error) break;
