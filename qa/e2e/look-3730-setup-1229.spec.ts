@@ -27,6 +27,8 @@ async function open(browser: Browser, lang: string, width: number) {
 for (const lang of LANGS) for (const width of [390, 1280]) test(`S+T wizard and tour ${lang} ${width}`, async ({ browser }) => {
   const ctx = await open(browser, lang, width); const page = await ctx.newPage();
   await stub(page, { user_id: 'stub', profile_complete: false, tour_seen: false, checklist_telegram: false, checklist_price_alert: false, checklist_grok: false, checklist_coins: false });
+  /* the account's own saved settings decide the language: the read is patched (nothing is written) */
+  await page.route(/\/rest\/v1\/lhq_(dev_)?user_settings\?/, async (route) => { if (route.request().method() !== 'GET') return route.fallback(); const res = await route.fetch(); const body = await res.json().catch(() => null); if (body == null) return route.fulfill({ response: res }); const patch = (r: Record<string, unknown>) => ({ ...r, language: lang }); return route.fulfill({ response: res, json: Array.isArray(body) ? body.map(patch) : patch(body as Record<string, unknown>) }); });
   const labels = (await (await ctx.request.get(`/api/labels?locale=${lang}`)).json().catch(() => ({}))) as Record<string, unknown>; const table = (labels.labels && typeof labels.labels === 'object' ? labels.labels : labels) as Record<string, string>;
   const want = table.SPOTLIGHT_TOUR_STEP5_TITLE ?? ''; say(`${lang}: the tour's last step title in the label table: "${want}"`);
   try {
@@ -35,6 +37,7 @@ for (const lang of LANGS) for (const width of [390, 1280]) test(`S+T wizard and 
     for (let step = 1; step <= 2; step++) {
       await page.waitForTimeout(500);
       const t = ((await page.locator('[class*="obw"]').first().innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 200); say(`${lang} ${width} wizard step ${step}: ${t}`);
+      if (lang !== 'en') expect(t, `the wizard shows ${lang}, not English: ${t.slice(0, 60)}`).not.toMatch(/Step \d of \d|Set up your profile|How do you mainly trade/);
       await test.info().attach(`look3730-wizard-${lang}-${width}-step${step}`, { body: await page.screenshot(), contentType: 'image/png' });
       /* the required answers: the first account range (step 1) and the first style row (step 2) */
       const range = page.locator('button').filter({ hasText: /^\$1k/ }).first(); if (await range.count()) await range.click().catch(() => undefined);
