@@ -18,7 +18,7 @@ const state = (g.__lhqShutdown ??= { armed: false, at: null });
 
 /** Starts listening for SIGTERM, once per process. Safe to call from anywhere on the server; a no-op where there is no process. */
 export function armShutdownSignal(): void {
-  if (state.armed || typeof process === 'undefined' || typeof process.once !== 'function') return;
+  if (typeof process === 'undefined' || typeof process.once !== 'function') return;
   state.armed = true;
   process.once('SIGTERM', () => {
     state.at = Date.now();
