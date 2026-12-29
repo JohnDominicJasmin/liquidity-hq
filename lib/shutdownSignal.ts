@@ -19,19 +19,23 @@
  *    failure path then gives the use back and answers the page (the same path its deadline takes), and Next's own handler, which waits for the open
  *    requests (next start: server.close() before process.exit(143)), exits inside the platform's grace instead of being killed with the reads in flight.
  * A read that arrives after the signal is refused before its use is reserved (lib/aiUsage.ts incrementUsageColumn): the next try reaches the new server.
- * One line at the end, never one per read: how many AI calls were running at the signal, how many finished, how many were stopped, how many uses came back. */
+ * One line at the end, never one per read, printed when the process exits (or at the fallback timer), so the uses given back by the routes' catches are in it.
+ * The counts are of AI calls, by what really happened to each: in flight at the signal or started after it; finished only when its whole answer was read
+ * before any stop; stopped when the stop cut it, before its headers or while its body was still coming. */
 export const READ_GRACE_MS = 15_000;
-type Reads = { running: number; atSignal: number; finished: number; stopped: number; givenBack: number; reported: boolean };
+/** A call older than the 180 s floor of lib/xai.ts cannot still be in flight: it is not counted as running at the signal. */
+const CALL_MAX_MS = 200_000;
+type Reads = { calls: Map<number, number>; seq: number; atSignal: number; startedAfter: number; finished: number; stopped: number; givenBack: number; reported: boolean };
 const g = globalThis as { __lhqShutdown?: { armed: boolean; at: number | null; stop?: AbortController; hooks?: Array<() => void>; reads?: Reads } };
 const state = (g.__lhqShutdown ??= { armed: false, at: null });
 const stopCtl = (state.stop ??= new AbortController());
 const hooks = (state.hooks ??= []);
-const reads = (state.reads ??= { running: 0, atSignal: 0, finished: 0, stopped: 0, givenBack: 0, reported: false });
+const reads = (state.reads ??= { calls: new Map(), seq: 0, atSignal: 0, startedAfter: 0, finished: 0, stopped: 0, givenBack: 0, reported: false });
 
 function reportReads(): void {
   if (reads.reported || state.at === null) return;
   reads.reported = true;
-  console.log(`[shutdown] AI calls: ${reads.atSignal} running at SIGTERM, ${reads.finished} finished, ${reads.stopped} stopped, ${reads.givenBack} uses given back`);
+  console.log(`[shutdown] AI calls: ${reads.atSignal} in flight at SIGTERM, ${reads.startedAfter} started after, ${reads.finished} finished, ${reads.stopped} stopped, ${reads.givenBack} uses given back`);
 }
 
 /** Starts listening for SIGTERM, once per process. Safe to call from anywhere on the server; a no-op where there is no process. */
@@ -39,18 +43,21 @@ export function armShutdownSignal(): void {
   if (state.armed || typeof process === 'undefined' || typeof process.once !== 'function') return;
   state.armed = true;
   process.once('SIGTERM', () => {
-    state.at = Date.now();
+    const now = Date.now();
+    state.at = now;
     console.log('[shutdown] SIGTERM received');
-    reads.atSignal = reads.running;
+    for (const [id, startedAt] of reads.calls) if (now - startedAt > CALL_MAX_MS) reads.calls.delete(id);
+    reads.atSignal = reads.calls.size;
     for (const fn of hooks.splice(0)) { try { fn(); } catch { /* one hook never stops the others */ } }
-    if (reads.running === 0) reportReads();
-    else {
-      /* The reads still running get the grace, then are stopped as if their own deadline had passed (a TimeoutError, the branch every route already has). */
-      const t = setTimeout(() => stopCtl.abort(new DOMException('server shutting down', 'TimeoutError')), READ_GRACE_MS);
-      t.unref?.();
-      const last = setTimeout(reportReads, READ_GRACE_MS + 10_000);   // the line is printed even if a call never settles
-      last.unref?.();
-    }
+    /* THE STOP IS ALWAYS SET (PM's review of P): a read may not be calling the AI at this moment (still collecting market data with its use reserved) or may be
+       reading its answer's body; either would otherwise run on until the platform kills it. After the grace every AI call is stopped with a TimeoutError, the
+       branch every route already has, and a call that starts later fails at once (its joined signal is already aborted). */
+    const t = setTimeout(() => stopCtl.abort(new DOMException('server shutting down', 'TimeoutError')), READ_GRACE_MS);
+    t.unref?.();
+    /* THE LINE AT EXIT (Next's handler calls process.exit after the open requests end), after every catch has given its use back; the timer is the fallback. */
+    process.once('exit', reportReads);
+    const last = setTimeout(reportReads, READ_GRACE_MS + 10_000);
+    last.unref?.();
     if (process.listenerCount('SIGTERM') === 0) process.kill(process.pid, 'SIGTERM');   // nobody else handles it: keep the default exit
   });
 }
@@ -72,18 +79,20 @@ export function onShutdownNow(fn: () => void): void {
   hooks.push(fn);
 }
 
-/** Counts one AI call for the closing line; call the returned function once when it settles. */
-export function aiCallStarted(): (outcome: 'finished' | 'stopped') => void {
-  reads.running++;
+/** Counts one AI call for the closing line. Call the returned function once with how it ended: 'finished' when its whole answer was read, 'stopped' when the
+ *  shutdown stop cut it, 'failed' for any other end (counted in neither). */
+export function aiCallStarted(): (outcome: 'finished' | 'stopped' | 'failed') => void {
+  const id = ++reads.seq;
+  reads.calls.set(id, Date.now());
+  if (state.at !== null) reads.startedAfter++;
   let settled = false;
   return (outcome) => {
     if (settled) return;
     settled = true;
-    reads.running--;
-    if (state.at !== null) {
-      if (outcome === 'finished') reads.finished++; else reads.stopped++;
-      if (reads.running === 0) reportReads();
-    }
+    reads.calls.delete(id);
+    if (state.at === null) return;
+    if (outcome === 'finished') reads.finished++;
+    else if (outcome === 'stopped') reads.stopped++;
   };
 }
 
