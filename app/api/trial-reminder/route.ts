@@ -4,7 +4,7 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { selectAllRows } from '@/lib/selectAllRows';
 import { sendTrialEndingEmail } from '@/lib/email';
-import { emailLocaleForUser } from '@/lib/emailCopy';
+import { emailReaderForUser } from '@/lib/emailCopy';
 import { trialReminderCutoff } from '@/lib/trialReminder';
 import { T } from '@/lib/tables';
 import { reportHealth } from '@/lib/apiHealth';
@@ -78,9 +78,9 @@ export async function GET(req: Request) {
         .maybeSingle();
       if (!claimed) continue; // another run got there first
 
-      const msLeft = new Date(row.trial_ends_at as string).getTime() - now;
-      const daysLeft = Math.max(1, Math.ceil(msLeft / 86_400_000));
-      if (await sendTrialEndingEmail({ to: email, daysLeft, locale: await emailLocaleForUser(row.user_id as string) })) { sent++; continue; }
+      /* The mail names the end (day and time in the reader's zone), so a run on any day of the window, or a late one, says the same true thing (item N). */
+      const reader = await emailReaderForUser(row.user_id as string);
+      if (await sendTrialEndingEmail({ to: email, endsAt: new Date(row.trial_ends_at as string).getTime(), timeZone: reader.timeZone, locale: reader.locale })) { sent++; continue; }
       /* THE CLAIM GOES BACK WHEN THE SEND FAILS (#5). It used to stay, so one Brevo failure meant this user was never reminded. The row is only a candidate while the trial has not ended (the read above filters on it), so a
          permanently failing address is retried each run only until its trial ends, not for ever. */
       await admin.from(T.user_subscriptions).update({ trial_reminder_sent_at: null }).eq('user_id', row.user_id);

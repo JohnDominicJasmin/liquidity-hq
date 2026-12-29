@@ -198,6 +198,7 @@ export const BAN_NOTICE_KEY = 'lhq_ban_notice';
 // if SIGNED_IN refires for the same user within this tab. Not a correctness
 // guarantee (resets on reload) - the DB-side dedup in the route is that.
 let lastWelcomeCheckUserId: string | null = null;
+let lastRestoredWelcomeUserId: string | null = null;   // the restored-session welcome retry, once per page load (item N)
 
 function touchActivity() {
   localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
@@ -483,6 +484,16 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       // the email only ever actually sends once per account. The module-level
       // guard here just avoids a redundant network call if SIGNED_IN refires
       // for the same user within this tab (e.g. multi-tab broadcast).
+      /* THE WELCOME IS TRIED AGAIN ON A RESTORED SESSION IN THE ACCOUNT'S FIRST DAY (PM, item N): a send that failed at the first sign-in released its
+         claim, but a kept session only restores itself (INITIAL_SESSION), so nothing asked again and after the first day the route calls it too late. Once
+         per page load, quietly; the route's claim stops a second mail and its own limit (welcomeIsTooLate) stops a late one. A confirmed address only. */
+      const createdMs = u ? Date.parse((u as { created_at?: string }).created_at ?? '') : NaN;
+      const restoredFirstDay = event === 'INITIAL_SESSION' && !!u && !!(u as { email_confirmed_at?: string | null }).email_confirmed_at
+        && Number.isFinite(createdMs) && Date.now() - createdMs < 86_400_000;
+      if (restoredFirstDay && u && session && u.id !== lastRestoredWelcomeUserId) {
+        lastRestoredWelcomeUserId = u.id;   // its own guard: the SIGNED_IN block below (welcome and the Whop claim) still runs for a real sign-in
+        fetch('/api/auth/welcome-email', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => {});
+      }
       if (event === 'SIGNED_IN' && u && u.id !== lastWelcomeCheckUserId) {
         lastWelcomeCheckUserId = u.id;
         fetch('/api/auth/welcome-email', {
