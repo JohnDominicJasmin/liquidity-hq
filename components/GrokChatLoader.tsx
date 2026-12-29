@@ -15,15 +15,18 @@ export default function GrokChatLoader() {
   const onArena = usePathname() === '/arena';
   const [attempt, setAttempt] = useState(0);
   const [tapped, setTapped] = useState(false);
-  const { Comp, failed } = useLazyPart('chat', () => import('./GrokChat'), attempt);
+  const { Comp, failed, everFailed: hasFailed } = useLazyPart('chat', () => import('./GrokChat'), attempt);
   const held = useRef<unknown>(null);   // the last open request made while the chat was missing
+  /* Once a load has failed, the button stays until the chat is there: while a try runs it is busy (disabled), and the line stays until that try's result
+     is known. The first, quiet load shows nothing, as before. */
+  const trying = hasFailed && !failed && !Comp;
 
   useEffect(() => {
-    if (Comp || !failed) return;
-    const onAsk = (e: Event) => { held.current = (e as CustomEvent).detail ?? {}; setTapped(true); setAttempt(a => a + 1); };
+    if (Comp || !hasFailed) return;
+    const onAsk = (e: Event) => { held.current = (e as CustomEvent).detail ?? {}; setTapped(true); if (!trying) setAttempt(a => a + 1); };
     window.addEventListener('grok-chat', onAsk);
     return () => window.removeEventListener('grok-chat', onAsk);
-  }, [Comp, failed]);
+  }, [Comp, hasFailed, trying]);
 
   /* The chat's own listener is installed when its file runs, after the request was made: the request is sent again once the chat is there. */
   useEffect(() => {
@@ -33,13 +36,16 @@ export default function GrokChatLoader() {
   }, [Comp]);
 
   if (Comp) return <Comp />;
-  if (!failed) return null;   // still loading: nothing, as before
+  if (!hasFailed) return null;   // the first load: nothing, as before
   return (
     <>
       <button
         type="button"
         data-testid="grok-launcher"
         className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}`}
+        disabled={trying}
+        aria-busy={trying || undefined}
+        style={trying ? { opacity: 0.5, cursor: 'default' } : undefined}
         onClick={() => { setTapped(true); setAttempt(a => a + 1); }}
         title={t('GROK_FAB_LABEL')}
         aria-label={t('GROK_FAB_LABEL')}
