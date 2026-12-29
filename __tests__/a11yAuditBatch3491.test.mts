@@ -30,7 +30,7 @@ test('A2. 44 px hit areas as centred pseudo-elements; the FREE badge link is at 
 
 test('A3. the bullish confluence number: class only when bullish and not a penalty; the light colour is 4.5:1 on the chip', () => {
   const src = read('components/ConfluenceScore.tsx');
-  assert.match(src, /className=\{!isPenalty && f\.dir === 'bull' \? 'cs-val-bull' : undefined\} style=\{\{ color: col, fontWeight: 700 \}\}/);
+  assert.match(src, /className=\{!isPenalty && f\.dir === 'bull' \? 'cs-val-bull' : undefined\} style=\{\{ color: col, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 8 \}\}/);
   const rule = css.match(/\[data-theme="light"\] \.cs-val-bull \{ color: color-mix\(in srgb, var\(--green-2\) (\d+)%, #000\) !important; \}/);
   assert.ok(rule, 'the light-theme rule');
   const pct = Number(rule![1]) / 100; const g = hex('#14702c'); const mixed = g.map((v) => v * pct) as [number, number, number];

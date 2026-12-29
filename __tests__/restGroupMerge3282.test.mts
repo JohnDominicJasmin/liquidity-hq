@@ -61,7 +61,7 @@ test('M5. Briefing: limit, 503, 504 and 502 branches, no server text', () => {
 test('M6. Arena: the stale re-run settles, drops a changed coin or timeframe, never runs on the page that wrote the note; the saved read carries tf and mode', () => {
   const s = strip(read('app/(main)/arena/page.tsx'));
   assert.ok(/const STALE_SETTLE_MS = 8000;/.test(s) && /const STALE_RERUN_MIN_AGE_MS = 3000;/.test(s) && /const STALE_RELOAD_WINDOW_MS = 120_000;/.test(s), 'a stale-run constant changed');
-  const at = s.indexOf('if (staleRerunDone.current || !user || planUnsettled) return;'); assert.ok(at > 0, 'CONTROL: the re-run effect is gone'); const e = s.slice(at, at + 2600);
+  const at = s.indexOf('if (staleRerunDone.current || !user || planUnsettled || !tfReady) return;'); assert.ok(at > 0, 'CONTROL: the re-run effect is gone'); const e = s.slice(at, at + 2600);
   const order = ['typeof pending.at === \'number\' && pending.at >= staleMountedAt.current', 'Date.now() - (pending.at ?? 0) > STALE_RELOAD_WINDOW_MS', 'pending.coin !== selectedCoin || pending.tf !== readTf', 'Date.now() - staleMountedAt.current > STALE_SETTLE_MS', 'runGate[kind].locked || runGate[kind].disabled', 'age < STALE_RERUN_MIN_AGE_MS', 'runStrategy(kind, strategySelection)'].map((k) => e.indexOf(k));
   assert.ok(order.every((x) => x > 0) && order.every((x, k) => k === 0 || x > order[k - 1]), `the re-run steps are missing or out of order: ${order}`);
   assert.ok(/JSON\.stringify\(\{ kind: mode, coin: selectedCoin, tf: readTf, at: Date\.now\(\) \}\)/.test(s), 'the note no longer records coin, timeframe and mode');
