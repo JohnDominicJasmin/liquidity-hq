@@ -110,8 +110,8 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
   return (
     <div className="tf-row" style={{
       display: 'grid',
-      gridTemplateColumns: '28px 1fr 34px 84px',
-      gap: 8,
+      gridTemplateColumns: 'subgrid',   // the columns are the table's (.tf-table): every row and the header share one set of widths
+      gridColumn: '1 / -1',
       alignItems: 'center',
       padding: '9px 0',
       borderBottom: last ? 'none' : '1px solid rgba(255,255,255,0.05)',
@@ -142,7 +142,7 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
       <span aria-hidden={locked || undefined} style={{
         fontSize: 'var(--fs-label)', fontWeight: 700, textAlign: 'right',
         color: rsi == null ? 'var(--txt3)' : valColor(bias),
-        fontFamily: 'var(--font-mono), monospace',
+        fontFamily: 'var(--font-mono), monospace', whiteSpace: 'nowrap',
         ...(locked ? { filter: 'blur(5px)', userSelect: 'none' as const } : {}),
       }}>
         {locked ? '' : formatRsi(rsi)}
@@ -290,15 +290,19 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
         </span>
       </div>
 
+      {/* THE NUMBER AND THE BADGE TAKE THEIR OWN WIDTH, THE RSI BAR GIVES WAY (QA, Arena ru 390: "Медвежий" lay over the RSI number, "40.7" read
+          "40."; the header "Значение" was wider than its 34 px column). One grid for the header and every row (subgrid), so the columns still line up;
+          the value and bias columns are as wide as their widest cell in this language, and only the bar shrinks. */}
+      <div className="tf-table" style={{ display: 'grid', gridTemplateColumns: '28px minmax(0, 1fr) max-content max-content', columnGap: 8 }}>
       {/* Column headers */}
       <div className="tf-cols" style={{
-        display: 'grid', gridTemplateColumns: '28px 1fr 34px 84px', gap: 8,
+        display: 'grid', gridTemplateColumns: 'subgrid', gridColumn: '1 / -1',
         marginTop: 12, marginBottom: 0,
       }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('MULTI_TF_ALIGNMENT_COL_TF')}</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('MULTI_TF_ALIGNMENT_COL_RSI')}</span>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{sentenceCase(t('MULTI_TF_ALIGNMENT_COL_VAL'))}</span>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{sentenceCase(t('MULTI_TF_ALIGNMENT_COL_BIAS'))}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>{sentenceCase(t('MULTI_TF_ALIGNMENT_COL_VAL'))}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>{sentenceCase(t('MULTI_TF_ALIGNMENT_COL_BIAS'))}</span>
       </div>
 
       <RsiRow tf="5m"  rsi={rsi5m} bias={bias5m} locked={locked('5m')} />
@@ -308,6 +312,7 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
       <RsiRow tf="1D"  rsi={rsiDaily} bias={biasDaily} />
       <RsiRow tf="1W"  rsi={rsiWeekly} bias={biasWeekly} />
       <RsiRow tf="1M"  rsi={rsiMonthly} bias={biasMonthly} last />
+      </div>
 
       {/* Footer */}
       <div className="tf-foot" style={{
