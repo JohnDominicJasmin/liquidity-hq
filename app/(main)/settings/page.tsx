@@ -1,6 +1,7 @@
 'use client';
 import { signInReturnHref } from '@/lib/signInWall';
 import { useState, useEffect, useRef } from 'react';
+import SettingsTimeZone from '@/components/SettingsTimeZone';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf, FREE_FALLBACK_TF } from '@/lib/limits';
@@ -953,6 +954,8 @@ export default function SettingsPage() {
       {/* ── 4. Notification Thresholds ── */}
       <Section title={t('SETTINGS_SECTION_NOTIFICATIONS2')}>
         <div className="st-desc">{t('SETTINGS_NOTIF_DESC2')}</div>
+        {/* #1185: the account's time zone, which the quiet hours, the daily summary and alert times follow (components/SettingsTimeZone.tsx) */}
+        <SettingsTimeZone />
 
         {/* Push enable/disable toggle */}
         <div className="st-field" style={{ marginBottom: 4 }}>
