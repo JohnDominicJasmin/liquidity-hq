@@ -99,6 +99,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'site-sweep-intl', needs: 'none', note: 'the whole-site sweep, the language pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'site-sweep-hidden', needs: 'none', note: 'the hidden pages: only their redirect and that nothing links to them; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'seo-server-h1', needs: 'none', note: 'raw server HTML of every sitemap page: exactly one h1; GETs only, no browser script run' },
+  { spec: 'look-text-d-1229', needs: 'pro', note: 'landing and page checks on the build of a branch (and, for the compare, on the live site): reads and pictures only, nothing typed or sent' },
   { spec: 'look-text-a1-1229', needs: 'pro', note: 'landing and page checks on the build of a branch (and, for the compare, on the live site): reads and pictures only, nothing typed or sent' },
   { spec: 'look-text-a2-1229', needs: 'pro', note: 'landing and page checks on the build of a branch (and, for the compare, on the live site): reads and pictures only, nothing typed or sent' },
   { spec: 'look-text-bcde-1229', needs: 'pro', note: 'landing and page checks on the build of a branch (and, for the compare, on the live site): reads and pictures only, nothing typed or sent' },
