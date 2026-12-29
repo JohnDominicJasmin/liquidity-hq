@@ -152,6 +152,10 @@ export default function AlertsPage() {
   const [paLoading, setPaLoading]     = useState(false);
   const [paCoin, setPaCoin]           = useState('btc');
   const [paPrice, setPaPrice]         = useState('');
+  /* AA2: the add button is never a dead end. Tapped without a price, it puts the cursor in the price field and marks it missing (aria-invalid, a red edge,
+     the existing line under the form); typing clears the mark. While it sends it is disabled and looks it. */
+  const [paMissing, setPaMissing]     = useState(false);
+  const paPriceRef = useRef<HTMLInputElement>(null);
   /* 142ab, page 2 review: the live price is the placeholder and a helper line ("BTC now $68,058"); the box itself stays EMPTY. A price filled in as the value could be added unchanged and fire at once. */
   const paLive = useLivePrice(paCoin);
   const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(undefined, { maximumFractionDigits: 0 }) : priceForInput(paLive);
@@ -1189,7 +1193,7 @@ export default function AlertsPage() {
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-price">{t('ALERTS_PRICE_ARIA')}</label>
-              <input id="pa-price" className="ax-ctl mono" type="number" placeholder={paNowText ?? t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined} value={paPrice} onChange={e => setPaPrice(e.target.value)} />
+              <input id="pa-price" ref={paPriceRef} className="ax-ctl mono" type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined} aria-invalid={paMissing || undefined} style={paMissing ? { borderColor: 'var(--red)' } : undefined} value={paPrice} onChange={e => { setPaPrice(e.target.value); if (paMissing) { setPaMissing(false); setPaError(''); } }} />
               {paNowText && <div id="pa-price-now" className="ax-small">{t('ALERTS_PRICE_NOW', { coin: COIN_LABELS[paCoin] ?? paCoin.toUpperCase(), price: paNowText })}</div>}
             </div>
             <div className="ax-field wide">
@@ -1198,7 +1202,8 @@ export default function AlertsPage() {
               <CharsLeft id="pa-note-left" length={paLabel.length} max={TEXT_LIMITS.alertLabel} />
             </div>
           </div>
-          <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
+          <button type="button" className="tjx-outline accent" disabled={paAdding} style={paAdding ? { opacity: 0.5 } : undefined}
+            onClick={() => { if (!paPrice) { setPaMissing(true); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); paPriceRef.current?.focus(); return; } void addPriceAlert(); }}>
             {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
           </button>
           <div role="status">

@@ -890,6 +890,9 @@ function ArenaContent() {
   const [alertSaving,   setAlertSaving]   = useState(false);
   const [alertSuccess,  setAlertSuccess]  = useState(false);
   const [alertError,    setAlertError]    = useState('');
+  /* AA2: as on the Alerts page, Set alert without a price puts the cursor in the price field and marks it missing; typing clears the mark. */
+  const [alertMissing,  setAlertMissing]  = useState(false);
+  const alertPriceRef = useRef<HTMLInputElement>(null);
   // 142ca: while the alert could not be delivered, the form stays open with the warning instead of closing on "Alert set".
   const alertUnreachable = useRef(false);
   const noteAlertReach = useCallback((has: boolean) => { alertUnreachable.current = has; }, []);
@@ -3727,16 +3730,18 @@ function ArenaContent() {
                 </div>
                 <div style={{
                   display: 'flex', alignItems: 'center', gap: 8,
-                  background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 10,
+                  background: 'var(--bg1)', border: `0.5px solid ${alertMissing ? 'var(--red)' : 'var(--bdr)'}`, borderRadius: 10,
                   padding: '4px 6px 4px 12px',
                 }}>
                   <span style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', flexShrink: 0 }}>$</span>
                   <input
                     type="number"
+                    ref={alertPriceRef}
                     value={alertPrice}
-                    onChange={e => alertPriceDraft.type(e.target.value)}
-                    placeholder={alertNowText ?? t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    onChange={e => { alertPriceDraft.type(e.target.value); if (alertMissing) { setAlertMissing(false); setAlertError(''); } }}
+                    placeholder={t('ARENA_ALERT_PRICE_PLACEHOLDER')}
                     aria-describedby={alertNowText ? 'arena-alert-price-now' : undefined}
+                    aria-invalid={alertMissing || undefined}
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
                   <span style={{
@@ -3770,13 +3775,13 @@ function ArenaContent() {
 
               {/* CTA */}
               <button
-                onClick={saveArenaAlert}
-                disabled={alertSaving || !alertPrice}
+                onClick={() => { if (!alertPrice) { setAlertMissing(true); setAlertError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); alertPriceRef.current?.focus(); return; } void saveArenaAlert(); }}
+                disabled={alertSaving}
                 style={{
                   width: '100%', fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--on-accent)',
                   background: 'var(--accent-solid)', border: 'none', borderRadius: 10, padding: '12px 18px',
-                  cursor: alertSaving || !alertPrice ? 'default' : 'pointer',
-                  opacity: alertSaving || !alertPrice ? 0.5 : 1, transition: 'opacity .15s',
+                  cursor: alertSaving ? 'default' : 'pointer',
+                  opacity: alertSaving ? 0.5 : 1, transition: 'opacity .15s',
                 }}
               >
                 {alertSaving ? t('ARENA_ALERT_SAVING') : t('ARENA_ALERT_SET_CTA', { coin: selectedCoin.toUpperCase() })}
