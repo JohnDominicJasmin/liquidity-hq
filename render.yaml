@@ -26,6 +26,7 @@ services:
   - type: web
     name: liquidity-hq
     runtime: node
+    # One instance only: the Telegram Undo guards live in process memory (lib/telegramRestore.ts). Read that file before adding instances.
     plan: starter
     region: singapore
     branch: main
