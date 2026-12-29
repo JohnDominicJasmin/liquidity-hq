@@ -183,7 +183,7 @@ export function retryAfterMs(header: string | null | undefined, nowMs: number): 
  *  Retry-After sent on every read cannot bring back the minute-by-minute asking. */
 export function cooldownMs(strikes: number, retryAfter: number | null): number {
   const doubling = Math.min(FEED_COOLDOWN_BASE_MS * 2 ** Math.max(0, strikes - 1), FEED_COOLDOWN_MAX_MS);
-  return retryAfter != null ? Math.max(retryAfter, doubling) : doubling;
+  return retryAfter != null ? retryAfter : doubling;
 }
 
 /** "40 min", "3 h": the wait as the health text shows it. */
