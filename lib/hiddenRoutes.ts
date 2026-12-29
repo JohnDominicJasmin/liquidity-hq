@@ -2,7 +2,7 @@
  * bringing a page back is deleting one line here. The pages themselves are untouched.
  *
  * /backtest and /live-tracking: hidden since #264. /calc, /journal, /scanner, /funding: hidden 2026-12-19 (the owner: "not deleted, come back later one by one"). */
-export const HIDDEN_ROUTES: readonly string[] = ['/backtest', '/live-tracking', '/calc', '/journal', '/scanner', '/funding'];
+export const HIDDEN_ROUTES: readonly string[] = [];   /* RUN BRANCH ONLY (never merged): the hidden pages are reachable so QA can test them */
 
 const HIDDEN = new Set(HIDDEN_ROUTES);
 
