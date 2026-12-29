@@ -17,7 +17,11 @@ async function plain(browser: Browser, width: number, lang: string) {
   await ctx.addInitScript(init(lang), [lang] as [string]); return ctx;
 }
 const shot = async (page: Page, name: string) => { await page.waitForTimeout(400); await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' }); };
-const overlapsOf = async (page: Page, what: string) => { const o = await textOverlaps(page); say(`${what}: ${o.length} overlaps${o.length ? ' ' + JSON.stringify(o.slice(0, 6).map((x) => `${x.a} x ${x.b} @ ${x.at} (${x.shared})`)) : ''}`); return o; };
+const overlapsOf = async (page: Page, what: string) => { const o = await textOverlaps(page); say(`${what}: ${o.length} overlaps${o.length ? ' ' + JSON.stringify(o.slice(0, 6).map((x) => `${x.a} x ${x.b} @ ${x.at} (${x.shared})`)) : ''}`);
+  /* a close-up of the first three, cut from the whole page: both texts and 30 px around them */
+  const full = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
+  for (const [i, x] of o.slice(0, 3).entries()) { const l = Math.max(0, Math.min(x.ax, x.bx) - 30), t = Math.max(0, Math.min(x.ay, x.by) - 30); const r = Math.min(full.w, Math.max(x.ax + x.aw, x.bx + x.bw) + 30), b = Math.min(full.h, Math.max(x.ay + x.ah, x.by + x.bh) + 30); if (r - l < 40 || b - t < 20) continue; await test.info().attach(`look-overlap-${what.replace(/[^a-z0-9]+/gi, '-')}-${i + 1}`, { body: await page.screenshot({ fullPage: true, clip: { x: l, y: t, width: Math.max(400, r - l), height: Math.max(80, b - t) } }), contentType: 'image/png' }); }
+  return o; };
 async function openPanel(page: Page) { if (await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]').count()) return; const l = page.getByRole('button', { name: /layers|слои|레이어|图层|圖層/i }).first(); if (await l.count()) { await l.click().catch(() => undefined); await page.waitForTimeout(1500); } }
 async function pickLongest(page: Page): Promise<string> {
   await openPanel(page);
@@ -27,7 +31,7 @@ async function pickLongest(page: Page): Promise<string> {
 }
 async function arenaCell(page: Page, tag: string) {
   await page.goto('/arena?coin=btc&tf=1h', { waitUntil: 'load', timeout: 60_000 }); await page.waitForTimeout(9000);
-  const picked = await pickLongest(page); say(`${tag}: longest strategy ${picked}`);
+  const picked = await pickLongest(page); say(`${tag}: a strategy picked (${picked.replace(/^\S+/, 'the longest')})`);
   const edit = page.locator('.strat-edit-link').first(); if (await edit.count()) await edit.scrollIntoViewIfNeeded().catch(() => undefined);
   await overlapsOf(page, `${tag} strategy panel`); await shot(page, `look-arena-${tag}-strategy`);
   const conf = page.locator('[data-arena-part="confluence"]').first(); if (await conf.count()) { await conf.scrollIntoViewIfNeeded().catch(() => undefined); await shot(page, `look-arena-${tag}-confluence`); }
