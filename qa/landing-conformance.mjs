@@ -66,7 +66,8 @@ const DESKTOP = () => {
   /* C3/C4 — feature grid: 6 cards, ordered hrefs, each outermost is <a> */
   /* Scope to the actual grid. The first version matched every link to those
      six paths ANYWHERE on the page and reported 27 cards for a 6-card grid. */
-  const wanted = ['/arena', '/settings', '/briefing', '/news', '/dashboard', '/scanner'];
+  /* RE-ANCHORED for #3728 (PM, 29 Dec): the grid is the six cards of components/LandingTerminal.tsx FEATURE_ROUTES, the Telegram card leading to /alerts */
+  const wanted = ['/arena', '/alerts', '/briefing', '/news', '/liq', '/hours'];
   /* Scoping to a `.lp-features` ANCESTOR was the over-correction: the terminal
      build has no such wrapper, so the scoped selector matched nothing and
      reported 0 cards for a grid C13 simultaneously measured at 3×452px. The
