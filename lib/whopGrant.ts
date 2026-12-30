@@ -290,7 +290,7 @@ export async function syncCancelMark(sb: Admin, accountId: string): Promise<void
 async function writeCancelMark(sb: Admin, accountId: string, mark: boolean): Promise<void> {
   try {
     const { error } = await sb.from(T.user_subscriptions).update({ cancel_at_period_end: mark }).eq('user_id', accountId);
-    if (error) console.error(`[whop/grant] cancel mark not written for account ${accountId.slice(0, 8)}: ${error.message}`);
+    if (error) console.error(`[whop/grant] cancel mark not written for account ${logId(accountId)}: ${error.message}`);
   } catch (e) {
     console.error(`[whop/grant] cancel mark not written: ${e instanceof Error ? e.message : 'unknown'}`);
   }
