@@ -27,7 +27,7 @@ export function feedState(wsStatus: string, pricesFailed: boolean, connectingFor
   if (wsStatus === 'Idle') return null;
   if (pricesFailed) return 'delayed';
   if (wsStatus === 'Live' && priceAgeMs != null && priceAgeMs > CONNECTING_GRACE_MS) return 'delayed';
-  if (wsStatus === 'Live · backup feed') return priceAgeMs != null && priceAgeMs > BACKUP_POLL_MS + CONNECTING_GRACE_MS ? 'delayed' : 'backup';
+  if (wsStatus === 'Live · backup feed') return priceAgeMs != null && priceAgeMs > CONNECTING_GRACE_MS ? 'delayed' : 'backup';
   if (wsStatus === 'Connecting...' && connectingFor >= CONNECTING_GRACE_MS) return 'delayed';
   return null;
 }

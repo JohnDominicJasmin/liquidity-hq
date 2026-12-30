@@ -13,7 +13,7 @@ export function pickGeoEvents(rows: ReadonlyArray<{ headline: string; source: st
   for (const row of [...rows].sort((a, b) => +new Date(b.published_at) - +new Date(a.published_at))) {
     if (out.length >= limit) break;
     const ts = Math.floor(new Date(row.published_at).getTime() / 1000);
-    if (!Number.isFinite(ts) || nowSec - ts > GEO_WINDOW_SEC) continue;
+    if (!Number.isFinite(ts) || nowSec - ts > 2 * GEO_WINDOW_SEC) continue;
     const hay = row.headline.toLowerCase();
     const g = GEO_KEYWORDS.find(group => hasAnyKeyword(hay, group.kw));
     if (!g) continue;
