@@ -249,14 +249,11 @@ export async function GET(req: Request) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
   const sha256 = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 
-  /* THE SECOND COPY, ENCRYPTED, AT ANOTHER PROVIDER (Backblaze B2). Independent of the copy below: it never fails this backup and never answers a visitor with
-     an error. Without its five values it is off, and says so in the health table. Its own receipt (ok, size, file id) is the daily check: the job watch alarms
-     when no copy has arrived for 36 h (lib/scheduledJobs.json 'backup-offsite'). */
-  body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);
 
   const bucket = process.env.BACKUP_BUCKET;
   if (!bucket) {
-    /* Deployable before the destination exists: prove the read, report the size, write nothing. */
+    /* Deployable before the destination exists: prove the read, report the size, write nothing. The second copy still runs (below). */
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);
     return NextResponse.json({ ...body, written: false, reason: 'BACKUP_BUCKET not set', bytes, sha256 });
   }
 
@@ -280,6 +277,11 @@ export async function GET(req: Request) {
   if (upErr) {
     return NextResponse.json({ ...body, written: false, reason: `upload failed: ${upErr.message}`, bytes, sha256 }, { status: 502 });
   }
+
+  /* THE SECOND COPY, ENCRYPTED, AT ANOTHER PROVIDER (Backblaze B2). Runs AFTER the main copy is stored (PM): a hanging provider cannot hold the main copy back. Independent of it: it never fails this backup and never answers a visitor with
+     an error. Without its five values it is off, and says so in the health table. Its own receipt (ok, size, file id) is the daily check: the job watch alarms
+     when no copy has arrived for 36 h (lib/scheduledJobs.json 'backup-offsite'). */
+  body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);
 
   /* RETENTION, BY DAY **AND** AGE - and counting FILES was a way to destroy every backup.
    *
