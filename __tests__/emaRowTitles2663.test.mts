@@ -285,10 +285,12 @@ test('R9. wiring: each row spreads its own helper; the explain/AI paths still re
   const comp = read('../components/EMASignal.tsx');
   assert.match(comp, /<tr key=\{i\} title=\{title\}>/, 'the row lost its title');
   assert.match(comp, /const title = canExplain \? t\('EMA_SIGNAL_COND_EXPLAIN_TITLE', \{ label: condLabel\(c\.label\) \}\) : \(c\.detailKey \? t\(c\.detailKey, c\.detailVars\) : c\.detail\);/, 'title: explain label when explainable, else t(detailKey, detailVars), English detail only as fallback');
-  assert.match(comp, /buildConditionPrompt\(c\.label, c\.pass, c\.detail, coin!, tf\)/, 'explain prompt must still be built from the English detail');
-  assert.match(comp, /\$\{c\.label\}: \$\{c\.detail\}/, 'context lines must still use the English detail');
+  /* ROW 255 (PM, 29 Dec): the explain questions are in the reader's language and name each check as the card shows it (label and reading through condText: COND_LABEL_KEYS / detailKey + detailVars, the English only as the fallback), so the prompt builders take the label function and the card's own text, not the engine's English detail. The engine's English detail strings (above) and the AI context below keep asserting English. */
+  assert.match(comp, /buildConditionPrompt\(t, x\.label, c\.pass, x\.detail, coin!, tf\)/, 'the explain question is built with t and the card\'s own label and reading (condText)');
+  assert.match(comp, /const explain = \(c: StrategyCondition\) => \{\s*const x = condText\(c\);/, 'explain takes the card\'s label and reading through condText');
+  assert.match(comp, /`  \$\{mark\} \$\{x\.label\}: \$\{x\.detail\}`/, 'the context lines are built from the card\'s label and reading in buildSignalPrompt');
   assert.match(read('../app/(main)/arena/page.tsx'), /\$\{c\.detail\}/, 'arena AI context must still use the English detail');
-  assert.doesNotMatch(comp, /buildConditionPrompt\([^)]*detailKey/, 'the AI prompt must not take the localized text');
+  assert.match(comp, /function buildSignalPrompt\(t: Translate[^)]*condText: CondText\)/, 'the signal prompt builder takes t and condText'); assert.match(comp, /function buildConditionPrompt\(t: Translate/, 'the check prompt builder takes t');
 });
 
 test('R10. no title longer than the PR\'s 20-word budget (en; placeholders count as one word); other locales printed', () => {

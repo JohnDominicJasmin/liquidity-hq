@@ -12,15 +12,18 @@ const FIVE = ['vi', 'pt-BR', 'tr', 'es', 'id'] as const;
 const root = new URL('../', import.meta.url);
 const EN = JSON.parse(readFileSync(new URL('lib/labelDefaults.en.json', root), 'utf8')) as Record<string, string>;
 /* RE-ANCHORED 2026-12-25 (#3581): four NEW keys (TG_MACRO_EVENT_SOON, _ESTIMATE, _PREV, _HIGH_IMPACT, migration 20261225g) are written for the OFFERED languages (en, ko, zh, ru) and have no rows for vi, pt-BR, tr, es, id: the bot sends the English text to those five (the localizer's own rule: a missing label is English). They are EXEMPT here by name and by reason, so the completeness rule keeps covering every other TG_* key; the exemption is checked below so it cannot swallow anything else. Owner/PM decision needed if the five should speak the macro reminder. */
-const EXEMPT_NEW_KEYS = new Set(['TG_MACRO_EVENT_SOON', 'TG_MACRO_ESTIMATE', 'TG_MACRO_PREV', 'TG_MACRO_HIGH_IMPACT']);
+/* RE-ANCHORED for #3724 (PM, 29 Dec): TG_WH_WELCOME_TITLE (the bot's welcome line, migration 20261229b) is written for the offered languages (en, ko, zh, ru) only, like the four macro keys: in vi, pt-BR, tr, es and id the line stays English, as it was when it was hard-coded. */
+const EXEMPT_NEW_KEYS = new Set(['TG_MACRO_EVENT_SOON', 'TG_MACRO_ESTIMATE', 'TG_MACRO_PREV', 'TG_MACRO_HIGH_IMPACT', 'TG_WH_WELCOME_TITLE']);
 const TG_KEYS = Object.keys(EN).filter((k) => k.startsWith('TG_') && !EXEMPT_NEW_KEYS.has(k));
-test('T1b. the exemption is exactly the four macro-reminder keys, each really present in the app defaults and in the held 20261225g migration (not a hiding place)', () => {
-  assert.deepEqual([...EXEMPT_NEW_KEYS].sort(), ['TG_MACRO_ESTIMATE', 'TG_MACRO_EVENT_SOON', 'TG_MACRO_HIGH_IMPACT', 'TG_MACRO_PREV']);
+test('T1b. the exemption is exactly the four macro-reminder keys and the welcome title, each really present in the app defaults and in its held migration (not a hiding place)', () => {
+  assert.deepEqual([...EXEMPT_NEW_KEYS].sort(), ['TG_MACRO_ESTIMATE', 'TG_MACRO_EVENT_SOON', 'TG_MACRO_HIGH_IMPACT', 'TG_MACRO_PREV', 'TG_WH_WELCOME_TITLE']);
   for (const k of EXEMPT_NEW_KEYS) assert.ok(typeof EN[k] === 'string' && EN[k].length > 0, `${k} is not in the shipped defaults`);
   const mig = readdirSync(dir).find((f) => /^20261225g_labels_macro_alert\.sql$/.test(f));
   if (!mig) return;   /* the held migration is not in this tree */
   const sql = readFileSync(new URL(mig, dir), 'utf8');
-  for (const k of EXEMPT_NEW_KEYS) assert.ok(sql.includes(`'${k}'`), `${k} has no row in ${mig}`);
+  for (const k of EXEMPT_NEW_KEYS) if (k !== 'TG_WH_WELCOME_TITLE') assert.ok(sql.includes(`'${k}'`), `${k} has no row in ${mig}`);
+  const mig2 = readdirSync(dir).find((f) => /^20261229b_labels_bot_button_and_page_titles\.sql$/.test(f));
+  if (mig2) { const sql2 = readFileSync(new URL(mig2, dir), 'utf8'); for (const l of ['en', 'ko', 'zh', 'ru']) assert.ok(sql2.includes(`('TG_WH_WELCOME_TITLE','${l}',`), `TG_WH_WELCOME_TITLE ${l} has no row in ${mig2}`); }
 });
 const dir = new URL('supabase/migrations/', root);
 const file = readdirSync(dir).find((f) => /^20261121c_labels_telegram_vi_pt_tr_es_id\.sql$/.test(f));

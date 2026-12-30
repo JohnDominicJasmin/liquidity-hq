@@ -250,7 +250,7 @@ async function tgScan(tf: string, sigs: Sig[], seen: Map<string, number>, owedFo
     return { signalLongs: sigs.filter((s) => s.dir === 'long').map(mk), signalShorts: sigs.filter((s) => s.dir === 'short').map(mk) };
   };
   const fn = runIn<(stamp: string, q: Entry[], muted: Set<string>, tf: string) => Promise<string[]>>(`${checkSrc}\nreturn checkEMASignal;`, scopeOf({
-    COINS: ['btc'], LABELS: { btc: 'BTC' }, fmtSignalPrice: (n: number) => String(n), TF_MS: TG_TF, closedCandles, fetchRibbonCandles: async () => tgCandles(tf), detectEMASignals: detect,
+    COINS: ['btc'], LABELS: { btc: 'BTC' }, fmtSignalPrice: (n: number) => String(n), TF_MS: TG_TF, closedCandles, fetchRibbonCandles: async () => tgCandles(tf), heldCandleVenue: () => 'binance-futures', detectEMASignals: detect,
     DEFAULT_FILTER_PARAMS: { id: 'default' }, STRICT_FILTER_PARAMS: { id: 'strict' }, emaSignalLastTs: seen, fullyMutedTfs: new Set<string>(), owedChats: () => owedFor, clearOwedKey: () => {},
   }));
   const wrapped = async () => { /* only the default mode: the strict variant returns the same signals, so run both and keep the default entries */ await fn('stamp', queue, new Set(), tf); };

@@ -25,6 +25,9 @@ export async function register() {
   // client exists. See lib/envCheck.ts for why only one rule throws.
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     reportEnv(checkEnv());
+    // Row 217: note SIGTERM from the start, so "[shutdown] SIGTERM received" prints at every stop and the Telegram Undo can stop with it (lib/shutdownSignal.ts).
+    const { armShutdownSignal } = await import('@/lib/shutdownSignal');
+    armShutdownSignal();
     /* #1185: prod logs "MaxListenersExceededWarning: 11 close listeners added to [ServerResponse]" about every 6 s with no stack, and Node only prints the stack under --trace-warnings (an env change on the
        prod service, not made). The warning object carries its own stack, taken where the 11th listener was added, so this prints it, plus the request's METHOD and PATH (no query, no headers) the
        response belongs to. This one warning only, at most 20 times per process, so it cannot flood the log. Reading only: nothing is changed or suppressed, and the default warning line still prints. */
