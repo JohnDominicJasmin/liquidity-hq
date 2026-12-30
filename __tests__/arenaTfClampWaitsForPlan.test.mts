@@ -43,7 +43,7 @@ function clampEffect() {
   const src = code(ARENA);
   const calls = src.match(/setReadTf\(FREE_FALLBACK_TF\)/g) ?? [];
   assert.equal(calls.length, 1, `CONTROL: expected exactly one place in ${ARENA} that moves the timeframe to the free fallback, found ${calls.length} - re-derive these tests`);
-  const m = src.match(/useEffect\(\(\) => \{\s*if \(([^)]*)\) return;\s*if \(GATED_TFS\.includes\(readTf\)\) setReadTf\(FREE_FALLBACK_TF\);\s*\}, \[([^\]]*)\]\);/);
+  const m = src.match(/useEffect\(\(\) => \{\s*if \(([^)]*)\) return;[^\n]*\n\s*if \(GATED_TFS\.includes\(readTf\)\) setReadTf\(FREE_FALLBACK_TF\);\s*\}, \[([^\]]*)\]\);/);
   assert.ok(m, `CONTROL: the clamp effect in ${ARENA} no longer has the shape "if (<guard>) return; if (GATED_TFS.includes(readTf)) setReadTf(FREE_FALLBACK_TF);" - re-derive these tests from the new shape`);
   return { guard: terms(m[1], '||'), deps: terms(m[2], ',') };
 }
@@ -53,14 +53,15 @@ test('A1. the clamp waits for the PLAN, not only for the session - and acts on a
   assert.ok(guard.includes('entitlementsLoading'), 'the clamp no longer waits for entitlementsLoading. While the plan is loading entitlementStatus reads \'not_entitled\', so a Pro or trial account is moved to 1h and never moved back - #1263');
   assert.ok(guard.includes('authLoading'), 'the clamp no longer waits for authLoading');
   assert.ok(guard.includes("entitlementStatus !== 'not_entitled'"), "the clamp no longer requires a confirmed 'not_entitled' - it must never fire on 'unknown' (#1119) or on 'entitled'");
-  assert.deepEqual(guard, ['authLoading', "entitlementStatus !== 'not_entitled'", 'entitlementsLoading'], 'the clamp guard gained or lost a condition - decide whether the new one can be true while the plan is still unknown');
+  assert.ok(guard.includes('!tfReady'), 'the clamp no longer waits for the opening decision (tfReady): before it, the decision applies the plan itself (item U)');
+  assert.deepEqual(guard, ['!tfReady', 'authLoading', "entitlementStatus !== 'not_entitled'", 'entitlementsLoading'], 'the clamp guard gained or lost a condition - decide whether the new one can be true while the plan is still unknown');
 });
 
 test('A2. the clamp re-runs when the plan arrives, and when the timeframe changes', () => {
   const { deps } = clampEffect();
   assert.ok(deps.includes('entitlementsLoading'), 'entitlementsLoading is not a dependency: a free account would never be clamped, because the effect would not run again when the plan lands');
   assert.ok(deps.includes('readTf'), 'readTf is not a dependency: a saved default that arrives AFTER the plan would not be clamped for a free account');
-  assert.deepEqual(deps, ['authLoading', 'entitlementStatus', 'entitlementsLoading', 'readTf']);
+  assert.deepEqual(deps, ['authLoading', 'entitlementStatus', 'entitlementsLoading', 'readTf', 'tfReady']);
 });
 
 test('A3. the Arena takes both flags from useAuth() - not a local stand-in', () => {

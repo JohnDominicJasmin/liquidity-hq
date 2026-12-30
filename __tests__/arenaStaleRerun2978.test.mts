@@ -45,7 +45,7 @@ test('R5. a different coin or timeframe runs nothing: kept while the page settle
 });
 
 test('R6. the read waits for the page: signed in, plan known, buttons usable, and three seconds of age', () => {
-  assert.match(effect, /if \(staleRerunDone\.current \|\| !user \|\| planUnsettled\) return;/);
+  assert.match(effect, /if \(staleRerunDone\.current \|\| !user \|\| planUnsettled \|\| !tfReady\) return;/);
   assert.match(effect, /if \(runGate\[kind\]\.locked \|\| runGate\[kind\]\.disabled\) return;/);
   assert.match(effect, /if \(age < STALE_RERUN_MIN_AGE_MS\)/);
 });

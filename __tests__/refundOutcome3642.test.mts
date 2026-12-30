@@ -16,6 +16,7 @@ function aiUsageWith(script: { rpc: () => Rpc; insert: () => { error: { message:
   const admin = { rpc: async () => { log.rpc += 1; return script.rpc(); }, from: () => ({ insert: async () => { log.insert += 1; return script.insert(); } }) };
   const mocks: Record<string, unknown> = {
     'next/server': { NextResponse: {} }, '@/lib/limits': { AI_LIMITS: {} }, '@/lib/tables': { T: { pending_refunds: 'pending_refunds' } }, '@/lib/logId': { logId: (x: string) => x }, '@/lib/supabase-admin': { getSupabaseAdmin: () => admin },
+    '@/lib/shutdownSignal': { shuttingDown: () => false, noteGivenBackAtShutdown: () => {} },
     '@/lib/featureFlags': { isFeatureEnabled: async () => true }, '@/lib/aiSpendCap': { spendCapBlock: async () => ({ blocked: false }), spendCapLabelKey: () => '' }, '@/lib/apiHealth': { reportHealth() {}, healthError: () => '' }, '@/lib/labelDefaults.en.json': {},
   };
   const m: { exports: Record<string, unknown> } = { exports: {} };
