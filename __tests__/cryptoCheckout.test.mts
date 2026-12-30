@@ -70,7 +70,10 @@ test('U5. the method panel: shows for the picked plan, offers Whop only when tha
   const buttons = [...panel.matchAll(/<button\b[\s\S]*?>/g)].map((m) => m[0]);
   const close = buttons.filter((b) => /data-testid="checkout-method-close"/.test(b));
   assert.equal(close.length, 1, 'the panel has no close button, or more than one');
-  const payment = buttons.filter((b) => !/data-testid="checkout-method-close"/.test(b));
+  /* Z5 (#3768): the Try again button after a failed checkout file is not a payment method either; set aside by its test id, and it must not pay */
+  const retry = buttons.filter((b) => /data-testid="checkout-method-whop-embed-retry"/.test(b));
+  assert.equal(retry.length, 1, 'the panel has no Try again for a failed checkout file, or more than one'); assert.equal(/payWithWhop/.test(retry[0]), false, 'Try again pays');
+  const payment = buttons.filter((b) => !/data-testid="checkout-method-close"/.test(b) && !/data-testid="checkout-method-whop-embed-retry"/.test(b));
   assert.equal(payment.length, 1, `the panel has ${payment.length} payment buttons - a payment method was added; it needs its own link, its own gate and its own tests`);
   assert.equal(/checkout-method-card/.test(UPGRADE), false, 'a card option is on the page before Polar is live');
 });
