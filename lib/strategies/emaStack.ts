@@ -102,7 +102,7 @@ export function detectEmaStack(candles: readonly OHLCV[], _ctx: StrategyContext)
     const orderSince = order !== 0 && j > first ? candles[j].time : null;
     /* `chased` (no call at all, and a rule was refused only by its distance limit): the wait reads "Signal skipped: the price had already moved too far",
        the same line S/R flip and FVG give (lib/strategies/chaseGate.ts reasonKeyFor). Text only: no call, stop or target changes. */
-    return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
+    return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}), ...(far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
   const dir = found.d === 1 ? 'long' : 'short';
   const ts = candles[k].time;

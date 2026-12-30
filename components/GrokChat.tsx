@@ -664,7 +664,7 @@ export default function GrokChat() {
            is spent until the trader presses Send. A click used to send it at once and spend a use. Named for Arena's button; PM applied the
            same rule to the News page and EMA Signal. Every opener in the app sets it now; an opener without it still sends. Same sizing as typing. */
         setInput(prompt);
-        prefillRef.current = { text: prompt.trim(), origin: ev.detail.origin === 'news' ? 'news' : 'own' };
+        prefillRef.current = { text: prompt.trim(), origin: ev.detail.origin === 'news' ? 'news' : 'typed' };
         setTimeout(() => {
           const el = inputRef.current;
           if (!el) return;
@@ -675,7 +675,7 @@ export default function GrokChat() {
         }, 200);
         return;
       }
-      setTimeout(() => sendMsgRef.current(prompt, evCoin, undefined, ev.detail.origin === 'news' ? 'news' : 'own'), 200);
+      setTimeout(() => sendMsgRef.current(prompt, evCoin, undefined, ev.detail.origin === 'news' ? 'news' : 'typed'), 200);
     };
     window.addEventListener('grok-chat', handler);
     /* An open request that came in before this listener existed (see waitingOpen above) is taken now. */

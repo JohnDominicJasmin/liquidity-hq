@@ -255,7 +255,7 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
         ? fmtPrice(ctx.btcMaxPain) + (maxPainExpiryText(ctx.btcMaxPainExpiry) ? ` (expiry ${maxPainExpiryText(ctx.btcMaxPainExpiry)})` : '')
         : '-'),
     ] : []),
-    ln('USDT+USDC supply (DefiLlama)', ctx.stablecoinSupply != null
+    ln('Stablecoin supply', ctx.stablecoinSupply != null
       ? '$' + ctx.stablecoinSupply.toFixed(1) + 'B' + (ctx.stablecoinChg30d != null
         ? ` (30d ${signedUsd(ctx.stablecoinChg30d, 'B', 1)}${ctx.stablecoinChg30d <= -0.5 ? ' - shrinking, not dry powder' : ''})` : '')
       : '-'),
