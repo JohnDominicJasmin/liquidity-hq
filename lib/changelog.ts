@@ -754,12 +754,9 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE BIG RELEASE (lists 1 to 4, #3760, #3766, #3770): PM's accepted lines, 31 Dec (.work notes). PLACEHOLDERS: `date` and `tag` below are set by PM on
-       release night (the UTC day of the merge into main and the tag PM cuts); 2026-12-31 / v2026.12.31 only hold the shape until then. No line, on purpose:
-       wording, prompt and data checks with nothing new to see, small layout and form fixes, the backup's second copy, and an account without a trial being
-       told once that it is on Free. English only: a language missing in `translations` reads these groups. */
-    date: '2026-12-31',   // PLACEHOLDER, PM names it on release night
-    tag: 'v2026.12.31',   // PLACEHOLDER, PM names it on release night
+    /* THE BIG RELEASE (lists 1 to 4, #3760, #3766, #3770): PM's accepted lines, 31 Dec; changes with nothing new to see add no line. */
+    date: '2026-12-31',
+    tag: 'v2026.12.31',
     items: [
       "If the chat, the checkout or the chart cannot load, the page stays and offers to try again.",
       "The chart no longer stays on loading when its prices cannot be read; it says so and tries again.",
