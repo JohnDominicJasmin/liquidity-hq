@@ -760,8 +760,8 @@ export const CHANGELOG: ChangelogEntry[] = [
        Arena, Quick and Deep in ko, zh and ru), #3729 (Russian widths) and #3730 (the welcome email names what the trial covers).
        #3715 (the Telegram Undo at shutdown), #3719 (where alert results are read, shown nowhere today), #3721 (a feed that answers 429 is read more
        slowly) and #3728 (Chinese addresses the reader as 您) add no line. */
-    date: '2026-12-29',
-    tag: 'v2026.12.29.3',
+    date: '2026-12-30',
+    tag: 'v2026.12.30',
     items: [
       "In the Arena, the questions the explain buttons prepare for the AI are in your language, and ask what the signal and its checks mean.",
       "The Arena's chat starter asks for the trend, key levels, bias and what would invalidate the read, in your language.",
