@@ -99,10 +99,17 @@ async function enrichWithFRED(events: CalEvent[], now: Date): Promise<void> {
     const v = fredActual(data[cfg.id], new Date(e.isoDate).getTime(), e.type, now.getTime());   // the route's own clock (C1)
     if (v) e.actual = v;
   }
+  /* the next coming release of each kind (FOMC's previous is known only for the next meeting) */
+  const nextOfType = new Map<string, number>();
+  for (const e of events) {
+    const ts = new Date(e.isoDate).getTime();
+    if (ts > now.getTime() && ts < (nextOfType.get(e.type) ?? Infinity)) nextOfType.set(e.type, ts);
+  }
   for (const e of events) {
     const cfg = FRED_CFG[e.type];
     if (!cfg || !data[cfg.id]?.length || e.previous) continue;
-    const p = fredPrevious(data[cfg.id], new Date(e.isoDate).getTime(), e.type, now.getTime());
+    const ts = new Date(e.isoDate).getTime();
+    const p = fredPrevious(data[cfg.id], ts, e.type, now.getTime(), nextOfType.get(e.type) === ts);
     if (p) e.previous = p;
   }
 }
