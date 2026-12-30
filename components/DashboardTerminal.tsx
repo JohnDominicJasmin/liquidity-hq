@@ -176,7 +176,7 @@ function TCoinSidebar() {
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     for (const c of Array.from(el.children).slice(0, SIDEBAR_DEFAULT)) ro?.observe(c);
     return () => ro?.disconnect();
-  }, [scrolls, shownKey]);   // the cards observed are the ones shown now (a changed list with the same length too)
+  }, [scrolls]);   // the cards observed are the ones shown now (a changed list with the same length too)
 
   return (
     <div className="csb2-container">
