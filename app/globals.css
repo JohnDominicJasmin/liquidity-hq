@@ -659,7 +659,7 @@ body::after {
    theme-aware border by default makes both themes equally legible instead
    of light mode "accidentally" working. */
 /* The coin list scrolls inside a measured height; its cards (overflow hidden, so an automatic minimum height of 0) must keep their own height, never shrink to fit it. */
-.csb2-coin-list > * { flex-shrink: 0; }
+.csb2-coin-list > * { }
 .csb2-card      { padding: 9px 10px 0; border-radius: var(--radius-card); border: 0.5px solid var(--bdr); border-left-width: 2px; cursor: pointer; transition: border-color 0.15s, background 0.15s; background: var(--bg2); overflow: hidden; }
 .csb2-card:hover { border-color: var(--bdr2); background: var(--bg3); }
 .csb2-card.csb2-sel { border-color: var(--bdr2); background: var(--bg3); box-shadow: var(--nm-raise); }
