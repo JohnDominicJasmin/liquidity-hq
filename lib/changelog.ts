@@ -756,7 +756,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE BIG RELEASE (lists 1 to 4, #3760, #3766, #3770): PM's accepted lines, 31 Dec; changes with nothing new to see add no line. */
     date: '2026-12-31',
-    tag: 'v2026.12.31',
+    tag: 'v2026.12.31x',
     items: [
       "If the chat, the checkout or the chart cannot load, the page stays and offers to try again.",
       "The chart no longer stays on loading when its prices cannot be read; it says so and tries again.",
@@ -766,7 +766,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "On 4h, the EMA stack shows EMA 9, 20 and 100, with the 200 moving average.",
       "Adding a price alert without a price shows which field is missing, on the Alerts page and in the Arena.",
       "A price alert says Crossed only when the crossing was seen, and otherwise that the price is past the level.",
-      "Without Pro, your saved price alerts stay listed and paused, and you can delete them.",
+      "Without Pro (fix #3767), your saved price alerts stay listed and paused, and you can delete them.",
       "Hourly alerts wait longer for a busy exchange, so fewer coins are skipped.",
       "The coin list shows every coin on your watchlist.",
       "The calendar card says when it could not load, with Try again.",
@@ -796,7 +796,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       ] },
       { title: "Alerts", items: [
         "A price alert says Crossed only when the crossing was seen, and otherwise that the price is past the level.",
-        "Without Pro, your saved price alerts stay listed and paused, and you can delete them.",
+        "Without Pro (fix #3767), your saved price alerts stay listed and paused, and you can delete them.",
         "Hourly alerts wait longer for a busy exchange, so fewer coins are skipped.",
       ] },
       { title: "Dashboard", items: [
@@ -1019,7 +1019,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE NEW ARENA RELEASE ENTRY (text by Dev at PM's request; PENDING: nothing is tagged yet). WHAT TO CHANGE ON THE DAY: the two lines below, `date` (the tag's UTC date, rule 22) and `tag` (the tag PM cuts; it must sort after v2026.12.22.2). Nothing else in this entry depends on them. Written from the dev branch's merges since v2026.12.22.2 (#3486, #3487, #3489, #3491, #3494, #3496, #3498): only what a user can see. Dropped on purpose: the audit and spec PRs (#3483, #3485, #3488, #3490, #3495, #3499), the comment and back-merge changes (#3484, #3492), and #3486's description wording on hidden pages (nothing a visitor reads). */
     date: '2026-12-24',
-    tag: 'v2026.12.24',
+    tag: 'v2026.12.24y',
     items: [
       "Arena has a new desktop layout: the five verdicts sit in one header row, with the market line, chart, strategy row and tabs below.",
       "On phones, Arena keeps the chart and verdicts on screen and puts the rest in seven tabs: Read, Strategy, Ribbon, Signals, Times, Market, History.",
