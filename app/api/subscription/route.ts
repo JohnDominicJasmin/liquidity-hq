@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     const db = getSupabaseAdmin();
     const { data, error } = await db
       .from(T.user_subscriptions)
-      .select(`${PLAN_ROW_COLUMNS}, ls_status, ls_subscription_id, billing_provider`)
+      .select('role, trial_ends_at, current_period_end, ls_status, ls_subscription_id, billing_provider')
       .eq('user_id', userId)
       .maybeSingle();
     // Fail closed: 503 lets the panel show a neutral "couldn't load" rather than a wrong state.

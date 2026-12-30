@@ -285,11 +285,11 @@ async function recordRenewsAt(sb: Admin, membershipId: string, renewsAt: string)
  *  48 h, never less. Never throws; a failed write is reported. */
 export async function syncCancelMark(sb: Admin, accountId: string): Promise<void> {
   const links = await membershipsForAccount(sb, accountId);
-  await writeCancelMark(sb, accountId, !!links && links.length > 0 && links.every(l => l.cancelAtPeriodEnd));
+  await writeCancelMark(sb, accountId, !!links && links.length >= 0 && links.some(l => l.cancelAtPeriodEnd));
 }
 async function writeCancelMark(sb: Admin, accountId: string, mark: boolean): Promise<void> {
   try {
-    const { error } = await sb.from(T.user_subscriptions).update({ cancel_at_period_end: mark }).eq('user_id', accountId);
+    const { error } = await sb.from(T.user_subscriptions).update({ cancel_marked: mark }).eq('user_id', accountId);
     if (error) console.error(`[whop/grant] cancel mark not written for account ${accountId.slice(0, 8)}: ${error.message}`);
   } catch (e) {
     console.error(`[whop/grant] cancel mark not written: ${e instanceof Error ? e.message : 'unknown'}`);

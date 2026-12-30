@@ -596,7 +596,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         // late attempt can't run the full 15s past the budget.
         const { data, error } = await Promise.resolve(
           sb!.from(T.user_subscriptions)
-            .select(PLAN_ROW_COLUMNS)
+            .select('role, trial_ends_at, current_period_end')
             .eq('user_id', userId!)
             .abortSignal(deadlineSignal(Math.min(ENTITLEMENTS_FETCH_MS, remainingBudgetMs)))
             .maybeSingle(),
