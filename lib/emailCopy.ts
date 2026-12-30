@@ -76,8 +76,9 @@ export async function paymentFailedReader(userId: string): Promise<{ locale: Loc
   const reader = await emailReaderForUser(userId);
   let endsAt: number | null = null;
   try {
-    const { data } = await getSupabaseAdmin().from(T.user_subscriptions).select('current_period_end').eq('user_id', userId).maybeSingle();
-    endsAt = paidEndsAtMs((data?.current_period_end as string | null | undefined) ?? null);
+    /* With the cancel mark (#3760), so the date is the one paidPeriodLapsed ends Pro at, as on the payment-failed banner. */
+    const { data } = await getSupabaseAdmin().from(T.user_subscriptions).select('current_period_end, cancel_at_period_end').eq('user_id', userId).maybeSingle();
+    endsAt = paidEndsAtMs((data?.current_period_end as string | null | undefined) ?? null, (data as { cancel_at_period_end?: unknown } | null)?.cancel_at_period_end === true);
   } catch { /* unread: no date */ }
   return { ...reader, endsAt };
 }

@@ -38,6 +38,11 @@ export type PaidRole = 'free' | 'pro';
  * than inlined, and flagged on #373 for them to set. */
 export const PAID_GRACE_MS = 48 * 60 * 60 * 1000;
 
+/** THE ONE PLAN READ (BB1): every reader of user_subscriptions selects these columns, so planKindOfRow sees the cancel mark everywhere and no reader has a
+ *  rule of its own. The mark is written by the server only (lib/whopGrant.ts syncCancelMark); missing or false keeps the 48 h. Needs migration
+ *  20261230p live before this code. */
+export const PLAN_ROW_COLUMNS = 'role, trial_ends_at, current_period_end, cancel_at_period_end';
+
 /**
  * True when a paid period has lapsed far enough to stop granting Pro.
  *

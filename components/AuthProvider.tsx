@@ -15,7 +15,7 @@ import { posthog } from '@/lib/posthogLazy';
 import { T } from '@/lib/tables';
 import { clearPlanBadgeCache } from '@/lib/planBadgeCache';
 import { retryWithBackoff } from '@/lib/retryWithBackoff';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 
 // #1119, owner ruling 2026-09-11: a failed/timed-out subscription read is a
 // DIFFERENT fact than a confirmed free account, and the two must not collapse
@@ -596,7 +596,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         // late attempt can't run the full 15s past the budget.
         const { data, error } = await Promise.resolve(
           sb!.from(T.user_subscriptions)
-            .select('role, trial_ends_at, current_period_end')
+            .select(PLAN_ROW_COLUMNS)
             .eq('user_id', userId!)
             .abortSignal(deadlineSignal(Math.min(ENTITLEMENTS_FETCH_MS, remainingBudgetMs)))
             .maybeSingle(),

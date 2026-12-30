@@ -152,6 +152,7 @@ export async function applyWhopMembershipEvent(
   };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   if (writeErr) return { kind: 'error', what: 'membership cancel-state write', err: writeErr };
+  if (typeof next.account_id === 'string' && next.account_id) await syncCancelMark(sb, next.account_id);   // BB1: the plan row follows the links
   return { kind: 'recorded', membershipId: decision.membershipId, cancelAtPeriodEnd: cancelled };
 }
 
@@ -279,6 +280,22 @@ async function recordRenewsAt(sb: Admin, membershipId: string, renewsAt: string)
 }
 
 /** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
+/** THE CANCEL MARK ON THE PLAN ROW (BB1), written here only. True only when the account has membership links and every one is set to cancel at its
+ *  period end; false with no link (crypto, hand-given Pro) or when one still renews. Links that cannot be read write false: an unread mark keeps the
+ *  48 h, never less. Never throws; a failed write is reported. */
+export async function syncCancelMark(sb: Admin, accountId: string): Promise<void> {
+  const links = await membershipsForAccount(sb, accountId);
+  await writeCancelMark(sb, accountId, !!links && links.length > 0 && links.every(l => l.cancelAtPeriodEnd));
+}
+async function writeCancelMark(sb: Admin, accountId: string, mark: boolean): Promise<void> {
+  try {
+    const { error } = await sb.from(T.user_subscriptions).update({ cancel_at_period_end: mark }).eq('user_id', accountId);
+    if (error) console.error(`[whop/grant] cancel mark not written for account ${logId(accountId)}: ${error.message}`);
+  } catch (e) {
+    console.error(`[whop/grant] cancel mark not written: ${e instanceof Error ? e.message : 'unknown'}`);
+  }
+}
+
 export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date(), stateAt: Date = now): Promise<boolean> {
   const key = membershipHash(membershipId);
   const { data, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
@@ -287,6 +304,7 @@ export async function recordCancelState(sb: Admin, membershipId: string, cancel:
      happens after the request began, is applied and says the same thing. Hunt P1. */
   const next = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null, state_at: stateAt.toISOString() };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
+  if (!writeErr && typeof next.account_id === 'string' && next.account_id) await syncCancelMark(sb, next.account_id);   // BB1: the plan row follows
   return !writeErr;
 }
 
@@ -358,7 +376,8 @@ export async function grantToAccount(sb: Admin, accountId: string, d: { plan: st
   /* ATOMIC FIRST (#1413): one statement under the row lock, so two different payments for one account both count. Where the function is not on this database yet, fall through
      to the read-compute-write below rather than fail a paid grant. */
   const atomic = await extendSubscription(sb, { userId: accountId, add: d.add, plan: d.plan, provider: 'whop', now });
-  if (atomic.kind === 'granted') return { kind: 'granted', plan: d.plan, periodEnd: atomic.periodEnd };
+  /* BB1: a new period (renewal or new payment) always clears the cancel mark: it renews, so it keeps the 48 h. */
+  if (atomic.kind === 'granted') { await writeCancelMark(sb, accountId, false); return { kind: 'granted', plan: d.plan, periodEnd: atomic.periodEnd }; }
   if (atomic.kind === 'admin_grant') return { kind: 'review', reason: 'account_has_admin_grant' };
   if (atomic.kind === 'error') return { kind: 'error', what: 'subscription extend', err: atomic.err };
   const { data: stored, error: storedErr } = await sb
@@ -387,6 +406,7 @@ export async function grantToAccount(sb: Admin, accountId: string, d: { plan: st
     ({ error: writeErr } = await sb.from(T.user_subscriptions).upsert(row, { onConflict: 'user_id' }));
   }
   if (writeErr) return { kind: 'error', what: 'subscription write', err: writeErr };
+  await writeCancelMark(sb, accountId, false);   // BB1: a new period clears the cancel mark
   return { kind: 'granted', plan: d.plan, periodEnd };
 }
 

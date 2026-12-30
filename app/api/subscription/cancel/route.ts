@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/nextjs';
 import { apiError } from '@/lib/apiError';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { rateLimit } from '@/lib/rateLimit';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
 
     const db = getSupabaseAdmin();
     const { data: row, error } = await db.from(T.user_subscriptions)
-      .select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
+      .select(`${PLAN_ROW_COLUMNS}, billing_provider`).eq('user_id', user.id).maybeSingle();
     if (error) return apiError('subscription/cancel', error);
     if (row?.billing_provider !== 'whop') return NextResponse.json({ error: 'not_available' }, { status: 409 });
     /* The question is whether a membership is still open, not whether the account reads Pro today: a renewal Whop is still trying to charge

@@ -31,7 +31,7 @@ import {
   isStructureEnabled, structureTfForRuleKey,
 } from '@/lib/structurePrefs';
 import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, OHLCV } from '@/lib/strategyCore';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { wilderRsi } from '@/lib/rsi';
 import { exchangeFetch, exchangeCoolingDown } from '@/lib/exchangeGuard';
@@ -2909,7 +2909,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     // Paged (#1397) - a plain read stops at 1000 rows, and a Pro user past
     // that point was treated as free and dropped from every alert.
     const { data } = await selectAllRows('alert:user_subscriptions', 'user_id', () =>
-      admin.from(T.user_subscriptions).select('user_id, role, trial_ends_at, current_period_end'));
+      admin.from(T.user_subscriptions).select(`user_id, ${PLAN_ROW_COLUMNS}`));
     const now = Date.now();
     for (const row of data ?? []) {
       // #1630 GO-LIVE 1: paid Pro ends with the paid time (period end + 48 h), not only in the AI routes. One shared rule, lib/paidPeriod.ts.
