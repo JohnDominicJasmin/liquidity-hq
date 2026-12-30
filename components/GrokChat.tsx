@@ -1,6 +1,7 @@
 'use client';
 import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
-import { signInWallHref } from '@/lib/signInWall';
+import SignInReturnLink from '@/components/SignInReturnLink';
+
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -894,13 +895,13 @@ export default function GrokChat() {
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', lineHeight: 1.65, maxWidth: 240 }}>
               {t('CHAT_LOGIN_BODY')}
             </div>
-            <Link
-              href={signInWallHref(typeof window === 'undefined' ? null : window.location.pathname + window.location.search)}
+            <SignInReturnLink
+              wall
               className="auth-gate-btn"
               onClick={() => setShowLoginModal(false)}
             >
               {t('CHAT_SIGN_IN')}
-            </Link>
+            </SignInReturnLink>
           </div>
         )}
 
