@@ -21,6 +21,8 @@ import type { LabelKey } from '../labelKeys.ts';
  *    The MA 200 is drawn, never a condition. The target is 3 times the stop distance (params.targetR, read by shared.ts withPositionBox).
  *    params.rule4h marks a reading made by this rule, so the texts and the fire log tell the two rules apart. */
 export const MIN_CANDLES = 601;
+/** The EMA lengths the 4h rule reads (the MA 200 is a simple average, not an EMA): while the EMA stack is picked on 4h, the chart's EMA ribbon draws only these of its own lengths (CC fault 3). */
+export const EMA_STACK_4H_LENGTHS: readonly number[] = [9, 20, 100];
 export const CANDLE_LIMIT = 1000;
 const EMA_BARS = 120; // how many of the latest bars each drawn EMA line covers
 /* The OLD rule's two numbers, no longer read by the rule. Kept exported only so __tests__/strategy3EmaStack.test.mts (QA's, pinning the old rule) still
