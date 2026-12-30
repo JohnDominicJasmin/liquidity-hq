@@ -25,13 +25,18 @@ export function encryptBackup(clear: Buffer, publicKey: string): Buffer {
   return Buffer.from(JSON.stringify(env));
 }
 
-export function decryptBackup(file: Buffer, privateKeyPem: string): Buffer {
+/** `expectSha256`: the digest recorded when the copy was written (the run's receipt). When given, a copy with another digest is refused. */
+export function decryptBackup(file: Buffer, privateKeyPem: string, expectSha256?: string): Buffer {
   const env = JSON.parse(file.toString('utf8')) as BackupEnvelope;
   if (env.v !== 1 || env.alg !== 'RSA-OAEP-256+A256GCM') throw new Error('not a version 1 backup envelope');
   const dataKey = privateDecrypt({ key: createPrivateKey(privateKeyPem), padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(env.key, 'base64'));
-  const decipher = createDecipheriv('aes-256-gcm', dataKey, Buffer.from(env.iv, 'base64'));
-  decipher.setAuthTag(Buffer.from(env.tag, 'base64'));
+  const iv = Buffer.from(env.iv, 'base64'), tag = Buffer.from(env.tag, 'base64');
+  if (dataKey.length !== 32 || iv.length !== 12 || tag.length !== 16) throw new Error('malformed envelope');
+  const decipher = createDecipheriv('aes-256-gcm', dataKey, iv, { authTagLength: 16 });
+  decipher.setAuthTag(tag);
   const clear = Buffer.concat([decipher.update(Buffer.from(env.data, 'base64')), decipher.final()]);   // a changed byte or a wrong key throws here
-  if (createHash('sha256').update(clear).digest('hex') !== env.sha256) throw new Error('digest does not match');
+  const digest = createHash('sha256').update(clear).digest('hex');
+  if (digest !== env.sha256) throw new Error('digest does not match');
+  if (expectSha256 && digest !== expectSha256.trim().toLowerCase()) throw new Error('not the copy that was recorded');
   return clear;
 }

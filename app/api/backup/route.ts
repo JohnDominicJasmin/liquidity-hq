@@ -87,7 +87,7 @@ interface TableResult {
 }
 
 /** The second copy (see the call). 'off' when B2_KEY_ID, B2_APP_KEY, B2_BUCKET or BACKUP_PUBKEY is missing. Never throws. */
-async function secondCopy(payload: Buffer, name: string, sha256: string): Promise<{ state: 'off' } | { state: 'written'; bytes: number; fileId: string } | { state: 'failed'; reason: string }> {
+async function secondCopy(payload: Buffer, name: string, sha256: string): Promise<{ state: 'off' } | { state: 'written'; bytes: number; fileId: string; sha256: string } | { state: 'failed'; reason: string }> {
   const keyId = process.env.B2_KEY_ID, appKey = process.env.B2_APP_KEY, bucket = process.env.B2_BUCKET, pub = process.env.BACKUP_PUBKEY;
   if (!keyId || !appKey || !bucket || !pub) {
     reportHealth('backup-offsite', 'other', true, 'off: not configured');
@@ -96,8 +96,8 @@ async function secondCopy(payload: Buffer, name: string, sha256: string): Promis
   try {
     const res = await uploadToB2({ keyId, appKey, bucket, name, body: encryptBackup(payload, pub) });
     if (!res.ok) { reportHealth('backup-offsite', 'other', false, `upload failed: ${res.reason}`); return { state: 'failed', reason: res.reason }; }
-    reportHealth('backup-offsite', 'other', true, `written ${res.bytes} bytes, sha256 ${sha256.slice(0, 12)}, file ${res.fileId.slice(0, 24)}`, res.bytes);
-    return { state: 'written', bytes: res.bytes, fileId: res.fileId };
+    reportHealth('backup-offsite', 'other', true, `written ${res.bytes} bytes, sha256 ${sha256}, file ${res.fileId.slice(0, 24)}`, res.bytes);
+    return { state: 'written', bytes: res.bytes, fileId: res.fileId, sha256 };
   } catch (e) {
     const reason = e instanceof Error ? e.name : 'unknown';   // e.g. a malformed BACKUP_PUBKEY
     reportHealth('backup-offsite', 'other', false, `not written: ${reason}`);
