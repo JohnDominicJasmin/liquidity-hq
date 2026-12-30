@@ -754,6 +754,77 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE BIG RELEASE (lists 1 to 4, #3760, #3766, #3770): PM's accepted lines, 31 Dec; changes with nothing new to see add no line. */
+    date: '2026-12-31',
+    tag: 'v2026.12.31',
+    items: [
+      "If the chat, the checkout or the chart cannot load, the page stays and offers to try again.",
+      "The chart no longer stays on loading when its prices cannot be read; it says so and tries again.",
+      "Buy and Sell marks are bigger.",
+      "Every strategy that gives a stop draws its position box: entry, stop and target.",
+      "A finished position box stays on the chart, paler.",
+      "On 4h, the EMA stack shows EMA 9, 20 and 100, with the 200 moving average.",
+      "Adding a price alert without a price shows which field is missing, on the Alerts page and in the Arena.",
+      "A price alert says Crossed only when the crossing was seen, and otherwise that the price is past the level.",
+      "Without Pro, your saved price alerts stay listed and paused, and you can delete them.",
+      "Hourly alerts wait longer for a busy exchange, so fewer coins are skipped.",
+      "The coin list shows every coin on your watchlist.",
+      "The calendar card says when it could not load, with Try again.",
+      "A failed AI read says whether the problem is on our side or the connection's.",
+      "When our own AI fails, it says nothing was charged, and the free limits say when they end.",
+      "A restart of our server gives a running AI read back instead of cutting it.",
+      "A Pro lock offers the free trial; signed out, the free sign-up brings you back to the page you were on.",
+      "A trial account's coin lock says what the trial covers.",
+      "The app says when a paid Pro plan has ended, and a cancelled plan ends on the date Settings shows.",
+      "A failed renewal names the day and time Pro ends if it stays unpaid, and Telegram says when alerts are on again.",
+      "Deleting an account with paid time left says that time is not refunded.",
+      "Settings lets you change your time zone, and set-up has a way to sign out.",
+      "Numbers and times follow the language you picked.",
+      "The events table shows the previous figure where the calendar has it.",
+      "The liquidation map says Live only while its prices arrive, and Markets shows how old its prices are.",
+      "The briefing names a release's result when the calendar has it.",
+    ],
+    groups: [
+      { title: "Arena and chart", items: [
+        "If the chat, the checkout or the chart cannot load, the page stays and offers to try again.",
+        "The chart no longer stays on loading when its prices cannot be read; it says so and tries again.",
+        "Buy and Sell marks are bigger.",
+        "Every strategy that gives a stop draws its position box: entry, stop and target.",
+        "A finished position box stays on the chart, paler.",
+        "On 4h, the EMA stack shows EMA 9, 20 and 100, with the 200 moving average.",
+        "Adding a price alert without a price shows which field is missing, on the Alerts page and in the Arena.",
+      ] },
+      { title: "Alerts", items: [
+        "A price alert says Crossed only when the crossing was seen, and otherwise that the price is past the level.",
+        "Without Pro, your saved price alerts stay listed and paused, and you can delete them.",
+        "Hourly alerts wait longer for a busy exchange, so fewer coins are skipped.",
+      ] },
+      { title: "Dashboard", items: [
+        "The coin list shows every coin on your watchlist.",
+        "The calendar card says when it could not load, with Try again.",
+      ] },
+      { title: "AI", items: [
+        "A failed AI read says whether the problem is on our side or the connection's.",
+        "When our own AI fails, it says nothing was charged, and the free limits say when they end.",
+        "A restart of our server gives a running AI read back instead of cutting it.",
+      ] },
+      { title: "Account and plan", items: [
+        "A Pro lock offers the free trial; signed out, the free sign-up brings you back to the page you were on.",
+        "A trial account's coin lock says what the trial covers.",
+        "The app says when a paid Pro plan has ended, and a cancelled plan ends on the date Settings shows.",
+        "A failed renewal names the day and time Pro ends if it stays unpaid, and Telegram says when alerts are on again.",
+        "Deleting an account with paid time left says that time is not refunded.",
+        "Settings lets you change your time zone, and set-up has a way to sign out.",
+      ] },
+      { title: "Pages and data", items: [
+        "Numbers and times follow the language you picked.",
+        "The events table shows the previous figure where the calendar has it.",
+        "The liquidation map says Live only while its prices arrive, and Markets shows how old its prices are.",
+        "The briefing names a release's result when the calendar has it.",
+      ] },
+    ],
+  },
+  {
     /* THE RELEASE AFTER THE CORRELATION PAGE: #3715, #3719, #3720, #3721, #3722, #3724, #3725, #3726, #3727, #3728, #3729, #3730. One line each for what a visitor can
        notice: #3722 (Arena chat starter, explain questions; its calculator line is on /calc, which is hidden, so it adds no line), #3720 (the landing News card),
        #3724 (the bot's button name), #3725 (the Correlation page reads every coin at once and keeps each range for the visit), #3726 and #3727 (one name each for the
