@@ -142,7 +142,7 @@ test('C3. the system prompt is for the coin sent, keeps BTC\'s options for BTC o
   assert.match(btcLive, /^BTC options put\/call ratio: 0\.81$/m); assert.match(btcLive, /^BTC options max pain: \$98,000$/m);
   assert.match(btcLive, /=== SEARCH INSTRUCTIONS ===/); assert.ok(!btcLive.includes(NO_TOOLS));
   const shrinking = buildChatSystemPrompt(parseChatContext({ ...CTX, stablecoinSupply: 254.9, stablecoinChg30d: -2.43 })!, { search: false, minimal: false });
-  assert.match(shrinking, /^Stablecoin supply: \$254\.9B \(30d -\$2\.4B - shrinking, not dry powder\)$/m);
+  assert.match(shrinking, /^USDT\+USDC supply \(DefiLlama\): \$254\.9B \(30d -\$2\.4B - shrinking, not dry powder\)$/m);
   const minimal = buildChatSystemPrompt(parseChatContext(CTX)!, { search: false, minimal: true });
   assert.ok(minimal.includes(NO_TOOLS)); assert.doesNotMatch(minimal, /=== LIVE DATA/);
   for (const p of [xrp, btcLive, minimal]) assert.match(p, /write a line containing only "FOLLOW-UPS:"/);

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { signedUsd } from '../lib/numberFormat.ts';
 import { buildChatSystemPrompt, parseChatContext } from '../lib/chatPrompt.ts';
 
 /* #2630 (#1651 L117) THE BRIEFING'S BTC ETF FLOW IS NEVER SHOWN, OR SENT TO THE AI, WITHOUT THE DAY IT BELONGS TO. Rule from the PR text: the card needs BOTH the figure and its date (the figure and the dated days parse separately, so the figure can be set with the date absent);
@@ -15,21 +14,13 @@ const condLine = only((l) => /^\s*\{etfFlow != null &&/.test(l) && l.trimEnd().e
 const cond = condLine.slice(1, condLine.lastIndexOf(' && ('));
 const showCard = new Function('etfFlow', 'etfDate', `return Boolean(${cond});`) as (f: number | null, d: string | null) => boolean;
 
-const aiLine = only((l) => l.trim().startsWith('`BTC ETF Flow (latest settled US session'), 'AI prompt line').replace(/,$/, '');
-const aiText = new Function('store', 'signedUsd', `return ${aiLine};`) as (s: { etfNetFlow: number | null; etfFlowDays?: Array<{ date?: string }> | null }, f: typeof signedUsd) => string;
+/* BATCH R: the AI line (E2) moved to lib/briefingContext.ts and is run there: briefingContext30dec.test.mts C7. */
 
 test('E1. the card shows only with BOTH the figure and its date (0 is a figure)', () => {
   assert.equal(showCard(123, '2026-11-13'), true); assert.equal(showCard(-45.6, '2026-11-13'), true); assert.equal(showCard(0, '2026-11-13'), true, 'a flow of exactly 0 is a figure, not a missing one');
   assert.equal(showCard(123, null), false, 'an UNDATED figure must not be drawn'); assert.equal(showCard(null, '2026-11-13'), false, 'a date with no figure draws nothing'); assert.equal(showCard(null, null), false);
 });
-test('E2. the AI briefing line: the figure only with the dated row; "-" otherwise; the date is named when known', () => {
-  const dated = aiText({ etfNetFlow: 123, etfFlowDays: [{ date: '2026-11-13' }] }, signedUsd); assert.equal(dated, `BTC ETF Flow (latest settled US session 2026-11-13): ${signedUsd(123, 'M', 0)}`); assert.ok(/\+\$123M/.test(dated), dated);
-  for (const [name, s] of [['no days at all', { etfNetFlow: 123, etfFlowDays: null }], ['empty days', { etfNetFlow: 123, etfFlowDays: [] }], ['a row without a date', { etfNetFlow: 123, etfFlowDays: [{}] }], ['undefined days', { etfNetFlow: 123 }]] as const) {
-    const out = aiText(s as never, signedUsd); assert.ok(out.endsWith(': -'), `${name}: an undated figure reached the AI line: ${out}`); assert.ok(!/\$123/.test(out), `${name}: the figure leaked: ${out}`);
-  }
-  assert.ok(aiText({ etfNetFlow: null, etfFlowDays: [{ date: '2026-11-13' }] }, signedUsd).endsWith(': -'), 'no figure is "-" even with a date');
-  assert.ok(aiText({ etfNetFlow: 0, etfFlowDays: [{ date: '2026-11-13' }] }, signedUsd).includes(signedUsd(0, 'M', 0)), 'a flow of 0 is a figure');
-});
+test('E2. (moved) the AI briefing line is proven against lib/briefingContext.ts: briefingContext30dec.test.mts C7', () => { assert.ok(readFileSync(new URL('../lib/briefingContext.ts', import.meta.url), 'utf8').includes('BTC ETF Flow (latest settled US session'), 'the AI line moved again'); });
 test('E3. a dated figure still reads "Latest: <day>" beside the label, built from the date, through BRIEFING_ETF_LATEST', () => {
   const label = only((l) => l.includes("t('BRIEFING_ETF_LATEST'"), 'latest label line'); assert.ok(/etfDate \? `, \$\{t\('BRIEFING_ETF_LATEST', \{ date: fmtEtfDate\(etfDate\) \}\)\}` : ''/.test(label), label);
   const en = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>; assert.equal(en.BRIEFING_ETF_LATEST, 'Latest: {date}');

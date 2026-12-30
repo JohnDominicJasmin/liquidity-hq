@@ -94,7 +94,7 @@ test('T5 GrokChat: listener added once, handler reads the latest sendMsg through
   const tail = gc.slice(effEnd, effEnd + 160);
   assert.match(tail, /\}, \[\]\);/, 'the effect has an empty dependency list: it runs once');
   const eff = gc.slice(effStart, effEnd);
-  assert.match(eff, /sendMsgRef\.current\(prompt, evCoin\)/, 'the handler calls the latest sendMsg through the ref');
+  assert.match(eff, /sendMsgRef\.current\(prompt, evCoin, undefined, ev\.detail\.origin === 'news' \? 'news' : 'own'\)/, 'the handler calls the latest sendMsg through the ref');
   assert.doesNotMatch(eff, /[^.\w]sendMsg\(/, 'the handler does not close over sendMsg itself');
   assert.match(gc, /const sendMsgRef = useRef\(sendMsg\);\n\s*useEffect\(\(\) => \{ sendMsgRef\.current = sendMsg; \}\);/, 'the ref is refreshed after every render');
 });
