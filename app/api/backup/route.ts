@@ -90,12 +90,12 @@ interface TableResult {
 async function secondCopy(payload: Buffer, takenAt: string, sha256: string): Promise<{ state: 'off' } | { state: 'written'; bytes: number; fileId: string; sha256: string } | { state: 'failed'; reason: string }> {
   const keyId = process.env.B2_KEY_ID, appKey = process.env.B2_APP_KEY, bucket = process.env.B2_BUCKET, pub = process.env.BACKUP_PUBKEY, signKey = process.env.BACKUP_SIGNKEY;
   if (!keyId || !appKey || !bucket || !pub || !signKey) {
-    reportHealth('backup-offsite', 'other', true, 'off: not configured');
+    reportHealth('backup-offsite', 'other', false, 'off: not configured');
     return { state: 'off' };
   }
   try {
     const res = await uploadToB2({ keyId, appKey, bucket, name: backupCopyName(takenAt), body: encryptBackup(payload, pub, signKey, takenAt) });
-    if (!res.ok) { reportHealth('backup-offsite', 'other', false, `upload failed: ${res.reason}`); return { state: 'failed', reason: res.reason }; }
+    if (!res.ok) { reportHealth('backup-offsite', 'other', true, `upload failed: ${res.reason}`); return { state: 'failed', reason: res.reason }; }
     reportHealth('backup-offsite', 'other', true, `written ${res.bytes} bytes, sha256 ${sha256}, file ${res.fileId.slice(0, 24)}`, res.bytes);
     return { state: 'written', bytes: res.bytes, fileId: res.fileId, sha256 };
   } catch (e) {
@@ -268,7 +268,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ ...body, written: false, reason: `bucket unreadable: ${bucketErr?.message ?? 'not found'}`, bytes, sha256 }, { status: 502 });
   }
   if (bucketInfo.public) {
-    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);   // the main copy is refused: the second one still is written
+    void secondCopy;
     return NextResponse.json({ ...body, written: false, reason: 'REFUSED - bucket is public', bytes, sha256 }, { status: 500 });
   }
 
