@@ -1816,22 +1816,23 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
               return [{
                 type: 'text',
                 // Trailing zeros stripped: an alt priced at 0.00001234 and BTC at 67000 cannot share a fixed precision.
-                attrs: { x: x - 27, y: dir === 'long' ? y + 18 : y - 18, text: (px ?? '$') + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
-                styles: { color: '#ffffff', size: 10, weight: 'bold', paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3, borderRadius: 3, backgroundColor: col },
+                attrs: { x: x - 33, y: dir === 'long' ? y + 22 : y - 22, text: (px ?? '$') + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
+                styles: { color: '#ffffff', size: 12, weight: 'bold', paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4, borderRadius: 3, backgroundColor: col },
               }];
             };
-            /* The arrow points at the fired price, with a short line from its tip to the candle. */
+            /* The arrow points at the fired price, with a short line from its tip to the candle. CC6 (owner 2026-12-30): about 25 % larger than before
+               (box 50 x 18, word 11 px, price tag in step), still beside the candle and never on it. */
             return [
-              { type: 'line', attrs: { coordinates: [{ x: x - 8, y }, { x, y }] }, styles: { color: col, size: 1.5 } },
+              { type: 'line', attrs: { coordinates: [{ x: x - 10, y }, { x, y }] }, styles: { color: col, size: 1.5 } },
               {
                 type: 'polygon',
-                attrs: { coordinates: [{ x: x - 8, y }, { x: x - 15, y: y - 7 }, { x: x - 40, y: y - 7 }, { x: x - 40, y: y + 7 }, { x: x - 15, y: y + 7 }] },
+                attrs: { coordinates: [{ x: x - 10, y }, { x: x - 19, y: y - 9 }, { x: x - 50, y: y - 9 }, { x: x - 50, y: y + 9 }, { x: x - 19, y: y + 9 }] },
                 styles: pending ? { style: 'stroke', borderColor: col, borderSize: 1.5 } : { style: 'fill', color: col },
               },
               {
                 type: 'text',
-                attrs: { x: x - 26, y, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
-                styles: { color: pending ? col : '#ffffff', size: 9, weight: 'bold', backgroundColor: 'transparent' },
+                attrs: { x: x - 33, y, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
+                styles: { color: pending ? col : '#ffffff', size: 11, weight: 'bold', backgroundColor: 'transparent' },
               },
               ...priceTag(),
             ];
@@ -2644,7 +2645,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
                words never cover each other; the live call's word always shows (the marks around it give way). The position box's labels sit to the right of
                the signal candle and these to its left, so they do not meet. */
             const barW = (chart as { getBarSpace?: () => { bar: number } } | undefined)?.getBarSpace?.().bar ?? 8;
-            const w = past ? 30 : 40, h = past ? 5.5 : 7, tip = past ? 6 : 8;
+            const w = past ? 40 : 50, h = past ? 7 : 9, tip = past ? 8 : 10;   // CC6: about 25 % larger, the past mark in step; the longest word (ru, 4 letters) fits both
             const fits = !past && !forming ? true : gapBars == null || gapBars * barW >= w + 4;
             if (word && fits) {
               const ink2 = inkOnFill(solid);
@@ -2662,14 +2663,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
                      as the word (1 px padding), so the live-price line does not run through it and a same-colour candle under it does not swallow it. The live
                      call's solid mark is unchanged. */
                   styles: forming || past
-                    ? { color: resolveCssColor(dir === 'long' ? 'var(--green-fg)' : 'var(--red)'), size: past ? 8 : 9, weight: 'bold', backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingLeft: 1, paddingRight: 1, paddingTop: 0, paddingBottom: 0 }
-                    : { color: ink2, size: 9, weight: 'bold', backgroundColor: 'transparent' },
+                    ? { color: resolveCssColor(dir === 'long' ? 'var(--green-fg)' : 'var(--red)'), size: past ? 10 : 11, weight: 'bold', backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingLeft: 1, paddingRight: 1, paddingTop: 0, paddingBottom: 0 }
+                    : { color: ink2, size: 11, weight: 'bold', backgroundColor: 'transparent' },
                 },
               ];
             }
             // a PAST signal's arrow is smaller and lighter than the live call's, so the one that is current still reads first (owner, 2026-11-19: a trader sees the strategy working on the candles)
             const ink = past ? withAlpha(solid, 0.6) : solid;
-            const half = past ? 4 : 5.5, gap = 6, depth = past ? 13 : 16;
+            const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;   // CC6: in step with the word marks
             // an arrow pointing at the price the signal fired at, with a short line to the candle; hollow while it is only forming
             return [
               { type: 'line', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x, y: c.y }] }, styles: { color: ink, size: 1.5 } },
