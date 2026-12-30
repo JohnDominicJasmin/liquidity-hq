@@ -3,6 +3,9 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { BACKUP_TABLES, EXCLUDED_TABLES, unclassifiedTables } from '@/lib/backupTables';
 import { verifyDump } from '@/lib/backupVerify';
+import { backupCopyName, encryptBackup } from '@/lib/backupEnvelope';
+import { uploadToB2 } from '@/lib/b2Upload';
+import { reportHealth } from '@/lib/apiHealth';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +84,25 @@ interface TableResult {
   expected: number | null;
   ok: boolean;
   note?: string;
+}
+
+/** The second copy (see the call). 'off' when B2_KEY_ID, B2_APP_KEY, B2_BUCKET, BACKUP_PUBKEY or BACKUP_SIGNKEY is missing. Never throws. */
+async function secondCopy(payload: Buffer, takenAt: string, sha256: string): Promise<{ state: 'off' } | { state: 'written'; bytes: number; fileId: string; sha256: string } | { state: 'failed'; reason: string }> {
+  const keyId = process.env.B2_KEY_ID, appKey = process.env.B2_APP_KEY, bucket = process.env.B2_BUCKET, pub = process.env.BACKUP_PUBKEY, signKey = process.env.BACKUP_SIGNKEY;
+  if (!keyId || !appKey || !bucket || !pub || !signKey) {
+    reportHealth('backup-offsite', 'other', true, 'off: not configured');
+    return { state: 'off' };
+  }
+  try {
+    const res = await uploadToB2({ keyId, appKey, bucket, name: backupCopyName(takenAt), body: encryptBackup(payload, pub, signKey, takenAt) });
+    if (!res.ok) { reportHealth('backup-offsite', 'other', false, `upload failed: ${res.reason}`); return { state: 'failed', reason: res.reason }; }
+    reportHealth('backup-offsite', 'other', true, `written ${res.bytes} bytes, sha256 ${sha256}, file ${res.fileId.slice(0, 24)}`, res.bytes);
+    return { state: 'written', bytes: res.bytes, fileId: res.fileId, sha256 };
+  } catch (e) {
+    const reason = e instanceof Error ? e.name : 'unknown';   // e.g. a malformed BACKUP_PUBKEY
+    reportHealth('backup-offsite', 'other', false, `not written: ${reason}`);
+    return { state: 'failed', reason };
+  }
 }
 
 /** mode=verify: check the newest backup in the bucket. Read only. The answer holds table names, integers and fixed codes, never a row, a key, a bucket name or an error text. Any problem is an error status. */
@@ -227,9 +249,11 @@ export async function GET(req: Request) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
   const sha256 = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 
+
   const bucket = process.env.BACKUP_BUCKET;
   if (!bucket) {
-    /* Deployable before the destination exists: prove the read, report the size, write nothing. */
+    /* Deployable before the destination exists: prove the read, report the size, write nothing. The second copy still runs (below). */
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);
     return NextResponse.json({ ...body, written: false, reason: 'BACKUP_BUCKET not set', bytes, sha256 });
   }
 
@@ -240,9 +264,11 @@ export async function GET(req: Request) {
      be changed later by someone who is not looking at this file. */
   const { data: bucketInfo, error: bucketErr } = await admin.storage.getBucket(bucket);
   if (bucketErr || !bucketInfo) {
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);   // the main copy cannot be written: the second one still is
     return NextResponse.json({ ...body, written: false, reason: `bucket unreadable: ${bucketErr?.message ?? 'not found'}`, bytes, sha256 }, { status: 502 });
   }
   if (bucketInfo.public) {
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);   // the main copy is refused: the second one still is written
     return NextResponse.json({ ...body, written: false, reason: 'REFUSED - bucket is public', bytes, sha256 }, { status: 500 });
   }
 
@@ -251,8 +277,14 @@ export async function GET(req: Request) {
     contentType: 'application/json', upsert: false,
   });
   if (upErr) {
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);   // the main upload failed: the second copy is the one that exists
     return NextResponse.json({ ...body, written: false, reason: `upload failed: ${upErr.message}`, bytes, sha256 }, { status: 502 });
   }
+
+  /* THE SECOND COPY, ENCRYPTED, AT ANOTHER PROVIDER (Backblaze B2). Runs AFTER the main copy is stored (PM): a hanging provider cannot hold the main copy back. Independent of it: it never fails this backup and never answers a visitor with
+     an error. Without its five values it is off, and says so in the health table. Its own receipt (ok, size, file id) is the daily check: the job watch alarms
+     when no copy has arrived for 36 h (lib/scheduledJobs.json 'backup-offsite'). */
+  body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);
 
   /* RETENTION, BY DAY **AND** AGE - and counting FILES was a way to destroy every backup.
    *
