@@ -264,9 +264,11 @@ export async function GET(req: Request) {
      be changed later by someone who is not looking at this file. */
   const { data: bucketInfo, error: bucketErr } = await admin.storage.getBucket(bucket);
   if (bucketErr || !bucketInfo) {
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);   // the main copy cannot be written: the second one still is
     return NextResponse.json({ ...body, written: false, reason: `bucket unreadable: ${bucketErr?.message ?? 'not found'}`, bytes, sha256 }, { status: 502 });
   }
   if (bucketInfo.public) {
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);   // the main copy is refused: the second one still is written
     return NextResponse.json({ ...body, written: false, reason: 'REFUSED - bucket is public', bytes, sha256 }, { status: 500 });
   }
 
@@ -275,6 +277,7 @@ export async function GET(req: Request) {
     contentType: 'application/json', upsert: false,
   });
   if (upErr) {
+    body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);   // the main upload failed: the second copy is the one that exists
     return NextResponse.json({ ...body, written: false, reason: `upload failed: ${upErr.message}`, bytes, sha256 }, { status: 502 });
   }
 
