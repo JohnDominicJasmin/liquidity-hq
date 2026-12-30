@@ -1202,7 +1202,7 @@ export default function AlertsPage() {
               <CharsLeft id="pa-note-left" length={paLabel.length} max={TEXT_LIMITS.alertLabel} />
             </div>
           </div>
-          <button type="button" className="tjx-outline accent" disabled={paAdding} style={paAdding ? { opacity: 0.5 } : undefined}
+          <button type="button" className="tjx-outline accent" disabled={paAdding || !paPrice} style={paAdding ? { opacity: 0.5 } : undefined}
             onClick={() => { if (!paPrice) { setPaMissing(true); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); paPriceRef.current?.focus(); return; } void addPriceAlert(); }}>
             {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
           </button>

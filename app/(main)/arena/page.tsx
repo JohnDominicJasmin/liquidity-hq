@@ -3775,7 +3775,7 @@ function ArenaContent() {
 
               {/* CTA */}
               <button
-                onClick={() => { if (!alertPrice) { setAlertMissing(true); setAlertError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); alertPriceRef.current?.focus(); return; } void saveArenaAlert(); }}
+                onClick={() => { if (!alertPrice) { setAlertMissing(true); setAlertError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; } void saveArenaAlert(); }}
                 disabled={alertSaving}
                 style={{
                   width: '100%', fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--on-accent)',

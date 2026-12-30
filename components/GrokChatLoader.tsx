@@ -43,7 +43,7 @@ export default function GrokChatLoader() {
         type="button"
         data-testid="grok-launcher"
         className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}`}
-        disabled={trying}
+        disabled={false}
         aria-busy={trying || undefined}
         style={trying ? { opacity: 0.5, cursor: 'default' } : undefined}
         onClick={() => { setTapped(true); setAttempt(a => a + 1); }}
