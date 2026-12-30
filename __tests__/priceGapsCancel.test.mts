@@ -45,7 +45,7 @@ globalThis.fetch = (async (input: unknown, init: { method?: string; headers?: He
   }
   const eq = (p: string) => { const v = url.searchParams.get(p); return v === null ? null : v.replace(/^eq\./, ''); };
   if (url.pathname.endsWith('_user_subscriptions')) {
-    if (method !== 'GET') return new Response(null, { status: 201 });
+    if (method !== 'GET') { if (method === 'PATCH') { const r = world.subs.get(eq('user_id') ?? ''); if (r) Object.assign(r, JSON.parse(body ?? '{}')); } return new Response(null, { status: 201 }); }   /* BB1: the stand-in applies the one write the cancel makes, so the next read sees the mark */
     const row = world.subs.get(eq('user_id') ?? ''); if (!row) return json([]);
     const cols = (url.searchParams.get('select') ?? '*').split(',').map((c) => c.trim()); return json([cols[0] === '*' ? row : Object.fromEntries(cols.map((c) => [c, row[c]]))]);
   }
@@ -84,13 +84,16 @@ for (const [name, plan, i] of [['K1 monthly', 'founding_monthly', 1], ['K1b year
     const r = await cancelAs(i); assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(whopCalls().length, 1, 'Whop is asked once'); assert.match(whopCalls()[0].url, new RegExp(`/memberships/mem_QA${i}/cancel$`)); assert.equal(whopCalls()[0].method, 'POST'); assert.match(whopCalls()[0].body ?? '', /"cancel_at_period_end":true/);
     assert.equal(linkOf(i).cancel_at_period_end, true, 'the link row says cancelled'); assert.ok(linkOf(i).canceled_at, 'and when');
-    assert.equal(writes(/_user_subscriptions/).length, 0, 'the subscription row is not written'); assert.equal(writes(/_founding_places/).length, 0, 'the founding places are not written');
+    { const w = writes(/_user_subscriptions/); assert.equal(w.length, 1, 'the subscription row is written once'); assert.deepEqual(JSON.parse(w[0].body ?? '{}'), { cancel_at_period_end: true }, 'only the cancel mark is written: paid time and plan are untouched'); } assert.equal(writes(/_founding_places/).length, 0, 'the founding places are not written');
     const now = await readAs(i); assert.equal(now.status, 200);
     assert.equal(now.body.role, 'pro', 'still Pro: the paid time is kept to the end'); assert.equal(now.body.plan, plan); assert.equal(now.body.currentPeriodEnd, endIso); assert.equal(now.body.cancelAtPeriodEnd, true);
+    /* BB1: one hour after the end a cancelled plan is Free at once: no 48 h grace once cancelled (the mark came from the writer above) */
+    world.subs.set(uidOf(i), { ...world.subs.get(uidOf(i)), current_period_end: new Date(Date.now() - 3_600_000).toISOString() });
+    const justAfter = await readAs(i); assert.equal(justAfter.status, 200); assert.equal(justAfter.body.role, 'free', 'one hour after the end: Free at once');
     /* K2: the paid time is over, the 48 h grace as well */
     world.subs.set(uidOf(i), { ...world.subs.get(uidOf(i)), current_period_end: new Date(Date.now() - 3 * DAY).toISOString() });
     const later = await readAs(i); assert.equal(later.status, 200); assert.equal(later.body.role, 'free', 'after the end: Free'); assert.equal(later.body.cancelAtPeriodEnd, true, 'still marked cancelled');
-    assert.equal(writes(/_founding_places/).length, 0, 'the founding place is not given back: nothing was written to the founding places, in either step'); assert.equal(writes(/_user_subscriptions/).length, 0);
+    assert.equal(writes(/_founding_places/).length, 0, 'the founding place is not given back: nothing was written to the founding places, in either step'); assert.equal(writes(/_user_subscriptions/).length, 1, 'still only the one cancel-mark write');
   });
 }
 
@@ -98,6 +101,6 @@ test('K3: a standard member and an old-plan member cancel by the same route and 
   for (const [plan, i] of [['standard_monthly', 3], ['standard_annual', 4], ['monthly', 5]] as const) {
     calls.length = 0; seed(i, plan, Date.now() + 20 * DAY);
     const r = await cancelAs(i); assert.equal(r.status, 200, `${plan}: ${JSON.stringify(r.body)}`); assert.equal(whopCalls().length, 1, `${plan}: Whop is asked once`); assert.equal(linkOf(i).cancel_at_period_end, true, `${plan}: cancelled`);
-    assert.equal(writes(/_user_subscriptions/).length, 0, `${plan}: the row is untouched`);
+    { const w = writes(/_user_subscriptions/); assert.equal(w.length, 1, `${plan}: one write`); assert.deepEqual(JSON.parse(w[0].body ?? '{}'), { cancel_at_period_end: true }, `${plan}: only the cancel mark`); }
   }
 });

@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { planKindOfRow, PAID_GRACE_MS } from '../lib/paidPeriod.ts';
+import { planKindOfRow, PAID_GRACE_MS, PLAN_ROW_COLUMNS } from '../lib/paidPeriod.ts';
 import { FREE_SIGNAL_COINS } from '../lib/signalCoinGate.ts';
 /* Imported as a namespace because S9 looks a coin-set name up at runtime - the identifier it checks
    is captured out of the route's source, so it cannot be a named import. */
@@ -117,7 +117,9 @@ test('K14. the column is ABSENT in production until the migration is applied, an
 
 test('S1. AuthProvider reads the period end and sets the role from planKindOfRow, not from the stored role alone', () => {
   const src = stripTsComments(read('components/AuthProvider.tsx'));
-  assert.ok(/from\(T\.user_subscriptions\)\s*\.select\('role, trial_ends_at, current_period_end'\)/.test(src), 'the subscription read does not select current_period_end');
+  assert.ok(/from\(T\.user_subscriptions\)\s*\.select\(PLAN_ROW_COLUMNS\)/.test(src), 'the subscription read does not select current_period_end');
+  /* BB1 (#3760): the one plan read names its columns in ONE place; the rule needs all four of them */
+  for (const col of ['role', 'trial_ends_at', 'current_period_end', 'cancel_at_period_end']) assert.ok(PLAN_ROW_COLUMNS.split(',').map((c) => c.trim()).includes(col), `PLAN_ROW_COLUMNS lacks ${col}`);
   /* #3530: the period end is a SERVER time, judged against the server's clock (serverNow), so a device clock that runs ahead cannot lapse a paid plan */
   assert.ok(/setRole\(planKindOfRow\(data, serverNow\(\)\) === 'pro' \? 'pro' : 'free'\)/.test(src), 'the role is not set from planKindOfRow, judged by the server clock');
   assert.ok(!/setRole\(data\?\.role === 'pro'/.test(src), 'a stored-role-only setRole is back');
@@ -125,14 +127,14 @@ test('S1. AuthProvider reads the period end and sets the role from planKindOfRow
 
 test('S2. the Telegram alert cron builds its recipient sets from planKindOfRow (paid Pro and trial in, lapsed out; trial collected for the ladder)', () => {
   const src = stripTsComments(read('app/api/telegram/alert/route.ts'));
-  assert.ok(/from\(T\.user_subscriptions\)\.select\('user_id, role, trial_ends_at, current_period_end'\)/.test(src), 'the recipient read does not select current_period_end');
+  assert.ok(/from\(T\.user_subscriptions\)\.select\(`user_id, \$\{PLAN_ROW_COLUMNS\}`\)/.test(src), 'the recipient read does not select current_period_end');
   assert.ok(/const kind = planKindOfRow\(row, now\);\s*if \(kind !== 'free'\) proUserIds\.add\(row\.user_id as string\);\s*if \(kind === 'trial'\) trialUserIds\.add\(row\.user_id as string\);/.test(src), 'proUserIds / trialUserIds are not filled from planKindOfRow');
   assert.ok(!/row\.role === 'pro'/.test(src), 'a stored-role-only check is back in the alert cron');
 });
 
 test('S3. the macro-alert cron uses the same rule', () => {
   const src = stripTsComments(read('app/api/macro-alert/route.ts'));
-  assert.ok(/select\('user_id, role, trial_ends_at, current_period_end'\)/.test(src), 'the macro-alert read does not select current_period_end');
+  assert.ok(/select\(`user_id, \$\{PLAN_ROW_COLUMNS\}`\)/.test(src), 'the macro-alert read does not select current_period_end');
   assert.ok(/if \(planKindOfRow\(row, now\) !== 'free'\) proUserIds\.add\(row\.user_id as string\);/.test(src), 'macro-alert recipients are not from planKindOfRow');
   assert.ok(!/row\.role === 'pro'/.test(src), 'a stored-role-only check is back in macro-alert');
 });
@@ -142,9 +144,10 @@ test('S4. /api/subscription reports the role the account is on now (a lapsed Pro
   /* EACH required column must appear in the select, rather than the whole literal matching. The cancel-state work
    * appends billing_provider so the panel knows which processor the row is on, and a test whose job is catching a
    * REMOVAL must not fail on an ADDITION. A dropped column still fails, which is what S4 is for. */
-  const sel = /from\(T\.user_subscriptions\)\s*\.select\('([^']+)'\)/.exec(src);
+  /* BB1 (#3760): the read is `${PLAN_ROW_COLUMNS}, ...extra`; the plan columns come from the one constant, the extra ones are listed here */
+  const sel = /from\(T\.user_subscriptions\)\s*\.select\(`\$\{PLAN_ROW_COLUMNS\}, ([^`]+)`\)/.exec(src);
   if (!sel) assert.fail('the subscription read does not select from T.user_subscriptions');
-  const cols = (sel[1] ?? '').split(',').map((c) => c.trim());
+  const cols = [...PLAN_ROW_COLUMNS.split(',').map((c) => c.trim()), ...(sel[1] ?? '').split(',').map((c) => c.trim())];
   for (const col of ['role', 'trial_ends_at', 'ls_status', 'ls_subscription_id', 'current_period_end']) {
     assert.ok(cols.includes(col), `the read does not select ${col}, which the rule needs`);
   }
