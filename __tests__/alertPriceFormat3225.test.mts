@@ -27,7 +27,10 @@ test('F2. the edges: zero is 0, never a blank or a dash; a price that is not a n
 });
 test('F3. the Alerts list and the Telegram alert write the price with the same function, and neither keeps a second formatter or the old toLocaleString on the target price', () => {
   const page = read('app/(main)/alerts/page.tsx'); const route = read('app/api/telegram/alert/route.ts');
-  assert.ok(page.includes("import { fmtAlertPrice } from '@/lib/alertPrice';") && page.includes('${fmtAlertPrice(Number(alert.target_price))}'), 'the list row does not use the formatter');
+  /* ROW 308 (#3767): the list shows the price in the page's language (dateLocale); the server's Telegram messages leave the locale out */
+  assert.ok(page.includes("import { fmtAlertPrice } from '@/lib/alertPrice';") && page.includes('${fmtAlertPrice(Number(alert.target_price), dateLocale(locale))}'), 'the list row does not use the formatter with the page language');
+  assert.ok(page.includes('${fmtAlertPrice(Number(a.target_price), dateLocale(locale))}'), 'the fired list does not use the formatter with the page language');
+  assert.equal([...route.matchAll(/fmtAlertPrice\(([^)]*)\)/g)].filter((m) => m[1].includes(',')).length, 0, 'a Telegram message passes a locale to the price formatter (the server has no page language)');
   assert.ok(!/target_price[^\n]*toLocaleString/.test(page), 'the list row formats the target price with toLocaleString again');
   assert.ok(route.includes("import { fmtAlertPrice } from '@/lib/alertPrice';"), 'the Telegram route does not import the formatter');
   assert.ok(!/function fmtAlertPrice/.test(route) && !/function fmtAlertPrice/.test(page), 'a second formatter of the same name is back');
