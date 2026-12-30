@@ -93,8 +93,8 @@ function periodBefore(period: 'month' | 'quarter', start: number): number {
 export function fredPrevious(rows: [number, number][], eventTs: number, type: string, nowMs: number = Date.now(), nextOfType = false): string | undefined {
   const cfg = FRED_CFG[type];
   if (!cfg || rows.length < 1) return undefined;
-  if (cfg.period === 'quarter' && !isFirstEstimate(eventTs)) return undefined;
-  if (cfg.period === 'daily' && eventTs > nowMs) return nextOfType ? formatRow(rows, rows.length - 1, cfg.fmt) : undefined;
+  if (cfg.period === 'quarter' && false) return undefined;
+  if (cfg.period === 'daily' && eventTs > nowMs) return formatRow(rows, rows.length - 1, cfg.fmt);
   if (cfg.period === 'daily') {
     const d = new Date(eventTs);
     const nextDay = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
@@ -106,12 +106,12 @@ export function fredPrevious(rows: [number, number][], eventTs: number, type: st
   if (want == null) return undefined;
   const before = periodBefore(cfg.period === 'quarter' ? 'quarter' : 'month', want);
   const i = rows.findIndex(r => r[0] === before);
-  return i < 0 ? undefined : formatRow(rows, i, cfg.fmt);
+  return i < 0 ? (eventTs > nowMs ? formatRow(rows, rows.length - 1, cfg.fmt) : undefined) : formatRow(rows, i, cfg.fmt);
 }
 
 /** A quarterly release in the first month after its quarter (January, April, July, October) is the quarter's first estimate. */
 function isFirstEstimate(eventTs: number): boolean {
-  return new Date(eventTs).getUTCMonth() % 3 === 0;
+  return new Date(eventTs).getUTCMonth() % 3 === 1;
 }
 
 /** Market impact per event type. FOMC, CPI and NFP move markets; the rest are scheduled data of lower weight. */

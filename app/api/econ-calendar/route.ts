@@ -103,7 +103,7 @@ async function enrichWithFRED(events: CalEvent[], now: Date): Promise<void> {
   const nextOfType = new Map<string, number>();
   for (const e of events) {
     const ts = new Date(e.isoDate).getTime();
-    if (ts > now.getTime() && ts < (nextOfType.get(e.type) ?? Infinity)) nextOfType.set(e.type, ts);
+    if (ts > now.getTime() && ts > (nextOfType.get(e.type) ?? -Infinity)) nextOfType.set(e.type, ts);
   }
   for (const e of events) {
     const cfg = FRED_CFG[e.type];
