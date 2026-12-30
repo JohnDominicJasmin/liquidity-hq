@@ -78,6 +78,8 @@ interface Props {
   feature?: string;
   /** Set only by a lock the trial opens: a signed-out visitor is offered the free sign-up, back to this page. */
   signUpBack?: string;
+  /** The lock's own line in place of the general body (the Arena's coin lock: what the trial or Free covers on that coin). */
+  detail?: string;
 }
 
 /* A FREE SIGN-UP OPENS WHAT THIS LOCK SHOWS (PM, item M): a signed-out visitor at a lock the trial opens is told a first account comes with the trial and
@@ -277,7 +279,7 @@ export function FullPageUpgradeGate({ title, description }: { title: string; des
 
 // Paywall modal shown when a free user taps a Pro-only feature. The CTA goes
 // to /upgrade (see useUpgradeHref above), never straight to a payment page.
-export default function UpgradeGateModal({ open, onClose, feature, signUpBack }: Props) {
+export default function UpgradeGateModal({ open, onClose, feature, signUpBack, detail }: Props) {
   // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
   const upgradeHref = useUpgradeHref();
   const signUp = useSignUpOffer(signUpBack);
@@ -344,8 +346,8 @@ export default function UpgradeGateModal({ open, onClose, feature, signUpBack }:
             {t('UPGRADE_GATE_TRIAL_LINE', { days: String(TRIAL_DAYS) })}
           </p>
         ) : (<>
-        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', lineHeight: 1.7, margin: '0 0 20px' }}>
-          {t('UPGRADE_GATE_BODY')}
+        <p data-testid={detail ? 'upgrade-gate-detail' : undefined} style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', lineHeight: 1.7, margin: '0 0 20px' }}>
+          {detail ?? t('UPGRADE_GATE_BODY')}
         </p>
 
         {/* Value bullets */}

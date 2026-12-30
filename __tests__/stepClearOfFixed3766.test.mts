@@ -85,7 +85,9 @@ test('T1. S/R tags in ONE pass (QA 31 Dec, VWAP ADA 1h: two tags stood 3 px on e
 });
 test('R2. the callers: the tags in one pass and the zone word take the last step; a tag or word with no place is left out and the line stays', () => {
   const chart = read('components/KLineProChart.tsx');
-  assert.ok(chart.includes('const others = [...placedBoxes, ...natural.slice(i + 1).map(n => n.box)];') && chart.includes('minX: 1 }, fixedS, others, rightX, paneHs)'), 'the S/R tags are no longer placed in one pass against the placed ones and the rest');
-  assert.ok(/if \(p === price\) \{\s*if \(!at\) showTag = false;/.test(chart), 'a tag with no place is not left out (its line stays)');
+  /* RE-ANCHORED (#3772): the pass is ONE function above the overlays, placedSrTags; each tag's overlay reads its own result from it (nothing is worked out twice) */
+  assert.equal(chart.split('function placedSrTags(').length, 2, 'the tags are not placed by one function');
+  assert.ok(chart.includes('minX: 1 }, fixed, [...placed, ...natural.slice(i + 1).map(n => n.box)], paneW, paneH)'), 'the S/R tags are no longer placed in one pass against the placed ones and the rest');
+  assert.ok(chart.includes("placedSrTags(chart, rightX, bounding?.height ?? 300, px ?? '$', measure9).get(price)") && chart.includes('if (mine === null) showTag = false;'), 'a tag with no place is not left out (its line stays), or the tag does not draw from the one pass');
   assert.ok(chart.includes('if (!at) zShow = false; else { zx = at.x + zw; zy = demand ? at.cy - zh / 2 : at.cy + zh / 2; }') && chart.includes('...(text && zShow ? ['), 'the zone word does not step clear of the fixed places, or is not left out when there is no room');
 });

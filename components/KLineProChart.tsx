@@ -788,6 +788,28 @@ function srTagLayout(chart: KChart | null, prices: number[]): Map<number, number
 function srTagCenters(chart: KChart | null, prices: number[]): number[] {
   return [...srTagLayout(chart, prices).values()].map(base => base - SR_TAG_H / 2);
 }
+/** WHERE EACH S/R TAG IS DRAWN, after its step clear of the fixed places (the live mark, the box's words) and of the other tags: one pass for all tags,
+ *  read by the tags themselves AND by every label that keeps clear of them (QA 31 Dec, VWAP reclaim 1280: the line name kept clear of where a tag would
+ *  have stood and lay on the tag that had moved). Box per price; null = the tag is left out (only its line is drawn). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function placedSrTags(chart: any, paneW: number, paneH: number, px: string, measure: (text: string) => number): Map<number, PaneBox | null> {
+  const out = new Map<number, PaneBox | null>();
+  const widthOf = (p: number) => Math.max(measure(`R ${px}${fmtPx(p)}`), measure(`S ${px}${fmtPx(p)}`)) + 10;
+  const natural = [...srTagLayout(chart, srTagsOf(chart)).entries()].map(([p, base]) => { const w = widthOf(p); return { p, box: { x: paneW - 6 - w, y: base - SR_TAG_H, w, h: SR_TAG_H } as PaneBox }; });   // bottom of the screen first
+  const fixed = fixedPlacesOf ? fixedPlacesOf(chart, paneW, paneH, false) : [];
+  if (!fixed.length) { for (const n of natural) out.set(n.p, n.box); return out; }
+  const placed: PaneBox[] = [];
+  natural.forEach(({ p, box }, i) => {
+    const o = chart?.convertToPixel?.({ value: p }, { paneId: 'candle_pane' }) as { y?: number } | Array<{ y?: number }> | undefined;
+    const oy = Array.isArray(o) ? o[0]?.y : o?.y;
+    const lineY = typeof oy === 'number' ? oy : box.y + box.h;
+    const at = stepClearOfFixed({ x: box.x, cy: box.y + box.h / 2, w: box.w, h: box.h, lineY: () => lineY, minX: 1 }, fixed, [...placed, ...natural.slice(i + 1).map(n => n.box)], paneW, paneH);
+    const b = at ? { x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h } : null;
+    if (b) placed.push(b);
+    out.set(p, b);
+  });
+  return out;
+}
 /** THE BOX'S TEXTS ARE PAINTED LAST (klinecharts: a higher zLevel paints on top, the default is 0). The structure overlay's own chips ("Channel top", "Channel bottom") and the rails' labels sit near the right end of the chart, where the box's labels are; on a phone they covered "E" and "S", the entry and the stop of the trade. The box texts have an opaque background of their own now, so on top they cover a chip instead of being covered. */
 const BOX_Z_LEVEL = 50;
 /** Half the height of a chart text drawn with groundTextStyle(): the glyph box (BOX_GLYPH_H 10) with no padding, so the centre lies 5 px from the baseline edge (it was written as 6 against a 5 px truth). */
@@ -2051,29 +2073,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                drawn. ALL TAGS IN ONE PASS (QA 31 Dec, VWAP ADA 1h: two tags stood 3 px on each other): each steps clear of the fixed places and of the other
                tags, the ones already placed where they ended; every tag's overlay works out the same pass and draws its own result. */
             let tagRight = rightX - 6, tagBase = labelY, showTag = true;
-            const paneHs = bounding?.height ?? 300;
-            const fixedS = fixedPlacesOf ? fixedPlacesOf(chart, rightX, paneHs, false) : [];
-            if (fixedS.length) {
-              const widthOf = (p: number) => {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const w0 = Math.max(...['R', 'S'].map(c => { const v = (kc as any).utils?.calcTextWidth?.(`${c} ${px ?? '$'}${fmtPx(p)}`, 9, '700'); return typeof v === 'number' && isFinite(v) ? v : `${c} ${px ?? '$'}${fmtPx(p)}`.length * 9 * 0.62; }));
-                return w0 + 10;
-              };
-              const layout = [...srTagLayout(chart, srTagsOf(chart)).entries()];   // bottom of the screen first, as srTagLayout orders them
-              const natural = layout.map(([p, base]) => { const w = widthOf(p); return { p, box: { x: rightX - 6 - w, y: base - SR_TAG_H, w, h: SR_TAG_H } as PaneBox }; });
-              const placedBoxes: PaneBox[] = [];
-              for (let i = 0; i < natural.length; i++) {
-                const { p, box } = natural[i];
-                const lineYp = (() => { const o = (chart as { convertToPixel?: (v: unknown, o: unknown) => unknown }).convertToPixel?.({ value: p }, { paneId: 'candle_pane' }) as { y?: number } | Array<{ y?: number }> | undefined; const oy = Array.isArray(o) ? o[0]?.y : o?.y; return typeof oy === 'number' ? oy : box.y + box.h; })();
-                const others = [...placedBoxes, ...natural.slice(i + 1).map(n => n.box)];
-                const at = stepClearOfFixed({ x: box.x, cy: box.y + box.h / 2, w: box.w, h: box.h, lineY: () => lineYp, minX: 1 }, fixedS, others, rightX, paneHs);
-                if (at) placedBoxes.push({ x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h });
-                if (p === price) {
-                  if (!at) showTag = false;
-                  else { tagRight = at.x + box.w; tagBase = at.cy + box.h / 2; }
-                }
-              }
-            }
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const measure9 = (txt: string) => { const v = (kc as any).utils?.calcTextWidth?.(txt, 9, '700'); return typeof v === 'number' && isFinite(v) ? v : txt.length * 9 * 0.62; };
+            const mine = placedSrTags(chart, rightX, bounding?.height ?? 300, px ?? '$', measure9).get(price);
+            if (mine === null) showTag = false;
+            else if (mine) { tagRight = mine.x + mine.w; tagBase = mine.y + mine.h; }
             const figs = [
               {
                 type: 'line',
@@ -2309,7 +2313,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           }));
           /* the tag step (PM 2026-12-27): a label a tag reaches keeps its place if its box is clear, else moves at most one label height up or down, else left
              along its line; labels no tag reaches stay exactly where the pass put them */
-          const steps = tagC.length ? stepClearOfTags(stack, srTagBoxes(chart, W, px), paneH) : null;
+          const drawnTags = srTagBoxesDrawn(chart, W, paneH, px);
+          const steps = tagC.length ? stepClearOfTags(stack, drawnTags, paneH) : null;
           /* CC fault 1: then the fixed places (the live mark, the box's words and the box itself): up, down or left of them, else the label is left out */
           const fixed = fixedPlacesOf ? fixedPlacesOf(chart, W, paneH, true) : [];
           const placedBoxes: PaneBox[] = [];
@@ -2319,7 +2324,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             let x = moved ? st.x : stack[i].x, base = moved ? st.cy + (LINE_LABEL_H / 2 - 1) : q.y;
             if (fixed.length) {
               const w = lineLabelW(lv.texts[q.k] ?? ''), cy = base - (LINE_LABEL_H / 2 - 1);
-              const at = stepClearOfFixed({ x, cy, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: 1 }, fixed, placedBoxes, W, paneH);
+              const at = stepClearOfFixed({ x, cy, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: 1 }, fixed, [...placedBoxes, ...drawnTags], W, paneH);
               if (!at) { out[q.k] = { x, base, box: boxAt(x, base, q.k), hidden: true }; return; }
               x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
             }
@@ -2330,6 +2335,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const srTagBoxes = (chart: any, paneW: number, px: string): PaneBox[] => {
+          /* the tags' places BEFORE their step clear of the fixed places. Read by the trade box: its words ARE fixed places the tags step around, so the box
+             cannot read the stepped tags (that would ask the box's words of itself). The line names read srTagBoxesDrawn. */
           const out: PaneBox[] = [];
           for (const [price, base] of srTagLayout(chart, srTagsOf(chart))) {
             const tw = Math.max(textW(`R ${px}${fmtPx(price)}`, 9), textW(`S ${px}${fmtPx(price)}`, 9)) + 10;
@@ -2337,6 +2344,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           }
           return out;
         };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const srTagBoxesDrawn = (chart: any, paneW: number, paneH: number, px: string): PaneBox[] =>
+          /* the tags where they are DRAWN (placedSrTags), so a name keeps clear of a tag that moved, not of the place it left (QA 31 Dec, VWAP reclaim 1280) */
+          [...placedSrTags(chart, paneW, paneH, px, txt => textW(txt, 9)).values()].filter((b): b is PaneBox => !!b);
         /* WHERE THE TRADE BOX'S LABELS ARE DRAWN, ONE FUNCTION FOR THE BOX AND FOR THE LINE NAMES (PM 2026-12-28, QA's cross cells: "Stop $9600.00 (-3.87%)"
            lay over "EMA 200", and the Stop label over the tag "S $10,017"). The box worked its labels out inside its own drawing, so nothing else could see
            them; now the box draws from this, and the line names give way to its label boxes as they do to the price labels. Order: the S/R tags first, then
@@ -2729,20 +2740,21 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   lineY: (x: number) => polylineYAt(pixOf(q.k), x),
                   get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1); },
                 }));
-                const st = stepClearOfTags(stack, [...srTagBoxes(chart, W, px ?? '$'), ...lvBoxes], paneH)[mine];
+                const st = stepClearOfTags(stack, [...srTagBoxesDrawn(chart, W, paneH, px ?? '$'), ...lvBoxes], paneH)[mine];
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
               }
             } else if (chart && srTagsOf(chart).length) {
               /* A STRATEGY WITH ONE LINE has no stack, and had no tag step at all: its label printed on an S/R tag. The same tag step (PM 2026-12-27): it moves only when a tag reaches it or it is drawn on one. */
               const tags = srTagCenters(chart, srTagsOf(chart));
-              const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x) }], srTagBoxes(chart, bounding?.width ?? 9999, px ?? '$'), paneH)[0];
+              const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x) }], srTagBoxesDrawn(chart, bounding?.width ?? 9999, paneH, px ?? '$'), paneH)[0];
               if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
             }
             /* CC fault 1: last, the fixed places (the live mark and the box's words): up, down or left along its line, else the name is left out (its line stays) */
             let showName = true;
             const fixedN = chart && fixedPlacesOf ? fixedPlacesOf(chart, bounding?.width ?? 9999, bounding?.height ?? 300, false) : [];
             if (fixedN.length) {
-              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, [], bounding?.width ?? 9999, bounding?.height ?? 300);
+              /* the drawn S/R tags are obstacles here too: a step away from the live mark must not land the name on a tag */
+              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : [], bounding?.width ?? 9999, bounding?.height ?? 300);
               if (!at) showName = false; else { labelX = at.x; labelY = at.cy; }
             }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
