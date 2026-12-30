@@ -157,7 +157,7 @@ export const DRAWER_SECTIONS: ReadonlyArray<{ headerKey: LabelKey; items: Readon
     { path: '/settings', labelKey: 'NAV_SETTINGS_LABEL' as const },
     { path: '/about', labelKey: 'NAV_ABOUT' as const },
   ] },
-] as Array<{ headerKey: LabelKey; items: Array<{ path: string; labelKey: LabelKey }> }>).map(sec => ({ ...sec, items: sec.items.filter(i => !isHiddenRoute(i.path)) }));
+] as Array<{ headerKey: LabelKey; items: Array<{ path: string; labelKey: LabelKey }> }>).map(sec => ({ ...sec }));
 
 export const FOOTER_PAGES: ReadonlyArray<{ path: string; labelKey: LabelKey }> = ([
   { path: '/upgrade', labelKey: 'TAB_TITLE_UPGRADE' as const },

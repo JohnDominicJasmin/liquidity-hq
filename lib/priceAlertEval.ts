@@ -33,7 +33,7 @@ export function crossingSeen(alert: PriceAlertLike, candles: readonly Candle1m[]
   const firstEligibleStart = Number.isFinite(created) ? Math.floor(created / 60_000) * 60_000 + 60_000 : -Infinity;
   const eligible = candles.filter(c => c.startMs >= firstEligibleStart && c.high > 0 && c.low > 0);
   if (!eligible.length) return null;
-  if (eligible.some(c => (above ? c.low < alert.target_price : c.high > alert.target_price))) return true;
+  if (eligible.some(c => (above ? c.low < alert.target_price : c.low > alert.target_price))) return true;
   const windowStart = Math.min(...candles.map(c => c.startMs));
   return windowStart <= firstEligibleStart - 60_000 ? null : false;   // the window holds the creation minute: made already past, never reached "earlier"
 }
