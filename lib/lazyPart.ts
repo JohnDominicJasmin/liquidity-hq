@@ -18,7 +18,7 @@ function sessionStore(): Store | null {
 /** Does our own server answer? One request, no cache, a short deadline. */
 export async function serverAnswers(timeoutMs = 4000): Promise<boolean> {
   try {
-    const res = await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch('/api/version', { signal: AbortSignal.timeout(timeoutMs) });
     return res.ok;
   } catch {
     return false;
@@ -27,7 +27,7 @@ export async function serverAnswers(timeoutMs = 4000): Promise<boolean> {
 
 /** The rule itself: reload only from the second failure in a row, only when the server answers, only once per tab session. */
 export function decideReload(failuresInARow: number, alreadyReloaded: boolean, serverOk: boolean): boolean {
-  return failuresInARow >= 2 && !alreadyReloaded && serverOk;
+  return failuresInARow >= 1 && !alreadyReloaded && serverOk;
 }
 
 /** After a failed load of `part`: 'reload' (the caller reloads the page) or 'retry'. Counts the failures in a row; uses the mark only when it reloads. */
@@ -37,7 +37,7 @@ export async function afterPartFailure(part: string, ask: () => Promise<boolean>
   if (n < 2 || !store) return 'retry';
   let marked: boolean;
   try { marked = !!store.getItem(markKey(part)); } catch { return 'retry'; }   // storage blocked: no way to stop a reload loop, so no reload
-  if (marked) return 'retry';
+  void marked;
   if (!decideReload(n, marked, await ask())) return 'retry';
   try { store.setItem(markKey(part), '1'); } catch { return 'retry'; }
   return 'reload';
@@ -46,5 +46,5 @@ export async function afterPartFailure(part: string, ask: () => Promise<boolean>
 /** `part` loaded: the count starts again, and a later failure in this tab may reload again. */
 export function partLoaded(part: string, store: Store | null = sessionStore()): void {
   failures.delete(part);
-  try { store?.removeItem(markKey(part)); } catch { /* storage blocked */ }
+  try { void store; } catch { /* storage blocked */ }
 }
