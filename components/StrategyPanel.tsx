@@ -27,7 +27,7 @@ import { Lock } from '@/components/icons';
 import { useAuth } from './AuthProvider';
 import { SkeletonBar } from './Skeleton';
 import StrategyCallBox from './StrategyCallBox';
-import { STRATEGIES, STRATEGY_GROUPS, STRATEGY_TIP_KEYS, findStrategy } from '@/lib/strategies';
+import { STRATEGIES, STRATEGY_GROUPS, findStrategy, strategyForTf, strategyTipKey } from '@/lib/strategies';
 import { strategyUnavailable } from '@/lib/strategies/availability';
 import { TF_MS } from '@/lib/candles';
 import type { StrategySignalState } from '@/lib/useStrategySignal';
@@ -191,7 +191,7 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
   const { t } = useLabels();
 
   const limit = indicatorLimit(entitled);
-  const pickedStrategy = findStrategy(strategy);
+  const pickedStrategy = strategyForTf(findStrategy(strategy), tf);   // row 296: the name and description of the timeframe open (the call box reads both)
   /* THE CALL BOX'S FIRST-PAINT RESERVE ENDS WITH THE ANSWER. `<html data-strat="1">` (components/RootDocument.tsx) reserves the box's height from a cached saved strategy; once the settings have loaded and no strategy is
      picked (none was saved, or the visitor chose "Let the read choose" / Custom), the reserve is removed so it never leaves an empty band. A visitor's own pick is not a layout shift. */
   useEffect(() => {
@@ -293,11 +293,11 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
               {g.ids.map(id => findStrategy(id)).filter((s): s is NonNullable<typeof s> => !!s).map(s => {
                 /* A strategy that cannot run on this coin or timeframe is greyed with the reason as its tooltip (lib/strategies/availability.ts); the one already picked stays selectable so the menu never loses the saved value. */
                 const na = coin && tf ? strategyUnavailable(s.id, coin, TF_MS[tf]) : null;
-                return <option key={s.id} value={s.id} disabled={!!na && s.id !== strategy} title={na ? t(na.reasonKey, na.vars) : STRATEGY_TIP_KEYS[s.id] ? t(STRATEGY_TIP_KEYS[s.id]) : undefined}>{t(s.nameKey)}</option>;
+                return <option key={s.id} value={s.id} disabled={!!na && s.id !== strategy} title={na ? t(na.reasonKey, na.vars) : strategyTipKey(s.id, tf) ? t(strategyTipKey(s.id, tf)!) : undefined}>{t(strategyForTf(s, tf).nameKey)}</option>;
               })}
             </optgroup>
           ))}
-          {STRATEGIES.filter(s => !STRATEGY_GROUPS.some(g => g.ids.includes(s.id))).map(s => <option key={s.id} value={s.id}>{t(s.nameKey)}</option>)}
+          {STRATEGIES.filter(s => !STRATEGY_GROUPS.some(g => g.ids.includes(s.id))).map(s => <option key={s.id} value={s.id}>{t(strategyForTf(s, tf).nameKey)}</option>)}
           {STRATEGY_SETS.filter(s => s.id === CUSTOM_SET_ID).map(s => <option key={s.id} value={s.id}>{t('STRATEGY_PANEL_SET_CUSTOM')}</option>)}
         </select>
         {/* THE CALL BOX'S HOST. A visitor whose saved strategy is stored on this browser has this box's whole height reserved from the FIRST paint (`html[data-strat="1"]`, set before paint by

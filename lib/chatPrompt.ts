@@ -89,6 +89,11 @@ export const CHAT_STRATEGY_NAMES: Readonly<Record<string, string>> = {
   sr_flip: 'Support / resistance flip', range_bounce: 'Range bounce', fvg: 'Fair value gap', bos_fvg: 'Break of structure + FVG', session_sweep: 'Asia / London session sweep',
   funding_oi_squeeze: 'Funding + OI squeeze', cvd_absorption: 'CVD absorption',
 };
+/** The name on one timeframe where the strategy reads other lines there (row 296: the EMA stack on 4h); every other timeframe uses the table above. */
+const CHAT_STRATEGY_NAMES_BY_TF: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  '4h': { ema_stack: 'EMA 9/20/100 + MA 200 (on 4h: EMA 9, 20 and 100; the MA 200 is drawn only, never a condition)' },
+};
+const chatStrategyName = (id: string, tf: string | undefined): string | undefined => (tf ? CHAT_STRATEGY_NAMES_BY_TF[tf]?.[id] : undefined) ?? CHAT_STRATEGY_NAMES[id];
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown, max: number): string | undefined => {
@@ -205,8 +210,8 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     ...(ctx.selection
       ? ['', `The trader is currently weighing these indicators: ${ctx.selection}. Give them more weight in your answer, and say plainly if they disagree with what the rest of the data shows.`]
       : []),
-    ...(ctx.strategy && CHAT_STRATEGY_NAMES[ctx.strategy]
-      ? ['', `The trader has picked the Arena strategy "${CHAT_STRATEGY_NAMES[ctx.strategy]}". When they ask about their strategy or setup, answer in its terms, and say plainly if the data disagrees with it.`]
+    ...(ctx.strategy && chatStrategyName(ctx.strategy, ctx.arena?.tf)
+      ? ['', `The trader has picked the Arena strategy "${chatStrategyName(ctx.strategy, ctx.arena?.tf)}". When they ask about their strategy or setup, answer in its terms, and say plainly if the data disagrees with it.`]
       : []),
     ...(ctx.arena ? arenaLines(ctx.arena) : []),
     // The trader's own RSI / EMA settings (#1651): the Arena read already gets them; the chat did not.

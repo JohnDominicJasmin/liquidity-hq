@@ -1,7 +1,7 @@
 import { strategyUnavailable } from './strategies/availability.ts';
 import type { OHLCV } from './strategyCore.ts';
 import type { LabelKey } from './labelKeys.ts';
-import { STRATEGIES, findStrategy, type StrategyDef, type StrategyContext } from './strategies/index.ts';
+import { STRATEGIES, findStrategy, strategyForTf, type StrategyDef, type StrategyContext } from './strategies/index.ts';
 import { strategyReasonText } from './strategies/reason.ts';
 import { currencyPrefix } from './coins.ts';
 import { candlesWanted } from './strategies/types.ts';
@@ -64,7 +64,7 @@ type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 const MIN_BTC_CANDLES = 60;
 
 export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): StrategyReading {
-  const name = t(def.nameKey);
+  const name = t(strategyForTf(def, inp.tf).nameKey);   // row 296: the name of the timeframe read
   const none = (why: string): StrategyReading => ({ id: def.id, name, status: 'none', why });
   if (!inp.tfMs) return none('this strategy does not run on this timeframe');
   const na = strategyUnavailable(def.id, inp.coin, inp.tfMs);
