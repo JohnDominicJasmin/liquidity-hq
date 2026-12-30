@@ -18,18 +18,19 @@ const NEW_KEYS = ['ARENA_READ_DROPPED', 'ARENA_READ_PLAN_UNKNOWN', 'ARENA_READ_M
 
 test('A1. the Arena read words each refusal itself, with Try again, and a dropped connection has its own sentence', () => {
   const src = strip(read('app/(main)/arena/page.tsx'));
-  const i = src.indexOf("const sentence = code === 'PLAN_UNKNOWN'"); assert.ok(i > 0, 'CONTROL: the refusal mapping is not on the page');
+  const i = src.indexOf("const sentence = code === "); assert.ok(i > 0, 'CONTROL: the refusal mapping is not on the page');
   const blk = src.slice(i, i + 700);
   assert.ok(/code === 'PLAN_UNKNOWN' \|\| code === 'UNAVAILABLE' \? 'ARENA_READ_PLAN_UNKNOWN'/.test(blk), 'PLAN_UNKNOWN / UNAVAILABLE no longer map to the plan sentence');
+  assert.ok(/code === 'UNAVAILABLE' && \(e as \{ charged\?: boolean \}\)\.charged === false \? 'AI_ERR_UNAVAILABLE'/.test(blk), 'a refusal that says charged: false no longer gets the our-fault sentence');
   assert.ok(/code === 'MARKET_UNAVAILABLE' \? 'ARENA_READ_MARKET_UNAVAILABLE'/.test(blk) && /code === 'COIN_REQUIRED' \? 'ARENA_READ_COIN_REQUIRED'/.test(blk), 'a refusal lost its own sentence');
   assert.ok(/setReadCanRetry\(true\);\s*setReadError\(t\(sentence\)\);\s*setReadProLocked\(false\);\s*return;/.test(blk), 'the refusal must offer Try again, show our sentence and not lock the reader out as a Pro gap');
-  assert.ok(/code === 'READ_DROPPED'\) \{\s*setReadCanRetry\(true\);\s*setReadError\(t\('ARENA_READ_DROPPED'\)\);\s*setReadProLocked\(false\);\s*return;/.test(src), 'a dropped connection is not worded with Try again');
+  assert.ok(/code === 'READ_DROPPED'\) \{\s*setReadCanRetry\(true\);\s*setReadError\(t\(droppedReadKey\(\)\)\);\s*setReadProLocked\(false\);\s*return;/.test(src), 'a dropped connection is not worded with Try again');
   assert.equal(EN.ARENA_READ_COIN_REQUIRED.includes('Reload'), false, 'the sentence asks for a reload again');
 });
 
 test('A2. lib/grok drops the server English for the four refusals and turns a dropped connection into a code', () => {
   const src = strip(read('lib/grok.ts'));
-  assert.ok(/err\.code === 'PLAN_UNKNOWN' \|\| err\.code === 'UNAVAILABLE' \|\| err\.code === 'MARKET_UNAVAILABLE' \|\| err\.code === 'COIN_REQUIRED'\) \{\s*throw Object\.assign\(new Error\(err\.code\), \{ code: err\.code, usage: err\.usage \}\);/.test(src), 'a refusal is not thrown as its bare code');
+  assert.ok(/err\.code === 'PLAN_UNKNOWN' \|\| err\.code === 'UNAVAILABLE' \|\| err\.code === 'MARKET_UNAVAILABLE' \|\| err\.code === 'COIN_REQUIRED'\) \{\s*throw Object\.assign\(new Error\(err\.code\), \{ code: err\.code, usage: err\.usage, charged: err\.charged \}\);/.test(src), 'a refusal is not thrown as its bare code');
   const t = src.indexOf("e.name === 'TimeoutError'"), d = src.indexOf("e instanceof TypeError");
   assert.ok(t > 0 && d > t, 'CONTROL / ORDER: the timeout check must come before the dropped-connection check');
   assert.ok(/throw Object\.assign\(new Error\('READ_DROPPED'\), \{ code: 'READ_DROPPED' \}\);/.test(src), 'READ_DROPPED is not thrown');
