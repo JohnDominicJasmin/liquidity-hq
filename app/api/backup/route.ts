@@ -3,7 +3,7 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { BACKUP_TABLES, EXCLUDED_TABLES, unclassifiedTables } from '@/lib/backupTables';
 import { verifyDump } from '@/lib/backupVerify';
-import { encryptBackup } from '@/lib/backupEnvelope';
+import { backupCopyName, encryptBackup } from '@/lib/backupEnvelope';
 import { uploadToB2 } from '@/lib/b2Upload';
 import { reportHealth } from '@/lib/apiHealth';
 
@@ -86,15 +86,15 @@ interface TableResult {
   note?: string;
 }
 
-/** The second copy (see the call). 'off' when B2_KEY_ID, B2_APP_KEY, B2_BUCKET or BACKUP_PUBKEY is missing. Never throws. */
-async function secondCopy(payload: Buffer, name: string, sha256: string): Promise<{ state: 'off' } | { state: 'written'; bytes: number; fileId: string; sha256: string } | { state: 'failed'; reason: string }> {
-  const keyId = process.env.B2_KEY_ID, appKey = process.env.B2_APP_KEY, bucket = process.env.B2_BUCKET, pub = process.env.BACKUP_PUBKEY;
-  if (!keyId || !appKey || !bucket || !pub) {
+/** The second copy (see the call). 'off' when B2_KEY_ID, B2_APP_KEY, B2_BUCKET, BACKUP_PUBKEY or BACKUP_SIGNKEY is missing. Never throws. */
+async function secondCopy(payload: Buffer, takenAt: string, sha256: string): Promise<{ state: 'off' } | { state: 'written'; bytes: number; fileId: string; sha256: string } | { state: 'failed'; reason: string }> {
+  const keyId = process.env.B2_KEY_ID, appKey = process.env.B2_APP_KEY, bucket = process.env.B2_BUCKET, pub = process.env.BACKUP_PUBKEY, signKey = process.env.BACKUP_SIGNKEY;
+  if (!keyId || !appKey || !bucket || !pub || !signKey) {
     reportHealth('backup-offsite', 'other', true, 'off: not configured');
     return { state: 'off' };
   }
   try {
-    const res = await uploadToB2({ keyId, appKey, bucket, name, body: encryptBackup(payload, pub) });
+    const res = await uploadToB2({ keyId, appKey, bucket, name: backupCopyName(takenAt), body: encryptBackup(payload, pub, signKey, takenAt) });
     if (!res.ok) { reportHealth('backup-offsite', 'other', false, `upload failed: ${res.reason}`); return { state: 'failed', reason: res.reason }; }
     reportHealth('backup-offsite', 'other', true, `written ${res.bytes} bytes, sha256 ${sha256}, file ${res.fileId.slice(0, 24)}`, res.bytes);
     return { state: 'written', bytes: res.bytes, fileId: res.fileId, sha256 };
@@ -250,9 +250,9 @@ export async function GET(req: Request) {
   const sha256 = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 
   /* THE SECOND COPY, ENCRYPTED, AT ANOTHER PROVIDER (Backblaze B2). Independent of the copy below: it never fails this backup and never answers a visitor with
-     an error. Without its four values it is off, and says so in the health table. Its own receipt (ok, size, file id) is the daily check: the job watch alarms
+     an error. Without its five values it is off, and says so in the health table. Its own receipt (ok, size, file id) is the daily check: the job watch alarms
      when no copy has arrived for 36 h (lib/scheduledJobs.json 'backup-offsite'). */
-  body.offsite = await secondCopy(Buffer.from(payload), `backup-${startedAt.replace(/[:.]/g, '-')}.json.enc`, sha256);
+  body.offsite = await secondCopy(Buffer.from(payload), startedAt, sha256);
 
   const bucket = process.env.BACKUP_BUCKET;
   if (!bucket) {
