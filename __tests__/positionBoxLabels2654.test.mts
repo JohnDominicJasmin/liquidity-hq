@@ -97,13 +97,21 @@ test('P2. a Target or Stop label sits at least BOX_LABEL_APART_PX (1.5 text boxe
   }
   assert.deepEqual(bad, []);
 });
-test('P3. short forms T / E / S below 460 px; the full text from 460 px', () => {
+test('P3. whole words with the price on every width: no T / E / S short forms (PM, 31 Dec)', () => {
   const sc = scene('BUY', 150, 286, 40, 80);
-  const narrow = layout(real, 366, 300, sc.e, sc.t, sc.s).filter((l) => l.role !== 'C' && l.role !== 'R').map((l) => l.text).sort();
-  assert.deepEqual(narrow, ['E', 'S', 'T']);
-  const wideW = layout(real, 459, 300, sc.e, sc.t, sc.s).filter((l) => l.role === 'E')[0].text; assert.equal(wideW, 'E', '459 px is still narrow');
-  const wide = layout(real, 460, 300, sc.e, sc.t, sc.s);
-  assert.match(wide.find((l) => l.role === 'T')!.text, /^Target /); assert.match(wide.find((l) => l.role === 'E')!.text, /^Entry /); assert.match(wide.find((l) => l.role === 'S')!.text, /^Stop /);
+  for (const W of [320, 366, 459, 460, 800, 1200]) {
+    const own = layout(real, W, 300, sc.e, sc.t, sc.s).filter((l) => l.role !== 'C' && l.role !== 'R');
+    assert.deepEqual(own.map((l) => l.text).sort(), ['Entry $62,720.00', 'Stop $62,000.00 (-1.15%)', 'Target $64,000.00 (+2.00%)'], `${W} px: the box's three words are not written in full`);
+    for (const l of own) assert.ok(l.text.length > 1 && !/^[TES]$/.test(l.text), `${W} px: a short form "${l.text}"`);
+  }
+});
+test('P3b. an Entry or R:R text never passes the right edge of the pane, at any width and any place of the box', () => {
+  const bad: string[] = []; let n = 0;
+  for (const W of [320, 340, 366, 390, 420, 459, 500]) for (const f of [0.25, 0.4, 0.55, 0.7, 0.85, 1]) for (const dir of ['BUY', 'SELL'] as const) {
+    const sc = scene(dir, 150, Math.round(W * f), 40, 80);
+    for (const l of layout(real, W, 300, sc.e, sc.t, sc.s)) { n++; if (l.role !== 'C' && l.x1 > W + 0.5) bad.push(`${dir} W${W} x${Math.round(W * f)} ${l.role} "${l.text}" ends at ${l.x1.toFixed(0)}`); }
+  }
+  assert.ok(n > 300, 'CONTROL: only ' + n + ' labels were looked at'); assert.deepEqual(bad.slice(0, 6), [], `${bad.length} labels past the right edge`);
 });
 test('P4. 1280 px, entry mid-chart (a 420 px box): no two labels overlap at any distance', () => {
   assert.deepEqual(sweep(real, 1200, 500, 250, 600, (l) => collisions(l)), []);
