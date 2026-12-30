@@ -422,6 +422,7 @@ function ArenaContent() {
   });
   // Which Pro feature the user just tried to open (null = modal closed)
   const [upgradeGate, setUpgradeGate] = useState<string | null>(null);
+  const [gateDetail, setGateDetail] = useState<string | null>(null);   // the coin lock's own line in the opened card (trial or Free)
   /* THE TIMEFRAME THEY CLICKED (PM, item M): a signed-out visitor sent to sign up from the 1m/5m/15m lock comes back on that timeframe, which the trial opens; every
      other lock on this page brings them back on the timeframe they were on. Cleared when the sheet closes. */
   const [gateTf, setGateTf] = useState<string | null>(null);
@@ -2558,6 +2559,7 @@ function ArenaContent() {
   /* A LOCKED CONTROL IS NOT INERT (owner rule, PM 2026-11-17: lock icon, tap opens the shared upgrade sheet). It keeps its locked look and aria-disabled, but a click or Enter opens the sheet ("Quick Research on HYPE is part of Pro."); a signed-out visitor is sent to sign in as before. Only the states that are really unavailable (plan being read, a read running, the daily allowance used up, above the analysis ceiling) stay disabled. */
   const lockedClick = (feature: string) => {
     if (!user) { window.location.href = signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena'); return; }
+    setGateDetail(coinLocked ? t(coinLockKey, { coin: selectedCoin.toUpperCase() }) : null);
     setUpgradeGate(t('ARENA_GATE_FEATURE_ON_COIN', { feature, coin: selectedCoin.toUpperCase() }));
   };
   const usedUpText = useUsedUpText();
@@ -4139,8 +4141,9 @@ function ArenaContent() {
       {/* Pro upgrade modal - opened by the timeframe gate and locked cards */}
       <UpgradeGateModal
         open={upgradeGate !== null}
-        onClose={() => { setUpgradeGate(null); setGateTf(null); }}
+        onClose={() => { setUpgradeGate(null); setGateTf(null); setGateDetail(null); }}
         feature={upgradeGate ?? undefined}
+        detail={gateDetail ?? undefined}
         /* Every lock this sheet opens for a SIGNED-OUT visitor is one the trial opens (the timeframes, the layers, a price alert from the chart, the
            Confluence Score; a locked coin's run buttons send them to sign in instead): table in the PR. Signed in, the sheet ignores this. */
         signUpBack={signUpBackHref(gateTf)}
