@@ -104,7 +104,7 @@ test("A5. SWEEP: every early-return that acts on a confirmed 'not_entitled' also
       if (/entitlementStatus !== 'not_entitled'\) return/.test(line)) hits.push(`${f}: ${line.trim()}`);
     }
   }
-  assert.deepEqual(hits.map((h) => h.split(':')[0]).sort(), [ARENA, 'components/GlobalMacroContext.tsx'], `CONTROL: the two known guards were not both found, or a third appeared: ${hits.join(' | ')}`);
+  assert.deepEqual(hits.map((h) => h.split(':')[0]).sort(), [ARENA, 'components/GlobalMacroContext.tsx', 'components/NoTrialNotice.tsx'], `CONTROL: the three known guards (list 2 adds NoTrialNotice) were not all found, or a fourth appeared: ${hits.join(' | ')}`);
   for (const h of hits) assert.ok(/entitlementsLoading/.test(h), `${h} acts on 'not_entitled' without waiting for entitlementsLoading - it will act on the placeholder`);
 });
 

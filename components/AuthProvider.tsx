@@ -1,4 +1,5 @@
 'use client';
+import { loadLocalLocale } from '@/lib/labels';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { getSupabase, noStoredSession } from '@/lib/supabase';
@@ -496,13 +497,14 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         && Number.isFinite(createdMs) && Date.now() - createdMs < 86_400_000;
       if (restoredFirstDay && u && session && u.id !== lastRestoredWelcomeUserId) {
         lastRestoredWelcomeUserId = u.id;   // its own guard: the SIGNED_IN block below (welcome and the Whop claim) still runs for a real sign-in
-        fetch('/api/auth/welcome-email', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => {});
+        fetch('/api/auth/welcome-email', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: loadLocalLocale() }) }).catch(() => {});
       }
       if (event === 'SIGNED_IN' && u && u.id !== lastWelcomeCheckUserId) {
         lastWelcomeCheckUserId = u.id;
         fetch('/api/auth/welcome-email', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${session!.access_token}` },
+          headers: { Authorization: `Bearer ${session!.access_token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ locale: loadLocalLocale() }),   // X1: the page's language, used until the account has a saved one
         }).catch(() => {});
         /* #1567: a buyer who paid on Whop before this account existed (or was confirmed) has a payment waiting for this email. This is the
            other half of the Whop unlock: the route grants it, once, by the same rules as the webhook. Best effort, and silent: it tells the

@@ -1576,6 +1576,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
   }, [syncEmaRibbon]);
 
   // ── Init chart once ──────────────────────────────────────────────────
+  /* THE LIBRARY LOADS AT ONCE (PM, Z1): its download starts when the chart mounts, beside the timeframe decision, instead of after it. Nothing is drawn
+     and no candle is read before the decision; the effect below still creates the chart then, and its own import (the same module, already on its way
+     or loaded) is where a failed load surfaces, as before. This one only starts the download, so its failure is left to that one. */
+  useEffect(() => { void import('klinecharts').catch(() => { /* surfaced by the chart's own import below */ }); }, []);
+
   useEffect(() => {
     /* HELD (item U): the chart is created, and so its first candles read, only once the page has decided the timeframe. */
     if (!containerRef.current || hold) return;

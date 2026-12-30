@@ -9,6 +9,7 @@ import { trialDaysLeft } from '@/lib/trialDays';
 import { trialEndParts, trialLastDay } from '@/lib/trialEndText';
 import TrialEndedNotice from '@/components/TrialEndedNotice';
 import PaidEndedNotice from '@/components/PaidEndedNotice';
+import NoTrialNotice from '@/components/NoTrialNotice';
 
 // Slim in-flow countdown shown to users inside their 14-day Pro trial. Rendered
 // in normal document flow at the top of the content area (NOT position:fixed) so
@@ -35,6 +36,7 @@ export default function TrialBanner() {
     <>
       <TrialEndedNotice />
       <PaidEndedNotice />
+      <NoTrialNotice />
       <TrialCountdown />
     </>
   );
