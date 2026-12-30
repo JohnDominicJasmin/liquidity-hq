@@ -2661,7 +2661,6 @@
   "MARKET_STRUCTURE_TITLE": "Structure (4h)",
   "MARKET_FEED_FAILED": "Couldn't load prices - try again",
   "NEWS_FEED_FAILED": "Couldn't load the news feed - try again",
-  "MARKET_STRUCTURE_FAILED": "Couldn't load - try again",
   "MARKET_STRUCTURE_FLIP_TAG": "FLIP",
   "MARKET_STRUCTURE_SWING_HIGH_LABEL": "Swing High",
   "MARKET_STRUCTURE_SWING_LOW_LABEL": "Swing Low",
