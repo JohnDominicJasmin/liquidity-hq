@@ -47,3 +47,17 @@ export const STRATEGY_TIP_KEYS: Readonly<Record<string, LabelKey>> = {
   vwap_reclaim: 'STRAT_TIP_VWAP', rsi_divergence: 'STRAT_TIP_RSIDIV', channel: 'STRAT_TIP_CHANNEL', ema_cross: 'STRAT_TIP_CROSS', sr_flip: 'STRAT_TIP_FLIP',
   range_bounce: 'STRAT_TIP_RANGE', fvg: 'STRAT_TIP_FVG', bos_fvg: 'STRAT_TIP_BOS_FVG', session_sweep: 'STRAT_TIP_SESSION', funding_oi_squeeze: 'STRAT_TIP_SQUEEZE', cvd_absorption: 'STRAT_TIP_CVD',
 };
+
+/** The strategy as it is named and described on timeframe `tf` (row 296: the EMA stack reads other lines on 4h, so its name and description there are its own;
+ *  every other strategy and timeframe gets `def` unchanged). Every place that shows a strategy's name or description goes through this, with the open timeframe. */
+export function strategyForTf<D extends StrategyDef | undefined>(def: D, tf: string | null | undefined): D {
+  const k = def && tf ? def.tfKeys?.[tf] : undefined;
+  if (!def || !k) return def;
+  return { ...def, ...(k.nameKey ? { nameKey: k.nameKey } : {}), ...(k.descKey ? { descKey: k.descKey } : {}) };
+}
+
+/** The menu tip of strategy `id` on timeframe `tf`, or undefined when it has none. */
+export function strategyTipKey(id: string, tf: string | null | undefined): LabelKey | undefined {
+  const k = tf ? STRATEGIES.find(d => d.id === id)?.tfKeys?.[tf]?.tipKey : undefined;
+  return k ?? STRATEGY_TIP_KEYS[id];
+}

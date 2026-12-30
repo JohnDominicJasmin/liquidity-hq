@@ -8,7 +8,7 @@
 import { AI_LIMITS, ARENA_TFS, GATED_TFS, TRIAL_DAYS } from './limits.ts';
 import { FREE_SIGNAL_COINS } from './signalCoinGate.ts';
 import { isHiddenRoute } from './hiddenRoutes.ts';
-import { STRATEGIES } from './strategies/index.ts';
+import { STRATEGIES, strategyForTf } from './strategies/index.ts';
 import EN from './labelDefaults.en.json';
 
 const label = (k: string): string => (EN as Record<string, string>)[k] ?? k;
@@ -28,7 +28,7 @@ function counts(t: 'free' | 'trial' | 'pro'): string {
 }
 
 /** The fixed block. The picked strategy (an id from lib/chatPrompt.ts CHAT_STRATEGY_NAMES) adds its own rule, in the app's words. */
-export function chatProductFacts(strategyId?: string): string {
+export function chatProductFacts(strategyId?: string, tf?: string): string {
   const freeTfs = ARENA_TFS.filter(tf => !(GATED_TFS as readonly string[]).includes(tf)).join(', ');
   const coins = FREE_SIGNAL_COINS.map(c => c.toUpperCase()).join(', ');
   const pages = PAGES.filter(([p]) => !isHiddenRoute(p)).map(([p, k]) => `${label(k)} (${p})`).join(', ');
@@ -47,7 +47,7 @@ export function chatProductFacts(strategyId?: string): string {
     'Cancelling: Settings (/settings), Subscription section. Refunds and cancelling are explained on the Refund Policy page (/refund) and in the Terms (/terms).',
     `Pages: ${pages}.`,
   ];
-  const s = strategyId ? STRATEGIES.find(d => d.id === strategyId) : undefined;
+  const s = strategyForTf(strategyId ? STRATEGIES.find(d => d.id === strategyId) : undefined, tf);   // row 296: the rule of the timeframe the trader has open
   if (s) lines.push(`The picked strategy, ${label(s.nameKey)}, in the app's words: ${label(s.descKey)} When the trader asks what it or its signal means, explain this rule, not a textbook version.`);
   return lines.join('\n');
 }

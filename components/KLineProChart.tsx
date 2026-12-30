@@ -708,6 +708,18 @@ const EMA_PERIODS = [
 
 interface EmaPoint { timestamp: number; value: number; }
 
+/** The plain mean of the last `period` closes at each bar from the period-th on (lib/strategyCore.ts smaArr), as a running sum. */
+function computeSmaSeries(bars: Array<{ timestamp: number; close: number }>, period: number): EmaPoint[] {
+  const out: EmaPoint[] = [];
+  let sum = 0;
+  for (let i = 0; i < bars.length; i++) {
+    sum += bars[i].close;
+    if (i >= period) sum -= bars[i - period].close;
+    if (i >= period - 1) out.push({ timestamp: bars[i].timestamp, value: sum / period });
+  }
+  return out;
+}
+
 function computeEmaSeries(bars: Array<{ timestamp: number; close: number }>, period: number): EmaPoint[] {
   const n = bars.length;
   if (n < period) return [];
@@ -3923,10 +3935,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
     /* A STRATEGY'S MOVING-AVERAGE LINE IS DRAWN OVER THE WHOLE HISTORY HELD, like the ribbon (PM, 2026-12-10: scrolled back, the EMA stack's four EMAs and the cross's 50 and 200 stopped at the
        strategy's own recent window). Those lines are recomputed here from the chart's bar list, which scroll-back extends; every other line (a channel rail, a swing) is the strategy's own points. */
     const fullEma = (l: { labelKey: string; labelParams?: Record<string, string | number> }): Array<{ timestamp: number; value: number }> | null => {
-      if (l.labelKey !== 'STRAT_OV_EMA') return null;
+      if (l.labelKey !== 'STRAT_OV_EMA' && l.labelKey !== 'STRAT_OV_MA') return null;
       const n = Number(l.labelParams?.n);
       if (!Number.isFinite(n) || n < 2) return null;
-      const series = computeEmaSeries(emaBarsRef.current, n);
+      /* MA {n} is the plain mean of the last n closes (the EMA stack's MA 200 on 4h, row 296), the same as lib/strategyCore.ts smaArr */
+      const series = l.labelKey === 'STRAT_OV_MA' ? computeSmaSeries(emaBarsRef.current, n) : computeEmaSeries(emaBarsRef.current, n);
       return series.length >= 2 ? series.map(q => ({ timestamp: q.timestamp, value: q.value })) : null;
     };
     /* LINE LABELS NEVER OVERLAP (owner, #1263 item 145; QA picture of #3115, BTC 1w 390: the EMA 20 and EMA 50 labels sat on each other at the right end): every polyline is built first, and each carries the last value of ALL the lines so its label can find where the others' labels sit. */

@@ -97,7 +97,11 @@ export function withPositionBox(r: StrategyResult, candles: readonly OHLCV[]): S
   if (!inv || si < 0) return r;
   const dir = ov.marker.dir, entry = candles[si].close, stop = inv.price;
   if (!Number.isFinite(entry) || !Number.isFinite(stop) || (dir === 'long' ? stop >= entry : stop <= entry) || stopTooClose(entry, stop)) return r;
-  const target = nearestLevel(srPrices(candles.slice(0, si + 1), entry), entry, dir, Math.abs(entry - stop));
+  /* A strategy may fix its target as a multiple of the stop distance (params.targetR: the EMA stack on 4h, 3 times, row 296); every other one keeps the
+     nearest level at least one stop distance away. */
+  const fixedR = typeof r.params.targetR === 'number' && r.params.targetR > 0 ? r.params.targetR : null;
+  const target = fixedR != null ? entry + (dir === 'long' ? 1 : -1) * fixedR * Math.abs(entry - stop)
+    : nearestLevel(srPrices(candles.slice(0, si + 1), entry), entry, dir, Math.abs(entry - stop));
   const ratio = rr(entry, stop, target);
   const params: Record<string, number | boolean> = { ...r.params, entry, stop, inv: stop };
   if (target != null) params.target = target;

@@ -70,7 +70,7 @@ import { withAlpha } from '@/lib/color';
 import { PageHintBox, PageHintLink } from '@/components/PageHint';
 import StrategyPanel, { type RunKind } from '@/components/StrategyPanel';
 import { useStrategySignal } from '@/lib/useStrategySignal';
-import { findStrategy } from '@/lib/strategies';
+import { findStrategy, strategyForTf } from '@/lib/strategies';
 import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
@@ -1211,7 +1211,7 @@ function ArenaContent() {
     const sr = pickedStrategyId ? strategyState.result : null;
     const sdef = findStrategy(pickedStrategyId);
     const key = sr && sdef && sr.verdict !== 'wait' && !strategyState.loading ? `${selectedCoin}:${sdef.id}:${sr.signalTimestamp}:${sr.signalDir}` : '';
-    return { key, name: key && key !== clearedDraw.call && sdef ? t(sdef.nameKey) : null };
+    return { key, name: key && key !== clearedDraw.call && sdef ? t(strategyForTf(sdef, readTf).nameKey) : null };   // row 296: the name of the timeframe open
   })();
   const selectionChanged = (() => {
     /* A READ FOR ANOTHER TIMEFRAME IS A CHANGED READ (row 238, PM 2026-12-28): after a timeframe switch the read stayed, with its lines, and nothing
@@ -3518,7 +3518,7 @@ function ArenaContent() {
         </div>
         <aside className="arena-ws-rail">
         <div className="arena-line-wrap" data-arena-part="strategy-vs-market">
-          <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], tfReady ? readTf : '')} />
+          <ArenaStrategyLine def={strategyForTf(findStrategy(arenaStrategy), readTf)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], tfReady ? readTf : '')} />
         </div>
       {/* Confluence Score - EMA Ribbon + Order Flow + Multi-TF RSI combined, plus a
           separate macro/event risk overlay (econ calendar + JPY carry-trade risk).
