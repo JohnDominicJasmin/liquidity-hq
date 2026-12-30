@@ -1,5 +1,6 @@
 'use client';
 import { useNow } from '@/lib/useNow';
+import { dateLocale } from '@/lib/dateLocale';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
 
@@ -25,7 +26,7 @@ function daysUntil(date: Date): number {
 }
 
 export default function CycleDayCounter() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const latest = HALVINGS[HALVINGS.length - 1];
   const now = useNow(60 * 60 * 1000); // day counter - hourly is plenty
   const day        = Math.floor((now - latest.date.getTime()) / 86_400_000);
@@ -66,7 +67,7 @@ export default function CycleDayCounter() {
       {/* Main number */}
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
         <span suppressHydrationWarning style={{ fontSize: '2.25rem', fontWeight: 800, color: 'var(--txt)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
-          {day.toLocaleString()}
+          {day.toLocaleString(dateLocale(locale))}
         </span>
         <span style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>{t('CYCLE_DAY_COUNTER_DAYS_SINCE_LABEL')}</span>
       </div>

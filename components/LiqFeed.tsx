@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { dateLocale } from '@/lib/dateLocale';
 import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor, venueSymbols } from '@/lib/coins';
 import { storedPerToken } from '@/lib/liqUnits';
 import { liqEventTs } from '@/lib/liqEventTs';
@@ -122,11 +123,11 @@ function snapBucket(price: number): number {
   const sz = bucketSz(price);
   return Math.round(price / sz) * sz;
 }
-function fmtBucket(price: number): string {
+function fmtBucket(price: number, loc?: string): string {   // row 308: `loc` = the page's language
   if (price < 0.1) return priceText(price);   // sub-dime prices (per-token 1000x coins): decimals by size, the bucket tier is a fraction of a cent
   const sz  = bucketSz(price);
   const dec = sz >= 1 ? 0 : Math.min(8, Math.ceil(-Math.log10(sz) - 1e-9));   // as many decimals as the step has
-  return '$' + price.toLocaleString(undefined, { maximumFractionDigits: dec });
+  return '$' + price.toLocaleString(loc, { maximumFractionDigits: dec });
 }
 function fmtEventPrice(price: number): string {
   if (price < 0.1) return priceText(price);
@@ -149,7 +150,10 @@ function fmtEventPrice(price: number): string {
  *  drop the duplicated bars" and chose to hide the card - recorded here so it
  *  does not come back as an oversight. */
 export default function LiqFeed({ onClusters, coinFilter, headless = false, onHistoryVenues, onHistoryPartial, onHistoryReadAt }: { onClusters?: (clusters: Bucket[]) => void; coinFilter: string; headless?: boolean; onHistoryVenues?: (only: 'BN' | 'BB' | null) => void; onHistoryPartial?: (partial: boolean) => void; onHistoryReadAt?: (at: number | null) => void }) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
+  /* Row 308: read by the bucket labels built in the live callbacks below. */
+  const numLocRef = useRef(dateLocale(locale));
+  numLocRef.current = dateLocale(locale);
   const [feed,     setFeed]     = useState<LiqEvent[]>([]);
   const [stats,    setStats]    = useState<Stats>({ longUsd: 0, shortUsd: 0, count: 0 });
   const [cascade,  setCascade]  = useState<Cascade | null>(null);
@@ -233,7 +237,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       .map(({ longUsd, shortUsd, coin, pxUsd, step }) => {
         const total = longUsd + shortUsd;
         const price = total > 0 ? pxUsd / total : step;
-        return { label: fmtBucket(price), price, longUsd, shortUsd, total, coin };
+        return { label: fmtBucket(price, numLocRef.current), price, longUsd, shortUsd, total, coin };
       })
       .sort((a, b) => b.total - a.total)
       .filter(b => { const n = perCoin.get(b.coin) ?? 0; perCoin.set(b.coin, n + 1); return n < CLUSTERS_PER_COIN; });

@@ -154,7 +154,7 @@ export default function AlertsPage() {
   const [paPrice, setPaPrice]         = useState('');
   /* 142ab, page 2 review: the live price is the placeholder and a helper line ("BTC now $68,058"); the box itself stays EMPTY. A price filled in as the value could be added unchanged and fire at once. */
   const paLive = useLivePrice(paCoin);
-  const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(undefined, { maximumFractionDigits: 0 }) : priceForInput(paLive);
+  const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(dateLocale(locale), { maximumFractionDigits: 0 }) : priceForInput(paLive);
   // 142am: at the limit the error offers one step: remove the oldest alert and add this one.
   const [paAtLimit, setPaAtLimit]       = useState(false);
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
@@ -693,7 +693,7 @@ export default function AlertsPage() {
           <span aria-hidden="true">{alert.direction === 'above' ? '↑' : '↓'}</span>
           <span className="sr-only">{alert.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
         </span>{' '}
-        <b className="mono">${fmtAlertPrice(Number(alert.target_price))}</b>
+        <b className="mono">${fmtAlertPrice(Number(alert.target_price), dateLocale(locale))}</b>
       </div>
       {alert.label && <div className="ax-row-note">{alert.label}</div>}
     </div>
@@ -1341,9 +1341,9 @@ export default function AlertsPage() {
                         <span aria-hidden="true">{a.direction === 'above' ? '↑' : '↓'}</span>
                         <span className="sr-only">{a.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
                       </span>{' '}
-                      <b className="mono">${fmtAlertPrice(Number(a.target_price))}</b>
+                      <b className="mono">${fmtAlertPrice(Number(a.target_price), dateLocale(locale))}</b>
                     </div>
-                    <div className="ax-row-note">{new Date(a.triggered_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                    <div className="ax-row-note">{new Date(a.triggered_at).toLocaleString(dateLocale(locale), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
                   </div>
                   <button type="button" className="tjx-outline fit" onClick={() => setAlertAgain(a)}>{t('ALERTS_PA_SET_AGAIN')}</button>
                 </div>

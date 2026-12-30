@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
+import { dateLocale } from '@/lib/dateLocale';
 import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS, type StrategyCondition } from '@/lib/useEMAStrategy';
 import { CoinId, useMarket } from '@/lib/marketStore';
 import { arenaPriceUnit, currencyPrefix } from '@/lib/coins';
@@ -57,10 +58,10 @@ const COND_LABEL_KEYS: Record<string, LabelKey> = {
   'MACD Confirming': 'EMA_SIGNAL_COND_MACD',
 };
 
-function fmt(n: number | null, decimals = 2): string {
+function fmt(n: number | null, decimals = 2, loc?: string): string {   // row 308: `loc` = the page's language on screen; the AI prompt lines leave it out
   if (n == null || isNaN(n)) return '-';
-  if (n >= 10000)  return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
-  if (n >= 100)    return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (n >= 10000)  return n.toLocaleString(loc, { maximumFractionDigits: 0 });
+  if (n >= 100)    return n.toLocaleString(loc, { maximumFractionDigits: 2 });
   if (n >= 1)      return n.toFixed(Math.max(decimals, 3));
   if (n >= 0.001)  return n.toFixed(6);
   return n.toFixed(8);
@@ -153,7 +154,8 @@ function LockedSignal({ lock, coin, tf }: { lock: 'signed_out' | 'free'; coin?: 
 }
 
 export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = false, headerAction, pullbackWarning = null }: Props) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
+  const nloc = dateLocale(locale);
   /* From 981 px the checklist table is folded behind "See all N checks" (approved Arena layout, 2026-12-22); on a phone it is open, as it always was. The summary above it (the count, the lean, the bar) is always there. */
   const [allChecks, setAllChecks] = useState(false);
 
@@ -224,9 +226,9 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
         <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{t('EMA_SIGNAL_TITLE')}</div>
         <LockedSignal lock={signal.signalLock} coin={coin} tf={tf} />
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_FAST_AVG')} <b style={{ color: 'var(--amber)' }}>{currencyPrefix(coin)}{fmt(signal.ema9_4h)}</b></span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_MID_AVG')} <b style={{ color: 'var(--accent-2)' }}>{currencyPrefix(coin)}{fmt(signal.ema20_4h ?? null)}</b></span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_SLOW_AVG')} <b style={{ color: 'var(--txt2)' }}>{currencyPrefix(coin)}{fmt(signal.ema50_4h ?? null)}</b></span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_FAST_AVG')} <b style={{ color: 'var(--amber)' }}>{currencyPrefix(coin)}{fmt(signal.ema9_4h, 2, nloc)}</b></span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_MID_AVG')} <b style={{ color: 'var(--accent-2)' }}>{currencyPrefix(coin)}{fmt(signal.ema20_4h ?? null, 2, nloc)}</b></span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_SLOW_AVG')} <b style={{ color: 'var(--txt2)' }}>{currencyPrefix(coin)}{fmt(signal.ema50_4h ?? null, 2, nloc)}</b></span>
         </div>
       </div>
     );
@@ -416,17 +418,17 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           {/* --txt-dash, not --txt3: the row is painted with a 2 percent white overlay and --txt3 measured 4.49:1 on it in dark (QA axe on prod, PM 2026-11-20); --txt-dash is the token made for text on such an overlay (#679), 5.0:1. */}
           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dash)', marginRight: 4 }}>{t('EMA_SIGNAL_LEVELS')}</span>
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)' }}>
-            {t('EMA_SIGNAL_SL_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.sl)}` })}
+            {t('EMA_SIGNAL_SL_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.sl, 2, nloc)}` })}
           </span>
           {entryShownNext && <>
             <span style={{ fontSize: '0.6875rem', color: 'var(--txt-dim)' }}>·</span>
             <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
-              {t('EMA_SIGNAL_ENTRY_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.ema20_4h)}` })}
+              {t('EMA_SIGNAL_ENTRY_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.ema20_4h, 2, nloc)}` })}
             </span>
           </>}
           <span style={{ fontSize: '0.6875rem', color: 'var(--txt-dim)' }}>·</span>
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)' }}>
-            {t('EMA_SIGNAL_TP_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.tp)}` })}
+            {t('EMA_SIGNAL_TP_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.tp, 2, nloc)}` })}
           </span>
         </div>
       )}
@@ -439,8 +441,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           paddingTop: 8,
           borderTop: '0.5px solid var(--bdr)',
         }}>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_FAST_AVG')} <b style={{ color: 'var(--amber)' }}>{currencyPrefix(coin)}{fmt(signal.ema9_4h)}</b></span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_MID_AVG')} <b style={{ color: 'var(--accent-2)' }}>{currencyPrefix(coin)}{fmt(signal.ema20_4h ?? null)}</b></span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_FAST_AVG')} <b style={{ color: 'var(--amber)' }}>{currencyPrefix(coin)}{fmt(signal.ema9_4h, 2, nloc)}</b></span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_MID_AVG')} <b style={{ color: 'var(--accent-2)' }}>{currencyPrefix(coin)}{fmt(signal.ema20_4h ?? null, 2, nloc)}</b></span>
           {/* --txt2, not #f97316 (#638). This was the only literal in a row
               whose three siblings all use tokens, and a literal chosen against
               a dark ground: it measures 2.59:1 on terminal light and fails in
@@ -453,8 +455,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
               border-weight grey that fails as text on dark, and there is no
               governed orange in the terminal palette at all - #614 established
               that. */}
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_SLOW_AVG')} <b style={{ color: 'var(--txt2)' }}>{currencyPrefix(coin)}{fmt(signal.ema50_4h ?? null)}</b></span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_DAILY_TREND')} <b style={{ color: 'var(--accent)' }}>{currencyPrefix(coin)}{fmt(signal.sma200_1d ?? null)}</b></span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_SLOW_AVG')} <b style={{ color: 'var(--txt2)' }}>{currencyPrefix(coin)}{fmt(signal.ema50_4h ?? null, 2, nloc)}</b></span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_DAILY_TREND')} <b style={{ color: 'var(--accent)' }}>{currencyPrefix(coin)}{fmt(signal.sma200_1d ?? null, 2, nloc)}</b></span>
         </div>
       )}
 

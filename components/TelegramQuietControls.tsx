@@ -4,6 +4,7 @@
  * through lib/alertQuiet.ts. Quiet hours run in the timezone the server has for this account (user_settings.timezone, UTC when unknown),
  * which is the zone named on screen, so what the person reads is what the cron applies. */
 import { useEffect, useState } from 'react';
+import { dateLocale } from '@/lib/dateLocale';
 import { useSettings } from '@/lib/settings';
 import { useLabels } from '@/lib/labels';
 
@@ -19,7 +20,7 @@ function tomorrowMorning(now: number): string {
 }
 
 export default function TelegramQuietControls() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { settings, update } = useSettings();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function TelegramQuietControls() {
             <span role="status" style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)' }}>
               {paused
                 ? t('ALERTS_PAUSED_STATUS')
-                : t('ALERTS_SNOOZED_UNTIL', { time: new Date(until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}
+                : t('ALERTS_SNOOZED_UNTIL', { time: new Date(until).toLocaleString(dateLocale(locale), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}
             </span>
             <button className="tg-action-btn tg-btn-secondary" onClick={resume}>{t('ALERTS_RESUME_BUTTON')}</button>
           </div>
