@@ -190,7 +190,8 @@ async function run(req: Request): Promise<NextResponse> {
       /* THE PARTS THAT EXIST, JOINED (off-site failing-text sweep, PM 2026-11-20): a previous value without an estimate no longer starts the line with a separator. */
       const figures = [event.estimate ? tgText('TG_MACRO_ESTIMATE', labels, { value: telegramText(event.estimate) }) : '', event.previous ? tgText('TG_MACRO_PREV', labels, { value: telegramText(event.previous) }) : ''].filter(Boolean);
       if (figures.length) msg += figures.join('  |  ') + '\n';
-      msg += `\n${tgText('TG_MACRO_HIGH_IMPACT', labels)}`;
+      /* ONLY WHAT OUR CALENDAR MARKS HIGH SAYS SO (PM, item L 3): PPI, PCE, GDP, retail sales and Fed speakers are medium there, and every reminder ended "High-impact release". */
+      if (event.impact === 'high') msg += `\n${tgText('TG_MACRO_HIGH_IMPACT', labels)}`;
       return msg;
     };
 

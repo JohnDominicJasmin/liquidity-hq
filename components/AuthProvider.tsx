@@ -43,6 +43,8 @@ interface AuthCtx {
   // true: every retry exhausted, still no real answer.
   entitlementStatus: EntitlementStatus;
   trialEndsAt: number | null; // ms epoch the trial ends, for the countdown banner
+  /** The end of the paid period (ms epoch) of an account whose stored role is Pro, or null. With `paidLapsed` it says when paid Pro ended (PaidEndedNotice). */
+  paidEndsAt: number | null;
   // True from the moment `user` resolves until the user_subscriptions read
   // below settles (all retries included). `role` defaults to 'free' before
   // that read completes, so a consumer that paints on `role` alone (rather
@@ -85,6 +87,7 @@ const AuthContext = createContext<AuthCtx>({
   paidLapsed: false,
   entitlementStatus: 'not_entitled',
   trialEndsAt: null,
+  paidEndsAt: null,
   entitlementsLoading: true,
   entitlementsError: false,
   retryEntitlements: () => {},
@@ -198,6 +201,7 @@ export const BAN_NOTICE_KEY = 'lhq_ban_notice';
 // if SIGNED_IN refires for the same user within this tab. Not a correctness
 // guarantee (resets on reload) - the DB-side dedup in the route is that.
 let lastWelcomeCheckUserId: string | null = null;
+let lastRestoredWelcomeUserId: string | null = null;   // the restored-session welcome retry, once per page load (item N)
 
 function touchActivity() {
   localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
@@ -254,6 +258,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [role, setRole] = useState<'free' | 'pro'>('free');
   const [paidLapsed, setPaidLapsed] = useState(false);
   const [trialEndsAt, setTrialEndsAt] = useState<number | null>(null);
+  const [paidEndsAt, setPaidEndsAt] = useState<number | null>(null);
   // Starts true, same reasoning as `loading`: unknown until proven otherwise,
   // never a default that happens to read as correct.
   const [entitlementsLoading, setEntitlementsLoading] = useState(true);
@@ -483,6 +488,16 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       // the email only ever actually sends once per account. The module-level
       // guard here just avoids a redundant network call if SIGNED_IN refires
       // for the same user within this tab (e.g. multi-tab broadcast).
+      /* THE WELCOME IS TRIED AGAIN ON A RESTORED SESSION IN THE ACCOUNT'S FIRST DAY (PM, item N): a send that failed at the first sign-in released its
+         claim, but a kept session only restores itself (INITIAL_SESSION), so nothing asked again and after the first day the route calls it too late. Once
+         per page load, quietly; the route's claim stops a second mail and its own limit (welcomeIsTooLate) stops a late one. A confirmed address only. */
+      const createdMs = u ? Date.parse((u as { created_at?: string }).created_at ?? '') : NaN;
+      const restoredFirstDay = event === 'INITIAL_SESSION' && !!u && !!(u as { email_confirmed_at?: string | null }).email_confirmed_at
+        && Number.isFinite(createdMs) && Date.now() - createdMs < 86_400_000;
+      if (restoredFirstDay && u && session && u.id !== lastRestoredWelcomeUserId) {
+        lastRestoredWelcomeUserId = u.id;   // its own guard: the SIGNED_IN block below (welcome and the Whop claim) still runs for a real sign-in
+        fetch('/api/auth/welcome-email', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => {});
+      }
       if (event === 'SIGNED_IN' && u && u.id !== lastWelcomeCheckUserId) {
         lastWelcomeCheckUserId = u.id;
         fetch('/api/auth/welcome-email', {
@@ -550,7 +565,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   // Fetch subscription role + trial window whenever the user (by id) changes,
   // or a manual retry is requested.
   useEffect(() => {
-    if (!userId) { setRole('free'); setPaidLapsed(false); setTrialEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
+    if (!userId) { setRole('free'); setPaidLapsed(false); setTrialEndsAt(null); setPaidEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
     const sb = getSupabase();
     if (!sb) { setEntitlementsLoading(false); return; }
     // Set even though the initial state is already `true` - this effect also
@@ -624,6 +639,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         setPaidLapsed(data?.role === 'pro' && planKindOfRow(data, serverNow()) !== 'pro');
         const t = data?.trial_ends_at ? new Date(data.trial_ends_at as string).getTime() : null;
         setTrialEndsAt(t);
+        const pe = data?.role === 'pro' && data?.current_period_end ? new Date(data.current_period_end as string).getTime() : NaN;
+        setPaidEndsAt(Number.isFinite(pe) ? pe : null);
         setEntitlementsLoading(false);
         setEntitlementsError(false);
         return;
@@ -734,7 +751,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   return (
     <AuthContext.Provider value={{
       user, loading, role,
-      isPro, isTrial, paidLapsed, entitlementStatus, trialEndsAt,
+      isPro, isTrial, paidLapsed, entitlementStatus, trialEndsAt, paidEndsAt,
       entitlementsLoading, entitlementsError, retryEntitlements,
       signOut, signOutAllDevices,
     }}>

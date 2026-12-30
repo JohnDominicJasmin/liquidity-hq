@@ -3906,7 +3906,7 @@ html[data-theme="light"] { background: var(--bg0); }
 
 /* ── WHALE TRADES FEED ──────────────────────────────────────────────────── */
 .wf-wrap        { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); overflow: hidden; margin-bottom: 10px; }
-.wf-header      { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; border-bottom: 0.5px solid var(--bdr); }
+.wf-header      { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 8px; border-bottom: 0.5px solid var(--bdr); }   /* gap: the live dot never touches the "All markets" line (PM, item Q: ru at 360) */
 .wf-dot         { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .wf-dot-live       { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .wf-dot-connecting { background: #d97706; box-shadow: 0 0 6px #d97706; }
@@ -9667,9 +9667,9 @@ html { color-scheme: dark; }
 html[data-theme="light"] { color-scheme: light; }
 
 /* NEWS > EVENTS TABLE (PM UI audit, #1185). One class for the header and every row so the columns cannot drift. The Impact column shows the route's own value per event (high / medium, a dash when missing); it was removed while the route marked every event high, and is back now that impact is per event type (#2454). It drops under 480 px like Prev. (older note: the route marked every event it returns as high impact, so a fixed HIGH on each row was a claim the data does not make (data-integrity rule, PM). Phones (under 480 px) also drop Prev and give the event name a real minimum. */
-.ne-row { display: grid; grid-template-columns: 70px minmax(140px, 1fr) 72px 72px 72px 72px; gap: 4px; min-width: 390px; }
+.ne-row { display: grid; grid-template-columns: 70px minmax(140px, 1fr) 72px 72px 72px; gap: 4px; min-width: 390px; }   /* time, event, previous, actual, impact (the forecast column went, #1185) */
 @media (max-width: 479px) {
-  .ne-row { grid-template-columns: 56px minmax(140px, 1fr) 60px 60px; min-width: 0; }
+  .ne-row { grid-template-columns: 56px minmax(140px, 1fr) 60px; min-width: 0; }   /* time, event, actual */
   .ne-prev, .ne-imp { display: none; }
 }
 
@@ -10576,7 +10576,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
   /* THE TIMEFRAMES PANEL: rows about 23 px, the bias as coloured text, no boxes, no arrows, no dividers; its sentences are in the info tip */
   .arena-ws-tf .edge-card .tf-sub, .arena-ws-tf .edge-card .tf-foot, .arena-ws-tf .edge-card .tf-cols { display: none; }
-  .arena-ws-tf .edge-card .tf-row { padding: 0 !important; height: 23px; border: 0 !important; gap: 8px !important; grid-template-columns: 26px minmax(0, 1fr) 38px 80px !important; }
+  .arena-ws-tf .edge-card .tf-row { padding: 0 !important; height: 23px; border: 0 !important; }
+  .arena-ws-tf .edge-card .tf-table { grid-template-columns: 26px minmax(0, 1fr) max-content max-content !important; }   /* the value and the bias their own width, the bar gives way (rows are its subgrid) */
   .arena-ws-tf .edge-card .tf-bias { border: 0 !important; background: none !important; padding: 0 !important; font-size: 12px !important; justify-content: flex-end; width: 100%; white-space: nowrap; }
   .arena-ws-tf .edge-card .tf-bias-icon { display: none; }
   .arena-ws-tf .edge-card .tf-verdict { border: 0 !important; background: none !important; padding: 0 !important; font-size: 13px !important; }
@@ -10635,7 +10636,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-body > .arena-ws-strat { padding-right: 0; padding-bottom: 12px; }
   .arena-ws-body > [data-pane="signals"] { padding-left: 0; border-left: 0; border-top: 1px solid var(--bdr); padding-top: 12px; }
   .arena-ws-body > [data-pane="market"][data-seq="2"], .arena-ws-body > [data-pane="market"][data-seq="3"] { grid-column: 1 / -1; }
-  .arena-ws-tf .edge-card .tf-row { grid-template-columns: 30px minmax(0, 1fr) 40px 84px !important; }
+  .arena-ws-tf .edge-card .tf-table { grid-template-columns: 30px minmax(0, 1fr) max-content max-content !important; }
 }
 
 /* ROUND 3: THE RIGHT COLUMN FITS THE SCREEN WITH A READ OPEN. The read card keeps everything (verdict, confidence, summary, reasons, factors, what cancels it, More details) in a smaller setting; the Confluence rows and the strategy line are tighter. Nothing is removed. */
@@ -10676,9 +10677,14 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 }
 @media (min-width: 981px) and (max-width: 1199px) {
   /* TWO ROWS, ALWAYS, AND THE HEIGHT RESERVED (QA, #3496: 0.28 to 0.30 layout shift at 981 px). The strip used to wrap only when the values arrived (VWAP, then OI and funding), which pushed the chart down 26 px. Now the VWAP is the first row and open interest and funding the second, whatever the values are, in a box that is two rows tall from the first paint. */
-  .arena-mkt-strip { height: 52px; min-height: 52px; overflow: visible; }
-  .arena-mkt-strip .cms-strip { flex-wrap: wrap; align-content: center; height: 52px; min-height: 52px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; box-sizing: border-box; }
+  /* THE PLACE GROWS WITH ITS ROWS (PM, item Q): a fixed 52 px left Russian's third row (open interest and funding no longer fit side by side at 981 to
+     1024 px) cut by the header strip above and lying on the chart's top edge. The height follows the content and 52 px stays the reserve; Russian gets
+     one row per number at these widths, so its three rows are there from the first paint and nothing jumps when the values arrive. */
+  .arena-mkt-strip { height: auto; min-height: 52px; overflow: visible; }
+  .arena-mkt-strip .cms-strip { flex-wrap: wrap; align-content: center; height: auto; min-height: 52px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; box-sizing: border-box; }
   .arena-mkt-strip .cms-strip > .cms-strip-item:first-child { flex: 0 0 100%; }
+  html:lang(ru) .arena-mkt-strip, html:lang(ru) .arena-mkt-strip .cms-strip { min-height: 80px; }
+  html:lang(ru) .arena-mkt-strip .cms-strip > .cms-strip-item:not(.cms-strip-extra) { flex: 0 0 100%; }
 }
 @media (min-width: 981px) { .arena-ws-body .strat-auto { display: none; } }
 

@@ -5,10 +5,9 @@
 // processor (OWNER-RULES 5: DISCLAIMER_SECTION_AI_ANALYSIS_BODY, TERMS_SECTION_THIRD_PARTY_DATA_BODY, DISCLAIMER_SECTION_PLATFORM_IDENTITY_BODY) do not yet list. This is a comment only:
 // nothing here checks it, and the audit that found it is on #1651. Production has no `app_config` engine row today, so nothing reaches Anthropic.
 //
-// WHAT THIS IS, AND WHAT IT IS NOT YET. It answers one question - "for this call type, which model?"
-// - from an `app_config` row, and nothing more. No route reads it yet, so with the row absent (its
-// state today) every call stays on Grok and the app behaves exactly as before. Wiring a route to
-// `engineFor` is a later change, per call type, after the bake-off and the owner's key.
+// WHAT THIS IS. It answers one question - "for this call type, which model?" - from an `app_config`
+// row, and nothing more. One route reads it: the Quick read in app/api/grok/route.ts
+// (`engineFor('quick')`). No other call type is wired. With the row absent every call stays on Grok.
 //
 // WHY A MODEL, NOT JUST A VENDOR. The owner's split is by input (#1631): an X-free read can run on
 // Claude, and WHICH Claude is a cost/quality call he makes per feature - Haiku for the cheap reads,

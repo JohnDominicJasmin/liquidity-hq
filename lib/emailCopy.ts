@@ -42,6 +42,19 @@ export async function emailCopy(locale?: Locale | null): Promise<EmailCopy> {
   return copy;
 }
 
+/** The language and the time zone an account chose in Settings (item N: the trial mail names its end in the reader's zone). English and no zone when it
+ *  has none or the read fails: an email must still go out, and no zone is written as UTC. */
+export async function emailReaderForUser(userId: string | null | undefined): Promise<{ locale: Locale; timeZone: string | null }> {
+  if (!userId) return { locale: 'en', timeZone: null };
+  try {
+    const { data } = await getSupabaseAdmin().from(T.user_settings).select('language, timezone').eq('user_id', userId).maybeSingle();
+    const tz = (data as { timezone?: string | null } | null)?.timezone;
+    return { locale: resolveOfferedLocale((data?.language as string | null | undefined) ?? 'en'), timeZone: typeof tz === 'string' && tz ? tz : null };
+  } catch {
+    return { locale: 'en', timeZone: null };
+  }
+}
+
 /** The language an account chose in Settings, as one the app offers. English when it has none, or when the read fails: an email must still go out. */
 export async function emailLocaleForUser(userId: string | null | undefined): Promise<Locale> {
   if (!userId) return 'en';

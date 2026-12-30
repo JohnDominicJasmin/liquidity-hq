@@ -236,7 +236,8 @@ export default function MarketProvider(
       const seed: Record<string, Partial<MarketStore['coins'][CoinId]>> = {};
       for (const [id, v] of Object.entries(body as Record<string, { price?: number; change?: number | null; vol24?: number | null }>)) {
         if (!need.includes(id) || !v || !Number.isFinite(v.price) || (v.price as number) <= 0) continue;
-        seed[id] = { price: v.price, perpPrice: v.price, ...(Number.isFinite(v.change) ? { change: v.change as number } : {}), ...(Number.isFinite(v.vol24) ? { vol24: v.vol24 as number } : {}) };
+        /* NO perpPrice HERE (item W): the backup quote is not a perpetual read, and a perpetual set to the price itself is a basis of 0 that was never measured. */
+        seed[id] = { price: v.price, ...(Number.isFinite(v.change) ? { change: v.change as number } : {}), ...(Number.isFinite(v.vol24) ? { vol24: v.vol24 as number } : {}) };
       }
       seedPrices(seed);
     } catch { /* the cell keeps saying what it said; the next poll retries */ }
@@ -512,7 +513,9 @@ export default function MarketProvider(
             ? { fundingRate: parseFloat(item.fundingRate as string) * fundingScaleTo8h(item.fundingIntervalHour) }
             : {}),
           oi: curOI,
-          perpPrice: curPrice,
+          /* THE PERPETUAL ONLY WHERE A SPOT PRICE OF ANOTHER SOURCE EXISTS (item W): for a coin Binance does not list, the price below IS this Bybit
+             perpetual, and the basis would be the perpetual against itself. */
+          ...(coin in BINANCE_SYMS ? { perpPrice: curPrice } : {}),
           ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : oiRead.unreadable ? { oiTrend: null, oiTrendAnswered: false } : {}),
           ...(nextFrBybit !== null ? { nextFrEstimate: nextFrBybit } : {}),
           ...(nextFtMs > 0        ? { nextFundingTime: nextFtMs }    : {}),
@@ -590,8 +593,7 @@ export default function MarketProvider(
         const loU = parseFloat(t.lowPrice24h ?? '') * f;
         const volU = parseFloat(t.turnover24h ?? '');
         extra[id] = {
-          price,
-          perpPrice: price,
+          price,   // no perpPrice (item W): this price IS the Bybit perpetual, so there is no basis to read
           /* Absent or unparseable is UNKNOWN, not zero - the key is left out so the coin stays
              null rather than reading as "flat". Same rule as fundingRate above (#1613). */
           ...(Number.isFinite(pct) ? { change: pct * 100 } : {}),
@@ -631,8 +633,7 @@ export default function MarketProvider(
               const loN = parseFloat(t.lowPrice ?? '') * f;
               const volN = parseFloat(t.quoteVolume ?? '');
               bn[id] = {
-                price,
-                perpPrice: price,
+                price,   // no perpPrice (item W): no perpetual was read for this coin
                 ...(Number.isFinite(pct) ? { change: pct } : {}),
                 ...(Number.isFinite(hiN) && hiN > 0 ? { high: hiN } : {}),
                 ...(Number.isFinite(loN) && loN > 0 ? { low: loN } : {}),
@@ -813,7 +814,7 @@ export default function MarketProvider(
         // Volume ratio (current candle vs rolling avg)
         const current = vols[vols.length - 2];
         const avg     = vols.slice(0, -1).reduce((a, b) => a + b, 0) / (vols.length - 1);
-        const volRatio = avg > 0 ? current / avg : 1;
+        const volRatio = avg > 0 ? current / avg : 1;   // 1, not null, on purpose (PM, item W): no turnover in 99 candles is a dead market, and null would move the Distribution and Accumulation scores for nothing
 
         // VWAP (base volume k[5])
         let sumTPV = 0, sumVol = 0;
@@ -1358,7 +1359,9 @@ export default function MarketProvider(
     );
   }, [updateCoin]);
 
-  /* ── Coinbase Premium Index (Coinbase BTC − Bybit BTC) ── */
+  /* ── Coinbase Premium Index (Coinbase BTC − Binance spot BTC, both in US dollars) ──
+     THE OTHER PRICE IS BINANCE SPOT (PM, item L 1): `s.coins.btc.price` is written by the Binance spot socket and ticker/24hr poll; Bybit writes a price
+     only for coins Binance does not list (fetchBybit). The names `bybitPrice` / `bybitUsd` below are old and say the wrong exchange. */
   const fetchCoinbasePremium = useCallback(async () => {
     try {
       const markCb = (status: 'ok' | 'failed') => setStore(s => ({ ...s, cbPremiumStatus: s.cbPremiumStatus === 'ok' ? 'ok' : status }));
@@ -1672,6 +1675,9 @@ export default function MarketProvider(
        recovering Binance socket starts it again only when the switch back commits. Otherwise "none seen in the N min this page has watched"
        was said for minutes in which nothing was being judged. */
     const watchStarted = () => setStore(s => (s.liqWatchSince != null ? s : { ...s, liqWatchSince: Date.now() }));
+    /* THE NET LINE SAYS HOW MANY MINUTES IT HOLDS (PM, item L 12): the 15-minute liquidation figures are collected by this page, so until 15 minutes
+       have been collected the line names the minutes it has. Set by the first socket of either venue, kept through reconnects. */
+    const collectStarted = () => setStore(s => (s.liqCollectSince != null ? s : { ...s, liqCollectSince: Date.now() }));
     const watchMayHaveEnded = () => {
       if (bnWs?.readyState === 1 || bbWs?.readyState === 1) return;
       setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));
@@ -1708,6 +1714,7 @@ export default function MarketProvider(
 
       ws.onopen = () => {
         bnLastMsg = Date.now();
+        collectStarted();
         if (settled) return;
         clearTimeout(timeoutTimer);
         if (!alive) return;
@@ -1801,6 +1808,7 @@ export default function MarketProvider(
       bbWs = ws;
       ws.onopen = () => {
         bbLastMsg = Date.now();   // no watchStarted here: the detector is off while parked on Bybit
+        collectStarted();
         if (!alive) return;
         bbAttempt = 0;
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_LIQ_TOPICS }));
@@ -1923,7 +1931,7 @@ export default function MarketProvider(
           if (lUsd >= thr || sUsd >= thr) {
             const side: 'LONG' | 'SHORT' | 'MIXED' =
               (lUsd >= thr && sUsd >= thr) ? 'MIXED' : lUsd >= thr ? 'LONG' : 'SHORT';
-            setStore(s => ({ ...s, cascadeAlert: { coin, side, totalUsd: lUsd + sUsd, ts: now } }));
+            setStore(s => ({ ...s, cascadeAlert: { coin, side, totalUsd: lUsd + sUsd, longUsd: lUsd, shortUsd: sUsd, ts: now } }));
             fired = true; break;
           }
         }
@@ -1932,7 +1940,7 @@ export default function MarketProvider(
           if (mktTotal >= MARKET_CASCADE_THRESHOLD) {
             const side: 'LONG' | 'SHORT' | 'MIXED' =
               mktL > mktS * 1.5 ? 'LONG' : mktS > mktL * 1.5 ? 'SHORT' : 'MIXED';
-            setStore(s => ({ ...s, cascadeAlert: { coin: 'MARKET', side, totalUsd: mktTotal, ts: now } }));
+            setStore(s => ({ ...s, cascadeAlert: { coin: 'MARKET', side, totalUsd: mktTotal, longUsd: mktL, shortUsd: mktS, ts: now } }));
           }
         }
       }

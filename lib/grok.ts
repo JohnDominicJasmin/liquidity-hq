@@ -80,7 +80,7 @@ export async function callGrokViaProxy(
 
   if (!res.ok) {
     /* `?? {}`: a failure whose body is the JSON literal `null` parsed to null and threw a TypeError at the first `err.` read, before any code or log line (QA review of #2723). */
-    const err = ((await res.json().catch(() => ({}))) ?? {}) as { error?: string; code?: string; refunded?: boolean; refundState?: 'given' | 'queued' | 'refused'; usage?: GrokUsageInfo };
+    const err = ((await res.json().catch(() => ({}))) ?? {}) as { error?: string; code?: string; refunded?: boolean; charged?: boolean; refundState?: 'given' | 'queued' | 'refused'; usage?: GrokUsageInfo };
     // The Pro gate (#1263) answers 403 { error: 'PRO_REQUIRED', message } with the code in
     // `error`, not `code`. Passed on as a code so the caller can show its own labelled locked
     // state - used as the message it reached Arena's banner as the raw text "PRO_REQUIRED".
@@ -113,7 +113,7 @@ export async function callGrokViaProxy(
     }
     /* 142fa: refusals the page words itself. The server's English line (one of them asked for a reload) is never shown. */
     if (err.code === 'PLAN_UNKNOWN' || err.code === 'UNAVAILABLE' || err.code === 'MARKET_UNAVAILABLE' || err.code === 'COIN_REQUIRED') {
-      throw Object.assign(new Error(err.code), { code: err.code, usage: err.usage });
+      throw Object.assign(new Error(err.code), { code: err.code, usage: err.usage, charged: err.charged });
     }
     const msg = err.code === 'RATE_LIMIT'
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`

@@ -19,13 +19,10 @@ const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const BT = read('components/BriefingTerminal.tsx'), BTc = strip(BT);
-const a = BT.indexOf('function hToHM('); assert.ok(a > 0, 'CONTROL: hToHM not found');
-/* the slice is OUR OWN checked-in source, never input */
-const hToHM = new Function(`return (${stripTypeScriptTypes(BT.slice(a, BT.indexOf('\n}\n', a) + 3)).replace(/^function hToHM/, 'function')});`)() as (h: number) => string;
+/* BATCH R: hToHM and the AI-context wording moved to lib/briefingContext.ts, where briefingContext30dec.test.mts runs the REAL builder (H1 there is C8); the page parts below stay. */
 
-test('H1. hToHM: 25 minutes reads in minutes, whole hours and hours-and-minutes read as such (never "0h" for a near event)', () => {
-  assert.notEqual(hToHM(25 / 60), '0h'); assert.match(hToHM(25 / 60), /^25\s?m/);
-  assert.match(hToHM(2), /^2\s?h/); assert.match(hToHM(2.5), /^2\s?h\s?30\s?m/); assert.match(hToHM(0.02), /\d+\s?m/);
+test('H1. (moved) hToHM and the events lines are proven against lib/briefingContext.ts in briefingContext30dec.test.mts C8', () => {
+  const lib = read('lib/briefingContext.ts'); assert.ok(lib.includes('function hToHM(') && !BT.includes('function hToHM('), 'hToHM is in the lib and no longer in the page');
 });
 /* RE-ANCHORED for #3241: the zone abbreviation is also written in the site language (localZoneAbbr(new Date(iso), loc)). */
 /* RE-ANCHORED for #3189: the zone label is the one for the EVENT'S date (localZoneAbbr(new Date(iso))), not for today: a London viewer in January saw a March event as GMT when it is BST. Z1b runs the real function in two zones. */
@@ -45,18 +42,19 @@ test('C1. a calendar not loaded or stale is "unavailable": the page says so inst
   assert.ok(BTc.includes('const showCalendarNote = false;'), 'the page can print the calendar-unavailable sentence again');
   assert.ok(BTc.includes("{showCalendarNote ? t('BRIEFING_CALENDAR_UNAVAILABLE') : t('BRIEFING_NO_EVENTS')}") && BTc.includes('{(showCalendarNote || noEvents) && ('), 'the page does not show the unavailable line');
   /* RE-ANCHORED for #3258: the call passes `econStale || !eventsLoaded,` and then the `shown` object (the page's own lists), so it no longer ends the expression. */
-  assert.ok(BTc.includes('econStale || !eventsLoaded,') && BTc.includes('if (calendarUnavailable) {'), 'the AI context is not told the calendar is unavailable');
-  assert.ok(BT.includes('the economic calendar is unavailable right now, so no events are listed (this does not mean none are scheduled).'), 'the AI context wording changed');
+  /* BATCH R: the server reads the calendar itself and writes "unavailable" when it is older than a day or unreadable (lib/briefingServerData.ts ECON_STALE_MS, lib/briefingContext.ts); the words are proven in briefingContext30dec.test.mts C1 */
+  const srvData = read('lib/briefingServerData.ts'); assert.ok(srvData.includes('const ECON_STALE_MS = 24 * 60 * 60 * 1000;') && srvData.includes('Date.now() - writtenAt > ECON_STALE_MS) return null;'), 'a calendar older than a day is no longer unavailable on the server');
+  assert.ok(read('lib/briefingContext.ts').includes('the economic calendar is unavailable right now, so no events are listed (this does not mean none are scheduled).'), 'the AI context wording changed');
 });
 test('S1. Top 3 Setups has a floor of 40', () => {
-  assert.ok(BTc.includes('const TOP_SETUP_MIN_SCORE = 40;') && BTc.includes('r.sq.score >= TOP_SETUP_MIN_SCORE'), 'the floor is gone: a 20/100 reading is listed as a setup');
+  assert.ok(BTc.includes('const TOP_SETUP_MIN_SCORE = BRIEFING_TOP_SETUP_MIN;') && BTc.includes('r.sq.score >= TOP_SETUP_MIN_SCORE'), 'the floor is gone: a 20/100 reading is listed as a setup (the value, 40, is proven in briefingContext30dec.test.mts C5)');
 });
 test('E1. the ETF card is dated, a flow of exactly 0 is Flat in the neutral colour, and the AI context names the settled session', () => {
   assert.ok(BTc.includes("const etfColor = etfFlow == null || etfFlow === 0 ? 'var(--txt3)'"), 'a zero flow is coloured as an outflow/inflow'); assert.ok(BTc.includes("etfFlow < 0    ? t('BRIEFING_ETF_MILD_OUT')") && BTc.includes("t('BRIEFING_ETF_FLAT')"), 'a zero flow reads Mild outflow');
   /* #2501: the date is worded for the reader ("Latest: Nov 13"), not the raw ISO string; a value that is not a date is shown as it came (fmtEtfDate). */
   assert.ok(BTc.includes("{etfDate ? `, ${t('BRIEFING_ETF_LATEST', { date: fmtEtfDate(etfDate) })}` : ''}"), 'the ETF card lost its date');
   assert.ok(/const fmtEtfDate = \(d: string\): string => \{[\s\S]{0,260}Number\.isFinite\(dt\.getTime\(\)\) \? dt\.toLocaleDateString\([^)]*timeZone: 'UTC'[^)]*\) : d;/.test(BTc), 'the ETF date formatter changed: a non-date must fall back to the raw value and the date must be formatted in UTC');
-  assert.ok(BTc.includes('BTC ETF Flow (latest settled US session${store.etfFlowDays?.[0]?.date'), 'the AI context calls the flow "today"');
+  assert.ok(read('lib/briefingContext.ts').includes('BTC ETF Flow (latest settled US session${srv.etf ? \' \' + srv.etf.day : \'\'})'), 'the AI context calls the flow "today"');   /* the day-or-nothing rule is run in briefingContext30dec.test.mts C7 */
 });
 test('D1. the dominance trend needs at least six samples and a 0.1 point move in either direction, otherwise nothing is shown', () => {
   assert.ok(BTc.includes('btcDomHistory.length >= 6 ? btcDomHistory[btcDomHistory.length - 1] - btcDomHistory[0] : 0;'), 'the sample floor changed');

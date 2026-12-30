@@ -196,7 +196,8 @@ export default function CorrelationCoinView() {
     </button>
   );
   const coinRow = (o: Row) => row({ key: o.id, name: label(o.id), r: o.r, onPick: () => pick(o.id), aria: t('CORR_ROW_ARIA', { name: label(o.id), value: fmt(o.r), coin: label(o.id) }) });
-  const word: LabelKey | null = avg == null ? null : avg < 0.30 ? 'CORR_SAY_FEW' : avg < 0.55 ? 'CORR_SAY_SOME' : avg < 0.75 ? 'CORR_SAY_MOST' : 'CORR_SAY_ALL';
+  /* HOW CLOSELY, NOT HOW MANY (PM, item L 13): the word comes from the average correlation, so it says how closely coins moved, never a share of coins. Same cuts. */
+  const word: LabelKey | null = avg == null ? null : avg < 0.30 ? 'CORR_SAY_LITTLE' : avg < 0.55 ? 'CORR_SAY_PARTLY' : avg < 0.75 ? 'CORR_SAY_MOSTLY' : 'CORR_SAY_CLOSELY';
   const hotV = hot ? at(sel, hot) : null;
   const cellV = cell && cell[0] !== cell[1] ? at(cell[0], cell[1]) : null;
   const n = label(sel);

@@ -81,7 +81,7 @@ export const SUPPLY_DEMAND: StrategyDef = {
   reasonBuyKey: 'STRAT_SD_BUY',
   reasonSellKey: 'STRAT_SD_SELL',
   reasonWaitKey: 'STRAT_SD_WAIT',
-  reasonKeyFor: (r): LabelKey | null => (r.params.btcBlocked === true ? 'STRAT_SD_WAIT_BTC' : r.verdict === 'wait' ? null : r.params.btcChecked === true ? (r.verdict === 'buy' ? 'STRAT_SD_BUY_BTC' : 'STRAT_SD_SELL_BTC') : null),
+  reasonKeyFor: (r): LabelKey | null => (r.params.btcBlocked === true ? 'STRAT_SD_WAIT_BTC' : r.params.btcUnknown === true ? 'STRAT_SD_WAIT_BTC_UNKNOWN' : r.verdict === 'wait' ? null : r.params.btcChecked === true ? (r.verdict === 'buy' ? 'STRAT_SD_BUY_BTC' : 'STRAT_SD_SELL_BTC') : null),
   needsBtc: true,
   minCandles: MIN_CANDLES,
   chips: [],
