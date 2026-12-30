@@ -9,7 +9,7 @@
  * targeted rules for hardcoded px values like .edge-card and .scc-card). */
 
 import { fundingBandOf } from '@/lib/fundingBands';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useOnboarding } from '@/components/OnboardingProvider';
 import {
@@ -154,7 +154,25 @@ function TCoinSidebar() {
   const watchlist = settings.watchlist ?? [];
   const pinned = watchlist.filter((id): id is CoinId => (COINS as string[]).includes(id));
   const rest    = COINS.filter(id => !watchlist.includes(id));
-  const visibleCoins = [...pinned, ...rest].slice(0, SIDEBAR_DEFAULT);
+  /* ROW 305: every picked coin shows, the others fill up to SIDEBAR_DEFAULT; "+N more" counts the coins really left out. Past SIDEBAR_DEFAULT the list
+     scrolls inside the height of its first SIDEBAR_DEFAULT cards (measured, cards differ in height), so a long watchlist does not push the rail down. */
+  const visibleCoins = [...pinned, ...rest].slice(0, Math.max(SIDEBAR_DEFAULT, pinned.length));
+  const notShown = COINS.length - visibleCoins.length;
+  const scrolls = visibleCoins.length > SIDEBAR_DEFAULT;
+  const listRef = useRef<HTMLDivElement>(null);
+  const [listMax, setListMax] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || !scrolls) { setListMax(null); return; }
+    const measure = () => {
+      const first = el.children[0] as HTMLElement | undefined, last = el.children[SIDEBAR_DEFAULT - 1] as HTMLElement | undefined;
+      if (first && last) setListMax(last.offsetTop + last.offsetHeight - first.offsetTop);
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [scrolls, visibleCoins.length]);
 
   return (
     <div className="csb2-container">
@@ -169,6 +187,7 @@ function TCoinSidebar() {
           <CoinMultiSelect label={t('SETTINGS_SECTION_WATCHLIST')} value={watchlist} onChange={next => update({ watchlist: next })} />
         </div>
       )}
+      <div ref={listRef} data-testid="csb2-coin-list" style={{ display: 'flex', flexDirection: 'column', gap: 6, position: 'relative', ...(scrolls && listMax ? { maxHeight: listMax, overflowY: 'auto', overscrollBehavior: 'contain' } : {}) }}>
       {visibleCoins.map(id => {
         const d      = store.coins[id];
         const dec    = COIN_DEC[id];
@@ -298,8 +317,9 @@ function TCoinSidebar() {
           </div>
         );
       })}
+      </div>
 
-      <Link
+      {notShown > 0 && <Link
         href="/markets"
         style={{
           display: 'block', width: '100%', background: 'none', border: 'none',
@@ -308,8 +328,8 @@ function TCoinSidebar() {
           textAlign: 'center', textDecoration: 'none',
         }}
       >
-        {t('DASH_SIDEBAR_MORE_COINS', { count: COINS.length - SIDEBAR_DEFAULT })}
-      </Link>
+        {t('DASH_SIDEBAR_MORE_COINS', { count: notShown })}
+      </Link>}
     </div>
   );
 }
