@@ -34,8 +34,8 @@ function rowKey(row: Record<string, unknown>, cols: readonly string[]): string {
   return JSON.stringify(cols.map(c => row[c]));
 }
 
-/** Verifies a parsed dump. `tables` is the list the dump must contain. The dump's per-table arrays are released as they are checked, to keep the memory of a large file low. */
-export function verifyDump(dump: unknown, tables: readonly BackupTable[], nowMs: number): VerifyResult {
+/** Verifies a parsed dump. `tables` is the list the dump must contain. The dump's per-table arrays are released as they are checked, to keep the memory of a large file low, unless `keep` is set (the restore check that follows needs them). */
+export function verifyDump(dump: unknown, tables: readonly BackupTable[], nowMs: number, opts: { keep?: boolean } = {}): VerifyResult {
   const fail = (reason: VerifyReason, extra: Partial<VerifyResult> = {}): VerifyResult =>
     ({ ok: false, reason, takenAt: null, ageHours: null, maxAgeHours: MAX_DUMP_AGE_HOURS, tables: [], totalRows: 0, ...extra });
 
@@ -64,7 +64,7 @@ export function verifyDump(dump: unknown, tables: readonly BackupTable[], nowMs:
     else if (m !== n) code = 'COUNT_MISMATCH';
     else if (new Set((rows as Record<string, unknown>[]).map(r => rowKey(r, orderBy))).size !== n) code = 'DUPLICATE_KEYS';
     out.push({ table, rows: n, manifest: m, ok: code === 'OK', code });
-    bag[table] = undefined; // released: the next table is checked with this one already collectable
+    if (!opts.keep) bag[table] = undefined; // released: the next table is checked with this one already collectable
   }
 
   const base = { takenAt, ageHours, maxAgeHours: MAX_DUMP_AGE_HOURS, tables: out, totalRows };
@@ -72,4 +72,42 @@ export function verifyDump(dump: unknown, tables: readonly BackupTable[], nowMs:
   if (manifest === null) return { ok: false, reason: 'no_manifest', ...base };
   if (out.some(t => !t.ok)) return { ok: false, reason: 'table_problem', ...base };
   return { ok: true, reason: null, ...base };
+}
+
+/* ── MODE B: THE ROWS ARE WRITTEN BACK, INTO TEMPORARY COPIES (the database function lhq_backup_verify_table, supabase/migrations/20261223c) ──────────────────────────────────────────────────────────────────
+ * One call per table, in order, so only one table's rows are on the wire at a time. The function never touches a live table (see its header); this side only passes a table of the fixed list and its rows, and turns the
+ * answer into table name, integer and a FIXED CODE: any code the database sends that is not in RESTORE_CODES becomes INSERT_FAILED, so nothing the database says can reach the answer. */
+
+export const RESTORE_CODES = ['OK', 'TABLE_NOT_ALLOWED', 'NOT_AN_ARRAY', 'EXTRA_KEYS', 'NOT_NULL', 'DUPLICATE_KEY', 'CHECK_FAILED', 'BAD_VALUE', 'OUT_OF_RANGE', 'INSERT_FAILED', 'ROWS_MISMATCH', 'RPC_FAILED', 'NOT_CHECKED'] as const;
+export type RestoreCode = typeof RESTORE_CODES[number];
+export interface RestoreTable { table: string; rows: number; ok: boolean; code: RestoreCode }
+export interface RestoreResult { ok: boolean; tables: RestoreTable[] }
+
+/** The most the whole restore check may take: Render closes a request after about 30 seconds. */
+export const RESTORE_BUDGET_MS = 25_000;
+
+export async function restoreCheck(
+  dump: unknown,
+  tables: readonly BackupTable[],
+  call: (table: string, rows: unknown[]) => Promise<unknown>,
+  budgetMs: number = RESTORE_BUDGET_MS,
+  clock: () => number = Date.now,
+): Promise<RestoreResult> {
+  const bag = (isObject(dump) && isObject(dump.tables) ? dump.tables : {}) as Record<string, unknown>;
+  const started = clock();
+  const out: RestoreTable[] = [];
+  for (const { table } of tables) {
+    const rows = bag[table];
+    if (!Array.isArray(rows)) { out.push({ table, rows: 0, ok: false, code: 'NOT_AN_ARRAY' }); continue; }
+    if (clock() - started > budgetMs) { out.push({ table, rows: rows.length, ok: false, code: 'NOT_CHECKED' }); bag[table] = undefined; continue; }
+    let code: RestoreCode = 'RPC_FAILED';
+    try {
+      const ans = await call(table, rows);
+      if (isObject(ans) && ans.ok === true) code = ans.rows === rows.length ? 'OK' : 'ROWS_MISMATCH';
+      else if (isObject(ans) && typeof ans.code === 'string') code = (RESTORE_CODES as readonly string[]).includes(ans.code) && ans.code !== 'OK' ? (ans.code as RestoreCode) : 'INSERT_FAILED';
+    } catch { code = 'RPC_FAILED'; }
+    out.push({ table, rows: rows.length, ok: code === 'OK', code });
+    bag[table] = undefined; // released before the next table goes out
+  }
+  return { ok: out.every(t => t.ok), tables: out };
 }
