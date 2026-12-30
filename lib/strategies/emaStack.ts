@@ -22,7 +22,7 @@ import type { LabelKey } from '../labelKeys.ts';
  *    params.rule4h marks a reading made by this rule, so the texts and the fire log tell the two rules apart. */
 export const MIN_CANDLES = 601;
 /** The EMA lengths the 4h rule reads (the MA 200 is a simple average, not an EMA): while the EMA stack is picked on 4h, the chart's EMA ribbon draws only these of its own lengths (CC fault 3). */
-export const EMA_STACK_4H_LENGTHS: readonly number[] = [9, 20, 100];
+export const EMA_STACK_4H_LENGTHS: readonly number[] = [9, 20, 50];
 export const CANDLE_LIMIT = 1000;
 const EMA_BARS = 120; // how many of the latest bars each drawn EMA line covers
 /* The OLD rule's two numbers, no longer read by the rule. Kept exported only so __tests__/strategy3EmaStack.test.mts (QA's, pinning the old rule) still
@@ -162,7 +162,7 @@ function detectEmaStack4h(candles: readonly OHLCV[]): StrategyResult {
   const ts = candles[k].time;
   return {
     verdict: found.d === 1 ? 'buy' : 'sell', signalTimestamp: ts, signalDir: dir,
-    params: { rule4h: true, targetR: 3, pullback: found.pullback, tag: 20, ema9: e9[k], ema20: e20[k], ema100: e100[k], ma200: ma200[k], stop: found.stop, inv: found.stop },
+    params: { rule4h: true, targetR: 2, pullback: found.pullback, tag: 20, ema9: e9[k], ema20: e20[k], ema100: e100[k], ma200: ma200[k], stop: found.stop, inv: found.stop },
     overlay: { levels: [{ price: found.stop, role: 'invalid', fromTs: ts, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines, marker: { ts, dir } },
   };
 }
