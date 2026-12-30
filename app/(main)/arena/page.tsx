@@ -347,7 +347,7 @@ function ArenaContent() {
   const cryptoWeek = useCryptoWeek();
   const { user, loading: authLoading, entitlementStatus, entitlementsLoading, retryEntitlements, isPro, isTrial } = useAuth();
   /* A trial account holds Pro and is still locked on most coins: its line says the trial covers three coins, never "Free includes" (PM, next batch A). */
-  const coinLockKey = isTrial ? 'ARENA_COIN_LOCK_LINE_TRIAL' : 'ARENA_COIN_LOCK_LINE';
+  const coinLockKey = 'ARENA_COIN_LOCK_LINE';
   const { settings, settingsLoadStatus, update, refresh: refreshSettings } = useSettings();
   const searchParams = useSearchParams();
   /* THE WHOLE UNIVERSE IS VALID IN THE URL, not just the rendered 50 (#1263).
