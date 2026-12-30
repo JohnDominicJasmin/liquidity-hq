@@ -13,7 +13,9 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useGraceElapsed } from '@/lib/useGrace';
-import { computeBands, type Band } from '@/lib/liqBands';
+import { usePriceFeed } from '@/lib/usePriceFeed';
+import { computeBands, TIERS, type Band } from '@/lib/liqBands';
+import { useNow } from '@/lib/useNow';
 import { parseRatioPair } from '@/lib/ratioPair';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
@@ -83,6 +85,8 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
 
 /* The leverages the plain ladder lists. */
 const PLAIN_LEVERAGES = new Set(['100x', '50x', '25x', '20x', '10x', '5x', '3x', '2x']);
+/* How many levels the ladder can list at all: the tiers it keeps (PM, item L 2: "{count} of {total} leverage levels in range", both from the ladder's own list, never typed). */
+const LADDER_LEVELS = TIERS.filter(x => PLAIN_LEVERAGES.has(`${x.lev}x`)).length;
 
 function BandRow({ b }: { b: Band }) {
   const isLong = b.side === 'long';
@@ -122,7 +126,7 @@ function BandRow({ b }: { b: Band }) {
    #635 and #661 both ruled against. The component takes plain props, so a
    harness can mount it with whatever rows it likes and nothing synthetic ever
    reaches a visitor. */
-export function RealClusters({ clusters, currentPrice, histOnly = null, readAt = null, partial = false }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null; readAt?: number | null; partial?: boolean }) {
+export function RealClusters({ clusters, currentPrice, histOnly = null, readAt = null, partial = false, live = true }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null; readAt?: number | null; partial?: boolean; /** false while the price feed is delayed (Y1): "Live" is not drawn */ live?: boolean }) {
   const { t, locale } = useLabels();
   /* NO CLUSTERS YET: the card is left out, not a "building, takes a few minutes" notice that stays for ever when the sockets never connect (failure-text audit A16). */
   if (clusters.length === 0) return null;
@@ -149,7 +153,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null, readAt =
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('LIQ_CLUSTERS_TITLE2')}
           </span>
-          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)' }}>{t('LIQ_CLUSTERS_LIVE_BADGE2')}</span>
+          {live && <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)' }}>{t('LIQ_CLUSTERS_LIVE_BADGE2')}</span>}
         </div>
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL3')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
         {partial && <span className="liq-cl-note">{t('LIQ_HISTORY_PARTIAL')}</span>}
@@ -214,6 +218,11 @@ export default function LiqTerminal() {
   const { t } = useLabels();
   const graceOver = useGraceElapsed();
   const { store }  = useMarket();
+  const now = useNow(30_000);   // the net line's minutes while fewer than 15 are collected (item L 12)
+  /* "LIVE" ONLY WHILE IT IS (PM, Y1): while the price feed is delayed (its status, or no price change for longer than the feed chip allows,
+     lib/usePriceFeed.ts) neither "Live" word is drawn; the top chip then says "Delayed, as of ..." for the same moment, and both come back with the
+     next price. */
+  const priceLive = usePriceFeed().state !== 'delayed';
   // V9 (navigation plan): the picked coin and range stay when the visitor comes back (lib/useKeptChoice.ts).
   const [coin, setCoin]   = useKeptChoice<CoinId>('liq-coin', 'btc', COINS);
   const [range, setRange] = useKeptChoice<TimeRange>('liq-range', '24h', RANGES.map(r => r.key));
@@ -409,7 +418,7 @@ export default function LiqTerminal() {
           {!graceOver && realClusters.every(c => c.coin.toLowerCase() !== coin) && (
             <div className="liq-cl-hold" aria-hidden="true"><SkeletonBar width={160} height={14} radius={4} /></div>
           )}
-          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
+          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} live={priceLive} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
 
           <div className="liq-stats-row">
             {/* A SIDE WITH NO ACCOUNT SPLIT AT ALL IS HIDDEN, not drawn as a dash (failure-text audit A14). The block keeps its space so the three columns do not shift. */}
@@ -442,7 +451,7 @@ export default function LiqTerminal() {
               <div className="liq-stat-val" style={{ color: 'var(--accent)', textAlign: 'center' }}>
                 {fmtM(cd.oi / 1e6)}
               </div>
-              <div className="liq-stat-sub" style={{ textAlign: 'center' }}>{t('LIQ_STAT_ZONES_IN_WINDOW', { count: bands.tierCount })}</div>
+              <div className="liq-stat-sub" style={{ textAlign: 'center' }}>{t('LIQ_STAT_LEVELS_IN_RANGE', { count: String(bands.longs.length), total: String(LADDER_LEVELS) })}</div>
             </div>
 
             <div className="liq-stat-sep" />
@@ -483,7 +492,12 @@ export default function LiqTerminal() {
                   {cd.liqDelta! >= 0 ? '+' : '−'}{fmtM(Math.abs(cd.liqDelta!) / 1e6)}
                 </span>
                 <span className="liq-bias-sub">
-                  {t('LIQ_DELTA_SUMMARY', { netText: netTxt, longUsd: fmtM(cd.liqLongUsd / 1e6), shortUsd: fmtM(cd.liqShortUsd / 1e6) })}
+                  {(() => {
+                    /* UNTIL 15 MINUTES ARE COLLECTED THE LINE NAMES THE MINUTES IT HAS (PM, item L 12), the way Whale Trades does: this page collects the figures itself. */
+                    const held = store.liqCollectSince != null ? Math.floor((now - store.liqCollectSince) / 60_000) : null;
+                    const parts = { netText: netTxt, longUsd: fmtM(cd.liqLongUsd! / 1e6), shortUsd: fmtM(cd.liqShortUsd! / 1e6) };
+                    return held != null && held < 15 ? t('LIQ_DELTA_SUMMARY_MIN', { ...parts, n: String(Math.max(1, held)) }) : t('LIQ_DELTA_SUMMARY', parts);
+                  })()}
                 </span>
               </div>
             );
@@ -609,7 +623,7 @@ export default function LiqTerminal() {
                 {fmtChg(cd.change)}
               </span>
               )}
-              <span className="liq-current-tag">{sentence(t('LIQ_HEATMAP_LIVE_TAG'))}</span>
+              {priceLive && <span className="liq-current-tag">{sentence(t('LIQ_HEATMAP_LIVE_TAG'))}</span>}
               <span className="liq-current-oi">{t('LIQ_HEATMAP_OI_LABEL', { amount: fmtM(cd.oi / 1e6) })}</span>
             </div>
 

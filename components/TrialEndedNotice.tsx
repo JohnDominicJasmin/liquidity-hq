@@ -14,7 +14,7 @@ const WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 const keyFor = (trialEndsAt: number) => `lhq_trial_ended_seen_${trialEndsAt}`;
 
 export default function TrialEndedNotice() {
-  const { user, isPro, isTrial, trialEndsAt, entitlementsLoading } = useAuth();
+  const { user, isPro, isTrial, trialEndsAt, paidLapsed, paidEndsAt, entitlementsLoading } = useAuth();
   const { t } = useLabels();
   const now = useServerNow(60_000);
   // Read in the first client render (as TrialBanner does) so a dismissed notice never flashes. undefined only on the server, where nothing shows.
@@ -24,6 +24,7 @@ export default function TrialEndedNotice() {
   });
   if (!user || entitlementsLoading || isPro || isTrial || trialEndsAt == null) return null;
   if (trialEndsAt > now || now - trialEndsAt > WINDOW_MS) return null;
+  if (paidLapsed && paidEndsAt != null && paidEndsAt >= trialEndsAt) return null;   // a paid plan ended after the trial: PaidEndedNotice speaks, never both
   let dismissed = seen;
   if (dismissed === undefined) {
     try { dismissed = window.localStorage.getItem(keyFor(trialEndsAt)) === '1'; } catch { dismissed = false; }

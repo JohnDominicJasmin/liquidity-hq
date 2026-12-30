@@ -21,12 +21,15 @@ const PULL_WITHIN = 50, TOUCH_WAIT = 6, SCAN_FROM = 601;
 type Dir = 1 | -1;
 
 /** The signal on the last candle for direction d: its stop and whether it came from a pullback; null when none. */
-function crossSignalAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: number[], e200: number[], a: number[], d: Dir): { stop: number; pullback: boolean } | null {
+/* `far` is set when a rule met every condition on the last candle except its distance limit (the cross candle's close more than 1 ATR above the 50 EMA,
+   or the pullback's close more than 2 ATR from the 20 EMA): text only, so the wait can say the signal was skipped (PM, item J 6). */
+function crossSignalAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: number[], e200: number[], a: number[], d: Dir, far?: { v: boolean }): { stop: number; pullback: boolean } | null {
   const n = c.length, k = n - 1;
   const C = (i: number) => d * cl[i], up = (i: number) => d * e50[i] > d * e200[i];
   const L = (i: number) => (d === 1 ? c[i].low : -c[i].high), H = (i: number) => (d === 1 ? c[i].high : -c[i].low);
   for (let i = Math.max(SCAN_FROM, k - PULL_WITHIN - TOUCH_WAIT); i <= k; i++) {
     if (!up(i) || up(i - 1)) continue;
+    if (i === k && C(i) - d * e50[i] > a[i] && far) far.v = true;   // the cross on the last candle, its close too far beyond the 50 EMA
     if (C(i) > d * e50[i] && C(i) - d * e50[i] <= a[i]) {
       if (i !== k) continue;
       let ext = Infinity;
@@ -45,6 +48,7 @@ function crossSignalAt(c: readonly OHLCV[], cl: number[], e20: number[], e50: nu
             for (let q = touch; q <= j; q++) ext = Math.min(ext, L(q));
             return { stop: d * Math.min(ext, d * e50[j]), pullback: true };
           }
+          if (j === k && far) far.v = true;
           break;
         }
       }
@@ -64,8 +68,11 @@ export function detectEmaCross(candles: readonly OHLCV[], _ctx: StrategyContext)
   const lines = [line(e50, 50), line(e200, 200)];
   const wait = { ...WAIT, overlay: { levels: [], zones: [], lines, marker: null } };
   let found: { d: Dir; stop: number; pullback: boolean } | null = null;
-  for (const d of [1, -1] as const) { const r = crossSignalAt(candles, cl, e20, e50, e200, a, d); if (r) found = { d, ...r }; }
-  if (!found) return wait;
+  const far = { v: false };
+  for (const d of [1, -1] as const) { const r = crossSignalAt(candles, cl, e20, e50, e200, a, d, far); if (r) found = { d, ...r }; }
+  /* `chased`: no call, and a rule was refused only by its distance limit, so the wait reads "Signal skipped: the price had already moved too far"
+     (lib/strategies/chaseGate.ts reasonKeyFor) instead of the plain wait. Text only. */
+  if (!found) return far.v ? { ...wait, params: { chased: true } } : wait;
   const dir = found.d === 1 ? 'long' : 'short';
   const entry = candles[k].close, stop = found.stop;
   if (dir === 'long' ? !(stop < entry) : !(stop > entry)) return wait;   // no stop on the losing side

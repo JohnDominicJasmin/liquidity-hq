@@ -109,6 +109,62 @@ export const TAIL = [
  * the `.lp-nav` shell described above; it renders inside the app shell like
  * `/faq` and `/about`, so the app's own nav must show there. The #845 history
  * above is kept because it is why this list exists. */
+/* THE PHONE DRAWER'S PAGES, BY SECTION, AND THE FOOTER'S (after the batch, PM: one list, two readers): components/NavDrawer.tsx draws them, lib/chatProductFacts.ts
+   tells the chat which pages exist. A hidden route (lib/hiddenRoutes.ts) is left out of both. */
+export const DRAWER_SECTIONS: ReadonlyArray<{ headerKey: LabelKey; items: ReadonlyArray<{ path: string; labelKey: LabelKey }> }> = ([
+  { headerKey: 'NAV_SECTION_MAIN' as const, items: [
+    { path: '/dashboard', labelKey: 'NAV_DASHBOARD' as const },
+    { path: '/briefing', labelKey: 'NAV_BRIEFING' as const },
+  ] },
+  { headerKey: 'NAV_SECTION_ANALYSIS' as const, items: [
+    { path: '/arena', labelKey: 'NAV_ARENA' as const },
+    { path: '/markets', labelKey: 'NAV_MARKETS' as const },
+    { path: '/scanner', labelKey: 'NAV_SETUP_SCANNER' as const },
+    { path: '/liq', labelKey: 'NAV_LIQUIDATION_MAP' as const },
+    { path: '/funding', labelKey: 'NAV_FR_HISTORY2' as const },
+    { path: '/correlation', labelKey: 'NAV_CORRELATION' as const },
+  ] },
+  { headerKey: 'NAV_SECTION_RESEARCH2' as const, items: [
+    { path: '/research', labelKey: 'NAV_RESEARCH' as const },
+    { path: '/news', labelKey: 'NAV_NEWS' as const },
+    { path: '/econ-calendar', labelKey: 'NAV_ECON_CALENDAR' as const },
+    { path: '/learn', labelKey: 'NAV_GLOSSARY' as const },
+  ] },
+  { headerKey: 'NAV_SECTION_MY_TOOLS' as const, items: [
+    { path: '/journal', labelKey: 'NAV_JOURNAL' as const },
+    /* NAV_CALCULATORS, not NAV_POSITION_SIZER (#846).
+     *
+     * Two bugs in one label. The route is a six-tool hub - sizer, liquidation,
+     * PnL, R:R, funding, DCA - and "Position Sizer" names one of the six, which
+     * is also the name of the FIRST TAB on the page it opens. On mobile that put
+     * two controls reading "Position Sizer" on the same screen: this one
+     * navigates, the tab does not. Same name, different action, no way to tell
+     * them apart by ear.
+     *
+     * It was also drift. `lib/navRoutes.ts` - the module #714 created precisely
+     * so the two navs could not disagree - already called this route
+     * NAV_CALCULATORS. This tile is the copy that was left behind, from when
+     * /calc really was only a position sizer.
+     *
+     * Renaming the TAB instead would be wrong: that tab genuinely is the
+     * position sizer, and the hub is genuinely the calculators. */
+    { path: '/calc', labelKey: 'NAV_CALCULATORS' as const },
+    { path: '/alerts', labelKey: 'NAV_ALERTS' as const },
+    { path: '/hours', labelKey: 'NAV_BEST_HOURS' as const },
+    { path: '/playbook', labelKey: 'NAV_PLAYBOOK' as const },
+  ] },
+  { headerKey: 'NAV_SECTION_ACCOUNT' as const, items: [
+    { path: '/settings', labelKey: 'NAV_SETTINGS_LABEL' as const },
+    { path: '/about', labelKey: 'NAV_ABOUT' as const },
+  ] },
+] as Array<{ headerKey: LabelKey; items: Array<{ path: string; labelKey: LabelKey }> }>).map(sec => ({ ...sec, items: sec.items.filter(i => !isHiddenRoute(i.path)) }));
+
+export const FOOTER_PAGES: ReadonlyArray<{ path: string; labelKey: LabelKey }> = ([
+  { path: '/upgrade', labelKey: 'TAB_TITLE_UPGRADE' as const },
+  { path: '/help',    labelKey: 'TNAV_HELP_LABEL' as const },
+  { path: '/refund',  labelKey: 'PF_LINK_REFUND' as const },
+] as Array<{ path: string; labelKey: LabelKey }>).filter(i => !isHiddenRoute(i.path));
+
 export const OWN_NAV_ROUTES = ['/'] as const;
 
 /* The locales that actually HAVE a landing page - `ko` and `zh`, not the ten in

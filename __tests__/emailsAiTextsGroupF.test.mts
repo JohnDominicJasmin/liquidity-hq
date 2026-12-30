@@ -148,7 +148,7 @@ test('F2b. a "Pro is waiting" mail the sender refused is followed by a give-back
 test('F3. every customer mail that says "reply" has the support address as its reply address', async () => {
   w.mails = [];
   const to = 'reader@stand-in.invalid';
-  await email.sendWelcomeEmail({ to }); await email.sendTrialEndingEmail({ to, daysLeft: 2 }); await email.sendProWaitingEmail({ to, why: 'no_account' }); await email.sendPaymentFailedEmail({ to });
+  await email.sendWelcomeEmail({ to }); await email.sendTrialEndingEmail({ to, endsAt: Date.now() + 36 * 3600e3 }); await email.sendProWaitingEmail({ to, why: 'no_account' }); await email.sendPaymentFailedEmail({ to });
   await (email as unknown as { sendBanEmail: (a: { to: string; reason: string }) => Promise<boolean> }).sendBanEmail({ to, reason: 'test' });
   assert.ok(w.mails.length >= 4, `CONTROL: ${w.mails.length} mails were captured`);
   const wrong = w.mails.filter((m) => /reply/i.test(m.html) && m.replyTo?.email !== SUPPORT_EMAIL).map((m) => `"${m.subject}" says reply, reply address is ${m.replyTo?.email ?? 'not set (the sending address)'}`);

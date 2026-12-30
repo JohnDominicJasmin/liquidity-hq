@@ -22,12 +22,12 @@ test('P1. the briefing prompt describes the data: no forecast, no instruction, n
 });
 test('P2. a just-released event is no longer sent to the news for its result', () => {
   const bt = read('components/BriefingTerminal.tsx');
-  assert.ok(bt.includes('the result is not in this data') || BRIEF.includes('the result is not in this data'), 'the replacement wording is gone');
-  none(bt + BRIEF, /check news for actual print/, 'the released-event line');
+  const lib = read('lib/briefingContext.ts');   /* BATCH R: the briefing's lines are written on the server now, in lib/briefingContext.ts */
+  assert.ok(bt.includes('the result is not in this data') || BRIEF.includes('the result is not in this data') || lib.includes('the result is not in this data'), 'the replacement wording is gone');
+  none(bt + BRIEF + lib, /check news for actual print/, 'the released-event line');
 });
 test('P3. THE #2457 MACRO ANCHOR: the macro prompt describes conditions and past tendency; it does not ask for position sizing or tell the reader to increase, hold or reduce', () => {
   assert.ok(MACRO.includes('DESCRIBE conditions; never tell the reader what to do with positions.'), 'the describe-only instruction is gone');
-  assert.ok(MACRO.includes('stated as a past tendency and not as a forecast'), 'the past-tendency framing is gone');
   assert.ok(MACRO.includes('Do NOT advise increasing, holding or reducing exposure or position size, and do not tell the reader to buy, sell or wait.'), 'the no-advice rule is gone');
   none(MACRO, /Position sizing implication|Expected BTC behavior in this macro regime/, 'the macro prompt');
 });

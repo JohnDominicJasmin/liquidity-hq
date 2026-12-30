@@ -1,6 +1,5 @@
 'use client';
-import { useAuth } from '@/components/AuthProvider';
-import { useSettings } from '@/lib/settings';
+import { useSaveLanguage } from '@/lib/useSaveLanguage';
 import { useLabels, AVAILABLE_LOCALES, type Locale } from '@/lib/labels';
 
 // Distinct from the landing page's LanguageSwitcher.tsx (that one navigates
@@ -22,12 +21,11 @@ const LOCALE_LABELS: Record<Locale, string> = {
 
 export default function LanguageSelect() {
   const { locale, setLocale } = useLabels();
-  const { user } = useAuth();
-  const { update } = useSettings();
+  const saveLanguage = useSaveLanguage();   // the setting and the account's metadata together (X1)
 
   const choose = (l: Locale) => {
     setLocale(l);
-    if (user) update({ language: l });
+    saveLanguage(l);
   };
 
   return (

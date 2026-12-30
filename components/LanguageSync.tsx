@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import { useAuth } from '@/components/AuthProvider';
-import { getSupabase } from '@/lib/supabase';
+import { useSaveLanguage, writeLanguageMeta } from '@/lib/useSaveLanguage';
 import { useSettings } from '@/lib/settings';
 import { useLabels, resolveOfferedLocale } from '@/lib/labels';
 
@@ -15,12 +15,17 @@ import { useLabels, resolveOfferedLocale } from '@/lib/labels';
 // One more write, once per account: a visitor who arrived on /ko, /zh or /ru and signed up has no saved language, so the welcome email,
 // the reminders and the Telegram alerts were all English and a second device opened in English. When the saved row has been read
 // (settingsLoadStatus 'ready') and its language is still empty, the language the page is showing is saved as the account's language.
-// English is not saved: an empty language already reads as English, and writing it would only mark every account.
+// English is NOT saved here: on this page it is the default, not a choice, and saving it would mark every account "en" and switch a second
+// device showing Korean back to English. A choice of English in a picker is saved (lib/useSaveLanguage.ts).
+// And once per account and page load: when a saved language exists and the account's metadata (read by the sign-in provider's own mails) names
+// another, the metadata is written to match. The setting always wins.
 export default function LanguageSync() {
-  const { settings, settingsLoadStatus, update } = useSettings();
+  const { settings, settingsLoadStatus } = useSettings();
   const { locale, setLocale } = useLabels();
   const { user } = useAuth();
   const savedFirstLanguageFor = useRef<string | null>(null);
+  const alignedMetaFor = useRef<string | null>(null);
+  const saveLanguage = useSaveLanguage();
 
   useEffect(() => {
     /* Clamped the same way as the localStorage path: a saved user_settings
@@ -35,12 +40,22 @@ export default function LanguageSync() {
 
   useEffect(() => {
     if (!user || settingsLoadStatus !== 'ready' || settings.language) return;
-    if (savedFirstLanguageFor.current === user.id || locale === 'en') return;
+    if (savedFirstLanguageFor.current === user.id) return;
     savedFirstLanguageFor.current = user.id;
-    update({ language: locale });
-    /* The same language on the account's own metadata, so the Supabase reset-password and change-email templates (which read the user's metadata, not user_settings) can speak it. Best effort: the settings write above is the record. */
-    void getSupabase()?.auth.updateUser({ data: { lang: locale } }).catch(() => {});
-  }, [user, settingsLoadStatus, settings.language, locale, update]);
+    if (locale === 'en') return;   // the default, not a choice (see above)
+    /* The setting and the account's own metadata together (X1, lib/useSaveLanguage.ts): the Supabase reset-password and change-email templates read
+       the metadata, not user_settings. The settings write is the record; the metadata write is best effort. */
+    saveLanguage(locale);
+  }, [user, settingsLoadStatus, settings.language, locale, saveLanguage]);
+
+  useEffect(() => {
+    if (!user || settingsLoadStatus !== 'ready' || !settings.language) return;
+    if (alignedMetaFor.current === user.id) return;
+    alignedMetaFor.current = user.id;
+    const saved = resolveOfferedLocale(settings.language);
+    const meta = (user as { user_metadata?: { lang?: unknown } }).user_metadata?.lang;
+    if (meta !== saved) writeLanguageMeta(saved);
+  }, [user, settingsLoadStatus, settings.language]);
 
   return null;
 }

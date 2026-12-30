@@ -6,7 +6,7 @@ import { reportHealth } from '@/lib/apiHealth';
 import { refundUsageColumnOnce } from '@/lib/aiUsage';
 import { retryOwedMails } from '@/lib/whopMailRetry';
 import { sendPaymentFailedEmail, sendProWaitingEmail } from '@/lib/email';
-import { emailLocaleForUser } from '@/lib/emailCopy';
+import { paymentFailedReader } from '@/lib/emailCopy';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     sendPaymentFailed: async (accountId) => {
       const { data: u } = await db.auth.admin.getUserById(accountId);
       const to = u?.user?.email;
-      return !!to && sendPaymentFailedEmail({ to, locale: await emailLocaleForUser(accountId) });
+      return !!to && sendPaymentFailedEmail({ to, ...(await paymentFailedReader(accountId)) });   // X3: with the date Pro ends if it stays unpaid
     },
     sendProWaiting: (email, why) => sendProWaitingEmail({ to: email, why }),
   });
