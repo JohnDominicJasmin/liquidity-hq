@@ -160,6 +160,7 @@ function TCoinSidebar() {
   const notShown = COINS.length - visibleCoins.length;
   const scrolls = visibleCoins.length > SIDEBAR_DEFAULT;
   const listRef = useRef<HTMLDivElement>(null);
+  const shownKey = visibleCoins.join(',');
   const [listMax, setListMax] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = listRef.current;
@@ -169,10 +170,13 @@ function TCoinSidebar() {
       if (first && last) setListMax(last.offsetTop + last.offsetHeight - first.offsetTop);
     };
     measure();
+    /* THE CARDS ARE OBSERVED, NOT THE LIST (QA 31 Dec: nine coins crushed every card to about 20 px). The list's height is the result of the measure, so
+       observing it fed the measure its own output; the first SIDEBAR_DEFAULT cards are what it reads, and they cannot shrink (csb2-coin-list > * is
+       flex-shrink 0), so a card that grows later (price, signal) is measured again and nothing else is. */
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    ro?.observe(el);
+    for (const c of Array.from(el.children).slice(0, SIDEBAR_DEFAULT)) ro?.observe(c);
     return () => ro?.disconnect();
-  }, [scrolls, visibleCoins.length]);
+  }, [scrolls, shownKey]);   // the cards observed are the ones shown now (a changed list with the same length too)
 
   return (
     <div className="csb2-container">
@@ -187,7 +191,7 @@ function TCoinSidebar() {
           <CoinMultiSelect label={t('SETTINGS_SECTION_WATCHLIST')} value={watchlist} onChange={next => update({ watchlist: next })} />
         </div>
       )}
-      <div ref={listRef} data-testid="csb2-coin-list" style={{ display: 'flex', flexDirection: 'column', gap: 6, position: 'relative', ...(scrolls && listMax ? { maxHeight: listMax, overflowY: 'auto', overscrollBehavior: 'contain' } : {}) }}>
+      <div ref={listRef} data-testid="csb2-coin-list" className="csb2-coin-list" style={{ display: 'flex', flexDirection: 'column', gap: 6, position: 'relative', ...(scrolls && listMax ? { maxHeight: listMax, overflowY: 'auto', overscrollBehavior: 'contain' } : {}) }}>
       {visibleCoins.map(id => {
         const d      = store.coins[id];
         const dec    = COIN_DEC[id];
