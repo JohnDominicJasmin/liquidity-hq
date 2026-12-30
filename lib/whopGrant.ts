@@ -285,7 +285,7 @@ async function recordRenewsAt(sb: Admin, membershipId: string, renewsAt: string)
  *  48 h, never less. Never throws; a failed write is reported. */
 export async function syncCancelMark(sb: Admin, accountId: string): Promise<void> {
   const links = await membershipsForAccount(sb, accountId);
-  await writeCancelMark(sb, accountId, !!links && links.length > 0 && links.every(l => l.cancelAtPeriodEnd));
+  await writeCancelMark(sb, accountId, !!links && links.length >= 0 && links.some(l => l.cancelAtPeriodEnd));
 }
 async function writeCancelMark(sb: Admin, accountId: string, mark: boolean): Promise<void> {
   try {

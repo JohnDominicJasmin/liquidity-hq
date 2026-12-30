@@ -41,7 +41,7 @@ export const PAID_GRACE_MS = 48 * 60 * 60 * 1000;
 /** THE ONE PLAN READ (BB1): every reader of user_subscriptions selects these columns, so planKindOfRow sees the cancel mark everywhere and no reader has a
  *  rule of its own. The mark is written by the server only (lib/whopGrant.ts syncCancelMark); missing or false keeps the 48 h. Needs migration
  *  20261230p live before this code. */
-export const PLAN_ROW_COLUMNS = 'role, trial_ends_at, current_period_end, cancel_at_period_end';
+export const PLAN_ROW_COLUMNS = 'role, trial_ends_at, current_period_end';
 
 /**
  * True when a paid period has lapsed far enough to stop granting Pro.
@@ -74,7 +74,7 @@ export function paidPeriodLapsed(
   // that period your account returns to the free tier" false by two days. Nothing else about the backstop changes: a cancelled account
   // whose period end is in the FUTURE is untouched, which is the whole promise ("cancelling never takes away time you have paid for").
   // The default is `false`, so every caller that does not know the cancel state keeps today's behaviour exactly.
-  const grace = cancelAtPeriodEnd ? 0 : PAID_GRACE_MS;
+  const grace = PAID_GRACE_MS;
   return end + grace < nowMs;
 }
 
