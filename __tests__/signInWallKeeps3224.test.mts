@@ -31,7 +31,8 @@ test('S4. every place a signed-out visitor is sent to sign in uses the helper, a
   assert.equal(arena.split("signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena')").length - 1, 3, 'Quick, Deep and the chart link must each carry the coin and timeframe');
   assert.ok(!arena.includes("window.location.href = '/login'"), 'a bare /login redirect is back in the Arena');
   assert.ok(!/href="\/login"/.test(arena), 'a bare /login link is back in the Arena');
-  assert.ok(chat.includes('signInWallHref(typeof window === \'undefined\' ? null : window.location.pathname + window.location.search)'), 'the chat sign-in lost the page the visitor is on');
+  /* ROW 307 (#3767): the chat's sign-in is a SignInReturnLink with `wall`: the page and its query are read when the link is pressed */
+  assert.ok(/<SignInReturnLink\s+wall\b/.test(chat) && chat.includes("import SignInReturnLink from '@/components/SignInReturnLink';"), 'the chat sign-in lost the page the visitor is on');
   assert.ok(!/href="\/login"/.test(chat), 'a bare /login link is back in the chat');
 });
 test('S5. after the setup wizard a visitor who came for a coin, a timeframe or any page other than the dashboard and the landing page stays there; the tour is still asked for; everyone else goes to the dashboard', () => {

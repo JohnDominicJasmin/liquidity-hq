@@ -18,11 +18,12 @@ test('R1. a page comes back through ?next= whole; the landing page, the sign-in 
   assert.equal(signInReturnHref('/authors'), '/login?next=%2Fauthors');
 });
 test('R2. the gate, the top nav, the drawer, the idle sign-out notice and Settings use the helper, and none of them sends to a bare /login', () => {
-  const files: Array<[string, number]> = [['components/AuthGate.tsx', 1], ['components/TerminalNav.tsx', 1], ['components/NavDrawer.tsx', 1], ['components/IdleSignOutNotice.tsx', 1], ['app/(main)/settings/page.tsx', 1]];
-  for (const [f, n] of files) {
+  /* ROW 307 (#3767): the four components render <SignInReturnLink>, which reads the page and its query WHEN THE LINK IS PRESSED; Settings keeps its own fixed way back */
+  for (const f of ['components/AuthGate.tsx', 'components/TerminalNav.tsx', 'components/NavDrawer.tsx', 'components/IdleSignOutNotice.tsx']) {
     const s = read(f);
-    assert.equal(s.split('signInReturnHref(').length - 1, n, `${f}: expected ${n} use(s) of signInReturnHref`);
-    assert.ok(!/href="\/login"/.test(s), `${f}: a bare /login link is back`);
+    assert.ok(s.includes("import SignInReturnLink from '@/components/SignInReturnLink';") && /<SignInReturnLink\b/.test(s), `${f}: does not use SignInReturnLink`);
+    assert.ok(!/href="\/login"/.test(s) && !/href=\{'\/login'\}/.test(s), `${f}: a bare /login link is back`);
   }
-  assert.ok(read('components/AuthGate.tsx').includes('setHere(window.location.pathname + window.location.search)'), 'the gate no longer reads the page and its query after mount');
+  assert.equal(read('app/(main)/settings/page.tsx').split('signInReturnHref(').length - 1, 1, 'Settings: expected 1 use of signInReturnHref'); assert.ok(!/href="\/login"/.test(read('app/(main)/settings/page.tsx')), 'Settings: a bare /login link is back');
+  assert.ok(/<SignInReturnLink wall\b/.test(read('components/AuthGate.tsx')), 'the gate\'s sign-up button is not a wall link');
 });

@@ -38,6 +38,6 @@ test('T3. no setup, no stop and no target', () => {
 });
 
 test('T4. the entry the card shows is the 20 EMA the target is measured from', () => {
-  assert.match(read('components/EMASignal.tsx'), /t\('EMA_SIGNAL_ENTRY_LINE', \{ price: `\$\{currencyPrefix\(coin\)\}\$\{fmt\(signal\.ema20_4h\)\}` \}\)/);
+  assert.match(read('components/EMASignal.tsx'), /t\('EMA_SIGNAL_ENTRY_LINE', \{ price: `\$\{currencyPrefix\(coin\)\}\$\{fmt\(signal\.ema20_4h, 2, nloc\)\}` \}\)/);
   assert.match(HOOK, /ema20_4h:\s*ema20\b/);
 });
