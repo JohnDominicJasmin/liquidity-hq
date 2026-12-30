@@ -101,3 +101,31 @@ export function polylineYAt(pts: Array<{ x: number; y: number }>, x: number): nu
   }
   return pts[pts.length - 1].y;
 }
+
+/** A label that must keep clear of the chart's FIXED places (CC fault 1, PM 31 Dec): the strategy's live mark and the trade box's words, which never
+ *  move. `x` is the label's left edge, `cy` its centre; `lineY(x)` the y of its own line at x (left out for a label with no line to walk along).
+ *  Order: its place; up or down, nearest first, at most one label height between its place and its near edge; left along its line (or at its height),
+ *  just above or just below; no free place: null, and the caller draws the line without its label. `others` are boxes it must not land on either
+ *  (labels already placed); it is never moved onto a fixed place to clear them. */
+export function stepClearOfFixed(
+  L: { x: number; cy: number; w: number; h: number; lineY?: (x: number) => number; minX?: number },
+  fixed: PaneBox[], others: PaneBox[], paneW: number, paneH: number,
+): { x: number; cy: number } | null {
+  const boxAt = (x: number, cy: number): PaneBox => ({ x, y: cy - L.h / 2, w: L.w, h: L.h });
+  const onFixed = (b: PaneBox, gap: number) => fixed.some(f => hits(b, f, gap));
+  if (!onFixed(boxAt(L.x, L.cy), 0)) return { x: L.x, cy: L.cy };
+  const free = (x: number, cy: number) => {
+    const b = boxAt(x, cy);
+    return b.y >= 1 && b.y + b.h <= paneH - 1 && b.x >= 1 && b.x + b.w <= paneW - 1 && !onFixed(b, TAG_STEP_GAP) && !others.some(o => hits(b, o, TAG_STEP_GAP));
+  };
+  const reachV = 1.5 * L.h;
+  for (let d = 1; d <= reachV; d += 1) for (const s of [-1, 1]) if (free(L.x, L.cy + s * d)) return { x: L.x, cy: L.cy + s * d };
+  const near = L.h / 2 + TAG_STEP_GAP;
+  const minX = Math.max(1, L.minX ?? 1);
+  for (let x = L.x - TAG_STEP_X; x >= minX; x -= TAG_STEP_X) {
+    const ly = L.lineY ? L.lineY(x + L.w / 2) : NaN;
+    if (Number.isFinite(ly)) { for (const s of [-1, 1]) if (free(x, ly + s * near)) return { x, cy: ly + s * near }; }
+    else if (free(x, L.cy)) return { x, cy: L.cy };
+  }
+  return null;
+}

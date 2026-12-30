@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useLabels } from '@/lib/labels';
-import { STRATEGIES, STRATEGY_GROUPS, findStrategy, type StrategyDef } from '@/lib/strategies';
+import { STRATEGIES, STRATEGY_GROUPS, findStrategy, strategyForTf, type StrategyDef } from '@/lib/strategies';
 import { strategyUnavailable } from '@/lib/strategies/availability';
 import { TF_MS } from '@/lib/candles';
 import type { StrategySignalState } from '@/lib/useStrategySignal';
@@ -63,7 +63,7 @@ export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabl
             disabled={disabled || (!!na && !on)}
             title={na ? t(na.reasonKey, na.vars) : undefined}
             onClick={() => { setCustomPicked(false); onPick(s.id); }}
-          >{t(s.nameKey)}</button>
+          >{t(strategyForTf(s, tf).nameKey)}</button>
         );
       })}
     </div>

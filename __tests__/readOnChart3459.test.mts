@@ -85,7 +85,7 @@ test('C1. callStatus: candles after the signal candle decide; a double reach is 
 test('W1. wiring: the page names the strategy for the box only on a live, uncleared call; the chart draws the box only with that name; the status is read every 5 s', () => {
   const page = read('app/(main)/arena/page.tsx'), chart = read('components/KLineProChart.tsx');
   assert.match(page, /const key = sr && sdef && sr\.verdict !== 'wait' && !strategyState\.loading \? `\$\{selectedCoin\}:\$\{sdef\.id\}:\$\{sr\.signalTimestamp\}:\$\{sr\.signalDir\}` : '';/, 'the call key is empty on a wait or while loading');
-  assert.match(page, /name: key && key !== clearedDraw\.call && sdef \? t\(sdef\.nameKey\) : null/, 'a cleared call has no name');
+  assert.match(page, /name: key && key !== clearedDraw\.call && sdef \? t\(strategyForTf\(sdef, readTf\)\.nameKey\) : null/, 'a cleared call has no name');
   assert.match(page, /strategyBoxName=\{strategyBox\.name\}/, 'the chart gets the name');
   assert.match(page, /readDrawingFrom\(result, cacheEntry\?\.priceAtAnalysis \?\? 0\)/, 'the read drawing uses the price at the analysis');
   assert.match(chart, /const strategyCall = strategyBoxName != null \? strategyCallFrom\(strategyOverlay\) : null;/, 'no name, no box');
