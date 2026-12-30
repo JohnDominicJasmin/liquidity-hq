@@ -239,5 +239,5 @@ test('F2. both places use it, and only for a Free (not_entitled) account: Settin
   assert.equal(shownTf('unknown', '1h'), '1h', 'a saved Free tf is shown as itself while the plan is unknown');
   assert.ok(/aria-pressed=\{shownTf === tf\}/.test(st));
   assert.ok(/const FREE_FALLBACK_TF = LIMIT_FREE_FALLBACK_TF as ChartTf;/.test(ar), 'Arena takes the fallback from lib/limits (one source)');
-  assert.ok(/if \(authLoading \|\| entitlementsLoading \|\| entitlementStatus !== 'not_entitled'\) return;\s*if \(GATED_TFS\.includes\(readTf\)\) setReadTf\(FREE_FALLBACK_TF\);/.test(ar), 'Arena: clamp acts only for not_entitled, only on a gated tf');
+  assert.ok(/if \(!tfReady \|\| authLoading \|\| entitlementsLoading \|\| entitlementStatus !== 'not_entitled'\) return;[^\n]*\n\s*if \(GATED_TFS\.includes\(readTf\)\) setReadTf\(FREE_FALLBACK_TF\);/.test(ar), 'Arena: clamp acts only for not_entitled, only on a gated tf');
 });
