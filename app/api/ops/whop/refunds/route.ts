@@ -3,7 +3,7 @@ import { apiError } from '@/lib/apiError';
 import { withAdmin } from '@/lib/admin-auth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { planKindOfRow, type PlanRow } from '@/lib/paidPeriod';
+import { planKindOfRow, type PlanRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { WHOP_APPLIED_EVENT } from '@/lib/whopGrant';
 import { paymentIdOfRefundEvent } from '@/lib/whopRefunds';
 
@@ -53,7 +53,7 @@ export const GET = withAdmin(async () => {
   if (accountIds.length) {
     const { data: subs, error: sErr } = await admin
       .from(T.user_subscriptions)
-      .select('user_id, role, trial_ends_at, current_period_end, billing_provider')
+      .select(`user_id, ${PLAN_ROW_COLUMNS}, billing_provider`)
       .in('user_id', accountIds);
     if (sErr) return apiError('ops/whop/refunds', sErr);
     for (const s of subs ?? []) subByAccount.set(String(s.user_id), s as PlanRow);

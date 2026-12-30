@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/apiError';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
         accountId = user.id;
         accountEmail = user.email ?? null;
         if (!rateLimit(`report-problem:user:${user.id}`, 10, 60 * 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
-        const { data: row } = await getSupabaseAdmin().from(T.user_subscriptions).select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
+        const { data: row } = await getSupabaseAdmin().from(T.user_subscriptions).select(`${PLAN_ROW_COLUMNS}, billing_provider`).eq('user_id', user.id).maybeSingle();
         const kind = planKindOfRow(row, Date.now());
         plan = kind === 'pro' ? 'Pro' : row?.trial_ends_at && new Date(row.trial_ends_at as string).getTime() > Date.now() ? 'trial' : 'Free';
       }

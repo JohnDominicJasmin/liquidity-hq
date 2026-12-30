@@ -5,7 +5,7 @@ import { T } from '@/lib/tables';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { selectAllRows } from '@/lib/selectAllRows';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { loadHeldUserIds } from '@/lib/telegramAlertHolds';
 import { loadSent, saveSent, pendingChats, pruneSent, type SentMap } from '@/lib/macroAlertSent';
 import { reportHealth } from '@/lib/apiHealth';
@@ -105,7 +105,7 @@ async function run(req: Request): Promise<NextResponse> {
     // Paged (#1397) - a plain read stops at 1000 rows, and a Pro user past
     // that point was treated as free and never sent a macro alert.
     const { data } = await selectAllRows('macro-alert:user_subscriptions', 'user_id', () =>
-      admin.from(T.user_subscriptions).select('user_id, role, trial_ends_at, current_period_end'));
+      admin.from(T.user_subscriptions).select(`user_id, ${PLAN_ROW_COLUMNS}`));
     const now = Date.now();
     for (const row of data ?? []) {
       // #1630 GO-LIVE 1: paid Pro ends with the paid time (period end + 48 h), not only in the AI routes. One shared rule, lib/paidPeriod.ts.

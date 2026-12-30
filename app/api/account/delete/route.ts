@@ -11,7 +11,7 @@ import { isBootstrapOwnerEmail } from '@/lib/admin-auth';
 import { signedInRecently } from '@/lib/recentSignIn';
 import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
 import { billingWhopMembershipsByEmail, canCancelHere, setWhopCancelAtPeriodEnd, whopTestMode } from '@/lib/whopCancel';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
     /* The stored links are not the whole story: a purchase may never have been linked. A paying account's memberships are also looked up at Whop by its email, before anything
        is changed. Test mode has no Whop to ask, so there the links stand alone (and an account without one is refused). */
     const { data: sub, error: subErr } = await db.from(T.user_subscriptions)
-      .select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
+      .select(`${PLAN_ROW_COLUMNS}, billing_provider`).eq('user_id', user.id).maybeSingle();
     if (subErr) return apiError('account/delete', subErr);
     let found: { membershipId: string; cancelAtPeriodEnd: boolean }[] = [];
     /* Asked for a Whop row inside its paid period, and for one past it that still has a membership not cancelled (a renewal Whop may still be

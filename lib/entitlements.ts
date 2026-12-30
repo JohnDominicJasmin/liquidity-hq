@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 // ever read its own role, never someone else's.
 import { T } from '@/lib/tables';
 import type { UsageTier } from '@/lib/limits';
-import { paidPeriodLapsed } from '@/lib/paidPeriod';
+import { paidPeriodLapsed, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { getUserCompat } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 
@@ -49,13 +49,13 @@ export interface Entitlement {
 // getEntitlementStatus() reads it.
 async function readEntitlement(token: string, userId: string): Promise<{ entitlement: Entitlement; failed: boolean }> {
   const { data, error } = await sb(token).from(T.user_subscriptions)
-    .select('role, trial_ends_at, current_period_end')
+    .select(PLAN_ROW_COLUMNS)
     .eq('user_id', userId)
     .maybeSingle();
   const stored: Role = data?.role === 'pro' ? 'pro' : 'free';
   // The backstop runs BEFORE trialActive is computed, so a lapsed paid account
   // falls back to whatever its trial window says rather than straight to free.
-  const lapsed = paidPeriodLapsed(stored, data?.current_period_end as string | null);
+  const lapsed = paidPeriodLapsed(stored, data?.current_period_end as string | null, Date.now(), (data as { cancel_at_period_end?: unknown } | null)?.cancel_at_period_end === true);   // BB1: no grace once cancelled
   const role: Role = lapsed ? 'free' : stored;
   const trialEnds = data?.trial_ends_at ? new Date(data.trial_ends_at as string).getTime() : 0;
   const trialActive = role !== 'pro' && trialEnds > Date.now();
