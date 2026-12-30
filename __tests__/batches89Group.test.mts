@@ -123,11 +123,11 @@ test('P8. a small coin keeps its levels beside 120 heavier BTC and 120 ETH ones'
   const from = LIQ.indexOf('const cWin = history.filter('), to = LIQ.indexOf('setClusters(buckets);', from);
   assert.ok(from > 0 && to > from, 'CONTROL: the cluster block was not found');
   const cap = Number(/const CLUSTERS_PER_COIN\s*=\s*(\d+)/.exec(LIQ)?.[1] ?? 100);
-  const f = new Function('history', 'now', 'CLUSTER_WIN', 'snapBucket', 'fmtBucket', 'CLUSTERS_PER_COIN', `${strip(`function f(history: unknown[], now: number): unknown[] { ${LIQ.slice(from, to)} return buckets; }`)}\nreturn f(history, now);`);
+  const f = new Function('history', 'now', 'CLUSTER_WIN', 'snapBucket', 'fmtBucket', 'CLUSTERS_PER_COIN', 'numLocRef', `${strip(`function f(history: unknown[], now: number): unknown[] { ${LIQ.slice(from, to)} return buckets; }`)}\nreturn f(history, now);`);
   const now = 1_900_000_000_000;
   const ev = (coin: string, price: number, usd: number) => ({ coin, side: 'LONG', usd, price, ts: now - 1000 });
   const history = [...Array.from({ length: 120 }, (_, i) => ev('BTC', 60_000 + i * 100, 5_000_000)), ...Array.from({ length: 120 }, (_, i) => ev('ETH', 3_000 + i * 10, 4_000_000)), ev('SOL', 150, 20_000), ev('SOL', 152, 15_000)];
-  const buckets = f(history, now, 3_600_000, (p: number) => p, (p: number) => String(p), cap) as { coin: string }[];
+  const buckets = f(history, now, 3_600_000, (p: number) => p, (p: number) => String(p), cap, { current: 'en-US' }) as { coin: string }[];
   assert.ok(buckets.some((b) => b.coin === 'SOL'), `SOL has no level among the ${buckets.length} kept: one top-100 across all coins leaves a small coin empty`);
 });
 
