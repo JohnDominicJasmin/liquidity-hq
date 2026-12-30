@@ -8,7 +8,7 @@ import { afterPartFailure, partLoaded } from '@/lib/lazyPart';
 export function useLazyPart<P extends object>(part: string, load: () => Promise<{ default: ComponentType<P> }>, attempt: number | null): { Comp: ComponentType<P> | null; failed: boolean; everFailed: boolean } {
   const [state, setState] = useState<{ attempt: number; Comp: ComponentType<P> | null; failed: boolean; everFailed: boolean }>({ attempt: -1, Comp: null, failed: false, everFailed: false });
   useEffect(() => {
-    if (state.Comp || attempt === null) return;
+    if (state.Comp) return;
     let alive = true;
     load().then(
       (m) => { if (!alive) return; partLoaded(part); setState({ attempt, Comp: m.default, failed: false, everFailed: false }); },
