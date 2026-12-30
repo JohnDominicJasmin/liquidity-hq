@@ -16,7 +16,12 @@ const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, strin
 test('A1. a trial account has its own coin lock line; Free keeps its own; all three places use the one choice', () => {
   const page = read('app/(main)/arena/page.tsx');
   assert.ok(page.includes("const coinLockKey = isTrial ? 'ARENA_COIN_LOCK_LINE_TRIAL' : 'ARENA_COIN_LOCK_LINE';"), 'the lock line is not chosen from isTrial');
-  assert.equal([...page.matchAll(/t\(coinLockKey, \{ coin: selectedCoin\.toUpperCase\(\) \}\)/g)].length, 3, 'the three places that say the coin is locked must all use coinLockKey');
+  assert.equal([...page.matchAll(/t\(coinLockKey, \{ coin: selectedCoin\.toUpperCase\(\) \}\)/g)].length, 4, 'the four places that say the coin is locked (the read error, the Quick and Deep titles, the opened card) must all use coinLockKey');
+  /* #3772: the opened card says it. The Arena sets the line only when the COIN is what is locked, the card shows it in place of the general text, and closing the card clears it so another gate shows its own words again */
+  assert.ok(page.includes('setGateDetail(coinLocked ? t(coinLockKey, { coin: selectedCoin.toUpperCase() }) : null);'), 'the card line is not set from the coin lock only');
+  assert.ok(page.includes('onClose={() => { setUpgradeGate(null); setGateTf(null); setGateDetail(null); }}') && page.includes('detail={gateDetail ?? undefined}'), 'the card does not get the line, or closing it leaves the line behind');
+  const modal = read('components/UpgradeGateModal.tsx');
+  assert.ok(modal.includes('{detail ?? t(\'UPGRADE_GATE_BODY\')}') && modal.includes("data-testid={detail ? 'upgrade-gate-detail' : undefined}"), 'the card does not show the line in place of the general text');
   assert.equal(/t\('ARENA_COIN_LOCK_LINE'/.test(page), false, 'a place still names the Free line directly (a trial account would read "Free includes")');
   for (const k of ['ARENA_COIN_LOCK_LINE', 'ARENA_COIN_LOCK_LINE_TRIAL']) { assert.ok(KEYS.includes(`'${k}'`), `${k} is not registered`); assert.match(EN[k] ?? '', /\{coin\}/, `${k} must name the coin`); }
   assert.match(EN.ARENA_COIN_LOCK_LINE_TRIAL, /Your trial includes BTC, ETH and SOL/); assert.match(EN.ARENA_COIN_LOCK_LINE_TRIAL, /paid Pro/); assert.doesNotMatch(EN.ARENA_COIN_LOCK_LINE_TRIAL, /Free includes/, 'the trial line must not say what Free includes');
