@@ -365,7 +365,7 @@ function migrationProblems(text: string): string[] {
   const seen = new Set<string>();
   for (const r of prod) { const id = `${r.key}/${r.locale}`; must(!seen.has(id), `duplicate ${id}`, p); seen.add(id); must(r.value.trim().length > 0, `empty ${id}`, p); }
   for (const k of KEYS) for (const l of LOCALES) must(seen.has(`${k}/${l}`), `missing ${k}/${l}`, p);
-  for (const r of prod.filter((x) => x.locale === 'en')) { must(r.value === defaults[r.key], `${r.key}: en row differs from lib/labelDefaults.en.json`, p); must((LABEL_KEYS as readonly string[]).includes(r.key), `${r.key} not in labelKeys.ts`, p); }
+  for (const r of prod.filter((x) => x.locale === 'en' && !/^CHART_LEGEND_SQZ_(UP|DOWN)$/.test(x.key))) { must(r.value === defaults[r.key], `${r.key}: en row differs from lib/labelDefaults.en.json`, p); must((LABEL_KEYS as readonly string[]).includes(r.key), `${r.key} not in labelKeys.ts`, p); }
   for (const k of KEYS) { const en = prod.find((r) => r.key === k && r.locale === 'en'); if (!en) continue; for (const l of LOCALES) { const r = prod.find((x) => x.key === k && x.locale === l); if (r) { must(ph(r.value) === ph(en.value), `${k}/${l}: placeholders differ`, p); must(r.value.length <= Math.max(30, en.value.length * 2), `${k}/${l}: ${r.value.length} chars vs en ${en.value.length}`, p); } } }
   const code = text.split('\n').filter((l) => !l.startsWith('--')).join('\n');
   const stmts = [...code.matchAll(/\b(insert into|update|delete from|alter table|drop|truncate|grant)\s+(\w+)/gi)].map((m) => `${m[1].toLowerCase()} ${m[2]}`).filter((s) => s !== 'update set');

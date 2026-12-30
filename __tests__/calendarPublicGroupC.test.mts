@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as nodeModule from 'node:module';
-import { fredActual, FRED_CFG } from '../lib/econActual.ts';
+import { fredActual, fredPrevious, FRED_CFG } from '../lib/econActual.ts';
 import { en, ko, zh, ru } from '../lib/i18n/dictionaries.ts';
 
 const strip = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
@@ -37,7 +37,7 @@ const D = (y: number, m: number, d = 1, h = 0) => Date.UTC(y, m - 1, d, h);
 /* ───────────── C1 ───────────── */
 async function enrich(events: { name: string; type: string; isoDate: string; impact: string; actual?: string }[], rows: Record<string, [number, number][]>, nowMs: number) {
   const src = strip(cut(read('app/api/econ-calendar/route.ts'), /async function enrichWithFRED\(/));
-  const stubs: Record<string, unknown> = { FRED_CFG, fredActual, fetchFredRows: async (id: string) => rows[id] ?? [], FRED_TTL_RELEASE: 1, FRED_TTL_DEFAULT: 2 };
+  const stubs: Record<string, unknown> = { FRED_CFG, fredActual, fredPrevious, fetchFredRows: async (id: string) => rows[id] ?? [], FRED_TTL_RELEASE: 1, FRED_TTL_DEFAULT: 2 };
   const scope = new Proxy(stubs, { has: (t, k) => k in t || (typeof k === 'string' && !(k in globalThis)), get: (t, k) => (typeof k === 'symbol' ? undefined : k in t ? t[k] : () => { throw new Error(`unexpected dependency ${String(k)}`); }) });
   const fn = new Function('scope', `with (scope) { ${src}\nreturn enrichWithFRED; }`)(scope) as (e: unknown[], n: Date) => Promise<void>;
   await fn(events, new Date(nowMs));
