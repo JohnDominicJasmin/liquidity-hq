@@ -16,7 +16,7 @@ test('Q1. the card CTA: 44 px tall, through useUpgradeHref, solid accent with th
   const m = card.match(/<a href=\{ctaHref\} style=\{\{([^}]*)\}\}/); assert.ok(m, 'CONTROL: the CTA anchor was not found');
   assert.match(m![1], /minHeight: 44/, 'the Upgrade to Pro button is under 44 px tall (it measured 40)');
   assert.match(m![1], /background: 'var\(--accent-solid\)'/); assert.match(m![1], /color: 'var\(--on-accent\)'/);
-  assert.match(card, /const ctaHref = useUpgradeHref\(\);/, 'the CTA does not go through useUpgradeHref');
+  assert.match(card, /const upgradeHref = useUpgradeHref\(\);/, 'the CTA does not go through useUpgradeHref'); assert.match(card, /const ctaHref = signUp \?\? upgradeHref;/, 'the CTA is not the sign-up offer when there is one, else the upgrade link');
   const solid = css.match(/--accent-solid:\s*(#[0-9a-fA-F]{6})/); assert.ok(solid, 'CONTROL: --accent-solid not found');
   assert.ok(ratio(hex('#ffffff'), hex(solid![1])) >= 4.5, `white on ${solid![1]} is ${ratio(hex('#ffffff'), hex(solid![1])).toFixed(2)}:1`);
 });
