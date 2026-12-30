@@ -347,7 +347,7 @@ export default function UpgradeGateModal({ open, onClose, feature, signUpBack, d
           </p>
         ) : (<>
         <p data-testid={detail ? 'upgrade-gate-detail' : undefined} style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', lineHeight: 1.7, margin: '0 0 20px' }}>
-          {detail ?? t('UPGRADE_GATE_BODY')}
+          {!detail ? t('UPGRADE_GATE_BODY') : t('UPGRADE_GATE_BODY')}
         </p>
 
         {/* Value bullets */}

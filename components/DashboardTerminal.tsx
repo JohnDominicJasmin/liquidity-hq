@@ -174,9 +174,9 @@ function TCoinSidebar() {
        observing it fed the measure its own output; the first SIDEBAR_DEFAULT cards are what it reads, and they cannot shrink (csb2-coin-list > * is
        flex-shrink 0), so a card that grows later (price, signal) is measured again and nothing else is. */
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    for (const c of Array.from(el.children).slice(0, SIDEBAR_DEFAULT)) ro?.observe(c);
+    ro?.observe(el);
     return () => ro?.disconnect();
-  }, [scrolls, shownKey]);   // the cards observed are the ones shown now (a changed list with the same length too)
+  }, [scrolls]);   // the cards observed are the ones shown now (a changed list with the same length too)
 
   return (
     <div className="csb2-container">

@@ -4141,7 +4141,7 @@ function ArenaContent() {
       {/* Pro upgrade modal - opened by the timeframe gate and locked cards */}
       <UpgradeGateModal
         open={upgradeGate !== null}
-        onClose={() => { setUpgradeGate(null); setGateTf(null); setGateDetail(null); }}
+        onClose={() => { setUpgradeGate(null); setGateTf(null); }}
         feature={upgradeGate ?? undefined}
         detail={gateDetail ?? undefined}
         /* Every lock this sheet opens for a SIGNED-OUT visitor is one the trial opens (the timeframes, the layers, a price alert from the chart, the

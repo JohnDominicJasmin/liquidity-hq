@@ -2313,7 +2313,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           }));
           /* the tag step (PM 2026-12-27): a label a tag reaches keeps its place if its box is clear, else moves at most one label height up or down, else left
              along its line; labels no tag reaches stay exactly where the pass put them */
-          const drawnTags = srTagBoxesDrawn(chart, W, paneH, px);
+          const drawnTags = srTagBoxes(chart, W, px);
           const steps = tagC.length ? stepClearOfTags(stack, drawnTags, paneH) : null;
           /* CC fault 1: then the fixed places (the live mark, the box's words and the box itself): up, down or left of them, else the label is left out */
           const fixed = fixedPlacesOf ? fixedPlacesOf(chart, W, paneH, true) : [];
@@ -2324,7 +2324,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             let x = moved ? st.x : stack[i].x, base = moved ? st.cy + (LINE_LABEL_H / 2 - 1) : q.y;
             if (fixed.length) {
               const w = lineLabelW(lv.texts[q.k] ?? ''), cy = base - (LINE_LABEL_H / 2 - 1);
-              const at = stepClearOfFixed({ x, cy, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: 1 }, fixed, [...placedBoxes, ...drawnTags], W, paneH);
+              const at = stepClearOfFixed({ x, cy, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: 1 }, fixed, [...placedBoxes], W, paneH);
               if (!at) { out[q.k] = { x, base, box: boxAt(x, base, q.k), hidden: true }; return; }
               x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
             }
