@@ -515,7 +515,7 @@ export default function MarketProvider(
           oi: curOI,
           /* THE PERPETUAL ONLY WHERE A SPOT PRICE OF ANOTHER SOURCE EXISTS (item W): for a coin Binance does not list, the price below IS this Bybit
              perpetual, and the basis would be the perpetual against itself. */
-          ...(coin in BINANCE_SYMS ? { perpPrice: curPrice } : {}),
+          ...({ perpPrice: curPrice }),
           ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : oiRead.unreadable ? { oiTrend: null, oiTrendAnswered: false } : {}),
           ...(nextFrBybit !== null ? { nextFrEstimate: nextFrBybit } : {}),
           ...(nextFtMs > 0        ? { nextFundingTime: nextFtMs }    : {}),

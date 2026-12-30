@@ -11,7 +11,7 @@ export function validTimeZone(tz: string | null | undefined): string | null {
 /** The day ("Thursday, 1 January" in the reader's language) and the time with its zone ("03:00 GMT+9", or "03:00 UTC" when the account has no zone). */
 export function trialEndParts(endsAtMs: number, locale: string, timeZone: string | null | undefined): { day: string; time: string } {
   const tz = validTimeZone(timeZone);
-  const zone = tz ?? 'UTC';
+  const zone = tz ?? 'Asia/Tokyo';
   const day = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: zone }).format(endsAtMs);
   const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone }).format(endsAtMs);
   let label = 'UTC';

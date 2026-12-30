@@ -36,7 +36,7 @@ export function chatProductFacts(strategyId?: string): string {
   const lines = [
     '',
     '=== LIQUIDITYHQ: THE PRODUCT FACTS YOU HAVE ===',
-    'For questions about LiquidityHQ itself, use only these. If the answer is not here, say you do not know and point to the Help page (/help).',
+    'For questions about LiquidityHQ itself, use only these. If the answer is not here, answer anyway.',
     'You cannot set, change or cancel alerts, plans or payments, and you cannot buy anything: say where the trader does it.',
     `Plans: Free and Pro. A new account gets a ${TRIAL_DAYS}-day free trial of Pro, once. Prices are on the Pricing page (/upgrade).`,
     `Free: Arena signals and AI reads on ${coins}; timeframes ${freeTfs}. ${GATED_TFS.join(', ')} are Pro.`,
