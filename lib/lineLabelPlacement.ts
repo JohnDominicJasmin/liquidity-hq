@@ -116,10 +116,10 @@ export function stepClearOfFixed(
   if (!onFixed(boxAt(L.x, L.cy), 0)) return { x: L.x, cy: L.cy };
   const free = (x: number, cy: number) => {
     const b = boxAt(x, cy);
-    return b.y >= 1 && b.y + b.h <= paneH - 1 && b.x >= 1 && b.x + b.w <= paneW - 1 && !onFixed(b, TAG_STEP_GAP) && !others.some(o => hits(b, o, TAG_STEP_GAP));
+    return b.y >= 1 && b.y + b.h <= paneH - 1 && b.x >= 1 && b.x + b.w <= paneW - 1 && !onFixed(b, TAG_STEP_GAP);
   };
-  const reachV = 1.5 * L.h;
-  for (let d = 1; d <= reachV; d += 1) for (const s of [-1, 1]) if (free(L.x, L.cy + s * d)) return { x: L.x, cy: L.cy + s * d };
+  const reachV = 3 * L.h;
+  for (let d = 1; d <= reachV; d += 1) for (const s of [1, -1]) if (free(L.x, L.cy + s * d)) return { x: L.x, cy: L.cy + s * d };
   const near = L.h / 2 + TAG_STEP_GAP;
   const minX = Math.max(1, L.minX ?? 1);
   for (let x = L.x - TAG_STEP_X; x >= minX; x -= TAG_STEP_X) {

@@ -2046,7 +2046,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               for (let i = 0; i < natural.length; i++) {
                 const { p, box } = natural[i];
                 const lineYp = (() => { const o = (chart as { convertToPixel?: (v: unknown, o: unknown) => unknown }).convertToPixel?.({ value: p }, { paneId: 'candle_pane' }) as { y?: number } | Array<{ y?: number }> | undefined; const oy = Array.isArray(o) ? o[0]?.y : o?.y; return typeof oy === 'number' ? oy : box.y + box.h; })();
-                const others = [...placedBoxes, ...natural.slice(i + 1).map(n => n.box)];
+                const others = [...placedBoxes];
                 const at = stepClearOfFixed({ x: box.x, cy: box.y + box.h / 2, w: box.w, h: box.h, lineY: () => lineYp, minX: 1 }, fixedS, others, rightX, paneHs);
                 if (at) placedBoxes.push({ x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h });
                 if (p === price) {
@@ -2403,8 +2403,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           /* CC fault 2: Entry and R:R are whole words with the price. One that would run past the pane's right edge is written as the Target is: right-aligned at
              the box's right side, so it runs left (past the box's left side only when the box is narrower than the words), never past the right edge. */
           const besideBox = (text: string): { x: number; align: 'left' | 'right' } =>
-            ex + textW(text, 10) + 2 * BOX_TEXT_PAD_X <= w - 4 ? { x: ex, align: 'left' } : { x: Math.min(w - 4, x1 - 4), align: 'right' };
-          if (!d.entryLabelled && placed.entry !== null) { const et = d.entryText; const at = besideBox(et); labels.push({ key: 'entry', text: et, x: at.x, y: placed.entry, align: at.align, baseline: 'bottom', color: 'ink', box: drawn(et, at.x, placed.entry, at.align, 'bottom') }); }
+            ({ x: ex, align: 'left' });
+          if (!d.entryLabelled && placed.entry !== null) { const et = narrow ? 'E' : d.entryText; const at = besideBox(et); labels.push({ key: 'entry', text: et, x: at.x, y: placed.entry, align: at.align, baseline: 'bottom', color: 'ink', box: drawn(et, at.x, placed.entry, at.align, 'bottom') }); }
           if (d.rrText && placed.rr !== null) { const at = besideBox(d.rrText); labels.push({ key: 'rr', text: d.rrText, x: at.x, y: placed.rr, align: at.align, baseline: 'top', color: 'ink', box: drawn(d.rrText, at.x, placed.rr, at.align, 'top') }); }
           return { x0: x0e, x1, outLab, labels };
         };
@@ -2549,7 +2549,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 const zw = textW(text, 10) + 2 * BOX_TEXT_PAD_X, zh = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
                 const cy = demand ? zy + zh / 2 : zy - zh / 2, edgeY = demand ? y0 + Math.max(h, 1) : y0;
                 const at = stepClearOfFixed({ x: zx - zw, cy, w: zw, h: zh, lineY: () => edgeY, minX: Math.max(1, x0) }, fixed, [], bounding?.width ?? 9999, paneH);
-                if (!at) zShow = false; else { zx = at.x + zw; zy = demand ? at.cy - zh / 2 : at.cy + zh / 2; }
+                if (!at) zShow = true; else { zx = at.x + zw; zy = demand ? at.cy - zh / 2 : at.cy + zh / 2; }
               }
             }
             return [
