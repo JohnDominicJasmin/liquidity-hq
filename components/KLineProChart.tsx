@@ -2028,15 +2028,32 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const rightX = (bounding?.width ?? 9999);
             const labelY = srTagLayout(chart, srTagsOf(chart)).get(price) ?? (y - 3 - (labelYOffset ?? 0));
             const tagText = `${srType === 'resistance' ? 'R' : 'S'} ${px ?? '$'}${fmtPx(price)}`;
-            /* CC fault 1: the tag keeps clear of the fixed places (the live mark, the box's words): up, down or left along its line, else only the line is drawn */
+            /* CC fault 1: the tags keep clear of the fixed places (the live mark, the box's words): up, down or left along their line, else only the line is
+               drawn. ALL TAGS IN ONE PASS (QA 31 Dec, VWAP ADA 1h: two tags stood 3 px on each other): each steps clear of the fixed places and of the other
+               tags, the ones already placed where they ended; every tag's overlay works out the same pass and draws its own result. */
             let tagRight = rightX - 6, tagBase = labelY, showTag = true;
-            const fixedS = fixedPlacesOf ? fixedPlacesOf(chart, rightX, bounding?.height ?? 300, false) : [];
+            const paneHs = bounding?.height ?? 300;
+            const fixedS = fixedPlacesOf ? fixedPlacesOf(chart, rightX, paneHs, false) : [];
             if (fixedS.length) {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const tw0 = (kc as any).utils?.calcTextWidth?.(tagText, 9, '700');
-              const tw = (typeof tw0 === 'number' && isFinite(tw0) ? tw0 : tagText.length * 9 * 0.62) + 10;
-              const at = stepClearOfFixed({ x: rightX - 6 - tw, cy: labelY - SR_TAG_H / 2, w: tw, h: SR_TAG_H, lineY: () => y, minX: 1 }, fixedS, [], rightX, bounding?.height ?? 300);
-              if (!at) showTag = false; else { tagRight = at.x + tw; tagBase = at.cy + SR_TAG_H / 2; }
+              const widthOf = (p: number) => {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const w0 = Math.max(...['R', 'S'].map(c => { const v = (kc as any).utils?.calcTextWidth?.(`${c} ${px ?? '$'}${fmtPx(p)}`, 9, '700'); return typeof v === 'number' && isFinite(v) ? v : `${c} ${px ?? '$'}${fmtPx(p)}`.length * 9 * 0.62; }));
+                return w0 + 10;
+              };
+              const layout = [...srTagLayout(chart, srTagsOf(chart)).entries()];   // bottom of the screen first, as srTagLayout orders them
+              const natural = layout.map(([p, base]) => { const w = widthOf(p); return { p, box: { x: rightX - 6 - w, y: base - SR_TAG_H, w, h: SR_TAG_H } as PaneBox }; });
+              const placedBoxes: PaneBox[] = [];
+              for (let i = 0; i < natural.length; i++) {
+                const { p, box } = natural[i];
+                const lineYp = (() => { const o = (chart as { convertToPixel?: (v: unknown, o: unknown) => unknown }).convertToPixel?.({ value: p }, { paneId: 'candle_pane' }) as { y?: number } | Array<{ y?: number }> | undefined; const oy = Array.isArray(o) ? o[0]?.y : o?.y; return typeof oy === 'number' ? oy : box.y + box.h; })();
+                const others = [...placedBoxes, ...natural.slice(i + 1).map(n => n.box)];
+                const at = stepClearOfFixed({ x: box.x, cy: box.y + box.h / 2, w: box.w, h: box.h, lineY: () => lineYp, minX: 1 }, fixedS, others, rightX, paneHs);
+                if (at) placedBoxes.push({ x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h });
+                if (p === price) {
+                  if (!at) showTag = false;
+                  else { tagRight = at.x + box.w; tagBase = at.cy + box.h / 2; }
+                }
+              }
             }
             const figs = [
               {
@@ -2523,10 +2540,22 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                just above a demand zone's top), so a label above a demand zone's top covered it (box 91, "Demand" on top of the Buy marker). Demand: under the BOTTOM edge, right-aligned. Supply mirrors it: above the TOP
                edge, right-aligned. Neither covers the marker, which is on the other side. */
             const demand = kind === 'demand';
+            /* CC (QA 31 Dec, supply/demand BTC 15m: "Supply" touched "Stop $49,428"): the zone's word takes the same last step as the other labels, up, down or
+               left of the live mark and the box's words, else it is left out (the zone stays) */
+            let zx = x1 - 4, zy = demand ? y0 + Math.max(h, 1) + 3 : y0 - 3, zShow = !!text;
+            if (text && chart && fixedPlacesOf) {
+              const fixed = fixedPlacesOf(chart, bounding?.width ?? 9999, paneH, false);
+              if (fixed.length) {
+                const zw = textW(text, 10) + 2 * BOX_TEXT_PAD_X, zh = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
+                const cy = demand ? zy + zh / 2 : zy - zh / 2, edgeY = demand ? y0 + Math.max(h, 1) : y0;
+                const at = stepClearOfFixed({ x: zx - zw, cy, w: zw, h: zh, lineY: () => edgeY, minX: Math.max(1, x0) }, fixed, [], bounding?.width ?? 9999, paneH);
+                if (!at) zShow = false; else { zx = at.x + zw; zy = demand ? at.cy - zh / 2 : at.cy + zh / 2; }
+              }
+            }
             return [
               { type: 'rect', attrs: { x: x0, y: y0, width: x1 - x0, height: Math.max(h, 1) }, styles: { style: 'stroke_fill', color: withAlpha(ink, 0.14), borderColor: ink, borderSize: 1 } },
               /* NO TEXT FIGURE FOR AN UNLABELLED ZONE (the Draw Structure box's S/R bands are created with text ''): an empty text was drawn anyway, and klinecharts gave it its default blue chip, an 8 x 18 px blue bar at the right end of every band (PM 2026-12-24, seen left of the box labels in the SELL picture). */
-              ...(text ? [{ type: 'text', attrs: { x: x1 - 4, y: demand ? y0 + Math.max(h, 1) + 3 : y0 - 3, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }] : []),
+              ...(text && zShow ? [{ type: 'text', attrs: { x: zx, y: zy, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }] : []),
             ];
           },
         });
