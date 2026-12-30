@@ -2475,9 +2475,45 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
                out of theirs, and the two layouts put two names on one height. */
             if (end.y < 0 || end.y > paneH) {
               const up = end.y < 0;
+              /* CC5 (owner 2026-12-30): the name stands where its line LEAVES the pane, at that edge, not in a fixed row at the right end. Names of several
+                 lines leaving on the same edge move down (or up) one row only when they would overlap. A line wholly off the pane keeps the edge rows above. */
+              const W = bounding?.width ?? 9999, LH = 17;
+              const edgeY = up ? 0 : paneH;
+              const crossX = (q: Array<{ x: number; y: number }>): number | null => {
+                for (let a = q.length - 1; a > 0; a--) {
+                  const p1 = q[a - 1], p2 = q[a];
+                  const in1 = p1.y >= 0 && p1.y <= paneH, out2 = up ? p2.y < 0 : p2.y > paneH;
+                  if (in1 && out2) return p1.x + (p2.x - p1.x) * ((edgeY - p1.y) / ((p2.y - p1.y) || 1));
+                }
+                return null;
+              };
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const toPx = (ser: Array<{ timestamp: number; value: number }>): Array<{ x: number; y: number }> => { const r = ser.length ? (chart as any)?.convertToPixel?.(ser, { paneId: 'candle_pane' }) : []; return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y)); };
+              const mineX = crossX(pts);
+              const textW = (txt: string) => txt.length * 6.5 + 14;
+              let row = 0;
+              if (mineX != null && ends && idx != null && series && chart) {
+                const taken: Array<{ x: number; row: number; w: number }> = [];
+                for (let k = 0; k < idx; k++) {
+                  const e2 = ends[k];
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const o2 = Number.isFinite(e2) ? (chart as any).convertToPixel?.({ value: e2 }, { paneId: 'candle_pane' }) : null;
+                  const y2 = Array.isArray(o2) ? o2[0]?.y : o2?.y;
+                  if (typeof y2 !== 'number' || !(up ? y2 < 0 : y2 > paneH)) continue;
+                  const x2 = crossX(toPx(series[k] ?? []));
+                  if (x2 == null) continue;
+                  const w2 = textW(texts?.[k] ?? ''); let r2 = 0;
+                  while (taken.some(t2 => t2.row === r2 && Math.abs(t2.x - x2) < (t2.w + w2) / 2)) r2++;
+                  taken.push({ x: x2, row: r2, w: w2 });
+                }
+                const wMine = textW(text);
+                while (taken.some(t2 => t2.row === row && Math.abs(t2.x - mineX) < (t2.w + wMine) / 2)) row++;
+              }
+              const lx = mineX != null ? Math.min(W - 6, Math.max(6 + textW(text) / 2, mineX)) : W - 6;
+              const ly = mineX != null ? (up ? 12 + row * LH : paneH - 12 - row * LH) : (up ? 12 + (slot ?? 0) * LH : paneH - 12 - (slot ?? 0) * LH);
               return [
                 ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
-                { type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: up ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${up ? '↑' : '↓'}`, align: 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
+                { type: 'text', attrs: { x: lx, y: ly, text: `${text} ${up ? '↑' : '↓'}`, align: mineX != null ? 'center' : 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
               ];
             }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
@@ -2578,10 +2614,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
             const ink = resolveCssColor('var(--txt2)');
             /* EVERY TEXT OF THE BOX SITS ON AN OPAQUE BACKGROUND IN THE CHART'S OWN GROUND (PM 2026-12-24): radius 0, no border, vertical padding BOX_TEXT_PAD, so the drawn box is exactly the box lib/boxLabelPlacement.ts judges. */
             const boxText = groundTextStyle();
-            const green = d.grey ? ink : resolveCssColor('var(--green)'), red = d.grey ? ink : resolveCssColor('var(--red)');
+            /* A FINISHED BOX KEEPS ITS COLOURS (owner 2026-12-25, CC2): target area green, stop area red, paler than an open one (fill and edge), and its words
+               'Target hit' / 'Stopped' (d.status) tell it apart, not the colour alone. The labels keep their full colour so they stay readable. */
+            const green = resolveCssColor('var(--green)'), red = resolveCssColor('var(--red)');
+            const fillA = d.grey ? 0.07 : 0.16, edge = (c: string) => (d.grey ? withAlpha(c, 0.45) : c);
             const out: Array<Record<string, unknown>> = [];
-            if (d.hasTarget && t && [t.x, t.y].every(isFinite)) out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
-            out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, 0.16), borderColor: red, borderSize: 1 } });
+            if (d.hasTarget && t && [t.x, t.y].every(isFinite)) out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, fillA), borderColor: edge(green), borderSize: 1 } });
+            out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, fillA), borderColor: edge(red), borderSize: 1 } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
             for (const lb of L.labels) out.push({ type: 'text', attrs: { x: lb.x, y: lb.y, text: lb.text, align: lb.align, baseline: lb.baseline }, styles: { ...boxText, color: lb.color === 'green' ? green : lb.color === 'red' ? red : ink, size: 10, weight: '700' } });
             out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
@@ -2619,7 +2658,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
                 {
                   type: 'text',
                   attrs: { x: c.x - (w + tip + h) / 2, y: c.y, text: word, align: 'center', baseline: 'middle' },
-                  styles: { color: forming ? solid : ink2, size: past ? 8 : 9, weight: 'bold', backgroundColor: 'transparent' },
+                  /* CC3 / CC4 (owner 2026-12-30): the word of a hollow (forming) mark and of a past mark sits on a backing in the chart's own ground, only as large
+                     as the word (1 px padding), so the live-price line does not run through it and a same-colour candle under it does not swallow it. The live
+                     call's solid mark is unchanged. */
+                  styles: forming || past
+                    ? { color: resolveCssColor(dir === 'long' ? 'var(--green-fg)' : 'var(--red)'), size: past ? 8 : 9, weight: 'bold', backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingLeft: 1, paddingRight: 1, paddingTop: 0, paddingBottom: 0 }
+                    : { color: ink2, size: 9, weight: 'bold', backgroundColor: 'transparent' },
                 },
               ];
             }
