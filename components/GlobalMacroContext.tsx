@@ -1,5 +1,6 @@
 'use client';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { hereNow } from '@/components/SignInReturnLink';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { getAuthToken } from '@/lib/supabase';
@@ -286,7 +287,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
           title={t('GLOBAL_MACRO_CONTEXT_TITLE')}
           description={t('GLOBAL_MACRO_CONTEXT_LOCKED_DESC')}
           onUnlock={() => router.push('/upgrade')}
-          signUpBack={pathname ?? '/dashboard'}
+          signUpBack={hereNow(pathname) ?? '/dashboard'}   // row 307: the page with its query, read when the card renders
         />
       )}
       {state === 'loading' && (

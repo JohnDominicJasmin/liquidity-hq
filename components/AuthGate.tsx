@@ -1,7 +1,7 @@
 'use client';
-import { signInReturnHref, signInWallHref } from '@/lib/signInWall';
+
+import SignInReturnLink from '@/components/SignInReturnLink';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useAuth, BAN_NOTICE_KEY } from './AuthProvider';
 import { useLabels } from '@/lib/labels';
 
@@ -21,9 +21,7 @@ export default function AuthGate({ children, title, desc, signUp = false }: Prop
   const { user, loading } = useAuth();
   const { t } = useLabels();
   const [banned, setBanned] = useState(false);
-  /* The page the visitor is on, with its query, is the way back after signing in (the calculator's prefilled trade, a coin): read after mount so the server and the first render agree. */
-  const [here, setHere] = useState<string | null>(null);
-  useEffect(() => { setHere(window.location.pathname + window.location.search); }, []);
+  /* The way back after signing in is the page the visitor is on, with its query, read when the button is pressed (SignInReturnLink, row 307). */
 
   // One-time read: the flag is set right before AuthProvider's realtime
   // ban-kill signs this tab out, so it's only ever present the instant that
@@ -46,8 +44,8 @@ export default function AuthGate({ children, title, desc, signUp = false }: Prop
           {banned ? t('AUTH_GATE_BANNED_DESC') : (desc ?? t('AUTH_GATE_DESC'))}
         </div>
         {signUp
-          ? <Link href={signInWallHref(here)} className="auth-gate-btn">{t('UPGRADE_GATE_SIGN_UP_FREE')}</Link>
-          : <Link href={signInReturnHref(here)} className="auth-gate-btn">{t('AUTH_GATE_SIGN_IN_BUTTON')}</Link>}
+          ? <SignInReturnLink wall className="auth-gate-btn">{t('UPGRADE_GATE_SIGN_UP_FREE')}</SignInReturnLink>
+          : <SignInReturnLink className="auth-gate-btn">{t('AUTH_GATE_SIGN_IN_BUTTON')}</SignInReturnLink>}
       </div>
     );
   }

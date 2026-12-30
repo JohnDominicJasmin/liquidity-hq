@@ -863,6 +863,7 @@ function resetRunCounters(): void {
   bybitOi5mThisPass.clear();
   futures15mThisPass.clear();
   passBybit.refused = {}; passBybit.retried = 0; passBybit.rescued = 0; passBybit.fallbackOkx = 0; passBybit.sleptMs = 0;
+  passBybit.startedAt = Date.now(); passBybit.wakeUntil = 0; passBybit.wakeQueued = 0;
 }
 
 /* #3407: ABOUT 30% OF PASSES SKIPPED BYBIT, AND IT WAS A RATE LIMIT, NOT A BLOCK. Production's `bybit:breaker` row reads "rate limit inside a 200; bybit calls paused for 5 s": Bybit answers HTTP 200 with
@@ -871,11 +872,19 @@ function resetRunCounters(): void {
    refusals were never 403 (geo) and never a long breaker; they were a few seconds of "slow down".
    WHAT IS DONE NOW, in this order, per call: (1) wait out the pause the guard names (at most 8 s, plus a little jitter so the whole pass does not wake together) and ask again, up to twice; a real breaker (minutes) is not waited for.
    (2) For a CANDLE read still refused, the same candles from OKX (the venue the chart's own fallback uses), so the pass completes; only a call both venues refused is a skip. (3) Whatever happened is counted
-   and written into the `alert:pass` health detail, so a pass that needed either is visible and a pass that still missed says so. A total of 60 s of waiting per pass is the ceiling. */
-const passBybit = { refused: {} as Record<string, number>, retried: 0, rescued: 0, fallbackOkx: 0, sleptMs: 0 };
+   and written into the `alert:pass` health detail, so a pass that needed either is visible and a pass that still missed says so. Waiting is bounded in real time per pass and wakes in groups (row 294, below). */
+const passBybit = { refused: {} as Record<string, number>, retried: 0, rescued: 0, fallbackOkx: 0, sleptMs: 0, startedAt: Date.now(), wakeUntil: 0, wakeQueued: 0 };
 const BYBIT_RETRY_MAX_WAIT_MS = 8_000;
 const BYBIT_RETRIES = 2;
-const BYBIT_RETRY_BUDGET_MS = 60_000;
+/* THE WAITING BUDGET IS REAL TIME (row 294). It was a SUM of every caller's pause against 60 s, but the callers wait at the same moment: eleven or twelve
+   5-second waits used it up in five seconds of real time, and every later call broke out at once into a skip or OKX. Now a call may wait only while its wait
+   (and its place in the restart below) ends by BYBIT_WAIT_UNTIL_MS after the pass began. The ceiling is the host's 30 s per request, which the other
+   scheduled routes keep at 28 s; a full-hour pass takes about 23 s with no waiting, so waits end by 20 s and leave the rest of the pass its time. */
+const BYBIT_WAIT_UNTIL_MS = 20_000;
+/* After a pause the waiting calls start again in small groups, not all at once, so their own burst does not cause the next pause: the n-th call woken by
+   one pause goes BYBIT_WAKE_GAP_MS later for every BYBIT_WAKE_GROUP calls before it. Each call still asks at most 1 + BYBIT_RETRIES times, as before. */
+const BYBIT_WAKE_GROUP = 4;
+const BYBIT_WAKE_GAP_MS = 300;
 const BYBIT_LIMIT_BODY = /^\s*\{\s*"retCode"\s*:\s*100(06|18)\b/;
 const sleepMs = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 function noteBybitRefusal(kind: string): void { passBybit.refused[kind] = (passBybit.refused[kind] ?? 0) + 1; }
@@ -904,12 +913,18 @@ async function bybitGet(url: string, opts: RequestInit): Promise<{ res: Response
       if (st !== 429) return { res: null, kind };
     }
     if (attempt === BYBIT_RETRIES) break;
-    const until = exchangeCoolingDown('bybit')?.until ?? Date.now() + 5_000;
-    const wait = Math.max(0, until - Date.now());
-    if (wait > BYBIT_RETRY_MAX_WAIT_MS || passBybit.sleptMs + wait > BYBIT_RETRY_BUDGET_MS) break;
+    const now = Date.now();
+    const until = exchangeCoolingDown('bybit')?.until ?? now + 5_000;
+    const wait = Math.max(0, until - now);
+    if (wait > BYBIT_RETRY_MAX_WAIT_MS) break;   // a real breaker (minutes) is not waited for
+    /* One pause wakes its callers in groups: the count restarts with each new pause. */
+    if (until > passBybit.wakeUntil + 1_000) { passBybit.wakeUntil = until; passBybit.wakeQueued = 0; }
+    const place = Math.floor(passBybit.wakeQueued / BYBIT_WAKE_GROUP) * BYBIT_WAKE_GAP_MS;
+    const pause = wait + place + 100 + Math.floor(Math.random() * 200);
+    if (now + pause > passBybit.startedAt + BYBIT_WAIT_UNTIL_MS) break;   // the real-time budget (above): later calls go to OKX or are skipped, as before
+    passBybit.wakeQueued += 1;
     passBybit.retried += 1;
-    const pause = wait + 100 + Math.floor(Math.random() * 500);
-    passBybit.sleptMs += pause;
+    passBybit.sleptMs += pause;   // kept for the pass note: the sum of the waits, no longer a budget
     await sleepMs(pause);
   }
   return { res: null, kind };

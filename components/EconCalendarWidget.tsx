@@ -1,5 +1,6 @@
 'use client';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import LoadFailedNotice from '@/components/LoadFailedNotice';
 import { eventName } from '@/lib/eventName';
 import { useEffect, useState } from 'react';
 import { wakeWhenOverdue } from '@/lib/candleWake';
@@ -63,6 +64,8 @@ export default function EconCalendarWidget() {
   const [events, setEvents]   = useState<CalEvent[] | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const [error, setError]     = useState(false);
+  /* Row 309: Try again on the error line reads at once (the backoff keeps running otherwise). */
+  const [retryNow, setRetryNow] = useState(0);
   /* The shared calendar NewsProvider already holds (Briefing and Confluence read it): shown while this widget's own read has not landed or keeps failing. */
   const { econRaw, econStale, econAgeMs } = useNews();
 
@@ -112,7 +115,7 @@ export default function EconCalendarWidget() {
     load();
     const offWake = wakeWhenOverdue(() => dueAt, () => { if (cancelled || document.hidden) return; if (timer) clearTimeout(timer); load(); });
     return () => { cancelled = true; if (timer) clearTimeout(timer); offWake(); };
-  }, []);
+  }, [retryNow]);
 
   /* Own read first; the shared calendar when this one has nothing yet. */
   const fromShared = events === null && econRaw.length > 0;
@@ -135,9 +138,18 @@ export default function EconCalendarWidget() {
     .map(e => ({ e, dateKey: fmtDateHeader(e.isoDate, t, now, dateLocale(locale)) }))
     .map((row, i, all) => ({ ...row, showDateHeader: i === 0 || row.dateKey !== all[i - 1].dateKey }));
 
-  /* Nothing to show and nothing on the way: the card is hidden, not a failure line (OWNER-RULES 21: last good value or hide). It comes back by itself when a retry lands.
-     A shared calendar that is all in the past and older than a day says nothing about what is coming, so it hides the card too instead of claiming "no events". */
-  if ((shown === null && error) || (fromShared && econStale && upcoming.length === 0)) return null;
+  /* ROW 309: a read that failed with nothing to show says so, with the calendar page's own line and Try again (LoadFailedNotice), instead of the card
+     disappearing. A shared calendar that is all in the past and older than a day says nothing about what is coming, so it still hides the card instead of
+     claiming "no events". */
+  if (fromShared && econStale && upcoming.length === 0) return null;
+  if (shown === null && error) {
+    return (
+      <div className="av-rail-panel" data-testid="econ-widget-error">
+        <div className="av-rail-panel-h">{t('ECON_CALENDAR_WIDGET_TITLE')}</div>
+        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setError(false); setRetryNow(n => n + 1); }} />
+      </div>
+    );
+  }
 
   return (
     <div className="av-rail-panel">

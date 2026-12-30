@@ -133,7 +133,7 @@ export default function MacroStrip() {
         {jpyUsd == null && holdSpace && <MacroPlaceholderItem />}
         {jpyUsd != null && <div className="macro-item">
           <div className="macro-item-label">USD/JPY</div>
-          <div className="macro-item-price" style={{ color: jpyCol }} title={jpyAsOf != null ? new Date(jpyAsOf).toLocaleString() : undefined}>
+          <div className="macro-item-price" style={{ color: jpyCol }} title={jpyAsOf != null ? new Date(jpyAsOf).toLocaleString(dateLocale(locale)) : undefined}>
             {jpyUsd.toFixed(2)}
           </div>
           {/* ONE LINE, NOT TWO (PM-B61): the tile said 'USD/JPY at 160+' and, under it, 'USD/JPY at or above 160'. The signal line below says it; the first line is gone. */}
