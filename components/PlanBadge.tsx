@@ -70,7 +70,7 @@ export default function PlanBadge() {
      open, the same bug useNow's own doc comment exists to prevent. Same
      60s interval TrialBanner already uses for the identical number. */
   const now = useServerNow(60_000);
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
 
   // Cache the LAST SUCCESSFUL resolution, per user, so a later failed read
   // has something honest to fall back to. Never caches a failure - writing
@@ -106,7 +106,8 @@ export default function PlanBadge() {
       /* A link to /upgrade (owner, 2026-10-07): the badge was a dead span, so a trial user's one visible plan marker did
          nothing when pressed. */
       <Link href="/upgrade" className="plan-badge plan-badge-trial plan-badge-link" title={t('PLAN_BADGE_TRIAL_TITLE')}>
-        {t('PLAN_BADGE_TRIAL_TEXT')}
+        {/* Row 301 (the trial badge too): the word and ", 14D" are ONE flex item, so the badge's gap never falls before the comma; Chinese takes its own comma. */}
+        <span>{t('PLAN_BADGE_TRIAL_TEXT')}
         {/* #1222: the day count is its own span so the narrow nav bands
             (768-917px, 918-944px) can hide it without touching the badge
             everywhere else it renders (settings, upgrade). "TRIAL · 14D"
@@ -119,7 +120,7 @@ export default function PlanBadge() {
             who can't see this span, on every page, every width - hiding
             it here removes only the second, redundant copy of that
             number. */}
-        {daysLeft != null && <span className="plan-badge-trial-days">{`, ${daysLeft}D`}</span>}
+        {daysLeft != null && <span className="plan-badge-trial-days">{`${locale === 'zh' ? '，' : ', '}${daysLeft}D`}</span>}</span>
       </Link>
     );
   }
@@ -141,7 +142,8 @@ export default function PlanBadge() {
      ::after, not by padding, so the badge keeps its size. */
   return (
     <Link href="/upgrade" className="plan-badge plan-badge-free plan-badge-link" title={t('TNAV_UPGRADE_LABEL')}>
-      {t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`, ${t('TNAV_UPGRADE_LABEL')}`}</span>
+      {/* Row 301: the word and ", Upgrade" are ONE flex item, so the badge's gap never falls before the comma; Chinese takes its own comma, no space. */}
+      <span>{t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`${locale === 'zh' ? '，' : ', '}${t('TNAV_UPGRADE_LABEL')}`}</span></span>
     </Link>
   );
 }

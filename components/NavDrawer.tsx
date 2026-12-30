@@ -1,5 +1,6 @@
 'use client';
-import { signInReturnHref } from '@/lib/signInWall';
+
+import SignInReturnLink from '@/components/SignInReturnLink';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -300,13 +301,12 @@ export default function NavDrawer() {
                 {signingOut ? <span className="login-spinner" /> : t('NAV_SIGN_OUT_DRAWER')}
               </button>
             ) : (
-              <Link
-                href={signInReturnHref(pathname)}
+              <SignInReturnLink
                 className={`nav-item${pathname === '/login' ? ' on' : ''}`}
                 onClick={() => setDrawerOpen(false)}
               >
                 {t('NAV_SIGN_IN')}
-              </Link>
+              </SignInReturnLink>
             )
           )}
         </div>

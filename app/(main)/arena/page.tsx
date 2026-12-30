@@ -138,10 +138,10 @@ function distInputsFromCoin(d: CoinData, belowVwap?: boolean | null): Distributi
 }
 
 /* ── Smart price formatter - preserves decimals for all coins including memes ── */
-function fmtPrice(n: number): string {
-  if (n >= 10000)   return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
-  if (n >= 100)     return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  if (n >= 1)       return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
+function fmtPrice(n: number, loc?: string): string {   // row 308: `loc` is the page's language (dateLocale); without it, the browser's (the AI context lines)
+  if (n >= 10000)   return n.toLocaleString(loc, { maximumFractionDigits: 0 });
+  if (n >= 100)     return n.toLocaleString(loc, { maximumFractionDigits: 2 });
+  if (n >= 1)       return n.toLocaleString(loc, { maximumFractionDigits: 3 });
   if (n >= 0.01)    return n.toFixed(4);
   if (n >= 0.0001)  return n.toFixed(6);
   return n.toFixed(8);  // PEPE, BONK, etc.
@@ -883,7 +883,7 @@ function ArenaContent() {
   const alertPrice = alertPriceDraft.value;
   // T6: in the chart's price (the per-token feed x arenaPriceUnit), the unit the chart, the alert lines and the trader's typing are in.
   const alertNowPrice = (store.coins[selectedCoin]?.price ?? 0) * arenaPriceUnit(selectedCoin) || undefined;
-  const alertNowText = alertNowPrice ? (alertNowPrice >= 1000 ? alertNowPrice.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Number(alertNowPrice.toPrecision(6)))) : null;
+  const alertNowText = alertNowPrice ? (alertNowPrice >= 1000 ? alertNowPrice.toLocaleString(dateLocale(locale), { maximumFractionDigits: 0 }) : String(Number(alertNowPrice.toPrecision(6)))) : null;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
   const alertLabelDraft = useUserDraft('alert-note', user?.id);
   const alertLabel = alertLabelDraft.value;
@@ -2858,7 +2858,7 @@ function ArenaContent() {
             return (
               <span className="arena-head-px">
                 {/* A PRICE IN HONG KONG DOLLARS SAYS SO (PM, 2026-12-23): HK0700 and the other Hong Kong listings are quoted in HK$, and a bare number reads as US dollars. Every other coin stays as in the approved picture, with no sign. */}
-                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price)}</span>
+                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price, dateLocale(locale))}</span>
                 <span className="arena-head-chg" data-dir={d0.change >= 0 ? 'up' : 'down'}>{`${d0.change >= 0 ? '+' : ''}${d0.change.toFixed(1)}%`}</span>
               </span>
             );
@@ -3108,7 +3108,7 @@ function ArenaContent() {
                   </div>
                   {/* Price */}
                   <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: isActive ? 'var(--txt)' : 'var(--txt3)', fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>
-                    {price ? currencyPrefix(c) + fmtPrice(price) : quoteGap(c, 'price')}
+                    {price ? currencyPrefix(c) + fmtPrice(price, dateLocale(locale)) : quoteGap(c, 'price')}
                     {price ? <StalePriceAge coin={c} /> : null}
                   </span>
                   {/* 24h % */}

@@ -733,7 +733,7 @@ export default function NewsPage() {
                     <span className="ncard-meta">{timeAgo(w.ts, t, nowMs)}</span>
                   </div>
                   <h3 className="ncard-grid-headline" style={{ color: col }}>
-                    {t('NEWS_WHALE_HEADLINE', { usd: fmtUSD(w.usdValue), action: isBuy ? t('NEWS_WHALE_BOUGHT') : t('NEWS_WHALE_SOLD'), price: w.price.toLocaleString() })}
+                    {t('NEWS_WHALE_HEADLINE', { usd: fmtUSD(w.usdValue), action: isBuy ? t('NEWS_WHALE_BOUGHT') : t('NEWS_WHALE_SOLD'), price: w.price.toLocaleString(dateLocale(locale)) })}
                     <span style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)', fontWeight: 400, marginLeft: 6 }}>
                       ({w.qty.toFixed(3)} {w.symbol})
                     </span>

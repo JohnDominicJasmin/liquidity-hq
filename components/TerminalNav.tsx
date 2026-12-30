@@ -35,7 +35,8 @@
  * tab bar is repeat(5,1fr) and silent about that gap, and a divergence
  * belongs where the design is silent, never where it is specific. */
 
-import { signInReturnHref } from '@/lib/signInWall';
+
+import SignInReturnLink from '@/components/SignInReturnLink';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
@@ -131,8 +132,6 @@ interface TerminalNavProps {
 export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
   const pathname = usePathname();
   /* THE SIGN-IN LINK KEEPS THE PAGE'S QUERY, LIKE THE SIGN-IN WALL (QA, staging full run, no-duplicate-controls): the wall's button already returned to path + query (a prefilled trade, a coin); this link dropped the query, so two "Sign In" controls on one page went to two different places. Read after mount so the server and the first render agree. */
-  const [search, setSearch] = useState('');
-  useEffect(() => { setSearch(window.location.search); }, [pathname]);
   const { t } = useLabels();
   const { user, loading: authLoading, signOut } = useAuth();
   const showFreeUpgrade = useShowFreeUpgrade();
@@ -379,7 +378,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               to someone already signed in, for the frame before auth resolves,
               is worse than rendering nothing. */}
           {!authLoading && !user && (
-            <Link href={signInReturnHref(pathname ? pathname + search : pathname)} className="tnav-signin">{t('NAV_SIGN_IN')}</Link>
+            <SignInReturnLink className="tnav-signin">{t('NAV_SIGN_IN')}</SignInReturnLink>
           )}
           {/* The avatar carries no behaviour again (#731).
               It was wired to open the drawer because hiding .app-bar for

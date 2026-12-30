@@ -748,7 +748,7 @@ export default function BriefingTerminal() {
               {t('BRIEFING_WHALE_PREFIX', { side: t(w.side === 'BUY' ? 'NEWS_WHALE_SIDE_BUY' : 'NEWS_WHALE_SIDE_SELL') })}
             </div>
             <div className="mb-event-name">
-              {w.symbol}, ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString()}
+              {w.symbol}, ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString(dateLocale(locale))}
             </div>
             <div className="mb-event-time" style={{ color: 'var(--txt3)' }}>{tsAgo(w.ts, t)}</div>
           </div>
