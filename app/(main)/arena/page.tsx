@@ -890,6 +890,9 @@ function ArenaContent() {
   const [alertSaving,   setAlertSaving]   = useState(false);
   const [alertSuccess,  setAlertSuccess]  = useState(false);
   const [alertError,    setAlertError]    = useState('');
+  /* AA2: as on the Alerts page, Set alert without a price puts the cursor in the price field and marks it missing; typing clears the mark. */
+  const [alertMissing,  setAlertMissing]  = useState(false);
+  const alertPriceRef = useRef<HTMLInputElement>(null);
   // 142ca: while the alert could not be delivered, the form stays open with the warning instead of closing on "Alert set".
   const alertUnreachable = useRef(false);
   const noteAlertReach = useCallback((has: boolean) => { alertUnreachable.current = has; }, []);
@@ -3727,16 +3730,18 @@ function ArenaContent() {
                 </div>
                 <div style={{
                   display: 'flex', alignItems: 'center', gap: 8,
-                  background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 10,
+                  background: 'var(--bg1)', border: `0.5px solid ${alertMissing ? 'var(--red)' : 'var(--bdr)'}`, borderRadius: 10,
                   padding: '4px 6px 4px 12px',
                 }}>
                   <span style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', flexShrink: 0 }}>$</span>
                   <input
                     type="number"
+                    ref={alertPriceRef}
                     value={alertPrice}
-                    onChange={e => alertPriceDraft.type(e.target.value)}
-                    placeholder={alertNowText ?? t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    onChange={e => { alertPriceDraft.type(e.target.value); if (alertMissing) { setAlertMissing(false); setAlertError(''); } }}
+                    placeholder={t('ARENA_ALERT_PRICE_PLACEHOLDER')}
                     aria-describedby={alertNowText ? 'arena-alert-price-now' : undefined}
+                    aria-invalid={alertMissing || undefined}
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
                   <span style={{
@@ -3770,13 +3775,13 @@ function ArenaContent() {
 
               {/* CTA */}
               <button
-                onClick={saveArenaAlert}
-                disabled={alertSaving || !alertPrice}
+                onClick={() => { if (!alertPrice) { setAlertMissing(true); setAlertError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); alertPriceRef.current?.focus(); return; } void saveArenaAlert(); }}
+                disabled={alertSaving}
                 style={{
                   width: '100%', fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--on-accent)',
                   background: 'var(--accent-solid)', border: 'none', borderRadius: 10, padding: '12px 18px',
-                  cursor: alertSaving || !alertPrice ? 'default' : 'pointer',
-                  opacity: alertSaving || !alertPrice ? 0.5 : 1, transition: 'opacity .15s',
+                  cursor: alertSaving ? 'default' : 'pointer',
+                  opacity: alertSaving ? 0.5 : 1, transition: 'opacity .15s',
                 }}
               >
                 {alertSaving ? t('ARENA_ALERT_SAVING') : t('ARENA_ALERT_SET_CTA', { coin: selectedCoin.toUpperCase() })}
@@ -4074,19 +4079,15 @@ function ArenaContent() {
       <div className="arena-pane" data-pane="ai-read" data-ptp="ai-read" data-seq="3">
       {result && (
         <>
-          {/* #1347 item 4: the banner in the signal card (above, in a
-              different column at wider widths) marks the SAME result as
-              stale - this repeats that marker here because a reader can
-              reach the chart-analysis/patterns/reasoning text without ever
-              scrolling past the signal card, and this content was the
-              "no marker at all" half of the audit's finding. Same labels,
-              same condition, not a second wording for the same fact. */}
-          {selectionChanged && (
-            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled || runGate[readMode].usedUp} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
-          )}
           {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
           <details className="arena-more-details" data-testid="arena-more-details">
             <summary>{t('ARENA_MORE_DETAILS')}</summary>
+          {/* #1347 item 4, kept: the long text below is the same stale result as the signal card, so it carries the same marker, at its top. Inside the
+              details since AA1: with the text closed, the card's own line is the only one (on a phone they stood one under the other); opened, the text
+              has its mark. Same labels, same condition. */}
+          {selectionChanged && (
+            <div className="arena-override-notice" style={{ margin: '10px 0' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled || runGate[readMode].usedUp} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
+          )}
           {result.chartAnalysis && (
             <div className="arena-reasoning" style={{ margin: '10px 0' }}>
               <div className="arena-reasoning-title">{t('ARENA_REASONING_CHART_TITLE')}</div>

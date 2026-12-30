@@ -1,5 +1,6 @@
 'use client';
 import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
+import GrokFabIcon from '@/components/GrokFabIcon';
 import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -855,10 +856,7 @@ export default function GrokChat() {
         aria-controls="gchat-panel"
       >
         {/* ONE ICON, NO WORDS (owner, 2026-12-14: the label spilled out of the circle). A chat bubble with a chart line, ours; the name is the aria-label. */}
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 4.5H20V16.5H11L6.5 20.5V16.5H4Z" />
-          <path d="M7.5 13L10.5 9.5L13.5 12L17 8" />
-        </svg>
+        <GrokFabIcon />
       </button>
 
       {/* ── Chat panel ── */}

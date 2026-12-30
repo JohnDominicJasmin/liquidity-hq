@@ -577,6 +577,7 @@
   "COIN_HEALTH_PARTIAL_ARIA": "Health grade not shown, {label}",
   "MULTI_TF_ALIGNMENT_BIAS_BULLISH": "Bullish",
   "MULTI_TF_ALIGNMENT_BIAS_BEARISH": "Bearish",
+  "MARKET_STRUCTURE_FAILED": "Couldn't load - try again",
   "MARKET_READ_FUND_LONG": "Long-heavy",
   "MARKET_READ_FUND_SHORT": "Short-heavy",
   "AI_DISCLAIMER": "Not financial advice. You're still the one who decides your trades.",

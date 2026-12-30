@@ -146,7 +146,7 @@ function keyProblems(pageSrc: string, embedSrc: string, ids: Record<string, stri
   const bad: string[] = [];
   const set = new Set(Object.values(ids));
   if (set.size !== 4 || [...set].some((x) => !x)) bad.push('the four plans on sale (founding and standard, monthly and yearly) do not each have their own embed plan id: ' + JSON.stringify(ids));
-  if (!/<WhopCheckoutEmbed key=\{embed\.planId\} planId=\{embed\.planId\} /.test(pageSrc)) bad.push('the embed is not keyed by the plan id it is given (a second pick would keep the first plan)');
+  if (!/<WhopCheckoutEmbed key=\{`\$\{embed\.planId\}:\$\{embedAttempt\}`\} planId=\{embed\.planId\} /.test(pageSrc)) bad.push('the embed is not keyed by the plan id it is given (a second pick would keep the first plan)');
   if (!/const embed = choice && selectedPlan \? \{ planId: choice\.whopPlanId, environment: choice\.environment \} : null;/.test(pageSrc)) bad.push('the embed no longer follows the plan the SERVER chose (choice.whopPlanId)');
   if ((pageSrc.match(/<WhopCheckoutEmbed /g) ?? []).length !== 1) bad.push('more than one place mounts the embed');
   if (!/data-testid="whop-checkout-embed" data-plan-id=\{planId\}/.test(embedSrc)) bad.push('the embed does not publish the plan id it was given (data-plan-id)');
@@ -165,10 +165,11 @@ test('K1. #3413 (#3654) the embed is keyed by the plan the SERVER chose, each of
   assert.deepEqual(keyProblems(page, embed, ids), []);
   const mut = (src: string, from: string, to: string) => { const o = src.replace(from, () => to); assert.notEqual(o, src, 'mutation did not apply: ' + from); return o; };
   const cases: Array<[string, string, string, Record<string, string | undefined>]> = [
-    ['key removed', mut(page, '<WhopCheckoutEmbed key={embed.planId} ', '<WhopCheckoutEmbed '), embed, ids],
-    ['key is a constant', mut(page, 'key={embed.planId}', 'key="embed"'), embed, ids],
+    ['key removed', mut(page, '<WhopCheckoutEmbed key={`${embed.planId}:${embedAttempt}`} ', '<WhopCheckoutEmbed '), embed, ids],
+    ['key without the plan id', mut(page, 'key={`${embed.planId}:${embedAttempt}`}', 'key={embedAttempt}'), embed, ids],
+    ['key is a constant', mut(page, 'key={`${embed.planId}:${embedAttempt}`}', 'key="embed"'), embed, ids],
     ['embed ignores the server\'s choice', mut(page, 'const embed = choice && selectedPlan ? { planId: choice.whopPlanId', "const embed = choice && selectedPlan ? { planId: 'plan_x'"), embed, ids],
-    ['a second mount without the key', mut(page, '<WhopCheckoutEmbed key={embed.planId}', '<WhopCheckoutEmbed planId={embed.planId} /><WhopCheckoutEmbed key={embed.planId}'), embed, ids],
+    ['a second mount without the key', mut(page, '<WhopCheckoutEmbed key={`${embed.planId}:${embedAttempt}`}', '<WhopCheckoutEmbed planId={embed.planId} /><WhopCheckoutEmbed key={`${embed.planId}:${embedAttempt}`}'), embed, ids],
     ['data-plan-id dropped', page, mut(embed, 'data-plan-id={planId}', ''), ids],
     ['Whop gets another plan', page, mut(embed, '<Checkout\n          plan={planId}', '<Checkout\n          plan={"plan_x"}'), ids],
     ['two plans share an id', page, embed, { ...ids, standardAnnual: ids.standardMonthly }],
