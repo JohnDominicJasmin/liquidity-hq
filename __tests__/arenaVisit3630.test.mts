@@ -49,13 +49,13 @@ test('V4. blocked storage: nothing throws; a written entry is read back', () => 
 });
 
 test('P1. the page applies the visit only when no link named the coin / timeframe and the visitor did not pick one first', () => {
-  assert.match(page, /if \(visit\.coin && !hadCoinParamAtMount && !coinTouchedRef\.current\) setSelectedCoin\(visit\.coin as CoinId\);/); assert.match(page, /if \(visit\.tf && !hadTfParamAtMount && !tfTouchedRef\.current\) setReadTf\(visit\.tf as ChartTf\);/);
+  assert.match(page, /if \(visit\.coin && !hadCoinParamAtMount && !coinTouchedRef\.current\) setSelectedCoin\(visit\.coin as CoinId\);/); assert.match(page, /const wanted = \{ handTf: tfTouchedRef\.current \? readTf : null, linkTf, visitTf: visit\?\.tf \? visit\.tf as ChartTf : null, savedTf: saved \};/, 'the visit timeframe goes to the opening decision (item U), which a link or a hand pick still beats');
   assert.match(page, /arenaVisitChoice\(readArenaVisit\(\), user\?\.id \?\? null, arenaDefaultsStamp\(settings\.default_coin, settings\.default_tf\), UNIVERSE_COINS as string\[\], CHART_TFS\)/, 'the choice is made for this account under the saved defaults, among the coins and timeframes the page offers');
-  assert.ok(page.indexOf('const visit = arenaVisitChoice(') > page.indexOf('setReadTf(settings.default_tf as ChartTf)'), 'the visit replaces the defaults, it does not run before them');
+  assert.ok(page.indexOf('const visit = arenaVisitChoice(') > page.indexOf('The timeframe is not set here: the opening decision below sets it once (item U).'), 'the visit replaces the defaults, it does not run before them');
 });
 
 test('P2. the write waits for the settings and the seeding, and the lock follows the plan', () => {
-  const eff = /useEffect\(\(\) => \{\n\s*if \(settingsLoadStatus !== 'ready' \|\| !arenaInitRef\.current\) return;\n\s*writeArenaVisit\(\{ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp\(settings\.default_coin, settings\.default_tf\), uid: user\?\.id \?\? null, coinLocked: visitCoinLocked \}\);\n\s*\}, \[selectedCoin, readTf, settingsLoadStatus, settings\.default_coin, settings\.default_tf, user\?\.id, visitCoinLocked\]\);/;
+  const eff = /useEffect\(\(\) => \{\n\s*if \(settingsLoadStatus !== 'ready' \|\| !arenaInitRef\.current \|\| !tfReady\) return;\n\s*writeArenaVisit\(\{ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp\(settings\.default_coin, settings\.default_tf\), uid: user\?\.id \?\? null, coinLocked: visitCoinLocked \}\);\n\s*\}, \[selectedCoin, readTf, settingsLoadStatus, settings\.default_coin, settings\.default_tf, user\?\.id, visitCoinLocked, tfReady\]\);/;
   assert.match(page, eff, 'the write effect: gated, and run again when the lock changes');
   const expr = /const visitCoinLocked = (coinLocked \|\| \(\(signalPlan === 'pending' \|\| signalPlan === null\) && !\(FREE_SIGNAL_COINS as readonly string\[\]\)\.includes\(selectedCoin\)\));/.exec(page); assert.ok(expr, 'CONTROL: the lock expression');
   const body = strip(`function f(coinLocked: boolean, signalPlan: string | null, selectedCoin: string, FREE_SIGNAL_COINS: readonly string[]) { return ${expr![1]}; }`); const f = new Function(`${body}\nreturn f;`)() as (a: boolean, b: string | null, c: string, d: readonly string[]) => boolean; const FREE = ['btc', 'eth', 'sol'];

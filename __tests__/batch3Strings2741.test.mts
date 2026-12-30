@@ -654,7 +654,8 @@ test('S1 CONTROLS. a missing session key, a shared key, an unregistered key, a l
 });
 
 /* ═════════════════════════ D. hToHM stays English, hToHMt is the screen ═════════════════════════ */
-const BRF = read('components/BriefingTerminal.tsx');
+/* BATCH R: hToHM and the AI-prompt line moved to lib/briefingContext.ts (the server builds the briefing's text); hToHMt and the event row stay in the page. The two sources are read together, so every cut and every mutation below still sees both halves. */
+const BRF = read('components/BriefingTerminal.tsx') + '\n' + read('lib/briefingContext.ts');
 type DurFns = { hToHM: (h: number) => string; hToHMt: (h: number, t: T) => string };
 const durBuild = (src: string): DurFns => ({ hToHM: load<DurFns['hToHM']>(cutBlock(src, 'function hToHM('), 'hToHM'), hToHMt: load<DurFns['hToHMt']>(cutBlock(src, 'function hToHMt('), 'hToHMt') });
 /* [hours, the old English text, routed key + variables, text per language] */
@@ -707,7 +708,7 @@ test('D1-D2 CONTROLS. a localized hToHM, a swapped h / m, a wrong key, a display
   assert.deepEqual(durViolations(durBuild(BRF)), [], 'CONTROL: the real source passes'); assert.deepEqual(dCallViolations(BRF), [], 'CONTROL: the real source passes');
   const mD = (from: string, to: string, why: string) => { assert.equal(BRF.split(from).length, 2, `CONTROL: anchor not unique: ${from}`); assert.ok(durViolations(durBuild(BRF.replace(from, () => to))).length > 0, `${why}: not flagged`); };
   const mC = (from: string, to: string, why: string) => { assert.equal(BRF.split(from).length, 2, `CONTROL: anchor not unique: ${from}`); assert.ok(dCallViolations(BRF.replace(from, () => to)).length > 0, `${why}: not flagged`); };
-  mD("return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;\n}\n\n/* hToHM for the SCREEN", "return mins > 0 ? `${hrs}시간 ${mins}분` : `${hrs}시간`;\n}\n\n/* hToHM for the SCREEN", 'hToHM localized');
+  mD("return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;\n}\nconst utcHM", "return mins > 0 ? `${hrs}시간 ${mins}분` : `${hrs}시간`;\n}\nconst utcHM", 'hToHM localized');
   mD("t('BRIEFING_DUR_HM', { h: hrs, m: mins })", "t('BRIEFING_DUR_HM', { h: mins, m: hrs })", 'h / m swapped');
   mD("if (totalMins < 60) return t('BRIEFING_DUR_MIN', { m: totalMins });", "if (totalMins < 60) return t('BRIEFING_DUR_H', { h: totalMins });", 'minutes sent to the hours key');
   mD(": t('BRIEFING_DUR_H', { h: hrs });", ": `${hrs}h`;", 'hours reverts to English');

@@ -754,6 +754,26 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE RELEASE AFTER THE CORRELATION PAGE: #3715, #3719, #3720, #3721, #3722, #3724, #3725, #3726, #3727, #3728, #3729, #3730. One line each for what a visitor can
+       notice: #3722 (Arena chat starter, explain questions; its calculator line is on /calc, which is hidden, so it adds no line), #3720 (the landing News card),
+       #3724 (the bot's button name), #3725 (the Correlation page reads every coin at once and keeps each range for the visit), #3726 and #3727 (one name each for the
+       Arena, Quick and Deep in ko, zh and ru), #3729 (Russian widths) and #3730 (the welcome email names what the trial covers).
+       #3715 (the Telegram Undo at shutdown), #3719 (where alert results are read, shown nowhere today), #3721 (a feed that answers 429 is read more
+       slowly) and #3728 (Chinese addresses the reader as 您) add no line. */
+    date: '2026-12-30',
+    tag: 'v2026.12.30',
+    items: [
+      "In the Arena, the questions the explain buttons prepare for the AI are in your language, and ask what the signal and its checks mean.",
+      "The Arena's chat starter asks for the trend, key levels, bias and what would invalidate the read, in your language.",
+      "The News card on the home page says how often the feeds are checked and how many sources there are.",
+      "The Telegram bot names the Connect Telegram button the way the app shows it in your language.",
+      "The Correlation page loads faster, and a range you have already opened shows at once.",
+      "In Korean, Chinese and Russian, the Arena, Quick and Deep carry the same names on every page.",
+      "Longer Russian words fit on the Arena, the Pricing page and the liquidation map.",
+      "The welcome email says exactly what the free trial includes.",
+    ],
+  },
+  {
     /* THE CORRELATION PAGE BY COIN (#3688) AND THE OPEN TRACKER BOXES (#3707), one release. Text: Dev's lines as PM accepted them, 2026-12-29;
        #3707 adds no line (its pages are hidden). `date` and `tag` are the UTC day of the merge into main and the tag PM cuts (PM: today, 29 Dec; if the merge into main slips past 24:00 UTC, back to '2026-12-30' / 'v2026.12.30'); nothing else depends on them. */
     date: '2026-12-29',

@@ -29,12 +29,12 @@ test('N1. Arena READ_FAILED: "not counted" only when the server says the use cam
 
 test('N2. Chat: "nothing was charged" only when the server says the use came back', () => {
   const upstream = must(chat, /if \((j\?\.code === 'UPSTREAM_FAILED' && j\?\.refunded === true)\) throw new LocalizedError\(t\('AI_ERR_UNAVAILABLE'\)\);/, 'the UPSTREAM_FAILED line')[1];
-  const t503 = must(chat, /if \(res\.status === 503\) throw new LocalizedError\((j\?\.refunded === true \? t\('AI_ERR_UNAVAILABLE'\) : t\('AI_ERR_UNAVAILABLE_PLAIN'\))\);/, 'the 503 line')[1];
+  const t503 = must(chat, /if \(res\.status === 503\) throw new LocalizedError\((j\?\.refunded === true \|\| j\?\.charged === false \? t\('AI_ERR_UNAVAILABLE'\) : t\('AI_ERR_UNAVAILABLE_PLAIN'\))\);/, 'the 503 line')[1];
   const hits = (j: unknown) => new Function('j', `return ${upstream};`)(j) as boolean;
   assert.equal(hits({ code: 'UPSTREAM_FAILED', refunded: true }), true); assert.equal(hits({ code: 'UPSTREAM_FAILED', refunded: false }), false); assert.equal(hits({ code: 'UPSTREAM_FAILED' }), false, 'missing refunded: the plain fallback'); assert.equal(hits({ code: 'UPSTREAM_FAILED', refunded: 'true' }), false);
   assert.equal(hits({ code: 'OTHER', refunded: true }), false, 'another code never takes this line'); assert.equal(hits(null), false, 'no body');
   const line503 = (j: unknown) => new Function('j', 't', `return ${t503};`)(j, (k: string) => k) as string;
-  assert.equal(line503({ refunded: true }), 'AI_ERR_UNAVAILABLE'); assert.equal(line503({ refunded: false }), 'AI_ERR_UNAVAILABLE_PLAIN'); assert.equal(line503({}), 'AI_ERR_UNAVAILABLE_PLAIN'); assert.equal(line503(null), 'AI_ERR_UNAVAILABLE_PLAIN');
+  assert.equal(line503({ refunded: true }), 'AI_ERR_UNAVAILABLE'); assert.equal(line503({ charged: false }), 'AI_ERR_UNAVAILABLE'); assert.equal(line503({ refunded: false }), 'AI_ERR_UNAVAILABLE_PLAIN'); assert.equal(line503({}), 'AI_ERR_UNAVAILABLE_PLAIN'); assert.equal(line503(null), 'AI_ERR_UNAVAILABLE_PLAIN');
   /* RE-ANCHORED for #3642: the fallback mapper also takes the refunded flag (sixth argument) */
   assert.ok(chat.indexOf("j?.code === 'UPSTREAM_FAILED' && j?.refunded === true") < chat.indexOf("apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED', j?.refunded === true)"), 'the refunded line comes before the plain fallback (which gets the flag)');
 });
