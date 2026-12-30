@@ -31,8 +31,10 @@ test('F4. the chip: Delayed stays a chip at the top, Backup feed is a note in th
   assert.match(s, /<div role="status" className="feed-note-region" data-testid="feed-note-region">[^<]*[{]state === 'backup' && <p className="feed-note"/, 'the footer live region must stay mounted with only the Backup note inside it');
   assert.ok(s.includes("if (where === 'footer') {") && s.indexOf("if (where === 'footer') {") < s.indexOf('feed-status-region'), 'the footer variant must be chosen before the top chip is built');
   assert.ok(s.includes("{time != null && <> {t('FEED_STATUS_AS_OF', { time })}</>}"), 'the Delayed chip no longer carries the as-of time');
-  assert.ok(s.includes("const state = feedState(store.wsStatus, store.pricesFailed, connecting && waited ? CONNECTING_GRACE_MS : 0);"));
-  assert.ok(s.includes('setTimeout(() => setWaited(true), CONNECTING_GRACE_MS)') && s.includes('return () => clearTimeout(timer);'));
+  /* LIST 2 (Y1): the reading of the feed moved to lib/usePriceFeed.ts, shared with the data age; the chip calls it */
+  const hook = read('lib/usePriceFeed.ts'); assert.ok(s.includes('usePriceFeed()'), 'the chip does not read the shared feed hook');
+  assert.ok(hook.includes('const state = feedState(store.wsStatus, store.pricesFailed, connecting && waited ? CONNECTING_GRACE_MS : 0, priceAgeMs);'));
+  assert.ok(hook.includes('setTimeout(() => setWaited(true), CONNECTING_GRACE_MS)') && hook.includes('return () => clearTimeout(timer);'));
 });
 
 test('F5. wiring', () => {
