@@ -3,24 +3,18 @@
  * know (pointing to Help) for anything else. No prices: the Pricing page has them. Server side only: the chat route appends it (app/api/grok-chat/route.ts),
  * so none of this reaches the browser bundle that imports lib/chatPrompt.ts.
  *
- * THE PAGES are the navigation's own list (components/NavDrawer.tsx) plus the footer's Pricing, Help, Refund Policy and Terms, each kept only while it is not
- * hidden (lib/hiddenRoutes.ts), with its English name from the label defaults. */
+ * THE PAGES are lib/navRoutes.ts DRAWER_SECTIONS and FOOTER_PAGES, the list the phone drawer draws (hidden routes left out there), with English names from
+ * the label defaults; Terms is named in the cancelling line. */
 import { AI_LIMITS, ARENA_TFS, GATED_TFS, TRIAL_DAYS } from './limits.ts';
 import { FREE_SIGNAL_COINS } from './signalCoinGate.ts';
-import { isHiddenRoute } from './hiddenRoutes.ts';
+import { DRAWER_SECTIONS, FOOTER_PAGES } from './navRoutes.ts';
 import { STRATEGIES, strategyForTf } from './strategies/index.ts';
 import EN from './labelDefaults.en.json';
 
 const label = (k: string): string => (EN as Record<string, string>)[k] ?? k;
 
-/** Path and English name key, in the navigation's order. Keep in step with components/NavDrawer.tsx NAV_SECTIONS. */
-const PAGES: ReadonlyArray<readonly [string, string]> = [
-  ['/dashboard', 'NAV_DASHBOARD'], ['/briefing', 'NAV_BRIEFING'], ['/arena', 'NAV_ARENA'], ['/markets', 'NAV_MARKETS'], ['/scanner', 'NAV_SETUP_SCANNER'],
-  ['/liq', 'NAV_LIQUIDATION_MAP'], ['/funding', 'NAV_FR_HISTORY2'], ['/correlation', 'NAV_CORRELATION'], ['/research', 'NAV_RESEARCH'], ['/news', 'NAV_NEWS'],
-  ['/econ-calendar', 'NAV_ECON_CALENDAR'], ['/learn', 'NAV_GLOSSARY'], ['/journal', 'NAV_JOURNAL'], ['/calc', 'NAV_CALCULATORS'], ['/alerts', 'NAV_ALERTS'],
-  ['/hours', 'NAV_BEST_HOURS'], ['/playbook', 'NAV_PLAYBOOK'], ['/settings', 'NAV_SETTINGS_LABEL'], ['/about', 'NAV_ABOUT'],
-  ['/upgrade', 'TAB_TITLE_UPGRADE'], ['/help', 'TNAV_HELP_LABEL'], ['/refund', 'PF_LINK_REFUND'],
-];
+/** The pages: the drawer's list and the footer's, from lib/navRoutes.ts (hidden routes already left out there). */
+const PAGES: ReadonlyArray<readonly [string, string]> = [...DRAWER_SECTIONS.flatMap(sec => sec.items), ...FOOTER_PAGES].map(i => [i.path, i.labelKey] as const);
 
 function counts(t: 'free' | 'trial' | 'pro'): string {
   const l = AI_LIMITS[t];
@@ -31,7 +25,7 @@ function counts(t: 'free' | 'trial' | 'pro'): string {
 export function chatProductFacts(strategyId?: string, tf?: string): string {
   const freeTfs = ARENA_TFS.filter(tf => !(GATED_TFS as readonly string[]).includes(tf)).join(', ');
   const coins = FREE_SIGNAL_COINS.map(c => c.toUpperCase()).join(', ');
-  const pages = PAGES.filter(([p]) => !isHiddenRoute(p)).map(([p, k]) => `${label(k)} (${p})`).join(', ');
+  const pages = PAGES.map(([p, k]) => `${label(k)} (${p})`).join(', ');
   const tp = (t: 'trial' | 'pro') => AI_LIMITS[t].toolPool ?? 0;
   const lines = [
     '',

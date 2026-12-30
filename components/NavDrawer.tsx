@@ -14,8 +14,7 @@ import {
 } from './icons';
 import { useLabels } from '@/lib/labels';
 import { useIsDesktop } from '@/lib/useIsDesktop';
-import { rendersOwnNav } from '@/lib/navRoutes';
-import { isHiddenRoute } from '@/lib/hiddenRoutes';
+import { rendersOwnNav, DRAWER_SECTIONS } from '@/lib/navRoutes';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import type { LabelKey } from '@/lib/labelKeys';
 import type { ComponentType } from 'react';
@@ -29,56 +28,29 @@ type NavIcon = ComponentType<{ size?: number }>;
 type NavDest = { path: string; labelKey: LabelKey; Icon: NavIcon };
 type NavSection = { headerKey: LabelKey; items: NavDest[] };
 
-const NAV_SECTIONS: NavSection[] = ([
-  { headerKey: 'NAV_SECTION_MAIN', items: [
-    { path: '/dashboard', labelKey: 'NAV_DASHBOARD', Icon: NavDashboard },
-    { path: '/briefing',  labelKey: 'NAV_BRIEFING',  Icon: NavBriefing },
-  ] },
-  { headerKey: 'NAV_SECTION_ANALYSIS', items: [
-    { path: '/arena',         labelKey: 'NAV_ARENA',           Icon: NavArena },
-    { path: '/markets',       labelKey: 'NAV_MARKETS',         Icon: NavMarkets },
-    { path: '/scanner',       labelKey: 'NAV_SETUP_SCANNER',   Icon: NavScanner },
-    { path: '/liq',           labelKey: 'NAV_LIQUIDATION_MAP', Icon: NavLiqMap },
-    { path: '/funding',       labelKey: 'NAV_FR_HISTORY2',     Icon: NavFunding },
-    { path: '/correlation',   labelKey: 'NAV_CORRELATION',     Icon: NavCorrelation },
-  ] },
-  { headerKey: 'NAV_SECTION_RESEARCH2', items: [
-    { path: '/research',      labelKey: 'NAV_RESEARCH',      Icon: NavResearch },
-    { path: '/news',          labelKey: 'NAV_NEWS',          Icon: NavNews },
-    { path: '/econ-calendar', labelKey: 'NAV_ECON_CALENDAR', Icon: NavCalendar },
-    { path: '/learn',         labelKey: 'NAV_GLOSSARY',      Icon: NavPlaybook },
-  ] },
-  { headerKey: 'NAV_SECTION_MY_TOOLS', items: [
-    { path: '/journal',  labelKey: 'NAV_JOURNAL',        Icon: NavJournal },
-    /* NAV_CALCULATORS, not NAV_POSITION_SIZER (#846).
-     *
-     * Two bugs in one label. The route is a six-tool hub - sizer, liquidation,
-     * PnL, R:R, funding, DCA - and "Position Sizer" names one of the six, which
-     * is also the name of the FIRST TAB on the page it opens. On mobile that put
-     * two controls reading "Position Sizer" on the same screen: this one
-     * navigates, the tab does not. Same name, different action, no way to tell
-     * them apart by ear.
-     *
-     * It was also drift. `lib/navRoutes.ts` - the module #714 created precisely
-     * so the two navs could not disagree - already called this route
-     * NAV_CALCULATORS. This tile is the copy that was left behind, from when
-     * /calc really was only a position sizer.
-     *
-     * Renaming the TAB instead would be wrong: that tab genuinely is the
-     * position sizer, and the hub is genuinely the calculators. */
-    { path: '/calc',     labelKey: 'NAV_CALCULATORS', Icon: NavCalc },
-    { path: '/alerts',   labelKey: 'NAV_ALERTS',         Icon: NavAlerts },
-    { path: '/hours',    labelKey: 'NAV_BEST_HOURS',     Icon: NavHours },
-    { path: '/playbook', labelKey: 'NAV_PLAYBOOK',       Icon: NavPlaybook },
-  ] },
-  { headerKey: 'NAV_SECTION_ACCOUNT', items: [
-    /* Was `modal: true`, which intercepted this entry and opened SettingsModal
-       instead of navigating - so the tile named /settings and went somewhere
-       else. That component is deleted; see the note on renderTile below. */
-    { path: '/settings', labelKey: 'NAV_SETTINGS_LABEL', Icon: NavSettings },
-    { path: '/about',    labelKey: 'NAV_ABOUT',          Icon: NavAbout },
-  ] },
-] as NavSection[]).map(sec => ({ ...sec, items: sec.items.filter(i => !isHiddenRoute(i.path)) }));
+/* The pages and their sections are lib/navRoutes.ts DRAWER_SECTIONS (one list: this drawer and the chat's page facts read it); only the icons are here. */
+const NAV_ICONS: Record<string, NavIcon> = {
+  '/dashboard': NavDashboard,
+  '/briefing': NavBriefing,
+  '/arena': NavArena,
+  '/markets': NavMarkets,
+  '/scanner': NavScanner,
+  '/liq': NavLiqMap,
+  '/funding': NavFunding,
+  '/correlation': NavCorrelation,
+  '/research': NavResearch,
+  '/news': NavNews,
+  '/econ-calendar': NavCalendar,
+  '/learn': NavPlaybook,
+  '/journal': NavJournal,
+  '/calc': NavCalc,
+  '/alerts': NavAlerts,
+  '/hours': NavHours,
+  '/playbook': NavPlaybook,
+  '/settings': NavSettings,
+  '/about': NavAbout,
+};
+const NAV_SECTIONS: NavSection[] = DRAWER_SECTIONS.map(sec => ({ headerKey: sec.headerKey, items: sec.items.map(i => ({ path: i.path, labelKey: i.labelKey, Icon: NAV_ICONS[i.path] ?? NavDashboard })) }));
 
 const ALL_DESTS: NavDest[] = NAV_SECTIONS.flatMap(s => s.items);
 

@@ -14,7 +14,7 @@ import { GET as jpyGET } from '@/app/api/forex/jpy/route';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { getRecentNews } from '@/lib/newsRecent';
-import { GEO_KEYWORDS, hasAnyKeyword } from '@/lib/classify';
+import { pickGeoEvents } from '@/lib/geoEvents';
 import type { BriefingServerData } from '@/lib/briefingContext';
 
 export const BRIEFING_READ_DEADLINE_MS = 3_000;
@@ -84,7 +84,9 @@ async function readJpy(): Promise<BriefingServerData['jpy']> {
 async function readEcon(): Promise<BriefingServerData['econ']> {
   const { data, error } = await getSupabaseAdmin().from(T.econ_snapshot).select('events, updated_at').eq('key', 'us_high_impact').maybeSingle();
   if (error || !data) return null;
-  const snap = data as { events?: Array<{ name?: unknown; type?: unknown; impact?: unknown; isoDate?: unknown }>; updated_at?: string };
+  const snap = data as { events?: Array<{ name?: unknown; type?: unknown; impact?: unknown; isoDate?: unknown; actual?: unknown; estimate?: unknown; previous?: unknown }>; updated_at?: string };
+  /* The figures as the calendar shows them (Y2): a value only when the snapshot has one. */
+  const fig = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() && v.trim() !== '-' ? v.trim().slice(0, 40) : undefined);
   const writtenAt = snap.updated_at ? Date.parse(snap.updated_at) : NaN;
   if (!Number.isFinite(writtenAt) || Date.now() - writtenAt > ECON_STALE_MS) return null;
   const now = Date.now(), seen = new Set<string>();
@@ -93,27 +95,16 @@ async function readEcon(): Promise<BriefingServerData['econ']> {
     const key = `${e.name}|${e.isoDate}`, at = Date.parse(e.isoDate);
     if (seen.has(key) || !Number.isFinite(at) || (at - now) / 3600000 < -24) return [];
     seen.add(key);
-    return [{ name: e.name.slice(0, 120), type: typeof e.type === 'string' ? e.type.slice(0, 20) : '-', impact: typeof e.impact === 'string' ? e.impact.slice(0, 20) : '-', at }];
+    return [{ name: e.name.slice(0, 120), type: typeof e.type === 'string' ? e.type.slice(0, 20) : '-', impact: typeof e.impact === 'string' ? e.impact.slice(0, 20) : '-', at, actual: fig(e.actual), estimate: fig(e.estimate), previous: fig(e.previous) }];
   }).sort((a, b) => a.at - b.at);
   return { events, writtenAt };
 }
 
-/** War and politics stories of the last 12 hours, newest first, the same rule as the page's geoEvents (components/NewsProvider.tsx): a GEO_KEYWORDS match, one per first 50 characters. */
+/** War and politics stories, picked by lib/geoEvents.ts pickGeoEvents: the same rule the page's news list (components/NewsProvider.tsx geoEvents) uses. */
 async function readNews(): Promise<BriefingServerData['news']> {
   const list = await getRecentNews();
-  const now = Date.now(), seen = new Set<string>();
-  const items: NonNullable<BriefingServerData['news']>['items'] = [];
-  for (const row of [...list.rows].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))) {
-    if (items.length >= 8) break;
-    const at = Date.parse(row.published_at);
-    if (!Number.isFinite(at) || now - at > 12 * 3600_000) continue;
-    const g = GEO_KEYWORDS.find((group) => hasAnyKeyword(row.headline.toLowerCase(), group.kw));
-    if (!g) continue;
-    const key = row.headline.slice(0, 50);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    items.push({ tag: g.tag, headline: row.headline.slice(0, 240), source: String(row.source ?? '').slice(0, 60), at });
-  }
+  const items = pickGeoEvents(list.rows, Math.floor(Date.now() / 1000), 8)
+    .map(g => ({ tag: g.tag, headline: g.headline.slice(0, 240), source: String(g.source ?? '').slice(0, 60), at: g.ts * 1000 }));
   return { items, stale: list.stale };
 }
 

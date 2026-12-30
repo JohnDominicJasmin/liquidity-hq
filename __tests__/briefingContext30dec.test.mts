@@ -88,10 +88,14 @@ test('C7. the ETF flow is never sent without its day', () => {
   assert.match(line(build({ btc: coin() }, { etf: { flowM: 0, day: '2026-11-13' } }), 'BTC ETF Flow')!, new RegExp(signedUsd(0, 'M', 0).replace(/[$+]/g, '\\$&')), 'a flow of exactly 0 is a figure');
 });
 
-test('C8. events: minutes are minutes, a released event says the result is not in the data, an unavailable or empty calendar says so', () => {
+test('C8. events: minutes are minutes, a released event gives its figures or says there is none, an unavailable or empty calendar says so', () => {
   const ev = (h: number) => line(build({ btc: coin() }, { econ: { events: [{ type: 'CPI', name: 'US CPI', at: NOW + h * 3_600_000, impact: 'high' }], writtenAt: NOW - 3_600_000 } }), h < 0 ? '  ⚡' : '  CPI:')!;
   assert.equal(ev(25 / 60), '  CPI: US CPI in 25m (high impact)'); assert.equal(ev(2), '  CPI: US CPI in 2h (high impact)'); assert.equal(ev(2.5), '  CPI: US CPI in 2h 30m (high impact)'); assert.notEqual(ev(25 / 60), '  CPI: US CPI in 0h (high impact)');
-  assert.equal(ev(-0.5), '  ⚡ JUST RELEASED: CPI - US CPI (30m ago; the result is not in this data)');
+  assert.equal(ev(-0.5), '  ⚡ JUST RELEASED: CPI - US CPI (30m ago; no figure in this data)', 'an event that is over with no actual says the data has none (Y2)');
+  const withFigs = (h: number, o: { actual?: string; estimate?: string; previous?: string }) => line(build({ btc: coin() }, { econ: { events: [{ type: 'CPI', name: 'US CPI', at: NOW + h * 3_600_000, impact: 'high', ...o }], writtenAt: NOW - 3_600_000 } }), h < 0 ? '  ⚡' : '  CPI:')!;
+  assert.equal(withFigs(-0.5, { actual: '0.3%', estimate: '0.2%', previous: '0.1%' }), '  ⚡ JUST RELEASED: CPI - US CPI (30m ago; actual 0.3%, estimate 0.2%, previous 0.1%)');
+  assert.equal(withFigs(-0.5, { estimate: '0.2%' }), '  ⚡ JUST RELEASED: CPI - US CPI (30m ago; no figure in this data, estimate 0.2%)', 'no actual is never filled in');
+  assert.equal(withFigs(25 / 60, { estimate: '0.2%', previous: '0.1%' }), '  CPI: US CPI in 25m (high impact; estimate 0.2%, previous 0.1%)');
   const empty = build({ btc: coin() }, { econ: { events: [{ type: 'CPI', name: 'far', at: NOW + 48 * 3_600_000, impact: 'high' }], writtenAt: NOW - 3_600_000 } });
   assert.ok(empty.includes('MACRO EVENTS: no high-impact events in the last 6 h or the next 24 h in the calendar (written 2026-12-30 11:00 UTC).'), empty);
 });

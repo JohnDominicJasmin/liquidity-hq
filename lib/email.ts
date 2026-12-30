@@ -22,6 +22,8 @@ interface WelcomeEmailArgs {
   to: string;
   /** The account's language (lib/emailCopy.ts emailLocaleForUser); English when absent. */
   locale?: Locale;
+  /** X4: 'free' for an account that got no trial (the body names the Free plan and why there is no trial); the trial form when absent. */
+  form?: 'trial' | 'free';
 }
 
 interface BanEmailArgs {
@@ -426,7 +428,7 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WELCOME_TITLE', { app: APP_NAME })}</h2>
-      <p style="margin:0 0 12px">${c('EMAIL_WELCOME_BODY')}</p>
+      <p style="margin:0 0 12px">${c(args.form === 'free' ? 'EMAIL_WELCOME_BODY_FREE' : 'EMAIL_WELCOME_BODY')}</p>
       <p style="margin:0 0 12px">${c('EMAIL_WELCOME_JUMP_IN', undefined, { link: `<a href="${arenaUrl}">${arenaUrl}</a>` })}</p>
       <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_FEEDBACK')}</p>
     </div>`;
@@ -562,7 +564,7 @@ export async function sendProWaitingEmail(args: { to: string; why: 'no_account' 
 }
 
 /** A renewal payment did not go through. Sent once per paid period (app/api/whop/webhook). */
-export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale }): Promise<boolean> {
+export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale; timeZone?: string | null; endsAt?: number | null }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
@@ -571,7 +573,7 @@ export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_FAILED_TITLE')}</h2>
-      <p style="margin:0 0 12px">${c('EMAIL_FAILED_BODY')}</p>
+      <p style="margin:0 0 12px">${args.endsAt != null && args.endsAt > Date.now() ? c('EMAIL_FAILED_BODY_UNTIL', trialEndParts(args.endsAt, args.locale ?? 'en', args.timeZone)) : c('EMAIL_FAILED_BODY')}</p>
       <p style="margin:0 0 12px"><a href="${WHOP_MANAGE_URL}">${c('EMAIL_FAILED_LINK')}</a></p>
       <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_QUESTIONS')}</p>
     </div>`;

@@ -55,22 +55,29 @@ export const PAID_GRACE_MS = 48 * 60 * 60 * 1000;
  *   in the future   NO demotion.
  *   past + grace    demote.
  */
+/** WHEN PAID PRO ENDS (ms): the period's end plus the grace (none when cancelled at the period's end), or null without a readable end. The one
+ *  calculation: paidPeriodLapsed below, the payment-failed banner and mail (X3) all read it. */
+export function paidEndsAtMs(currentPeriodEnd: string | null | undefined, cancelAtPeriodEnd: boolean = false): number | null {
+  if (!currentPeriodEnd) return null;
+  const end = new Date(currentPeriodEnd).getTime();
+  if (!Number.isFinite(end)) return null;
+  return end + (cancelAtPeriodEnd ? 0 : PAID_GRACE_MS);
+}
+
 export function paidPeriodLapsed(
   role: PaidRole,
   currentPeriodEnd: string | null | undefined,
   nowMs: number = Date.now(),
   cancelAtPeriodEnd: boolean = false,
 ): boolean {
-  if (role !== 'pro' || !currentPeriodEnd) return false;
-  const end = new Date(currentPeriodEnd).getTime();
-  if (!Number.isFinite(end)) return false;
+  if (role !== 'pro') return false;
   // NO GRACE ONCE CANCELLED (#1630, PM's ruling 2026-10-29). The grace above exists for a LATE RENEWAL; a cancelled membership has no
   // renewal coming, so the 48 hours would be two days of Pro that nobody decided to give - and it would make the Terms' "at the end of
   // that period your account returns to the free tier" false by two days. Nothing else about the backstop changes: a cancelled account
   // whose period end is in the FUTURE is untouched, which is the whole promise ("cancelling never takes away time you have paid for").
   // The default is `false`, so every caller that does not know the cancel state keeps today's behaviour exactly.
-  const grace = cancelAtPeriodEnd ? 0 : PAID_GRACE_MS;
-  return end + grace < nowMs;
+  const ends = paidEndsAtMs(currentPeriodEnd, cancelAtPeriodEnd);   // the same calculation the payment-failed banner and mail show (X3)
+  return ends != null && ends < nowMs;
 }
 
 /* THE ONE "WHAT PLAN IS THIS ROW ON, NOW" CHECK (#1630 GO-LIVE 1).

@@ -13,15 +13,19 @@ const root = new URL('../', import.meta.url);
 const EN = JSON.parse(readFileSync(new URL('lib/labelDefaults.en.json', root), 'utf8')) as Record<string, string>;
 /* RE-ANCHORED 2026-12-25 (#3581): four NEW keys (TG_MACRO_EVENT_SOON, _ESTIMATE, _PREV, _HIGH_IMPACT, migration 20261225g) are written for the OFFERED languages (en, ko, zh, ru) and have no rows for vi, pt-BR, tr, es, id: the bot sends the English text to those five (the localizer's own rule: a missing label is English). They are EXEMPT here by name and by reason, so the completeness rule keeps covering every other TG_* key; the exemption is checked below so it cannot swallow anything else. Owner/PM decision needed if the five should speak the macro reminder. */
 /* RE-ANCHORED for #3724 (PM, 29 Dec): TG_WH_WELCOME_TITLE (the bot's welcome line, migration 20261229b) is written for the offered languages (en, ko, zh, ru) only, like the four macro keys: in vi, pt-BR, tr, es and id the line stays English, as it was when it was hard-coded. */
-const EXEMPT_NEW_KEYS = new Set(['TG_MACRO_EVENT_SOON', 'TG_MACRO_ESTIMATE', 'TG_MACRO_PREV', 'TG_MACRO_HIGH_IMPACT', 'TG_WH_WELCOME_TITLE']);
+/* RE-ANCHORED for LIST 2 (30 Dec, migration 20261230o_labels_renewal_alerts_no_trial): four more keys written for the offered languages only: TG_PRICE_IS_ABOVE, TG_PRICE_IS_BELOW, TG_REACHED_EARLIER, TG_ALERTS_ON_AGAIN (the price-alert delivery lines): the bot sends English to vi, pt-BR, tr, es and id, as for the macro keys. */
+const LIST2_KEYS = ['TG_PRICE_IS_ABOVE', 'TG_PRICE_IS_BELOW', 'TG_REACHED_EARLIER', 'TG_ALERTS_ON_AGAIN'];
+const EXEMPT_NEW_KEYS = new Set(['TG_MACRO_EVENT_SOON', 'TG_MACRO_ESTIMATE', 'TG_MACRO_PREV', 'TG_MACRO_HIGH_IMPACT', 'TG_WH_WELCOME_TITLE', ...LIST2_KEYS]);
 const TG_KEYS = Object.keys(EN).filter((k) => k.startsWith('TG_') && !EXEMPT_NEW_KEYS.has(k));
-test('T1b. the exemption is exactly the four macro-reminder keys and the welcome title, each really present in the app defaults and in its held migration (not a hiding place)', () => {
-  assert.deepEqual([...EXEMPT_NEW_KEYS].sort(), ['TG_MACRO_ESTIMATE', 'TG_MACRO_EVENT_SOON', 'TG_MACRO_HIGH_IMPACT', 'TG_MACRO_PREV', 'TG_WH_WELCOME_TITLE']);
+test('T1b. the exemption is exactly the four macro-reminder keys, the welcome title and the four price-alert delivery lines of list 2, each really present in the app defaults and in its held migration (not a hiding place)', () => {
+  assert.deepEqual([...EXEMPT_NEW_KEYS].sort(), ['TG_ALERTS_ON_AGAIN', 'TG_MACRO_ESTIMATE', 'TG_MACRO_EVENT_SOON', 'TG_MACRO_HIGH_IMPACT', 'TG_MACRO_PREV', 'TG_PRICE_IS_ABOVE', 'TG_PRICE_IS_BELOW', 'TG_REACHED_EARLIER', 'TG_WH_WELCOME_TITLE']);
   for (const k of EXEMPT_NEW_KEYS) assert.ok(typeof EN[k] === 'string' && EN[k].length > 0, `${k} is not in the shipped defaults`);
   const mig = readdirSync(dir).find((f) => /^20261225g_labels_macro_alert\.sql$/.test(f));
   if (!mig) return;   /* the held migration is not in this tree */
   const sql = readFileSync(new URL(mig, dir), 'utf8');
-  for (const k of EXEMPT_NEW_KEYS) if (k !== 'TG_WH_WELCOME_TITLE') assert.ok(sql.includes(`'${k}'`), `${k} has no row in ${mig}`);
+  for (const k of EXEMPT_NEW_KEYS) if (k !== 'TG_WH_WELCOME_TITLE' && !LIST2_KEYS.includes(k)) assert.ok(sql.includes(`'${k}'`), `${k} has no row in ${mig}`);
+  const mig3 = readdirSync(dir).find((f) => /^20261230o_labels_renewal_alerts_no_trial\.sql$/.test(f));
+  if (mig3) { const sql3 = readFileSync(new URL(mig3, dir), 'utf8'); for (const k of LIST2_KEYS) for (const l of ['en', 'ko', 'zh', 'ru']) assert.ok(sql3.includes(`('${k}','${l}',`), `${k} ${l} has no row in ${mig3}`); }
   const mig2 = readdirSync(dir).find((f) => /^20261229b_labels_bot_button_and_page_titles\.sql$/.test(f));
   if (mig2) { const sql2 = readFileSync(new URL(mig2, dir), 'utf8'); for (const l of ['en', 'ko', 'zh', 'ru']) assert.ok(sql2.includes(`('TG_WH_WELCOME_TITLE','${l}',`), `TG_WH_WELCOME_TITLE ${l} has no row in ${mig2}`); }
 });
@@ -41,7 +45,7 @@ const OLD_KEYS = new Set(prod.rows.keys());   /* the keys of #2638's own migrati
 /* RE-ANCHORED for #3162 (PM 2026-12-10): the app's TG_* labels grew by 20 keys (the alert lines, bot replies and the connected test message the table did not carry). Their five-language rows are in a SECOND held migration
    (20261212p, which also carries en, ko, zh, ru, ar: only its five locales are judged here, the rest by labelMigrationsHeld). The completeness rule is over both files together. */
 /* RE-ANCHORED for #3239 (and #3234): held migrations carry the five bot locales for new TG_* keys. The completeness rule is over ALL of them together (a file that is not in this tree is simply not found). */
-const files2 = readdirSync(dir).filter((f) => /^(20261212p_labels_telegram_gaps|20261214y_labels_push_in_language|20261214za_labels_telegram_connected_no_plan|20261214zb_labels_telegram_bot_lifecycle|20261214zu_labels_telegram_honest)\.sql$/.test(f)).sort();   /* RE-ANCHORED for #3261: the 23 new bot fragments carry their vi / pt-BR / tr / es / id rows in 20261214zu (it also holds en / ko / zh / ru / ar, judged by labelMigrationsHeld) */
+const files2 = readdirSync(dir).filter((f) => /^(20261212p_labels_telegram_gaps|20261214y_labels_push_in_language|20261214za_labels_telegram_connected_no_plan|20261214zb_labels_telegram_bot_lifecycle|20261214zu_labels_telegram_honest|20261230o_labels_renewal_alerts_no_trial)\.sql$/.test(f)).sort();   /* RE-ANCHORED for #3261: the 23 new bot fragments carry their vi / pt-BR / tr / es / id rows in 20261214zu (it also holds en / ko / zh / ru / ar, judged by labelMigrationsHeld) */
 for (const file2 of files2) {
   const sql2 = readFileSync(new URL(file2, dir), 'utf8').replace(/\r\n/g, '\n');
   const p2 = sql2.indexOf('===================== PROD'), d2 = sql2.indexOf('===================== DEV');

@@ -1,7 +1,6 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
-import { useAuth } from './AuthProvider';
-import { useSettings } from '@/lib/settings';
+import { useSaveLanguage } from '@/lib/useSaveLanguage';
 import { useLabels, AVAILABLE_LOCALES, type Locale } from '@/lib/labels';
 
 // Locale names shown in their own language - deliberately not run through
@@ -25,8 +24,7 @@ const LOCALE_LABELS: Record<Locale, string> = {
 // way to change language until after they finished signing in.
 export default function LanguageNavSwitcher() {
   const { locale, setLocale, t } = useLabels();
-  const { user } = useAuth();
-  const { update } = useSettings();
+  const saveLanguage = useSaveLanguage();   // the setting and the account's metadata together (X1)
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -46,7 +44,7 @@ export default function LanguageNavSwitcher() {
 
   const choose = (l: Locale) => {
     setLocale(l);
-    if (user) update({ language: l });
+    saveLanguage(l);
     setOpen(false);
   };
 

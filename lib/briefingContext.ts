@@ -104,7 +104,7 @@ export interface BriefingServerData {
   jpy: { rate: number; asOf: number | null; source: string | null } | null;
   etf: { flowM: number; day: string } | null;
   /** null = the calendar could not be read or is older than a day. */
-  econ: { events: Array<{ type: string; name: string; at: number; impact: string }>; writtenAt: number } | null;
+  econ: { events: Array<{ type: string; name: string; at: number; impact: string; actual?: string; estimate?: string; previous?: string }>; writtenAt: number } | null;
   /** null = the news could not be read. */
   news: { items: Array<{ tag: string; headline: string; source: string; at: number }>; stale: boolean } | null;
 }
@@ -186,8 +186,10 @@ export function buildBriefingContext(coins: Partial<Record<CoinId, BriefingCoin>
       lines.push('', `MACRO EVENTS (recent + upcoming; calendar written ${utcDayHM(srv.econ.writtenAt)}):`);
       for (const e of urgent) {
         const lh = (e.at - now) / 3600000;
-        if (lh < 0) lines.push(`  ⚡ JUST RELEASED: ${e.type} - ${e.name} (${Math.round(-lh * 60)}m ago; the result is not in this data)`);
-        else lines.push(`  ${e.type}: ${e.name} in ${hToHM(lh)} (${e.impact} impact)`);
+        /* Y2: the figures as the calendar shows them, from the same snapshot; an event that is over without an actual says the data has none (a speech or minutes never get one). */
+        const figs = [e.estimate && `estimate ${e.estimate}`, e.previous && `previous ${e.previous}`].filter(Boolean).join(', ');
+        if (lh < 0) lines.push(`  ⚡ JUST RELEASED: ${e.type} - ${e.name} (${Math.round(-lh * 60)}m ago; ${e.actual ? `actual ${e.actual}` : 'no figure in this data'}${figs ? `, ${figs}` : ''})`);
+        else lines.push(`  ${e.type}: ${e.name} in ${hToHM(lh)} (${e.impact} impact${figs ? `; ${figs}` : ''})`);
       }
     }
   }
