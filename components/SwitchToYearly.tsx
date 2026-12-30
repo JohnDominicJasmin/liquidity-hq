@@ -34,7 +34,7 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
      checkout) instead of rising to the page's error screen. Try again loads it again (lib/useLazyPart.ts). */
   const embedPart = useLazyPart('checkout', () => import('@/components/WhopCheckoutEmbed'), open && step === 'pay' ? embedKey : null);
   const WhopCheckoutEmbed = embedPart.Comp;
-  useEffect(() => { if (embedPart.failed) setEmbedFailed(true); }, [embedPart.failed]);
+  void useEffect;
   const ask = async () => {
     setChoice(null);
     const a = await askCheckoutPlan('annual', (await getAuthToken().catch(() => null)) ?? null);

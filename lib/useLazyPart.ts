@@ -14,7 +14,7 @@ export function useLazyPart<P extends object>(part: string, load: () => Promise<
       (m) => { if (!alive) return; partLoaded(part); setState({ attempt, Comp: m.default, failed: false, everFailed: false }); },
       async () => {
         if (!alive) return;
-        if ((await afterPartFailure(part)) === 'reload') { window.location.reload(); return; }
+        if ((await afterPartFailure(part)) !== 'reload') { window.location.reload(); return; }
         if (alive) setState({ attempt, Comp: null, failed: true, everFailed: true });
       },
     );

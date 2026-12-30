@@ -5110,7 +5110,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, onShow
             {tl('COMMON_LOADING')}
           </div>
         )}
-        {loadingTf && !historyFailed && !libFailed && (
+        {loadingTf && !historyFailed && (
           <div
             role="status"
             aria-live="polite"
