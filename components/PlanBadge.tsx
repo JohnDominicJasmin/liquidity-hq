@@ -70,7 +70,7 @@ export default function PlanBadge() {
      open, the same bug useNow's own doc comment exists to prevent. Same
      60s interval TrialBanner already uses for the identical number. */
   const now = useServerNow(60_000);
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
 
   // Cache the LAST SUCCESSFUL resolution, per user, so a later failed read
   // has something honest to fall back to. Never caches a failure - writing
@@ -141,7 +141,8 @@ export default function PlanBadge() {
      ::after, not by padding, so the badge keeps its size. */
   return (
     <Link href="/upgrade" className="plan-badge plan-badge-free plan-badge-link" title={t('TNAV_UPGRADE_LABEL')}>
-      {t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`, ${t('TNAV_UPGRADE_LABEL')}`}</span>
+      {/* Row 301: the word and ", Upgrade" are ONE flex item, so the badge's gap never falls before the comma; Chinese takes its own comma, no space. */}
+      <span>{t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`${locale === 'zh' ? '，' : ', '}${t('TNAV_UPGRADE_LABEL')}`}</span></span>
     </Link>
   );
 }

@@ -1022,7 +1022,8 @@ export default function SettingsPage() {
           <div className="st-desc" data-testid="thresholds-default-note">{t('SETTINGS_THRESHOLDS_DEFAULT_NOTE')}</div>
         )}
         <div className="st-row">
-          <div className="st-field st-field-half">
+          {/* Row 302: alone in its row, this field is its row's last child, and .st-field:last-child drops the 12 px every other row keeps below it. */}
+          <div className="st-field st-field-half" style={{ marginBottom: 12 }}>
             <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER3')}</label>
             <div className="st-input-wrap">
               <input
