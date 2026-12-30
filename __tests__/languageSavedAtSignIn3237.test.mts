@@ -7,22 +7,23 @@ import { readFileSync } from 'node:fs';
 const read = (p: string) => readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const SYNC = read('components/LanguageSync.tsx');
 const a = SYNC.indexOf('if (!user || settingsLoadStatus'); assert.ok(a > 0, 'CONTROL: the save effect was not found');
-const effect = SYNC.slice(a, SYNC.indexOf('update({ language: locale });', a) + 'update({ language: locale });'.length);
-const GUARD1 = "if (!user || settingsLoadStatus !== 'ready' || settings.language) return;"; const GUARD2 = "if (savedFirstLanguageFor.current === user.id || locale === 'en') return;";
+const effect = SYNC.slice(a, SYNC.indexOf('saveLanguage(locale);', a) + 'saveLanguage(locale);'.length);   /* LIST 2 (X1): the write goes through useSaveLanguage, which saves the setting and the account metadata together */
+const GUARD1 = "if (!user || settingsLoadStatus !== 'ready' || settings.language) return;"; const GUARD2 = "if (savedFirstLanguageFor.current === user.id) return;"; const GUARD_EN = "if (locale === 'en') return;";
 
 type S = { user: { id: string } | null; status: string; language: string | null; locale: string };
 function runEffects(states: S[]) {
   const saved: string[] = []; const ref = { current: null as string | null };
-  const body = new Function('state', 'savedFirstLanguageFor', 'update', 'const { user, settingsLoadStatus, locale } = state; const settings = { language: state.language };\n' + effect.replace(/update\(\{ language: locale \}\);/, 'update({ language: locale });'));
-  for (const s of states) body(s, ref, (v: { language: string }) => saved.push(`${s.user?.id}:${v.language}`));
+  const body = new Function('state', 'savedFirstLanguageFor', 'saveLanguage', 'const { user, settingsLoadStatus, locale } = state; const settings = { language: state.language };\n' + effect);
+  for (const s of states) body(s, ref, (l: string) => saved.push(`${s.user?.id}:${l}`));
   return saved;
 }
 const base: S = { user: { id: 'u1' }, status: 'ready', language: null, locale: 'ko' };
 const withStatus = (s: S) => ({ ...s, settingsLoadStatus: s.status }) as unknown as S;
 
 test('G1. the guards are exactly the ones in the component, and the effect saves the page\'s language through update()', () => {
-  assert.ok(effect.includes(GUARD1) && effect.includes(GUARD2), 'a guard changed: ' + effect.slice(0, 200));
-  assert.ok(effect.endsWith('update({ language: locale });') && effect.includes('savedFirstLanguageFor.current = user.id;'), 'the account is not marked before the save');
+  assert.ok(effect.includes(GUARD1) && effect.includes(GUARD2) && effect.includes(GUARD_EN), 'a guard changed: ' + effect.slice(0, 260));
+  assert.ok(effect.endsWith('saveLanguage(locale);') && effect.includes('savedFirstLanguageFor.current = user.id;'), 'the account is not marked before the save');
+  assert.ok(effect.indexOf(GUARD_EN) < effect.indexOf('saveLanguage(locale);'), 'English must be turned away before the save');
 });
 test('G2. saves once per user id; not when a language is already set; not for English; not before the settings are read; not signed out; another account saves again', () => {
   const R = (...ss: S[]) => runEffects(ss.map(withStatus));
@@ -49,6 +50,7 @@ test('G3. the login page sends the language with the sign-up and the two magic-l
 test('G4. the password reset and the plain re-send of a sign-up link are unchanged (no language), the account metadata write is best effort, and English is never written to it', () => {
   const L = read('app/(main)/login/page.tsx'); for (const m of L.matchAll(/sb\.auth\.resend\(\{[^)]*\)/g)) assert.ok(!m[0].includes('langData'), 'the sign-up resend carries the language: ' + m[0].slice(0, 80));
   assert.ok(!read('app/(main)/forgot-password/page.tsx').includes('langData'), 'the password reset request carries the language');
-  assert.ok(SYNC.includes("auth.updateUser({ data: { lang: locale } }).catch(() => {});"), 'the metadata write is not best effort');
-  assert.ok(SYNC.indexOf('auth.updateUser(') > SYNC.indexOf(GUARD2), 'the metadata write is not behind the English guard');
+  const save = read('lib/useSaveLanguage.ts');   /* LIST 2 (X1): one place writes the setting and the metadata together; the pickers may save English, the first-save effect never does (guard above) */
+  assert.ok(/auth\.updateUser\(\{ data: \{ lang: l \} \}\)\.catch\(/.test(save), 'the metadata write is not best effort'); assert.ok(save.includes('update({ language: l });') && save.includes('writeLanguageMeta(l);') && save.includes('if (!user) return;'), 'the setting and the metadata are not written together, signed in only');
+  assert.equal(SYNC.includes('auth.updateUser('), false, 'LanguageSync writes the metadata itself again (it must go through useSaveLanguage)');
 });

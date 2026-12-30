@@ -46,7 +46,8 @@ test('G1. the geo filter: plan / place / platform / play / daily do not pass; "P
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 test('G2. the three geo call sites use the word matcher (no kw.some(...includes) left), so the filter, the store and the page agree', () => {
   assert.ok(read('app/api/news/ingest/route.ts').includes('GEO_KEYWORDS.some(g => hasAnyKeyword(text, g.kw))'), 'the ingest filter is back to substring matching');
-  assert.ok(read('components/NewsProvider.tsx').includes('GEO_KEYWORDS.find(group => hasAnyKeyword(hay, group.kw))'), 'NewsProvider tags by substring again');
+  /* LIST 2: the page's store and the briefing's server read pick the stories with ONE function, lib/geoEvents.ts pickGeoEvents */
+  assert.ok(read('lib/geoEvents.ts').includes('GEO_KEYWORDS.find(group => hasAnyKeyword(hay, group.kw))'), 'the shared geo picker tags by substring again'); assert.ok(read('components/NewsProvider.tsx').includes('pickGeoEvents(newsRows, now, 8)'), 'NewsProvider does not use the shared picker'); assert.ok(read('lib/briefingServerData.ts').includes('pickGeoEvents('), 'the briefing\'s server read does not use the shared picker');
   assert.ok(read('app/(main)/news/page.tsx').includes('if (hasAnyKeyword(h, g.kw)) return { tag: g.tag, note: g.note };'), 'the news page tags by substring again');
 });
 
