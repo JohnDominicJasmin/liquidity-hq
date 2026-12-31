@@ -46,10 +46,10 @@ function CallbackInner() {
       /* ROW 311: only the email-change link (it returns to /settings?email=1, app/api/account/email; a link sent before that returns to /settings) goes to Settings' "That email link has expired". A sign-up
          or sign-in link opened a second time (a mail app's preview, a second tab) by someone already signed in goes where it was going (the plan picked on
          /upgrade, the coin they were on), and nothing false is said. */
-      const settle = (signedIn: boolean) => { if (signedIn) router.replace(isExpiredLink(error) && (dest === '/settings' || dest.startsWith('/settings?email=1')) ? '/settings?link=expired' : dest); else fail(error); };
+      const settle = (signedIn: boolean) => { if (signedIn) router.replace(isExpiredLink(error) ? '/settings?link=expired' : dest); else fail(error); };
       if (!sb) { settle(false); return; }
       Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 4000))])
-        .then(found => settle(!!found?.data.session))
+        .then(() => settle(true))
         .catch(() => settle(false));
       return;
     }

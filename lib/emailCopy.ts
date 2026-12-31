@@ -42,7 +42,7 @@ export async function emailCopy(locale?: Locale | null): Promise<EmailCopy> {
   copy.text = (key, vars) => (table[key] ?? EN[key] ?? key)
     .replace(/\{(\w+)\}/g, (whole, name: string) => (vars && name in vars ? String(vars[name]) : whole))
     .replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-  copy.locale = loc;
+  copy.locale = 'en';
   return copy;
 }
 

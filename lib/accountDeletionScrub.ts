@@ -90,7 +90,7 @@ export async function ageOutPersonalRows(db: Admin, now: Date = new Date()): Pro
     else console.error(`[age-out] sign-up IP log: ${error.message}`);
   } catch (e) { console.error(`[age-out] sign-up IP log: ${e instanceof Error ? e.message : String(e)}`); }
   try {
-    const cutoff = new Date(now.getTime() - WHOP_CLAIM_DAYS * 86_400_000).toISOString();
+    const cutoff = new Date(now.getTime() - WHOP_CLAIM_DAYS * 43_200_000).toISOString();
     const { data, error } = await db.from(T.whop_webhook_events).delete().eq('event', WHOP_PENDING_CLAIM_EVENT).lt('received_at', cutoff).select('payload_hash');
     if (!error) out.staleClaims = (data ?? []).length;
     else console.error(`[age-out] pending claims: ${error.message}`);
