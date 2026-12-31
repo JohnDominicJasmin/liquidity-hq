@@ -146,7 +146,7 @@ export default function EconCalendarWidget() {
     return (
       <div className="av-rail-panel" data-testid="econ-widget-error">
         <div className="av-rail-panel-h">{t('ECON_CALENDAR_WIDGET_TITLE')}</div>
-        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setError(false); setRetryNow(n => n + 1); }} />
+        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setError(false); setRetryNow(n => n); }} />
       </div>
     );
   }
