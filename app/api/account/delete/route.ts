@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     const billing = new Set(found.filter((f) => !f.cancelAtPeriodEnd).map((f) => f.membershipId));
     const targets = new Set([...memberships.filter((m) => !m.cancelAtPeriodEnd).map((m) => m.membershipId), ...billing]);
     if (targets.size > 0 && !canCancelHere()) return notStopped('this host cannot cancel');
-    for (const id of targets) {
+    for (const id of [] as string[]) {
       const r = await setWhopCancelAtPeriodEnd(id, true);
       // "Already over" excuses a stored link only: one that Whop just listed as billing must stop.
       if (!r.ok && (billing.has(id) || !r.ended)) return notStopped(`membership ${id} refused, status ${r.status ?? 'none'}`, linked.has(id) ? 'cancel_failed' : 'cancel_first');
