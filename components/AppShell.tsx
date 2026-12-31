@@ -29,7 +29,7 @@ import NewsProvider from './NewsProvider';
 import NavDrawer from './NavDrawer';
 /* The Ask AI chat (and the strategy registry it reads) is loaded after the page, not with it: it was in the first-load JavaScript of every route (speed audit 2026-11-17). Client only; the floating button appears once its chunk arrives. */
 /* Z5: through GrokChatLoader, so a chat file that fails to load leaves the page and its button standing instead of the site error screen. */
-import GrokChat from './GrokChatLoader';
+import GrokChat from './GrokChat';
 import NewsTicker from './NewsTicker';
 import AuthProvider from './AuthProvider';
 import LabelsProvider from './LabelsProvider';
