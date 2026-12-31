@@ -922,6 +922,8 @@ const BYBIT_RETRIES = 2;
 const BYBIT_WAIT_UNTIL_MS = 20_000;
 /* After a pause the waiting calls start again in small groups, not all at once, so their own burst does not cause the next pause: the n-th call woken by
    one pause goes BYBIT_WAKE_GAP_MS later for every BYBIT_WAKE_GROUP calls before it. Each call still asks at most 1 + BYBIT_RETRIES times, as before. */
+/* The longest the RSI and rapid-move checks wait for the whale and open-interest reads to settle before they start anyway (runAlerts). */
+const FIRST_READS_MAX_WAIT_MS = 6_000;
 const BYBIT_WAKE_GROUP = 4;
 const BYBIT_WAKE_GAP_MS = 300;
 const BYBIT_LIMIT_BODY = /^\s*\{\s*"retCode"\s*:\s*100(06|18)\b/;
@@ -1582,6 +1584,7 @@ const WICK_LOOKBACK_MIN = 15;
 async function checkPriceAlerts(
   token: string, stamp: string, prices: Record<string, number>,
   proUserIds: Set<string>, mutedByUser: Map<string, Set<string>> = new Map(),
+  skipCounts?: SkipCounts,
 ): Promise<string[]> {
   const fired: string[] = [];
   try {
@@ -1667,6 +1670,8 @@ async function checkPriceAlerts(
       const m = bybitMarketForCoin(coin);
       if (!m) return;
       const cs = await fetchBybitCandles(m.symbol, '1', WICK_LOOKBACK_MIN, undefined, m.category);
+      /* Neither Bybit nor OKX gave the candles: the coin stays on the live-price rule, as before, and the lost read is counted (skipped=wick). */
+      if (cs.length === 0 && skipCounts) noteSkip(skipCounts, 'wick');
       candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l) && c.h > 0 && c.l > 0).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
     }), 5);
 
@@ -3182,16 +3187,29 @@ async function runAlerts(token: string): Promise<NextResponse> {
   };
 
   alertPhase = 'checks';
+  /* THE WHALE AND OPEN-INTEREST READS GO OUT FIRST. They have no second venue: a Bybit read of theirs that is still refused is a skip. The RSI and
+     rapid-move candle reads have OKX behind them (fetchBybitCandles). So whales and OI start at once, and RSI and rapid move start when both have
+     settled or FIRST_READS_MAX_WAIT_MS after the checks began, whichever comes first (a read that never answers must not hold the others back).
+     A Bybit pause early in the pass is then waited out by bybitGet within BYBIT_WAIT_UNTIL_MS; a later one meets the candle reads, which OKX can
+     serve. Every other check starts at once, as before. The list keeps its order, so the names of the ms line below stay in place; the ms of RSI
+     and rapid move count from the start of the checks and so include their wait. */
+  const whalesRun = checkWhales(stamp, signalQueue, skipCounts);
+  const oiRun = checkOISpike(stamp, prices, signalQueue, skipCounts);
+  const firstReadsDone = new Promise<void>(resolve => {
+    const t = setTimeout(resolve, FIRST_READS_MAX_WAIT_MS);
+    void Promise.allSettled([whalesRun, oiRun]).then(() => { clearTimeout(t); resolve(); });
+  });
+  const afterFirstReads = <T,>(run: () => Promise<T>): Promise<T> => firstReadsDone.then(run);
   const results = await Promise.allSettled([
-    checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices),
-    checkRapidMove(stamp, signalQueue, skipCounts, prices),
-    checkWhales(stamp, signalQueue, skipCounts),
+    afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices)),
+    afterFirstReads(() => checkRapidMove(stamp, signalQueue, skipCounts, prices)),
+    whalesRun,
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
     checkFearGreed(token, recipients, mutedByUser, stamp, thresholdsByUser),                // global - sends directly
     checkDailySummary(token, recipients, mutedByUser, stamp, frMap, lsMap, thresholdsByUser, squeezeExtras), // per recipient - sends directly
-    checkOISpike(stamp, prices, signalQueue, skipCounts),
+    oiRun,
     checkCVD(stamp, signalQueue, skipCounts),
-    checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser),       // already per-user (own table)
+    checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser, skipCounts),       // already per-user (own table)
     checkSentimentExtremes(token, recipients, mutedByUser, stamp, frMap, skipCounts), // global - sends directly
     checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras),
     checkDistribution(stamp, frMap, signalQueue, fullyMutedCoins, skipCounts),
