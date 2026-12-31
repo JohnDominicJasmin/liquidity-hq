@@ -74,6 +74,8 @@ export interface LandingDict {
        {chat}), interpolated at render with the real caps from lib/limits. */
     /* the per-month unit after a price ("/mo") */
     perMonth: string;
+    /** row 315: the spoken name of a plan row's mark, read before the row ("Not included, Telegram alerts"); not shown */
+    included: string; notIncluded: string;
     free: { name: string; sub: string; features: Record<string, string>; cta: string };
     /** #1630 U7: ctaPlain is the button while the price is not known (loading, or the prices could not be read). */
     pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string; ctaPlain: string };
@@ -173,6 +175,7 @@ export const en: LandingDict = {
   // keyed by the shared row id and holds ONLY the localized text. `name`/`sub`/
   // `cta` stay local (landing-specific copy, not entitlement facts).
   pricing: {
+    included: 'Included', notIncluded: 'Not included',
     perMonth: "/mo",
     label: 'Pricing',
     h2: 'Start free. Upgrade when ready.',
@@ -286,6 +289,7 @@ export const ko: LandingDict = {
     ],
   },
   pricing: {
+    included: '포함', notIncluded: '포함되지 않음',
     perMonth: "/월",
     label: '요금제',
     h2: '무료로 시작하고, 준비되면 업그레이드하세요.',
@@ -402,6 +406,7 @@ export const zh: LandingDict = {
     ],
   },
   pricing: {
+    included: '包含', notIncluded: '不包含',
     perMonth: "/月",
     label: '定价',
     h2: '免费开始,准备好后再升级。',
@@ -518,6 +523,7 @@ export const ar: LandingDict = {
     ],
   },
   pricing: {
+    included: 'مشمول', notIncluded: 'غير مشمول',
     perMonth: "/شهر",
     label: 'الأسعار',
     h2: 'ابدأ مجانًا. قم بالترقية عندما تكون جاهزًا.',
@@ -660,6 +666,7 @@ export const ru: LandingDict = {
     ],
   },
   pricing: {
+    included: 'Включено', notIncluded: 'Не включено',
     perMonth: "/мес",
     label: 'Тарифы',
     h2: 'Начните бесплатно. Перейдите на Pro, когда будете готовы.',

@@ -56,6 +56,12 @@ export function fredActual(rows: [number, number][], eventTs: number, type: stri
     return row ? row[1].toFixed(2) + '%' : undefined;
   }
 
+  /* ROW 319: A GDP SECOND OR THIRD ESTIMATE reports a quarter whose row FRED already holds, with the earlier estimate in it until FRED updates it. The
+     CSV this reads carries no time of that update, so on the release day there is no actual; from the next UTC day the row is read as the new one. */
+  if (cfg.period === 'quarter' && !isFirstEstimate(eventTs)) {
+    const d = new Date(eventTs);
+    if (nowMs < Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)) return undefined;
+  }
   const want = referencePeriodStart(cfg.period, eventTs);
   const i = rows.findIndex(r => r[0] === want);
   if (i < 0) return undefined;

@@ -248,7 +248,7 @@ export default function CoinMultiSelect({ value, onChange, previewCount = 3, sin
                     onChange={() => toggleCoin(c)}
                   />
                   <span>{c.toUpperCase()}</span>
-                  {checked && <span className="cms-check">✓</span>}
+                  {checked && <span className="cms-check" aria-hidden="true">✓</span>}
                 </label>
               );
             })}

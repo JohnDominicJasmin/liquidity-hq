@@ -149,7 +149,7 @@ function fmtEventPrice(price: number): string {
  *  The live event ticker goes with it. The owner was offered "keep the ticker,
  *  drop the duplicated bars" and chose to hide the card - recorded here so it
  *  does not come back as an oversight. */
-export default function LiqFeed({ onClusters, coinFilter, headless = false, onHistoryVenues, onHistoryPartial, onHistoryReadAt }: { onClusters?: (clusters: Bucket[]) => void; coinFilter: string; headless?: boolean; onHistoryVenues?: (only: 'BN' | 'BB' | null) => void; onHistoryPartial?: (partial: boolean) => void; onHistoryReadAt?: (at: number | null) => void }) {
+export default function LiqFeed({ onClusters, coinFilter, headless = false, onHistoryVenues, onHistoryPartial, onHistoryReadAt, clusterRows }: { onClusters?: (clusters: Bucket[]) => void; coinFilter: string; headless?: boolean; /** the most levels the card lists for one coin (row 326: /liq lists the same 8 as its table above); onClusters still gets every level */ clusterRows?: number; onHistoryVenues?: (only: 'BN' | 'BB' | null) => void; onHistoryPartial?: (partial: boolean) => void; onHistoryReadAt?: (at: number | null) => void }) {
   const { t, locale } = useLabels();
   /* Row 308: read by the bucket labels built in the live callbacks below. */
   const numLocRef = useRef(dateLocale(locale));
@@ -642,7 +642,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       {clusters.length > 0 && (() => {
         const filtered = coinFilter === 'ALL'
           ? clusters.slice(0, CLUSTERS_PER_COIN)   // all coins together: the heaviest, as many rows as one coin shows
-          : clusters.filter(c => c.coin === coinFilter);
+          : clusters.filter(c => c.coin === coinFilter).slice(0, clusterRows ?? CLUSTERS_PER_COIN);
         if (filtered.length === 0) return null;
         const displayMax = Math.max(...filtered.map(c => c.total));
         return (
