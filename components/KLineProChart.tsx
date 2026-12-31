@@ -1234,7 +1234,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      22 px from its centre (its ring is 12 px). When both are within reach the nearer one opens, and only one. The tapped marker is kept by its candle
      and direction, because the markers are drawn again on every new bar and a new drawing must keep the price showing. A tap elsewhere, a drag, a
      second finger, or a change of coin or timeframe hides it. */
-  const RW_RING = 12, MARK_TOUCH_SLACK = RW_TOUCH_REACH - RW_RING;
+  const RW_RING = 12, MARK_TOUCH_SLACK = 24;
   const [tapMark, setTapMark] = useState<{ ts: number; dir: 'long' | 'short' } | null>(null);
   const tapMarkRef = useRef(tapMark);
   tapMarkRef.current = tapMark;   // read by the marker drawing below, which must not draw again only because a tap changed
@@ -5485,13 +5485,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           rwTouchAt.current = Date.now();
           /* A finger that is not the first one down is a pinch. The first finger always starts afresh: a count of fingers down could stay up for good when
              the touched figure is redrawn under the finger and its pointerup never reaches here (PM, row 342). */
-          if (!e.isPrimary) { rwTouch.current = null; closeTapped(); return; }
+          if (!e.isPrimary) { rwTouch.current = null; return; }
           rwTouch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
         }}
         onPointerMove={(e) => {
           const t0 = rwTouch.current;
           if (e.pointerType !== 'touch' || !t0 || t0.id !== e.pointerId || t0.moved) return;
-          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; closeTapped(); }   // a drag
+          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; }   // a drag
         }}
         onPointerUp={(e) => {
           if (e.pointerType !== 'touch') return;
@@ -5505,7 +5505,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const revD = rev ? Math.max(0, rev.d - RW_RING) : Infinity;
           if (rev && (!mark || revD <= mark.d)) { setTapMark(null); setRwTooltip({ x: e.clientX, y: e.clientY, dir: rev.dir }); }
           else if (mark) { setRwTooltip(null); setTapMark({ ts: mark.ts, dir: mark.dir }); }
-          else closeTapped();
+          else { rwTouch.current = null; }
         }}
         onPointerCancel={(e) => {
           if (e.pointerType !== 'touch') return;
