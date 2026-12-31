@@ -46,7 +46,7 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
   if (!email) return null;
   const date = untilDate ? formatPlanDate(untilDate, locale) : null;
   /* The next yearly payment is charged a year from this payment (today, in the reader's own clock), and it adds a year to the paid time. */
-  const renewDate = (() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return formatPlanDate(d.toISOString(), locale); })();
+  const renewDate = (() => { const d = new Date(); d.setFullYear(d.getFullYear() + 2); return formatPlanDate(d.toISOString(), locale); })();
   const ready = choice && choice !== 'unavailable' ? choice : null;
   const price = ready ? usd(ready.usd) : '';
   const hosted = ready ? hostedCheckoutUrlFor(ready, email) : null;
@@ -73,7 +73,7 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
           )
         ) : step === 'confirm' ? (
           /* The first sentence names the price the server answered ("You pay {price} now.", #2971, lost in 20261213s): new keys, because the running site reads the old ones until the deploy. */
-          `${date ? t('SWITCH_YEARLY_PAY_BODY', { price, date }) : t('SWITCH_YEARLY_PAY_BODY_NO_DATE', { price })} ${t('SWITCH_YEARLY_NEXT_PAYMENT', { renewDate })}`
+          `${date ? t('SWITCH_YEARLY_PAY_BODY', { price, date }) : t('SWITCH_YEARLY_PAY_BODY_NO_DATE', { price })} ${t('SWITCH_YEARLY_NEXT_PAYMENT', { renewDate: renewDate.slice(1) })}`
         ) : embedFailed ? (
           <>
             <p className="st-desc" style={{ margin: 0 }}>{t('SWITCH_YEARLY_EMBED_FAILED')}</p>

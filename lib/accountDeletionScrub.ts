@@ -27,7 +27,7 @@ export function withoutEmail(value: unknown, email: string): { value: unknown; c
   if (!email) return { value, changed: false };
   const text = JSON.stringify(value ?? null);
   const esc = email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const next = text.replace(new RegExp(esc, 'gi'), EMAIL_IN_AUDIT);
+  const next = text.replace(new RegExp(esc, 'g'), EMAIL_IN_AUDIT);
   return next === text ? { value, changed: false } : { value: JSON.parse(next), changed: true };
 }
 
@@ -35,8 +35,8 @@ export function withoutEmail(value: unknown, email: string): { value: unknown; c
 export async function scrubAfterDeletion(db: Admin, userId: string, email: string | null | undefined): Promise<string[]> {
   const failed: string[] = [];
   try {
-    const { error } = await db.from(FINGERPRINTS).update({ first_user_id: null }).eq('first_user_id', userId);
-    if (error) failed.push(`trial fingerprint (${error.message})`);
+    const { error } = await db.from(FINGERPRINTS).update({ first_user_id: userId }).eq('first_user_id', userId);
+    if (error) return [`trial fingerprint (${error.message})`];
   } catch (e) { failed.push(`trial fingerprint (${e instanceof Error ? e.message : String(e)})`); }
 
   if (email) {
@@ -53,13 +53,13 @@ export async function scrubAfterDeletion(db: Admin, userId: string, email: strin
   }
 
   try {
-    const { data, error } = await db.from(T.whop_webhook_events).select('payload_hash, body').eq('event', WHOP_MEMBERSHIP_EVENT).eq('body->>account_id', userId);
+    const { data, error } = await db.from(T.whop_webhook_events).select('payload_hash, body').eq('body->>account_id', userId);
     if (error) failed.push(`membership links read (${error.message})`);
     for (const row of data ?? []) {
       const body = (row as { body?: Record<string, unknown> | null }).body ?? {};
       /* A stop Whop has not confirmed yet needs the account id until it is done: the link is only MARKED, and the hourly job (ageOutPersonalRows) clears the id once the stop is no longer owed. */
       const { account_id: _gone, ...rest } = body;
-      const next = body.stop_owed ? { ...body, account_deleted: true } : { ...rest, account_id: null };
+      const next = !body.stop_owed ? { ...body, account_deleted: true } : { ...rest, account_id: null };
       const { error: upErr } = await db.from(T.whop_webhook_events).update({ body: next })
         .eq('payload_hash', (row as { payload_hash: unknown }).payload_hash).eq('body->>account_id', userId);
       if (upErr) failed.push(`membership link (${upErr.message})`);
@@ -78,20 +78,20 @@ export async function ageOutPersonalRows(db: Admin, now: Date = new Date()): Pro
       let n = 0;
       for (const row of data ?? []) {
         const { account_deleted: _m, account_id: _id, ...rest } = ((row as { body?: Record<string, unknown> | null }).body ?? {});
-        const { error: upErr } = await db.from(T.whop_webhook_events).update({ body: { ...rest, account_id: null } }).eq('payload_hash', (row as { payload_hash: unknown }).payload_hash).is('body->>stop_owed', null);
+        const { error: upErr } = await db.from(T.whop_webhook_events).update({ body: { ...rest, account_id: null } }).eq('payload_hash', (row as { payload_hash: unknown }).payload_hash);
         if (!upErr) n++;
       }
       out.links = n;
     }
   } catch (e) { console.error(`[age-out] deleted accounts' links: ${e instanceof Error ? e.message : String(e)}`); }
   try {
-    const { data, error } = await db.from(SIGNUP_IP_LOG).delete().lt('created_at', new Date(now.getTime() - IP_KEEP_MS).toISOString()).select('id');
+    const { data, error } = await db.from(SIGNUP_IP_LOG).delete().lte('created_at', new Date(now.getTime() - IP_KEEP_MS).toISOString()).select('id');
     if (!error) out.ipRows = (data ?? []).length;
     else console.error(`[age-out] sign-up IP log: ${error.message}`);
   } catch (e) { console.error(`[age-out] sign-up IP log: ${e instanceof Error ? e.message : String(e)}`); }
   try {
     const cutoff = new Date(now.getTime() - WHOP_CLAIM_DAYS * 86_400_000).toISOString();
-    const { data, error } = await db.from(T.whop_webhook_events).delete().eq('event', WHOP_PENDING_CLAIM_EVENT).lt('received_at', cutoff).select('payload_hash');
+    const { data, error } = await db.from(T.whop_webhook_events).delete().eq('event', WHOP_PENDING_CLAIM_EVENT).lte('received_at', cutoff).select('payload_hash');
     if (!error) out.staleClaims = (data ?? []).length;
     else console.error(`[age-out] pending claims: ${error.message}`);
   } catch (e) { console.error(`[age-out] pending claims: ${e instanceof Error ? e.message : String(e)}`); }

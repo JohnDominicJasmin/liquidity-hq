@@ -17,7 +17,7 @@ export type OwedMail = ({ kind: 'payment_failed'; account_id: string; attempts?:
   claimed_at?: string;
 };
 /** How long a claim holds: longer than one run takes, shorter than the hour between runs, so a run that died lets the next one send. */
-export const CLAIM_MS = 30 * 60_000;
+export const CLAIM_MS = 10 * 60_000;
 export const MAIL_MAX_ATTEMPTS = 24;
 
 /** Marks (or, with null, clears) the mail owed on one stored row. Returns false when the row could not be read or written. */
