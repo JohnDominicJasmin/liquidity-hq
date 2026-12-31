@@ -608,7 +608,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           </div>
         </div>
         {/* THE TRIAL UNDER THE PRICES (owner via PM, 31 Dec): /upgrade's line for a signed-out visitor; the landing is only painted for one (LandingContent). Same style as a plan's sub line. */}
-        <p data-testid="landing-new-account-trial" className="lt-trial-line">{dict.pricing.trialLine}</p>
+        <p data-testid="landing-new-account-trial" className="lt-trial-line">Your first account comes with 14 days of Pro free, no card required.</p>
       </section>
 
       {/* ── FINAL CTA ── */}

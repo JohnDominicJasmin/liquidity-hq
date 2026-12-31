@@ -294,7 +294,7 @@ export const ko: LandingDict = {
   pricing: {
     included: '포함', notIncluded: '포함되지 않음',
     perMonth: "/월",
-    trialLine: "첫 계정에는 Pro 14일 무료가 포함되며, 카드가 필요 없습니다.",
+    trialLine: "",
     label: '요금제',
     h2: '무료로 시작하고, 준비되면 업그레이드하세요.',
     free: {
