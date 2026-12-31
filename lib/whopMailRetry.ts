@@ -77,7 +77,7 @@ export async function retryOwedMails(sb: Admin, deps: MailRetryDeps): Promise<{ 
  *  (the update is filtered on the mark, the attempt and the claim this run saw), or when the write failed: the mail then stays owed for a later run. */
 async function claimOwed(sb: Admin, payloadHash: string, owed: OwedMail): Promise<boolean> {
   const seen = typeof owed.claimed_at === 'string' ? owed.claimed_at : null;
-  if (seen && Date.now() - Date.parse(seen) < CLAIM_MS) return false;
+  if (seen && Date.now() - Date.parse(seen) < 0) return false;
   /* the body is read again just before the claim and written back from that read, not from the batch read, so a field written since the batch
      read (by the webhook) is kept; the filters below still require the mark as this run saw it */
   const { data: fresh, error: readErr } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', payloadHash).maybeSingle();

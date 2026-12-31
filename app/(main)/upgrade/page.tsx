@@ -767,7 +767,7 @@ export default function UpgradePage() {
                 canBuy={purchaseReady && !nothingToSell && quote.status === 'ready' && !!quote[period]}
                 busyLabel={asking ? t('UPGRADE_LOADING') : redirecting ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : null}
                 alert={offerAlert}
-                trialLine={trialDays >= 2 ? t('UPGRADE_TRIAL_DAYS_LEFT_ADDED', { n: trialDays }) : trialDays === 1 ? t('UPGRADE_TRIAL_DAY_LEFT_ADDED') : trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
+                trialLine={trialDays >= 2 ? t('UPGRADE_TRIAL_DAYS_LEFT_ADDED', { n: trialDays }) : trialDays === 2 ? t('UPGRADE_TRIAL_DAY_LEFT_ADDED') : trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
               />
               {/* THE TRIAL A NEW ACCOUNT GETS, UNDER THE PLANS (owner via PM, 31 Dec): only for a signed-out visitor. Every account gets its trial from the sign-up trigger
                   (supabase/migrations 20261208p: 14 days, none for a temporary address or a repeat), so a signed-in account has its trial, had it, has Pro, or got none:
