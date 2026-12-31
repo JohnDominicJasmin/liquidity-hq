@@ -33,7 +33,7 @@ import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
 import { isStreamStalled, STREAM_WATCH_EVERY_MS, BYBIT_PING_EVERY_MS, STREAM_SUSPECT_MS } from '@/lib/streamWatch';
-import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, periodMs } from '@/lib/chartSync';
+import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, BYBIT_FIRST_PAGE_BUDGET_MS, BINANCE_LIVE_FIRST_FRAME_MS, periodMs } from '@/lib/chartSync';
 import { afterPartFailure, partLoaded } from '@/lib/lazyPart';
 import { resumeAction } from '@/lib/chartResume';
 import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
@@ -3148,7 +3148,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           /* Row 158: the source is set HERE, when the candles are delivered, never before a stale() check: the Binance path used to set it first, so a
              superseded load could leave it on Binance while the candles on screen were Bybit's, and the gap backfill then read the wrong venue. */
           const applyBars = (bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[], src: 'binance' | 'binance-futures' | 'bybit') => {
-            histSourceRef.current = src;
+            /* ROW 346: nothing delivered means no venue was used; the live stream then opens on this coin's own first venue (Bybit when it has a pair), never the previous coin's */
+            histSourceRef.current = bars.length ? src : (bybitSym ? 'bybit' : src);
             if (bars.length) lastGoodRef.current = { key: loadKey, bars, src };
             if (bars.length) {
               lastCloseRef.current = bars[bars.length - 1].close;
@@ -3181,6 +3182,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                perps (lib/coins.ts BYBIT_SYMS comment) - everything else
                reaches this branch. */
             let handled = false;
+            let bybitCut = false;   // ROW 346: the first-page budget stopped the Bybit attempts (Bybit is asked again if Binance refuses too)
+            const bybitBars = (j: Awaited<ReturnType<typeof fetchBybitKlinesRetry>>) => [...(j?.result?.list ?? [])].reverse().map(k => ({
+              timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]), low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
+            }));
             if (bybitSym) {
               const iv = periodToBybitInterval(period);
               // #1073/#1080: retry lives in lib/bybitKlines.ts, shared with
@@ -3188,7 +3193,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               // see that file's own comment for why (#1079's whole defect
               // was the old 5s poll's incidental retry-through-repetition
               // going away with nothing replacing it).
-              const json = await fetchBybitKlinesRetry(bybitSym, iv, 1000, { isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS });
+              /* ROW 346: with nothing on screen for this coin and timeframe and a Binance pair to fall back to, the Bybit attempts together get one budget
+                 (BYBIT_FIRST_PAGE_BUDGET_MS) besides each attempt's own; when it runs out they stop and the Binance path below starts. Candles already on
+                 screen or kept for this load keep the full retry, as before. */
+              const kept0 = lastGoodRef.current;
+              const nothingShown = !(kept0 && kept0.key === loadKey && kept0.bars.length);
+              const budget = nothingShown && bnSym ? deadlineSignal(BYBIT_FIRST_PAGE_BUDGET_MS) : null;
+              const json = await fetchBybitKlinesRetry(bybitSym, iv, 1000, {
+                isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS,
+                ...(budget ? { signal: budget } : {}),
+              });
+              bybitCut = json === null && !!budget?.aborted;
               if (stale()) return; // superseded by a newer switch - drop it
               const list = [...(json?.result?.list ?? [])].reverse();
               // Raw contract price, NOT converted to per-token. See
@@ -3309,14 +3324,24 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 // up empty - the same "silent blank chart" defect class, for a
                 // coin that DOES have a fallback. Surface it the same way.
               }
-              if (bars.length === 0 && keepLastGood()) { /* last good candles kept: no failure line */ } else { if (bars.length === 0) markHistoryFailed(true); applyBars(bars, src); }
+              /* ROW 346, never worse than before: when the first-page budget cut Bybit short and Binance refused as well, Bybit gets its full retry before
+                 the failure line shows. */
+              let finalBars = bars;
+              let finalSrc: 'binance' | 'binance-futures' | 'bybit' = src;
+              if (!bars.length && bybitCut && bybitSym) {
+                const again = await fetchBybitKlinesRetry(bybitSym, periodToBybitInterval(period), 1000, { isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS });
+                if (stale()) return;
+                const bb = bybitBars(again);
+                if (bb.length) { finalBars = bb; finalSrc = 'bybit'; }
+              }
+              if (finalBars.length === 0 && keepLastGood()) { /* last good candles kept: no failure line */ } else { if (finalBars.length === 0) markHistoryFailed(true); applyBars(finalBars, finalSrc); }
             } else if (!handled) {
-              applyBars([], histSourceRef.current);
+              applyBars([], bybitSym ? 'bybit' : 'binance');   // ROW 346: this coin's own venue, not the previous coin's
             }
             endFade();
             setLoadingTf(null);
             setBarsTick(n => n + 1);
-          } catch { if (!stale()) { if (!keepLastGood()) { markHistoryFailed(true); deliveredGenRef.current = myGen; callback([], false); } endFade(); setLoadingTf(null); } }
+          } catch { if (!stale()) { if (!keepLastGood()) { markHistoryFailed(true); histSourceRef.current = bybitSym ? 'bybit' : 'binance'; deliveredGenRef.current = myGen; callback([], false); } endFade(); setLoadingTf(null); } }
           void symbol; // suppress unused
         },
 
@@ -3343,7 +3368,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              other), reconnect with the same exponential backoff and
              `online`-listener shortcut this file's own Binance branch
              already established for #306. */
-          if (bybitSym) {
+          const startBybit = (bybitSym: string) => {
             const iv = periodToBybitInterval(period);
 
             let attempt = 0;
@@ -3549,8 +3574,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 live?.close();
               },
             };
-          } else if (bnSym) {
+          };
+          const startBinance = (bnSym: string) => {
             const iv = periodToBnInterval(period);
+            /* ROW 346: a coin with a Bybit pair on Binance history falls back to the Bybit stream, as before, when the Binance stream gives no candle
+               frame within BINANCE_LIVE_FIRST_FRAME_MS (blocked in some browsers): live candles from the other venue beat no live candles. */
+            let gotFrame = false;
+            const firstFrameTimer = bybitSym ? setTimeout(() => {
+              if (cancelled || gotFrame) return;
+              wsRef.current?.close();
+              startBybit(bybitSym);
+            }, BINANCE_LIVE_FIRST_FRAME_MS) : null;
 
             /* RECONNECT (#306).
              *
@@ -3630,8 +3664,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   rows = await r.json();
                   if (cancelled) return;
                 }
+                /* ROW 346: Binance rows in the coin's one unit (row 158), as the first page and the older pages are; Bybit rows already are */
+                const fromBn = histSourceRef.current !== 'bybit';
                 const missed = barsFrom(
-                  rows.map(k => ({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })),
+                  rows.map(k => { const b = { timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }; return fromBn ? toUnitOf(b, bnSym, bybitSym ?? bnSym) : b; }),
                   since,
                 );
                 for (const bar of missed) {
@@ -3705,7 +3741,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 lastMsgAt = Date.now();
                 if (suspect) { suspect = false; setWsStatus('live'); }
                 const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
-                const bar = { timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) };
+                gotFrame = true;
+                /* ROW 346: in the coin's one unit, before it is held or applied (sats, tag, toshi, turbo are 10x or 1000x apart on the two venues) */
+                const bar = toUnitOf({ timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) }, bnSym, bybitSym ?? bnSym);
                 if (!liveFrameAllowed()) return; // same gate as the Bybit handler above
                 if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                 lastCloseRef.current = bar.close;
@@ -3765,10 +3803,16 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 clearInterval(watchdog);
                 window.removeEventListener('online', onOnline);
                 if (timer) clearTimeout(timer);
+                if (firstFrameTimer) clearTimeout(firstFrameTimer);
                 live?.close();
               },
             };
-          }
+          };
+          /* ROW 346: the live stream is the HISTORY'S venue (histSourceRef, set when getBars delivered the candles; klinecharts calls subscribeBar from that
+             delivery). It read "has a Bybit pair", so a Bybit coin whose history came from Binance got Bybit live ticks on Binance candles. */
+          if (bybitSym && histSourceRef.current === 'bybit') startBybit(bybitSym);
+          else if (bnSym) startBinance(bnSym);
+          else if (bybitSym) startBybit(bybitSym);
         },
 
         unsubscribeBar: () => {
