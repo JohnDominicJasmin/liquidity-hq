@@ -4974,7 +4974,6 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           ref={tfMoreBtnRef}
           className={`klc-tool-btn klc-more-btn${phoneMenu === 'tf' ? ' on' : ''}`}
           aria-expanded={phoneMenu === 'tf'}
-          aria-haspopup="dialog"
           aria-label={tl('CHART_MORE_TIMEFRAMES')}
           title={tl('CHART_MORE_TIMEFRAMES')}
           onClick={() => { if (phoneMenu === 'tf') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('tf'); } }}
@@ -5163,7 +5162,6 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             ref={layersBtnRef}
             className={`klc-tool-btn klc-layers-btn${phoneMenu === 'layers' ? ' on' : ''}`}
             aria-expanded={phoneMenu === 'layers'}
-            aria-haspopup="dialog"
             aria-label={tl('ARENA_STRATEGY_LAYERS')}
             title={tl('ARENA_STRATEGY_LAYERS')}
             onClick={() => { if (phoneMenu === 'layers') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('layers'); } }}
