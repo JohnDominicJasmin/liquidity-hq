@@ -93,7 +93,7 @@ function breakAt(c: readonly OHLCV[], cl: number[], E: number[][], a: number[], 
 function drawnLines(candles: readonly OHLCV[], closes: number[], tf: string | null | undefined): StrategyOverlay['lines'] {
   const n = candles.length;
   return emaStackLines(tf).map(({ n: period, ma }) => {
-    const arr = ma ? smaArr(closes, period) : emaArr(closes, period);
+    const arr = emaArr(closes, period);
     return {
       points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
       role: 'ref' as const, labelKey: ma ? 'STRAT_OV_MA' as const : 'STRAT_OV_EMA' as const, labelParams: { n: String(period) },
