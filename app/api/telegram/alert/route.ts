@@ -38,6 +38,7 @@ import { exchangeFetch, exchangeCoolingDown } from '@/lib/exchangeGuard';
 import { okxCandlesParams, parseOkxCandles, OKX_MAX_LIMIT } from '@/lib/okx';
 import { fundingScaleTo8h } from '@/lib/fundingInterval';
 import { getBinanceFundingIntervals } from '@/lib/binanceFundingInfo';
+import { readBinancePremiumIndex } from '@/lib/binancePremiumIndex';
 import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { afterSend, dueForRetry, holdExpired, type PendingDelivery, type SendResult } from '@/lib/priceAlertDelivery';
 import { TF_MS } from '@/lib/candles';
@@ -719,7 +720,6 @@ async function flushSignals(
 /* ════════════════════════════════════════
    SHARED: Fetch funding rates + spot prices
    ════════════════════════════════════════ */
-interface BNTicker { symbol: string; lastFundingRate: string }
 interface BBTicker  { symbol: string; fundingRate: string; fundingIntervalHour?: string }
 
 /* #1266: the owner's rule ("if bybit can do the job then remove binance")
@@ -743,7 +743,12 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
   COINS.forEach(c => (result[c] = null));
   const [bbR, bnR] = await Promise.allSettled([
     exchangeFetch('https://api.bybit.com/v5/market/tickers?category=linear', { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
-    exchangeFetch('https://fapi.binance.com/fapi/v1/premiumIndex', { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
+    /* The premium index rows are one read shared with the funding table (lib/binancePremiumIndex.ts; this pass never reads that route). The pass waits for them at most 7 s, as it waited for its own read. */
+    (() => {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => { t = setTimeout(() => reject(new Error('binance premiumIndex: no answer within 7 s')), 7_000); });
+      return Promise.race([readBinancePremiumIndex(), late]).finally(() => clearTimeout(t));
+    })(),
   ]);
   if (bbR.status === 'fulfilled' && bbR.value.ok) {
     const d = await bbR.value.json() as { result?: { list?: BBTicker[] } };
@@ -756,8 +761,8 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
     // a single event, not one per coin, same as fetchSpotPrices below.
     noteSkip(skipCounts, 'bybit');
   }
-  if (bnR.status === 'fulfilled' && bnR.value.ok) {
-    const d = await bnR.value.json() as BNTicker[];
+  if (bnR.status === 'fulfilled') {
+    const d = bnR.value;
     /* GMT is a 4-hour contract on Binance (the comment above): its rate is scaled to 8 hours by Binance's own interval, like every other rate here (lib/fundingInterval.ts). Intervals unreadable: the coin stays null (no alert on a
        figure whose unit is unknown), never an assumed 8 hours. */
     let intervals: Record<string, number> | null = null;
