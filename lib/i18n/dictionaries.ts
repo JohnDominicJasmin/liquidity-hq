@@ -674,7 +674,7 @@ export const ru: LandingDict = {
   pricing: {
     included: 'Включено', notIncluded: 'Не включено',
     perMonth: "/мес",
-    trialLine: "Первый аккаунт получает Pro бесплатно на 14 дней, без карты.",
+    trialLine: "Первый аккаунт получает Pro бесплатно, без карты.",
     label: 'Тарифы',
     h2: 'Начните бесплатно. Перейдите на Pro, когда будете готовы.',
     free: {
