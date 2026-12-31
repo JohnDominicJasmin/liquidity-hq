@@ -9,12 +9,14 @@ absorb the technical layer completely so he never has to hold it.**
 is already fixed, or that you are fixing, is **outsourcing it back to him** — he reads it, holds it,
 and decides nothing.
 
-**When something IS genuinely his call, use exactly this shape:**
+**Do exactly what he says, exactly where he says it (OWNER-RULES 43).** Staging means staging only, then wait in
+silence. Live means live, without asking again. **He has his own plan: no suggestion he did not ask for.** English only.
+
+**When something IS genuinely his call and he has not said it yet, ask once, in this shape:**
 
 ```
 Problem:   one line - what it is, what it blocks.
 Options:   A, B, C - one line each.
-I suggest: A, because <one short reason>.
 ```
 
 **Nothing else.** No causes, no diagnosis, no branches or commits or file names or test counts, no
@@ -89,8 +91,7 @@ broken most often, in short — the full text and the rest are in that file:
 - **MOCKUP FIRST (OWNER-RULES 31).** No redesign, restyle or new screen is built until the owner approves an Artifact mockup of it. Picking a target is not approval.
 - **BIG BATCHES, NOT SMALL RELEASES (OWNER-RULES 32).** Merged work waits and ships as one batch with real customer impact (a whole group, or everything approved since the last release): one gate, one release PR, one deploy. Only a broken production, a security hole, a false claim live, or wrong charges ship alone as a hotfix.
 - **DEV AND QA NEVER ASK THE OWNER ANYTHING (OWNER-RULES 33).** Every question, approval or choice, including a tool permission prompt, goes to PM; PM decides or asks him. Set 2026-12-10.
-- **Short messages to him.** Under 80 words, bullets or a table, answer first.
-  When asking him anything, give **clickable options with a recommendation**.
+- **Short messages to him.** Under 80 words, bullets or a table, answer first. A recommendation only when he asks for one.
 
 **PM/DevOps keeps `docs/OWNER-RULES.md` current, in the same session a new
 instruction is given.** If he has to repeat himself, that file failed.
