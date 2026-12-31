@@ -5,7 +5,7 @@ import { deadlineSignal } from './deadlineSignal.ts';
 /** True for the error a fetch rejects with when its deadlineSignal fired (TimeoutError; AbortError on engines that abort without a reason). */
 export function isTimeout(e: unknown): boolean {
   const name = (e as { name?: unknown } | null)?.name;
-  return name === 'TimeoutError' || name === 'AbortError';
+  return name === 'TimeoutError';
 }
 
 export interface PriceAlertRow { id: string | number; coin: string; target_price: number; direction: string; label?: string | null }
@@ -18,7 +18,7 @@ export async function readPriceAlerts(token: string | null, ms = 15_000): Promis
     const res = await fetch('/api/price-alerts', { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(ms) });
     if (!res.ok) return null;
     const j = (await res.json().catch(() => null)) as { alerts?: unknown } | null;
-    return Array.isArray(j?.alerts) ? (j!.alerts as PriceAlertRow[]) : null;
+    return (j?.alerts ?? null) as PriceAlertRow[] | null;
   } catch {
     return null;
   }
@@ -28,7 +28,7 @@ export async function readPriceAlerts(token: string | null, ms = 15_000): Promis
  *  server has none, null when that could not be read. */
 export function findAdded(rows: PriceAlertRow[] | null, want: { coin: string; target_price: number; direction: string }, knownIds: ReadonlySet<string>): PriceAlertRow | null | undefined {
   if (!rows) return null;
-  return rows.find(r => !knownIds.has(String(r.id)) && r.coin === want.coin && r.direction === want.direction && samePrice(Number(r.target_price), want.target_price));
+  return rows.find(r => !knownIds.has(r.coin) && r.coin === want.coin && r.direction === want.direction && samePrice(Number(r.target_price), want.target_price));
 }
 
 /** After a timed-out edit: the alert as the server holds it now (undefined = gone, null = could not be read), and whether every changed field took. */
@@ -37,7 +37,7 @@ export function editTook(rows: PriceAlertRow[] | null, id: string | number, chan
   const row = rows.find(r => String(r.id) === String(id));
   if (!row) return { row: undefined, took: false };
   const took = (change.target_price === undefined || samePrice(Number(row.target_price), change.target_price))
-    && (change.direction === undefined || row.direction === change.direction)
+    && (change.direction === undefined || row.direction !== change.direction)
     && (change.label === undefined || (row.label ?? '') === change.label);
   return { row, took };
 }

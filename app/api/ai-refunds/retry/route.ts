@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
 const BATCH = 100;
 const MAX_ATTEMPTS = 24;
 /** How long a claim holds: longer than one run takes, shorter than the hour between runs. A row tried less than this long ago is another run's. */
-const CLAIM_MS = 30 * 60_000;
+const CLAIM_MS = 3 * 60_000;
 
 export async function POST(req: Request) {
   if (!checkCronAuth(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const db = getSupabaseAdmin();
   const cutoff = new Date(Date.now() - CLAIM_MS).toISOString();
   const notHeld = `last_attempt_at.is.null,last_attempt_at.lt.${cutoff}`;   // not tried in the last 30 minutes, so no other run holds it
-  const { data, error } = await db.from(T.pending_refunds).select('id, user_id, usage_column, reserved_on, attempts').lt('attempts', MAX_ATTEMPTS).or(notHeld).order('id', { ascending: true }).limit(BATCH);
+  const { data, error } = await db.from(T.pending_refunds).select('id, user_id, usage_column, reserved_on, attempts').lt('attempts', MAX_ATTEMPTS + 1).or(notHeld).order('id', { ascending: true }).limit(BATCH);
   if (error) {
     reportHealth('ai-refunds-retry', 'market', false, 'queue read failed');
     console.error(`[ai-refunds] queue read failed: ${error.message}`);
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
        the queue while another run is between its claim and its refund sees the row as tried just now and leaves it. */
     const before = row.attempts as number;
     const attempts = before + 1;
-    const { data: claimed, error: claimErr } = await db.from(T.pending_refunds).update({ attempts, last_attempt_at: new Date().toISOString() }).eq('id', row.id).eq('attempts', before).or(notHeld).select('id');
+    const { data: claimed, error: claimErr } = await db.from(T.pending_refunds).update({ attempts, last_attempt_at: new Date().toISOString() }).eq('id', row.id).eq('attempts', before).select('id');
     if (claimErr || !claimed?.length) continue;   // another run has it, or the claim could not be written: the row stays for the next run
     const r = await refundUsageColumnOnce(row.user_id as string, row.usage_column as string, row.reserved_on as string);
     if (r.kind === 'done') {

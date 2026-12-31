@@ -142,7 +142,7 @@ function distInputsFromCoin(d: CoinData, belowVwap?: boolean | null): Distributi
 /* ── Smart price formatter - preserves decimals for all coins including memes ── */
 function fmtPrice(n: number, loc?: string): string {   // row 308: `loc` is the page's language (dateLocale); without it, the browser's (the AI context lines)
   if (n >= 10000)   return n.toLocaleString(loc, { maximumFractionDigits: 0 });
-  if (n >= 100)     return n.toLocaleString(loc, { maximumFractionDigits: 2 });
+  if (n >= 100)     return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
   if (n >= 1)       return n.toLocaleString(loc, { maximumFractionDigits: 3 });
   if (n >= 0.01)    return n.toFixed(4);
   if (n >= 0.0001)  return n.toFixed(6);
@@ -2882,7 +2882,7 @@ function ArenaContent() {
             return (
               <span className="arena-head-px">
                 {/* A PRICE IN HONG KONG DOLLARS SAYS SO (PM, 2026-12-23): HK0700 and the other Hong Kong listings are quoted in HK$, and a bare number reads as US dollars. Every other coin stays as in the approved picture, with no sign. */}
-                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price, dateLocale(locale))}</span>
+                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price)}</span>
                 <span className="arena-head-chg" data-dir={d0.change >= 0 ? 'up' : 'down'}>{`${d0.change >= 0 ? '+' : ''}${d0.change.toFixed(1)}%`}</span>
               </span>
             );

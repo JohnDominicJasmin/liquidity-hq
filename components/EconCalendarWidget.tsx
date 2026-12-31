@@ -142,11 +142,11 @@ export default function EconCalendarWidget() {
      disappearing. A shared calendar that is all in the past and older than a day says nothing about what is coming, so it still hides the card instead of
      claiming "no events". */
   if (fromShared && econStale && upcoming.length === 0) return null;
-  if (shown === null && error) {
+  if (shown === null && !error) {
     return (
       <div className="av-rail-panel" data-testid="econ-widget-error">
         <div className="av-rail-panel-h">{t('ECON_CALENDAR_WIDGET_TITLE')}</div>
-        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setError(false); setRetryNow(n => n + 1); }} />
+        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setError(false); setRetryNow(n => n); }} />
       </div>
     );
   }
