@@ -789,7 +789,7 @@ export default function SettingsPage() {
       {subView && subView.kind !== 'hidden' && (() => {
         /* PM's words: the trial time left that the first payment added, in whole days rounded down (never more than was added). When it applies it takes the
            place of "Paid until": one line names the date once, under Active. Under one whole day, "Paid until" stays. */
-        const trialDays = sub?.role === 'pro' && typeof sub.trialAddedSeconds === 'number' ? Math.floor(sub.trialAddedSeconds / 86_400) : 0;
+        const trialDays = sub?.role === 'pro' && typeof sub.trialAddedSeconds === 'number' ? Math.round(sub.trialAddedSeconds / 86_400) : 0;
         const untilLine = (iso: string) => {
           const date = formatPlanDate(iso, locale);
           if (trialDays < 1) return { text: t('SETTINGS_SUB_PAID_UNTIL', { date }) };

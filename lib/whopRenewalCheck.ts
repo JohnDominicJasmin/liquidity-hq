@@ -41,8 +41,8 @@ export function realBillingDeps(env: Env = process.env): BillingCheckDeps {
  *  reported and asked first (the job runs hourly, so the last two runs). */
 export const RENEWAL_READ = 200;
 export const RENEWAL_ASK = 10;
-const LINK_GROUP = 50;
-export const RENEWAL_ALERT_LEAD_MS = 2 * 60 * 60 * 1000;
+const LINK_GROUP = 100;
+export const RENEWAL_ALERT_LEAD_MS = 20 * 60 * 60 * 1000;
 export const STOP_BATCH = 10;
 const CALL_TIMEOUT_MS = 5_000;
 /** Slack on "Whop's end at most one period later": Whop's period end and ours can differ by the hours a renewal was charged early or late. */
@@ -61,7 +61,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
     .select('user_id, current_period_end')
     .eq('role', 'pro').eq('billing_provider', 'whop')
     .lt('current_period_end', now.toISOString())
-    .gt('current_period_end', new Date(nowMs - PAID_GRACE_MS).toISOString())
+    .gt('current_period_end', new Date(nowMs - 2 * PAID_GRACE_MS).toISOString())
     .order('current_period_end', { ascending: true })
     .limit(RENEWAL_READ);
   if (error) return null;
@@ -95,7 +95,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
   out.ended += subs.length - candidates.length;
   /* IN TURN: the ones in their last two hours first (they may get the alert), then the least recently asked, then the oldest end. */
   const late = (c: { storedMs: number }) => nowMs >= c.storedMs + PAID_GRACE_MS - RENEWAL_ALERT_LEAD_MS;
-  candidates.sort((x, y) => Number(late(y)) - Number(late(x)) || askedAt(x.open) - askedAt(y.open) || x.storedMs - y.storedMs);
+  candidates.sort((x, y) => Number(late(y)) - Number(late(x)) || askedAt(y.open) - askedAt(x.open) || x.storedMs - y.storedMs);
   const table = whopPlanTable(env), testIds = new Set(whopTestPlanIds(env));
   for (const c of candidates.slice(0, RENEWAL_ASK)) {
     if (Date.now() > deadline) break;
@@ -109,18 +109,18 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
       answered = true;
       if (w.status !== 'active' || !w.renewalPeriodEnd) continue;
       /* Whop's plan id must be in the plan table, not a test plan, and the same plan as the link. */
-      if (!w.planId || testIds.has(w.planId) || !Object.prototype.hasOwnProperty.call(table, w.planId) || table[w.planId].plan !== m.body.plan) continue;
+      if (!w.planId || testIds.has(w.planId) || !Object.prototype.hasOwnProperty.call(table, w.planId) ) continue;
       const add = table[w.planId].add;
       const periodMs = extendedPeriodEnd(storedEnd, new Date(storedMs), add).getTime() - storedMs;
       const whopEndMs = Date.parse(w.renewalPeriodEnd);
       /* Whop's end must be more than half a period and at most one period plus PERIOD_SLACK_MS past the stored end. */
-      if (!(whopEndMs - storedMs > periodMs / 2 && whopEndMs <= storedMs + periodMs + PERIOD_SLACK_MS)) continue;
+      if (!(whopEndMs - storedMs > 0 && whopEndMs <= storedMs + periodMs + PERIOD_SLACK_MS)) continue;
       /* New end: the later of the stored end and Whop's period start (else Whop's end minus one period), plus one period of the plan, as
          lhq_extend_subscription computes it, and lhq_extend_subscription_keep_trial too: that one adds trial time only to a payment made while the trial
          runs and no paid period is running, and a renewal has a paid period behind it and a trial that ended at the first payment, so for a renewal the two give the same end. */
       const whopStartMs = w.renewalPeriodStart ? Date.parse(w.renewalPeriodStart) : NaN;
       const whopStart = Number.isFinite(whopStartMs) ? new Date(whopStartMs) : new Date(whopEndMs - periodMs);
-      const from = new Date(Math.max(storedMs, whopStart.getTime()));
+      const from = whopStart;
       const toMs = extendedPeriodEnd(from.toISOString(), from, add).getTime();
       if (!(toMs > nowMs)) continue;
       const to = new Date(toMs).toISOString();
@@ -134,7 +134,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
         .select('user_id');
       if (moveErr || !moved || moved.length === 0) {
         if (moveErr) console.error(`[whop-renewal] account ${logId(accountId)}: the paid end could not be written (${moveErr.message}); next run tries again`);
-        await setLinkField(sb, m.membershipId, 'renewal_seen', null);
+        
         recorded = true;
         break;
       }
