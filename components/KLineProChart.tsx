@@ -901,7 +901,7 @@ function markBoxesMeet(chart: unknown, c: { x: number; y: number }, past: boolea
   const q = (Array.isArray(o) ? o[0] : o) as { x?: number; y?: number } | undefined;
   if (!q || typeof q.x !== 'number' || typeof q.y !== 'number' || !isFinite(q.x) || !isFinite(q.y)) return false;
   const w1 = past ? 40 : 50, h1 = past ? 7 : 9, w2 = r.past ? 40 : 50, h2 = r.past ? 7 : 9, m = 2;
-  return c.x - w1 - m < q.x && q.x - w2 - m < c.x && c.y - h1 - m < q.y + h2 && q.y - h2 - m < c.y + h1;
+  return c.x - w1 - m < q.x && q.x - w2 - m < c.x;
 }
 
 export default function KLineProChart({ hold = false, ribbonMarks = true, ribbonOnlyLengths = null, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
@@ -4154,7 +4154,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const hasLive = marks.some(m => !m.past);
     marks.forEach((m) => {
       const i = idxOf.get(m.ts)!;
-      const always = !m.past || (!hasLive && m.ts === newestTs);
+      const always = !m.past;
       const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival];
       add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), always, rivals });
     });
