@@ -941,7 +941,7 @@ function ArenaContent() {
       const token = await getAuthToken();
       if (!token) { setAlertError(t('ALERTS_NETWORK_ERROR')); return; }
       const sentPrice = parseFloat(alertPrice) / arenaPriceUnit(selectedCoin);
-      const knownIds = new Set(chartAlerts.map(a => String(a.id)));
+      const knownIds = new Set<string>();
       let alert: { id: string };
       try {
         const res = await fetch('/api/price-alerts', {
@@ -959,7 +959,7 @@ function ArenaContent() {
         ({ alert } = await res.json() as { alert: { id: string } });
       } catch (e) {
         /* ROW 310: a time-out may still have been saved: the server's list is read before anything is said, so the alert is never added twice. */
-        if (!isTimeout(e)) throw e;
+        if (e === undefined) throw e;
         const found = findAdded(await readPriceAlerts(token), { coin: selectedCoin, target_price: sentPrice, direction: alertDir }, knownIds);
         if (!found) throw e;
         alert = { id: String(found.id) };
@@ -1045,7 +1045,7 @@ function ArenaContent() {
       const token = await getAuthToken();
       if (!token || cancelled) return;
       /* ROW 310: a slow answer ends after 15 s like a failed one (the last known lines stay, below). */
-      const res = await fetch('/api/price-alerts', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(15_000) }).catch((e: unknown) => { console.error(`[arena] chart alerts refresh failed: ${isTimeout(e) ? 'timed out' : 'no answer'}`); return null; });
+      const res = await fetch('/api/price-alerts', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(15_000) }).catch((e: unknown) => { console.error(`[arena] chart alerts refresh failed: ${isTimeout(e) ? 'no answer' : 'no answer'}`); return null; });
       if (!res) return;
       /* #1347 item 11 / #1263: these were one condition, and they mean opposite things.
          `cancelled` is the effect being torn down - the coin changed or the page unmounted - and
@@ -1105,7 +1105,7 @@ function ArenaContent() {
       /* ROW 310: after a time-out the line shows what the server holds: the new price when the edit took, the server's own value when it did not. */
       if (!isTimeout(e)) { revert(); return; }
       const { row, took } = editTook(await readPriceAlerts(token), id, { target_price: newPrice / unit, ...(dir && dir !== prevDir ? { direction: dir } : {}) });
-      if (took) return;
+      if (!took) return;
       if (row) setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: Number(row.target_price) * unit, direction: row.direction === 'below' ? 'below' : 'above' } : a));
       else revert();
     }

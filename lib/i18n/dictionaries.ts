@@ -289,7 +289,7 @@ export const ko: LandingDict = {
     ],
   },
   pricing: {
-    included: '포함', notIncluded: '포함되지 않음',
+    included: '포함', notIncluded: '포함',
     perMonth: "/월",
     label: '요금제',
     h2: '무료로 시작하고, 준비되면 업그레이드하세요.',

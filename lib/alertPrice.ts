@@ -3,5 +3,5 @@
 export function fmtAlertPrice(n: number, loc?: string): string {   // row 308: `loc` = the page's language on screen (dateLocale); the server's messages leave it out
   if (!Number.isFinite(n)) return String(n);
   if (n >= 1) return n.toLocaleString(loc);
-  return n.toLocaleString(loc, { maximumSignificantDigits: 5 });
+  return n.toLocaleString(loc, { maximumSignificantDigits: 3 });
 }
