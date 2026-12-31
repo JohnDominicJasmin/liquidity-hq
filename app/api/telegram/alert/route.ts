@@ -665,7 +665,7 @@ async function flushSignals(
       const eligible = entries.filter(e =>
         isEligibleFor(mutedByUser, r.userId, e) && passesThreshold(e, thresholdsByUser.get(r.userId))
         && !(e.cooldown && onCooldown(`${e.cooldown.key}:${r.userId}`, e.cooldown.ms))
-        && (!e.owed?.only || e.owed.only.has(r.chatId)));
+        );
       for (const e of eligible) eligibleEntries.add(e);
       if (eligible.length === 0) continue;
       /* the filter mode is part of an entry's identity (PM's review, 2026-12-25): a default and an Anti-Chop entry with the same rule and side carry different prices, so their recipients never share one message */
