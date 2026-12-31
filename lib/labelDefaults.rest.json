@@ -2880,6 +2880,7 @@
   "BTC_RISK_LEVEL_FNG_LABEL": "Fear & Greed",
   "BTC_RISK_LEVEL_RSI_LABEL": "BTC RSI (Daily)",
   "BTC_RISK_LEVEL_FUNDING_LABEL": "Funding Rate",
+  "BTC_RISK_LEVEL_FUNDING_VALUE": "{value}% per 8 h",
   "BTC_RISK_LEVEL_UNKNOWN": "-",
   "BTC_RISK_LEVEL_LOW": "Low crowding",
   "BTC_RISK_LEVEL_MODERATE": "Moderate crowding",
