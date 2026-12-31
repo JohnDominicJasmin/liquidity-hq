@@ -18,7 +18,7 @@
  * WHAT IT CANNOT PROVE: real PostgREST behaviour for a JSON path filter on a real database (the stand-in reads body->>x as text and a JSON null as SQL null, as PostgREST does), the hourly job actually firing, or the held data file running on a real database (wiring and file text are in deletionScrubWiring4.test.mts). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ageOutPersonalRows, scrubAfterDeletion, withoutEmail } from '../lib/accountDeletionScrub.ts';
+import { ageOutPersonalRows, scrubAfterDeletion, withoutEmailAddresses } from '../lib/accountDeletionScrub.ts';
 import { T } from '../lib/tables.ts';
 import { WHOP_CLAIM_DAYS, WHOP_MEMBERSHIP_EVENT, WHOP_PENDING_CLAIM_EVENT } from '../lib/whopGrant.ts';
 
@@ -123,21 +123,27 @@ function world(): Record<string, Row[]> {
 /* ================= withoutEmail ================= */
 
 test('deletionScrubItem4 W1. the address goes in any case, every occurrence, nested, in a string detail too', () => {
-  const r = withoutEmail({ note: 'asked by Sam.Quill+T@Example.test', list: ['SAM.QUILL+T@EXAMPLE.TEST', 'other@example.test', 'again sam.quill+t@example.test and sam.quill+t@example.test'], n: 3 }, EMAIL);
+  const r = withoutEmailAddresses({ note: 'asked by Sam.Quill+T@Example.test', list: ['SAM.QUILL+T@EXAMPLE.TEST', 'other@example.test', 'again sam.quill+t@example.test and sam.quill+t@example.test'], n: 3 }, EMAIL);
   assert.equal(r.changed, true);
-  assert.deepEqual(r.value, { note: 'asked by [deleted account]', list: ['[deleted account]', 'other@example.test', 'again [deleted account] and [deleted account]'], n: 3 });
-  const s = withoutEmail('plain text for SAM.QUILL+T@example.test', EMAIL);
+  assert.deepEqual(r.value, { note: 'asked by [deleted account]', list: ['[deleted account]', '[deleted account]', 'again [deleted account] and [deleted account]'], n: 3 });   // #3778 follow-up: EVERY address goes, the account's own first
+  const s = withoutEmailAddresses('plain text for SAM.QUILL+T@example.test', EMAIL);
   assert.deepEqual(s, { value: 'plain text for [deleted account]', changed: true });
 });
 
-test('deletionScrubItem4 W2. the address is literal text, another address stays, and an empty address or value changes nothing', () => {
-  const other = { note: 'sam-quill+t@example.test, samXquill+t@example.test, sam.quill+tt@example.test, sam.quill@example.test' };
-  const r = withoutEmail(other, EMAIL);
-  assert.equal(r.changed, false);
-  assert.equal(r.value, other, 'the same value comes back when nothing changed');
-  assert.deepEqual(withoutEmail({ note: 'sam.quill+t@example.test' }, ''), { value: { note: 'sam.quill+t@example.test' }, changed: false });
-  assert.deepEqual(withoutEmail(null, EMAIL), { value: null, changed: false });
-  assert.deepEqual(withoutEmail(undefined, EMAIL), { value: undefined, changed: false });
+test('deletionScrubItem4 W2. the account\'s own address goes whole even when the pattern does not cover it; with no address known the pattern still takes every address; text with no address, a null and a missing value change nothing', () => {
+  const plain = { note: 'no address here', n: 1 };
+  const r = withoutEmailAddresses(plain, EMAIL); assert.equal(r.changed, false); assert.equal(r.value, plain, 'the same value comes back when nothing changed');
+  assert.deepEqual(withoutEmailAddresses({ note: 'sam.quill+t@example.test' }, ''), { value: { note: '[deleted account]' }, changed: true }, 'an empty known address: the pattern still removes it');
+  assert.deepEqual(withoutEmailAddresses({ note: 'other@example.test and sam.quill+t@example.test' }, EMAIL), { value: { note: '[deleted account] and [deleted account]' }, changed: true }, 'another address goes too');
+  assert.deepEqual(withoutEmailAddresses("asked by o'brien@example.test", "o'brien@example.test"), { value: 'asked by [deleted account]', changed: true }, 'an address with an apostrophe goes whole (the pattern alone would leave o\' in front)');
+  assert.deepEqual(withoutEmailAddresses(null, EMAIL), { value: null, changed: false }); assert.deepEqual(withoutEmailAddresses(undefined, EMAIL), { value: undefined, changed: false });
+});
+
+test('deletionScrubItem4 W3. the DECODED value is walked: an address after a line break or a quote, and one in an object key or an array, goes and the value stays valid', () => {
+  const v = { note: 'line one\nsam.quill+t@example.test', quoted: 'said "sam.quill+t@example.test"', 'key sam.quill+t@example.test': 'x', list: [['nested@example.test']] };
+  const r = withoutEmailAddresses(v, EMAIL); assert.equal(r.changed, true);
+  assert.deepEqual(r.value, { note: 'line one\n[deleted account]', quoted: 'said "[deleted account]"', 'key [deleted account]': 'x', list: [['[deleted account]']] });
+  assert.doesNotThrow(() => JSON.parse(JSON.stringify(r.value)), 'the result is still a value that can be stored');
 });
 
 /* ================= scrubAfterDeletion ================= */
@@ -158,7 +164,7 @@ test('deletionScrubItem4 S2. audit rows: only this account\'s rows that name the
   const f = fakeDb(world());
   assert.deepEqual(await scrubAfterDeletion(f.db, A, EMAIL), []);
   const rows = f.rows(AUDIT);
-  assert.deepEqual(rows[0].detail, { note: 'asked by [deleted account]', list: ['[deleted account]', 'other@example.test'], n: 3 });
+  assert.deepEqual(rows[0].detail, { note: 'asked by [deleted account]', list: ['[deleted account]', '[deleted account]'], n: 3 });
   assert.deepEqual(rows[1].detail, { note: 'no address here' });
   assert.equal(rows[2].detail, null);
   assert.deepEqual(rows[3].detail, { note: 'sam.quill+t@example.test' }, 'another account\'s row is not read or written');
@@ -172,15 +178,26 @@ test('deletionScrubItem4 S2. audit rows: only this account\'s rows that name the
   for (const u of updates) assert.deepEqual(Object.keys(u.payload ?? {}), ['detail']);
 });
 
-test('deletionScrubItem4 S3. with no address known the audit table is not touched, and the other steps still run', async () => {
+test('deletionScrubItem4 S3. with no address known the audit rows are STILL read and every address in them goes (an address from before an email change); the other steps still run', async () => {
   for (const email of [null, undefined, '']) {
     const f = fakeDb(world());
     assert.deepEqual(await scrubAfterDeletion(f.db, A, email), []);
-    assert.equal(f.log.some((s) => s.table === AUDIT), false, `no statement on the audit table for email ${JSON.stringify(email)}`);
-    assert.deepEqual(f.rows(AUDIT), world()[AUDIT]);
+    assert.equal(f.log.filter((s) => s.table === AUDIT && s.op === 'select').length, 1, `the audit rows are read for email ${JSON.stringify(email)}`);
+    assert.deepEqual(f.log.filter((s) => s.table === AUDIT && s.op === 'update').map((s) => filterOf(s, 'id')[0]?.val), [1, 5], 'the rows that hold an address are written, each by its id');
+    assert.deepEqual(f.rows(AUDIT)[0].detail, { note: 'asked by [deleted account]', list: ['[deleted account]', '[deleted account]'], n: 3 });
+    assert.deepEqual(f.rows(AUDIT)[3].detail, { note: 'sam.quill+t@example.test' }, 'another account\'s row is not touched');
     assert.equal(f.rows(FP)[0].first_user_id, null, 'the fingerprint step still ran');
     assert.equal((f.rows(EV)[0].body as Row).account_id, null, 'the link step still ran');
   }
+});
+
+test('deletionScrubItem4 S3b. an OLDER address of the account (not the one it was deleted with) goes too, and one row that throws does not stop the next', async () => {
+  const w = world(); w[AUDIT].push({ id: 6, target_user_id: A, actor_email: 'staff@example.test', detail: { note: 'changed from old.address@example.test to the new one' } });
+  let f = fakeDb(w); assert.deepEqual(await scrubAfterDeletion(f.db, A, EMAIL), []);
+  assert.deepEqual(f.rows(AUDIT)[5].detail, { note: 'changed from [deleted account] to the new one' }, 'an older address of the same account is taken out');
+  f = fakeDb(w, { boom: (s) => (s.table === AUDIT && s.op === 'update' && filterOf(s, 'id')[0]?.val === 1 ? 'stand-in crash' : null) });
+  assert.deepEqual(await scrubAfterDeletion(f.db, A, EMAIL), ['audit row (stand-in crash)']);
+  assert.equal(f.rows(AUDIT)[4].detail, 'plain text for [deleted account]', 'the next row was still scrubbed'); assert.deepEqual(f.rows(AUDIT)[5].detail, { note: 'changed from [deleted account] to the new one' });
 });
 
 test('deletionScrubItem4 S4. a membership link keeps everything but the account id; other rows of the payment record stay exactly as they were', async () => {
