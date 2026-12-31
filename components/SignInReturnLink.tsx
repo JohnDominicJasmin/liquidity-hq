@@ -29,7 +29,7 @@ export default function SignInReturnLink({ wall = false, fallback, children, onC
         onClick?.(e);
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        router.push(build(hereNow(pathname)));
+        router.push(build(pathname));
       }}
     >
       {children}
