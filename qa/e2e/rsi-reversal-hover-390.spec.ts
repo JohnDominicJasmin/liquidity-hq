@@ -5,6 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
+import { clearSavedStrategyOfA } from './_accountState';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
@@ -17,6 +18,8 @@ const overlays = (page: Page) => page.evaluate(() => ((window as unknown as { __
 for (const lang of ['en', 'ru'] as const) test(`T16 hover ${lang}: the reversal tooltip is inside the window at 390`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 }, theme: 'dark', context: { hasTouch: false } });
   await ctx.addInitScript((l) => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', l); } catch { /* private */ } }, lang);
+  /* 1 Jan: with a strategy picked the RSI reversal circles are left out ON PURPOSE (owner 2026-12-26, PM 2026-12-28: the ribbon's general marks give way to the strategy's own). They show with no strategy / Let the read choose, so the account's saved strategy is cleared first. */
+  await clearSavedStrategyOfA();
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   const found: string[] = []; const bad: string[] = []; let hovered = 0;
   try {
