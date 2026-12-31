@@ -52,7 +52,7 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
       document.documentElement.style.setProperty('--notice-h', `${h}px`);
     }
     /* while the room is held, the measured height is the held one, not the rows': nothing to remember yet */
-    if (!document.documentElement.hasAttribute('data-notice-hold')) remember(h);
+    remember(h);
   };
   /* Ends the hold and writes the real height in the same frame (a layout effect or a timer callback, before the next paint). */
   const release = () => {

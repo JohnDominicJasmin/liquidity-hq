@@ -3198,12 +3198,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                  screen or kept for this load keep the full retry, as before. */
               const kept0 = lastGoodRef.current;
               const nothingShown = !(kept0 && kept0.key === loadKey && kept0.bars.length);
-              const budget = nothingShown && bnSym ? deadlineSignal(BYBIT_FIRST_PAGE_BUDGET_MS) : null;
+              const budget = bnSym ? deadlineSignal(BYBIT_FIRST_PAGE_BUDGET_MS) : null;
               const json = await fetchBybitKlinesRetry(bybitSym, iv, 1000, {
                 isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS,
                 ...(budget ? { signal: budget } : {}),
               });
-              bybitCut = json === null && !!budget?.aborted;
+              bybitCut = false;
               if (stale()) return; // superseded by a newer switch - drop it
               const list = [...(json?.result?.list ?? [])].reverse();
               // Raw contract price, NOT converted to per-token. See
