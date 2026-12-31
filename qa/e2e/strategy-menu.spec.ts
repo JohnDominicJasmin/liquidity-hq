@@ -82,7 +82,8 @@ test.describe('one strategy menu (#2358)', () => {
       await expect(menu(page)).toBeVisible({ timeout: 30_000 });
       const o = await options(page); console.log(`[M1r] ${JSON.stringify(o)}`);
       expect(o.slice(0, 2).map(x => x.value)).toEqual(['auto', 'custom']); expect(o.slice(2).map(x => x.value).sort()).toEqual([...IDS].sort());
-      for (const x of o.slice(2)) { expect(x.label, `${x.value} not translated`).toMatch(/[А-Яа-яЁё]/); expect(x.label).not.toMatch(/STRAT_/); }
+      /* 1 Jan: the EMA stack's name, "EMA 9/20/50/100 + MA 200", has no word to translate: the owner's name is the same in every language, so it is judged as exactly that text; every other strategy reads in Cyrillic */
+      for (const x of o.slice(2)) { if (x.value === 'ema_stack') expect(x.label, 'the EMA stack name').toBe('EMA 9/20/50/100 + MA 200'); else expect(x.label, `${x.value} not translated`).toMatch(/[А-Яа-яЁё]/); expect(x.label).not.toMatch(/STRAT_/); }
       expect(new Set(o.map(x => x.label)).size).toBe(o.length);
     } finally { await ctx.close(); }
   });

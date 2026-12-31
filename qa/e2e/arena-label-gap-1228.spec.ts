@@ -15,19 +15,25 @@ const TF = 3_600_000;
 const WANTED = ['1b-fresh-stop-ema50', '1a-signal', '1a-ema100-last', '1b-fresh-turn-1', '2-stop-oldest'];   /* the pull-backs are the FRESH variants: Buy and Sell alternate, so a pull-back that follows an earlier signal of its own direction would be hidden */
 const ALL = buyCases().filter((c) => WANTED.includes(c.id)).flatMap((c) => [c, mirrored(c)]);
 const STRAT: Record<string, string> = { ema_stack: 'ema_stack', ema_cross: 'ema_cross' };
-const LABEL = /^(EMA\s?\d+|Wrong if.*|Entry.*|Stop.*|Target.*|Golden.*|Death.*)$/i;
+const LABEL = /^((EMA|MA)\s?\d+|Wrong if.*|Entry.*|Stop.*|Target.*|Golden.*|Death.*)$/i;   /* 1 Jan: MA 200 is a line name now (it was not in the check at all) */
 
 /* each case with the layers as they are, and one variant (the break, Buy and Sell) with the S/R layer switched OFF (PM, 28 Dec: if the S/R tag step is what moves the price label a second time, that variant is green already) */
-const RUNS = [...ALL.map((c) => ({ c, srOff: false })), ...ALL.filter((c) => c.id.startsWith('1a-signal')).map((c) => ({ c, srOff: true }))];
-for (const vw of [1280, 390]) for (const { c, srOff } of RUNS) test(`label gap ${c.id}${srOff ? ' (S/R layer off)' : ''} at ${vw}`, async ({ browser }) => {
+/* 1 JAN (PM): TWO SETS. 'true' = the case's prices multiplied by 6.9 so that they stand where the runner's stand-in market has BTC (69,000, qa/syntheticMarket.mjs), the same on every day: the page's own S/R, VWAP and liquidation lines are drawn around that price, and the price scale then shows the trade at its real size. 'squashed' = the old case at 10,000, where those lines stretch the scale and Entry, Target and Stop stand 0 to 2 px apart (not what a customer sees); kept only to see whether a fix cures that too. */
+const SETS = [{ set: 'true', k: 6.9 }, { set: 'squashed', k: 1 }] as const;
+const SQUASHED_IDS = ['1a-ema100-last', '1a-signal', '1b-fresh-stop-ema50'];
+const RUNS = SETS.flatMap(({ set, k }) => [...ALL.filter((c) => set === 'true' || SQUASHED_IDS.some((i) => c.id.startsWith(i))).map((c) => ({ c, srOff: false, set, k })), ...(set === 'true' ? ALL.filter((c) => c.id.startsWith('1a-signal')).map((c) => ({ c, srOff: true, set, k })) : [])]);
+for (const vw of [1280, 390]) for (const { c, srOff, set, k } of RUNS) test(`label gap [${set}] ${c.id}${srOff ? ' (S/R layer off)' : ''} at ${vw}`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: vw, height: vw < 500 ? 844 : 900 }, theme: 'dark', context: vw < 500 ? { hasTouch: true, isMobile: true } : undefined });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_cookie_consent', 'denied'); } catch { /* private */ } });
   await ctx.addInitScript(textRecorderInit);   /* the matrix's drawn-text recorder, before the page loads */
   const page = await ctx.newPage(); await installPaidAiFence(page);
   /* the case's candles, moved in time so that the newest is the latest closed candle now */
-  const n = c.candles.length; const lastOpen = Math.floor(Date.now() / TF) * TF - TF; const rows = c.candles.map((x, i) => [lastOpen - (n - 1 - i) * TF, String(x.open), String(x.high), String(x.low), String(x.close), String(x.volume ?? 1000), lastOpen - (n - 1 - i) * TF + TF - 1] as const);
-  const lastClose = String(c.candles[n - 1].close);
+  const n = c.candles.length; const lastOpen = Math.floor(Date.now() / TF) * TF - TF; const rows = c.candles.map((x, i) => [lastOpen - (n - 1 - i) * TF, String(x.open * k), String(x.high * k), String(x.low * k), String(x.close * k), String(x.volume ?? 1000), lastOpen - (n - 1 - i) * TF + TF - 1] as const);
+  const lastClose = String(c.candles[n - 1].close * k);
   await installSyntheticSocket(page, { priceOverride: (s) => (s === 'BTCUSDT' ? lastClose : undefined) });
+  /* 1 Jan (PM): the chart takes its live candle from its OWN candle sockets: the Bybit ones are closed and the Binance kline socket is pinned to the case's last close (as arena-setup-chip.spec.ts does), so a real candle never stands beside the case's and the price scale is the same on every day */
+  await page.routeWebSocket(/stream\.(bybit|bytick)\.com/, (ws) => ws.close());
+  await page.routeWebSocket(/stream\.binance\.com\/ws\/btcusdt@kline_/, (ws) => { const t0 = Math.floor(Date.now() / TF) * TF; const lc = Number(lastClose); const send = () => { try { ws.send(JSON.stringify({ e: 'kline', k: { t: t0, o: String(lc - 20 * k), h: String(lc + 20 * k), l: String(lc - 40 * k), c: lastClose, v: '10', x: false } })); } catch { /* closed */ } }; send(); const iv = setInterval(send, 1000); ws.onClose(() => clearInterval(iv)); });
   await page.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; if (q.get('symbol') !== 'BTCUSDT' || !['60', '1h'].includes(q.get('interval') ?? '')) return r.fallback();
     const end = q.get('end') ? Number(q.get('end')) : Infinity; const slice = rows.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500));
@@ -44,7 +50,7 @@ for (const vw of [1280, 390]) for (const { c, srOff } of RUNS) test(`label gap $
     await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, unknown> }).__lhqTexts; m?.clear(); }); await page.setViewportSize({ width: vw, height: vh + 1 }); await page.waitForTimeout(500); await page.setViewportSize({ width: vw, height: vh }); await page.waitForTimeout(1200);
     const rec = await page.evaluate(() => { const m = (window as unknown as { __lhqTexts?: Map<string, Drawn> }).__lhqTexts; return m ? [...m.values()] : []; });
     const items = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text));
-    const names = items.filter((d) => /^EMA\s?\d+$/i.test(d.text.trim())).length; const prices = items.filter((d) => /^(Wrong if|Entry|Stop|Target)/i.test(d.text.trim())).length;
+    const names = items.filter((d) => /^(EMA|MA)\s?\d+$/i.test(d.text.trim())).length; const prices = items.filter((d) => /^(Wrong if|Entry|Stop|Target)/i.test(d.text.trim())).length;
     const probs = overlapProblems(items, 2);   /* PM 28 Dec: an overlap counts from 2 px of height (a box edge touching a tag by 1.3 px is readable); the faults this cell was written for were 5 to 8 px high (EMA 200 under Wrong if 7.0, S tag under Stop 8.0, Entry far away), and still turn it red: see __tests__/labelOverlapThreshold1228.test.mts and the run on the parent of the box-layout commit */
     /* the drawn boxes (left, top, width, height) of the line names, "Wrong if", Entry / Stop / Target and every S/R or liquidation tag */
     const boxes = rec.filter((d) => LABEL.test(d.text.trim()) || isTag(d.text) || /^Realized /.test(d.text.trim())).map((d) => `${d.text.trim().slice(0, 22)}@${Math.round(d.x0)},${Math.round(d.y0)},${Math.round(d.x1 - d.x0)}x${Math.round(d.y1 - d.y0)}`);
@@ -54,12 +60,13 @@ for (const vw of [1280, 390]) for (const { c, srOff } of RUNS) test(`label gap $
     /* PM, 28 Dec: Stop and Target are NEVER left out (they keep within 30 px of their line, else move left along it); Entry and R:R may be left out (the card names the entry). Below 460 px the box writes single letters, which the text record does not hold. */
     if (vw >= 460) for (const k of ['Stop', 'Target']) if (typeof lineYs[k] === 'number' && !shown.has(k.toLowerCase())) far.push(k + ' label is missing although its line is on the chart');
     for (const d of rec) { const k = /^(Entry|Stop|Target)/i.exec(d.text.trim())?.[1]; if (!k) continue; const key = k[0].toUpperCase() + k.slice(1).toLowerCase(); const ly = lineYs[key]; if (typeof ly !== 'number') continue; const mid = (d.y0 + d.y1) / 2; const dist = Math.round(Math.abs(mid - ly)); dists.push(key + ' label ' + dist + ' px from its line (label y ' + Math.round(mid) + ', line y ' + Math.round(ly) + ')'); if (dist > 30 && !/[\u2191\u2193\u2196-\u2199\u2934\u2935]/.test(d.text)) far.push(key + ' label is ' + dist + ' px from its own line (label y ' + Math.round(mid) + ', line y ' + Math.round(ly) + ')'); }
-    console.log('[LABELGAP] ' + c.id + (srOff ? ' srOff' : '') + ' ' + vw + ': lines ' + JSON.stringify(Object.fromEntries(Object.entries(lineYs).map(([k, v]) => [k, Math.round(v)]))) + '; ' + (dists.join(' | ') || 'no price label of the box in the record'));
+    console.log('[LABELGAP] [' + set + '] ' + c.id + (srOff ? ' srOff' : '') + ' ' + vw + ': lines ' + JSON.stringify(Object.fromEntries(Object.entries(lineYs).map(([k, v]) => [k, Math.round(v)]))) + '; ' + (dists.join(' | ') || 'no price label of the box in the record'));
     const verdict = await page.locator('[data-testid="strategy-call-verdict"]').first().getAttribute('data-verdict').catch(() => null); const boxText = ((await page.locator('[data-testid="strategy-call-box"]').first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').slice(0, 140);
-    console.log(`[LABELGAP] ${c.id}${srOff ? ' srOff' : ''} ${vw}: boxes ${boxes.join(' | ')}; line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}; the page says ${verdict}: ${boxText}`);
+    console.log(`[LABELGAP] [${set}] ${c.id}${srOff ? ' srOff' : ''} ${vw}: names ${items.filter((d) => /^(EMA|MA)\s?\d+$/i.test(d.text.trim())).map((d) => d.text.trim()).sort().join('/')}; boxes ${boxes.join(' | ')}; line names ${names}, price labels ${prices}, overlaps ${probs.length}${probs.length ? ': ' + probs.slice(0, 3).join(' | ') : ''}; the page says ${verdict}: ${boxText}`);
     await test.info().attach(`chart-${c.id}${srOff ? '-sroff' : ''}-${vw}`, { body: await page.screenshot(), contentType: 'image/png' });   /* the picture: below 460 px of chart width the box writes only the letters E, S and T (single letters are not in the text record) */
+    if (set === 'true' && lineYs.Entry != null) for (const key of ['Target', 'Stop']) if (typeof lineYs[key] === 'number') expect(Math.abs(lineYs[key] - lineYs.Entry), `CONTROL: ${key} stands ${Math.round(Math.abs(lineYs[key] - lineYs.Entry))} px from Entry: the scale is still squashed`).toBeGreaterThanOrEqual(25);
     expect(names, 'CONTROL: the EMA line names are not on the chart').toBeGreaterThan(0); if (vw >= 460 || c.rule !== 'ema_cross') expect(prices, 'CONTROL: the strategy draws no price label').toBeGreaterThan(0);   /* below 460 px of chart width the trade box writes only the letters E, S and T (PM), which the text record does not hold: the picture shows them */
-    expect(probs, 'drawn texts hide each other').toEqual([]);
+    if (set === 'squashed') console.log(`[LABELGAP] [squashed] ${c.id} ${vw}: overlapping pairs ${probs.length}`); else expect(probs, 'drawn texts hide each other').toEqual([]);
     expect(far, 'a price label is far from its own line').toEqual([]);
     void P0;
   } finally { await ctx.close().catch(() => undefined); }
