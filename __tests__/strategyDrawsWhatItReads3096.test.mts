@@ -41,9 +41,9 @@ test('D1. golden / death cross: both averages are drawn, waiting and on the sign
   }
 });
 
-test('D2. EMA stack: all four averages are lines, not one line and three tags', () => {
+test('D2. EMA stack: all five lines (EMA 9, 20, 50, 100 and the MA 200) are lines, not one line and four tags', () => {
   const c = crossFixture('golden', 'atCross'); const r = detectEmaStack(v(c), ctx);
-  assert.deepEqual(periods(r), ['20', '50', '100', '200']);
+  assert.deepEqual(periods(r), ['9', '20', '50', '100', '200']);
   for (const l of r.overlay!.lines) assert.equal(l.points.length, 120, `EMA ${l.labelParams?.n} is only a tag`);
 });
 

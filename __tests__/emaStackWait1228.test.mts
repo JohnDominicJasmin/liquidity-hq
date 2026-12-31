@@ -19,7 +19,8 @@ function series(n: number, seed: number): C[] {
   return out;
 }
 function worked(c: C[]) {
-  const cl = c.map((x) => x.close); const e = [20, 50, 100, 200].map((n) => ema(cl, n));
+  const cl = c.map((x) => x.close); const mean200 = cl.map((_, i) => (i < 199 ? NaN : cl.slice(i - 199, i + 1).reduce((s, v) => s + v, 0) / 200));   // 31 Dec 2026: off 4h the 200 is the plain mean of 200 closes
+  const e = [...[20, 50, 100].map((n) => ema(cl, n)), mean200];
   const ord = (i: number): 1 | -1 | 0 => { const v = e.map((a) => a[i]); if (!v.every(Number.isFinite)) return 0; return v[0] > v[1] && v[1] > v[2] && v[2] > v[3] ? 1 : v[0] < v[1] && v[1] < v[2] && v[2] < v[3] ? -1 : 0; };
   const k = c.length - 1, order = ord(k); let j = k; if (order !== 0) while (j > 0 && ord(j - 1) === order) j--;
   const firstWithEmas = 199; const since = order !== 0 && j > firstWithEmas ? c[j].time : null;

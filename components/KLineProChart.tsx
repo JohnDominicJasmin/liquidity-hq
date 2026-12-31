@@ -892,6 +892,18 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
+/** A mark another mark's word must not run into (ROW 337): its candle, the price it points at, and whether it is a past (smaller) mark. */
+type MarkRival = { ts: number; value: number; past: boolean };
+/** True when this mark's label box (to the LEFT of its candle: w x 2h, see strategyMarker) and the rival's box overlap in x AND y on screen, with 2 px to spare. */
+function markBoxesMeet(chart: unknown, c: { x: number; y: number }, past: boolean, r: MarkRival): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const o = (chart as any)?.convertToPixel?.({ timestamp: r.ts, value: r.value }, { paneId: 'candle_pane' });
+  const q = (Array.isArray(o) ? o[0] : o) as { x?: number; y?: number } | undefined;
+  if (!q || typeof q.x !== 'number' || typeof q.y !== 'number' || !isFinite(q.x) || !isFinite(q.y)) return false;
+  const w1 = past ? 40 : 50, h1 = past ? 7 : 9, w2 = r.past ? 40 : 50, h2 = r.past ? 7 : 9, m = 2;
+  return c.x - w1 - m < q.x && q.x - w2 - m < c.x && c.y - h1 - m < q.y + h2 && q.y - h2 - m < c.y + h1;
+}
+
 export default function KLineProChart({ hold = false, ribbonMarks = true, ribbonOnlyLengths = null, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
   /* WITH A STRATEGY PICKED, ONLY THAT STRATEGY'S OWN MARKS (owner 2026-12-26; PM 2026-12-28: the amber "Possible reversal down (RSI divergence)" circle
      stood beside the EMA stack's marks on XRP and SOL 4h). The ribbon's general marks are left out: its Buy and Sell marks, its forming mark, its
@@ -2355,7 +2367,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
            Entry and R:R between Stop and Target), plus one more: a Target or Stop label whose DRAWN box meets a drawn S/R tag moves clear of it, on its
            own side of the entry and inside the pane; if no such place exists it stays where it was. */
         type BoxLabelOut = { key: 'target' | 'stop' | 'entry' | 'rr'; text: string; x: number; y: number; align: 'left' | 'right'; baseline: 'top' | 'bottom'; color: 'green' | 'red' | 'ink'; box: PaneBox };
-        type BoxData = { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; entryLabelled?: boolean; outside?: boolean; px?: string };
+        type BoxData = { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; entryLabelled?: boolean; outside?: boolean; px?: string; long?: boolean };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const positionBoxLayout = (chart: any, e: { x: number; y: number }, t: { x: number; y: number } | undefined, sPt: { x: number; y: number }, w: number, H: number, d: BoxData) => {
           const narrow = w < 460;
@@ -2393,38 +2405,46 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
           const centre = (y: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? y + th / 2 : y - th / 2);
           const atLine = (lineY: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? lineY - th / 2 : lineY + th / 2);
-          const clearAt = (text: string, x: number, y: number, baseline: 'top' | 'bottom') => !tagBoxes.some(tb => meets(drawn(text, x, y, lalign, baseline), tb));
-          const placeLevel = (text: string, y0: number, baseline: 'top' | 'bottom', above: boolean, lineY: number, pinned: boolean): { x: number; y: number } => {
+          /* `avoid`: drawn box labels already placed (the Stop is given the Target's box: the two never lie on each other) */
+          const clearAt = (text: string, x: number, y: number, baseline: 'top' | 'bottom', avoid: PaneBox[] = []) => { const b = drawn(text, x, y, lalign, baseline); return !tagBoxes.some(tb => meets(b, tb)) && !avoid.some(ab => meets(b, ab)); };
+          const placeLevel = (text: string, y0: number, baseline: 'top' | 'bottom', above: boolean, lineY: number, pinned: boolean, avoid: PaneBox[] = []): { x: number; y: number } => {
             if (pinned) return { x: lx, y: y0 };
             const near = (yy: number) => Math.abs(centre(yy, baseline) - lineY) <= MAX_FROM_LINE;
             const top = (yy: number) => (baseline === 'top' ? yy : yy - th);
             const inPane = (yy: number) => top(yy) >= 2 && top(yy) + th <= H - 2;
             const ownSide = (yy: number) => (above ? yy <= e.y - APART_PX : yy >= e.y + APART_PX);
             const y1 = near(y0) ? y0 : atLine(lineY, baseline);
-            if (clearAt(text, lx, y1, baseline)) return { x: lx, y: y1 };
+            if (clearAt(text, lx, y1, baseline, avoid)) return { x: lx, y: y1 };
             const cands: number[] = [];
-            for (const tb of tagBoxes) { cands.push(tb.y - th - 1 + (baseline === 'top' ? 0 : th)); cands.push(tb.y + tb.h + 1 + (baseline === 'top' ? 0 : th)); }
-            const ok = cands.filter(yy => near(yy) && inPane(yy) && ownSide(yy) && clearAt(text, lx, yy, baseline)).sort((p1, p2) => Math.abs(p1 - y1) - Math.abs(p2 - y1));
+            for (const tb of [...tagBoxes, ...avoid]) { cands.push(tb.y - th - 1 + (baseline === 'top' ? 0 : th)); cands.push(tb.y + tb.h + 1 + (baseline === 'top' ? 0 : th)); }
+            const ok = cands.filter(yy => near(yy) && inPane(yy) && ownSide(yy) && clearAt(text, lx, yy, baseline, avoid)).sort((p1, p2) => Math.abs(p1 - y1) - Math.abs(p2 - y1));
             if (ok.length) return { x: lx, y: ok[0] };
             const yl = atLine(lineY, baseline);
-            for (let x = lx - 4; drawn(text, x, yl, lalign, baseline).x >= 2; x -= 4) if (clearAt(text, x, yl, baseline)) return { x, y: yl };
+            for (let x = lx - 4; drawn(text, x, yl, lalign, baseline).x >= 2; x -= 4) if (clearAt(text, x, yl, baseline, avoid)) return { x, y: yl };
+            /* nothing clear of the tags: still clear of `avoid`, the nearest height within 30 px of its line inside the pane (a tag may be under it, never the other label) */
+            if (avoid.length) {
+              for (let dd = 0; dd <= MAX_FROM_LINE; dd++) for (const sg of [1, -1]) { const yy = yl + sg * dd; if (inPane(yy) && !avoid.some(ab => meets(drawn(text, lx, yy, lalign, baseline), ab))) return { x: lx, y: yy }; }
+            }
             return { x: lx, y: yl };
           };
           const labels: BoxLabelOut[] = [];
           let targetLabel: BoxLabel | null = null;
           if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
-            const up = t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
+            /* THE TARGET'S SIDE IS THE TRADE'S (PM 31 Dec, QA label-gap 1a-ema100-last: entry and target on one pixel row read the target as "below", the Stop's side, and both labels took one place) */
+            const up = d.long != null ? d.long : t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
             const tp = pin(apart(up ? t.y + 3 : t.y - 3, up ? -1 : 1), d.targetText, 'T');
             const pinned = tp.text !== d.targetText;
             const at = placeLevel(tp.text, keepSide(clearOfSrTags(tp.y, up ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), up), bl, up, t.y, pinned);
             targetLabel = { y: at.y, hang: up, above: up };
             labels.push({ key: 'target', text: tp.text, x: at.x, y: at.y, align: lalign, baseline: bl, color: 'green', box: drawn(tp.text, at.x, at.y, lalign, bl) });
           }
-          const sUp = sPt.y < e.y, sbl: 'top' | 'bottom' = sPt.y > e.y ? 'bottom' : 'top';
-          const sp = pin(apart(sPt.y > e.y ? sPt.y - 3 : sPt.y + 3, sPt.y > e.y ? 1 : -1), d.stopText, 'S');
+          /* the Stop's side is the trade's too (a long's stop is below the entry), and its label keeps clear of the Target's drawn box */
+          const sUp = d.long != null ? !d.long : sPt.y < e.y, sbl: 'top' | 'bottom' = sUp ? 'top' : 'bottom';
+          const sp = pin(apart(!sUp ? sPt.y - 3 : sPt.y + 3, !sUp ? 1 : -1), d.stopText, 'S');
           const sPinned = sp.text !== d.stopText;
-          const sAt = placeLevel(sp.text, keepSide(clearOfSrTags(sp.y, sPt.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), sUp), sbl, sUp, sPt.y, sPinned);
-          const stopLabel: BoxLabel = { y: sAt.y, hang: sPt.y <= e.y, above: sUp };
+          const targetBox = labels.find(l => l.key === 'target')?.box;
+          const sAt = placeLevel(sp.text, keepSide(clearOfSrTags(sp.y, !sUp ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), sUp), sbl, sUp, sPt.y, sPinned, targetBox ? [targetBox] : []);
+          const stopLabel: BoxLabel = { y: sAt.y, hang: sUp, above: sUp };
           labels.push({ key: 'stop', text: sp.text, x: sAt.x, y: sAt.y, align: lalign, baseline: sbl, color: 'red', box: drawn(sp.text, sAt.x, sAt.y, lalign, sbl) });
           /* Entry and R:R sit just right of the box when its labels are outside, else at the entry candle; between Stop and Target (lib/boxLabelPlacement.ts) */
           const ex = (outLab ? x1 + 2 : Math.max(0, e.x)) + 4;
@@ -2680,6 +2700,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
             let labelY = end.y;
+            let otherNames: PaneBox[] = [];   // where the stack put the other lines' names, so the last step does not land this one on them
             let labelX = end.x + 4;
             if (ends && idx != null && ends.length > 1 && chart) {
               const LH = 17;
@@ -2709,7 +2730,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               if (mine >= 0) labelY = Math.min(pos[mine], hi);
               /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
               /* the names give way to the price labels and to the trade box's labels, where each is drawn (levelLabelLayout, positionBoxLayout) */
-              const lvBoxes = mine >= 0 ? [...levelLabelLayout(chart, levels, paneH, bounding?.width ?? 9999, px ?? '$').flatMap(q => (q && !q.hidden ? [q.box] : [])), ...strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH)] : [];
+              const lvBoxes = mine >= 0 ? [...levelLabelLayout(chart, levels, paneH, bounding?.width ?? 9999, px ?? '$').flatMap(q => (q && !q.hidden ? [q.box] : [])), ...strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH), ...liveMarkBoxes(chart)] : [];   // and the live mark: the names keep off it here, with each other in view, rather than only in the last step
               if (mine >= 0 && (tags.length || lvBoxes.length)) {
                 const W = bounding?.width ?? 9999;
                 const bars = chart.getDataList?.() ?? [];
@@ -2740,8 +2761,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   lineY: (x: number) => polylineYAt(pixOf(q.k), x),
                   get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1); },
                 }));
-                const st = stepClearOfTags(stack, [...srTagBoxesDrawn(chart, W, paneH, px ?? '$'), ...lvBoxes], paneH)[mine];
+                const placed = stepClearOfTags(stack, [...srTagBoxesDrawn(chart, W, paneH, px ?? '$'), ...lvBoxes], paneH);
+                const st = placed[mine];
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
+                otherNames = placed.flatMap((p, r) => (r === mine ? [] : [{ x: p.x, y: p.cy - stack[r].h / 2, w: stack[r].w, h: stack[r].h }]));
               }
             } else if (chart && srTagsOf(chart).length) {
               /* A STRATEGY WITH ONE LINE has no stack, and had no tag step at all: its label printed on an S/R tag. The same tag step (PM 2026-12-27): it moves only when a tag reaches it or it is drawn on one. */
@@ -2754,7 +2777,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const fixedN = chart && fixedPlacesOf ? fixedPlacesOf(chart, bounding?.width ?? 9999, bounding?.height ?? 300, false) : [];
             if (fixedN.length) {
               /* the drawn S/R tags are obstacles here too: a step away from the live mark must not land the name on a tag */
-              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : [], bounding?.width ?? 9999, bounding?.height ?? 300);
+              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, [...(chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : []), ...otherNames], bounding?.width ?? 9999, bounding?.height ?? 300);
               if (!at) showName = false; else { labelX = at.x; labelY = at.cy; }
             }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
@@ -2805,17 +2828,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           ...base, name: 'strategyMarker',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates }: { chart?: unknown; overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, past, forming, word, gapBars } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean; word?: string; gapBars?: number };
+            const { dir, past, forming, word, always, rivals } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: MarkRival[] };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y) || c.y < 0) return [];
             const solid = resolveCssColor(dir === 'long' ? 'var(--green)' : 'var(--red)');
             /* S2 (owner finding, 25 Dec 2026, #1413): the picked strategy's marks carry the same word as the ribbon's (CHART_EMA_MARK_BUY / _SELL), in a label
-               pointing at the fired price; a past one is smaller. A word is drawn only where it fits before the next mark (gapBars x the bar width), so two
-               words never cover each other; the live call's word always shows (the marks around it give way). The position box's labels sit to the right of
-               the signal candle and these to its left, so they do not meet. */
-            const barW = (chart as { getBarSpace?: () => { bar: number } } | undefined)?.getBarSpace?.().bar ?? 8;
+               pointing at the fired price; a past one is smaller. ROW 337 (PM on live BTC 4h, 31 Dec): the NEWEST mark always shows its word (`always`), and
+               any other one loses it only when its label box would really overlap a newer mark's box (`rivals`), in x AND y, worked out here in pixels at
+               every paint, so it follows zoom and pan. It was the sideways distance alone, so two marks four candles apart lost both words while they stood
+               about 48 px apart in height. The position box's labels sit to the right of the signal candle and these to its left, so they do not meet. */
             const w = past ? 40 : 50, h = past ? 7 : 9, tip = past ? 8 : 10;   // CC6: about 25 % larger, the past mark in step; the longest word (ru, 4 letters) fits both
-            const fits = !past && !forming ? true : gapBars == null || gapBars * barW >= w + 4;
+            const fits = always === true || !(rivals ?? []).some(r => markBoxesMeet(chart, c, past === true, r));
             if (word && fits) {
               const ink2 = inkOnFill(solid);
               return [
@@ -4134,11 +4157,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       ...(ov.marker ? [{ ts: ov.marker.ts, dir: ov.marker.dir, past: false }] : []),
       ...(ov.history ?? []).map(h => ({ ts: h.ts, dir: h.dir, past: true })),
     ].filter(m => idxOf.has(m.ts));
-    const taken = [...marks.map(m => idxOf.get(m.ts)!), ...(strategyFormingShown ? [bars.length - 1] : [])];
-    marks.forEach((m, k) => {
+    /* ROW 337: the newest mark (the live call, or else the latest past mark) always keeps its word; every other mark gives way only to a NEWER mark whose box
+       it would really overlap (strategyMarker, in pixels), the forming mark on the live candle counted as the newest of the others. */
+    const live = bars.length ? bars[bars.length - 1] : null;
+    const formingRival: MarkRival[] = strategyFormingShown && live ? [{ ts: live.timestamp, value: live.close, past: false }] : [];
+    const newestTs = marks.length ? Math.max(...marks.map(m => m.ts)) : null;
+    const hasLive = marks.some(m => !m.past);
+    marks.forEach((m) => {
       const i = idxOf.get(m.ts)!;
-      const gapBars = Math.min(Infinity, ...taken.filter((_, j) => j !== k).map(t => Math.abs(t - i)));
-      add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), gapBars });
+      const always = !m.past || (!hasLive && m.ts === newestTs);
+      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival];
+      add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), always, rivals });
     });
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -4170,6 +4199,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         targetText: target != null ? `${tl('STRAT_OV_TARGET')} ${px}${fmtPx(target)} (${pct(target)})` : '',
         entryText: `${tl('STRAT_OV_ENTRY')} ${px}${fmtPx(entry)}`,
         entryLabelled: false,
+        long: stop < entry,   // the trade's direction: the Target and Stop labels take their sides from it, never from pixels
         px,   // the S/R tags' widths are measured with the coin's own price prefix (positionBoxLayout)
         stopText: `${tl('STRAT_OV_STOP')} ${px}${fmtPx(stop)} (${pct(stop)})`,
         rrText: target != null && strategyCall.rr != null ? tl('CHANNEL_BOX_RR', { rr: strategyCall.rr.toFixed(1) }) : '',
@@ -4215,14 +4245,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const ids: string[] = [];
     const bars = chart.getDataList();
     const idxOf = new Map(bars.map((b, i) => [b.timestamp, i]));
-    const others = [strategyOverlay?.marker?.ts, ...(strategyOverlay?.history ?? []).map(h => h.ts)].filter((t): t is number => t != null && idxOf.has(t)).map(t => idxOf.get(t)!);
+    /* ROW 337: the forming mark keeps its word unless its box would really overlap the live call's or a past mark's (strategyMarker, in pixels) */
+    const others: MarkRival[] = [
+      ...(strategyOverlay?.marker && idxOf.has(strategyOverlay.marker.ts) ? [{ ts: strategyOverlay.marker.ts, value: bars[idxOf.get(strategyOverlay.marker.ts)!].close, past: false }] : []),
+      ...(strategyOverlay?.history ?? []).filter(h => idxOf.has(h.ts)).map(h => ({ ts: h.ts, value: bars[idxOf.get(h.ts)!].close, past: true })),
+    ];
     for (const f of forming.strategy) {
       const i = idxOf.get(f.timestamp);
       if (i === undefined) continue;
       const bar = bars[i];
-      // S2: hollow, with its word only when it does not run into the live call's or a past mark's
-      const gapBars = Math.min(Infinity, ...others.map(t => Math.abs(t - i)));
-      const id = chart.createOverlay({ name: 'strategyMarker', lock: true, points: [{ timestamp: bar.timestamp, value: bar.close }], extendData: { dir: f.dir, forming: true, word: tl(f.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), gapBars } } as OverlayCreate);
+      // S2: hollow, with its word only when its box does not overlap the live call's or a past mark's
+      const id = chart.createOverlay({ name: 'strategyMarker', lock: true, points: [{ timestamp: bar.timestamp, value: bar.close }], extendData: { dir: f.dir, forming: true, word: tl(f.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), rivals: others.filter(o => o.ts !== bar.timestamp) } } as OverlayCreate);
       if (typeof id === 'string') ids.push(id);
     }
     return () => ids.forEach(id => chart.removeOverlay({ id }));

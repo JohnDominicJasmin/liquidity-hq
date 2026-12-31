@@ -39,7 +39,9 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: every
   const { ctx, page } = await open(browser, w, h); const problems: string[] = []; const rows: string[] = [];
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await page.waitForTimeout(9000);
-    const base = (await snap(page))!; expect(base, 'no QA chart seam (the build is not a dev build)').not.toBeNull();
+    /* 1 Jan: the account can still hold the strategy a spec before this one saved (arena-label-gap picks ema_stack): clear it first, and the baseline must say no strategy */
+    await pickStrategy(page, 'auto').catch(() => undefined); await page.waitForTimeout(2600);
+    const base = (await snap(page))!; expect(base, 'no QA chart seam (the build is not a dev build)').not.toBeNull(); expect(base.strategy ?? null, 'the baseline still has a saved strategy picked').toBeNull();
     const ribbon0 = ribbonMarks(base); console.log(`[S] ${w} baseline (no strategy picked): ribbon marks ${ribbon0}, strategy ${base.strategy}`);
     const enabled = new Set(await enabledStrategyIds(page)); console.log(`[S] ${w} enabled strategies: ${[...enabled].join(',')}`);
     const order = [...IDS, ...[...IDS].reverse()];

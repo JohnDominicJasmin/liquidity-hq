@@ -99,6 +99,27 @@ test('B4. the WAIT Watching list is watchedItems(result): wait only; the watch a
   assert.deepEqual(watchedItems(res('wait', { lines: [{ points: [], labelKey: 'L' }, line(NaN)] }, 4)), [], 'an empty or NaN line end must not be named');
   assert.ok(box.includes('const watched = watchedItems(r);') && box.includes('{watched.length > 0 && (') && box.includes('data-testid="strategy-call-watching"') && box.includes("{t('STRAT_WATCHING')}: "), 'the call box does not show watchedItems under its label, or gates it on something else');
 });
+test('B4b. (row 340) the WAIT Watching list names EVERY drawn line, MA 200 included; levels and zones together stay at the four nearest; nearest to the last close first', () => {
+  const lv = (price: number, role: string) => ({ price, role, labelKey: 'K', labelParams: undefined });
+  const line = (end: number) => ({ points: [{ time: 1, price: 0 }, { time: 2, price: end }], labelKey: 'L', labelParams: undefined });
+  const res = (o: { levels?: unknown[]; zones?: unknown[]; lines?: unknown[] }, lastClose?: number) => ({ verdict: 'wait', lastClose, overlay: { levels: [], zones: [], lines: [], ...o } }) as unknown as Parameters<typeof watchedItems>[0];
+  /* (a) a wait with five lines and no levels: five items, nearest to the close first */
+  const five = watchedItems(res({ lines: [line(95), line(12), line(56), line(70), line(33)] }, 50));
+  assert.deepEqual(five.map((i) => i.price), [56, 33, 70, 12, 95].map(priceText), 'all five lines, nearest to 50 first');
+  /* (b) six watch levels and one line: the four nearest levels plus the line, five items, sorted nearest first */
+  const levels = [1, 2, 3, 4, 5, 6].map((p) => lv(p, 'watch'));
+  const six = watchedItems(res({ levels, lines: [line(100)] }, 3.4));
+  assert.equal(six.length, 5, 'four levels and the line'); assert.deepEqual(six.map((i) => i.price), [3, 4, 2, 5, 100].map(priceText), 'the four nearest levels (3, 4, 2, 5), then the far line');
+  assert.ok(!six.some((i) => i.price === priceText(1) || i.price === priceText(6)), 'the two farthest levels are cut');
+  /* (c) four or fewer items: as before, same order */
+  assert.deepEqual(watchedItems(res({ levels: [lv(5, 'watch'), lv(2, 'confirm')], lines: [line(3.5)] }, 4)).map((i) => i.price), [3.5, 5, 2].map(priceText));
+  assert.deepEqual(watchedItems(res({ levels: [lv(5, 'watch'), lv(1, 'confirm'), lv(2, 'watch'), lv(4, 'confirm')] }, 4.2)).map((i) => i.price), [4, 5, 2, 1].map(priceText));
+  /* five lines and four levels: nine items: four levels (the cap) plus all five lines */
+  const nine = watchedItems(res({ levels: [1, 2, 3, 4, 5, 6].map((p) => lv(p, 'watch')), lines: [line(10), line(20), line(30), line(40), line(50)] }, 3.5));
+  assert.equal(nine.length, 9, 'four levels and five lines'); for (const p of [10, 20, 30, 40, 50]) assert.ok(nine.some((i) => i.price === priceText(p)), `the line ending at ${p} is named`);
+  assert.deepEqual(watchedItems(res({ lines: [] }, 3)), [], 'nothing drawn: no list');
+  assert.deepEqual(watchedItems({ verdict: 'buy', lastClose: 3, overlay: { levels: [], zones: [], lines: [line(5)] } } as unknown as Parameters<typeof watchedItems>[0]), [], 'a call lists nothing');
+});
 test('B5. the Market Read says how many signals agree; no default still promises a best setup or asks about trading; the Watching key is registered', () => {
   /* RE-ANCHORED for #3165 (F12, PM 2026-12-10): the score says how STRONG conditions are, not how many signals agree (it holds no direction); the words follow. */
   assert.equal(en.MARKET_READ_EYEBROW_Q, ' · how strong conditions are'); assert.equal(en.MARKET_READ_SCALE_GOOD, '≥ 70 strong'); assert.equal(en.MARKET_READ_GOOD_TICK_TITLE, 'Strong conditions ≥70');

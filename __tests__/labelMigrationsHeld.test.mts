@@ -24,6 +24,9 @@ const RETIRED_BY_3665 = new Set(['NEWS_SOURCES_DOWN']);
 /* SECOND NAMED EXCEPTION (#3700, owner 28 Dec): the Channel breakout strategy is removed, so its labels have no shipped default and are not registered any more. The old migrations that created them stay (applied live or held) and their rows stay unread. M7 guards that they stay retired. */
 const RETIRED_BY_3700 = new Set(['STRAT_CHANNEL_NAME', 'STRAT_CHANNEL_DESC', 'STRAT_CHANNEL_BUY', 'STRAT_CHANNEL_SELL', 'STRAT_CHANNEL_WAIT', 'STRAT_CHANNEL_WAIT_NONE', 'STRAT_OV_CHANNEL_TOP', 'STRAT_OV_CHANNEL_BOTTOM', 'DRAW_STRUCTURE_LEVELS_CAPTION', 'UPGRADE_CMP_CHANNEL', 'UPGRADE_PRO_FEATURE_CHANNEL_BOX']);
 
+/* 31 Dec 2026 (the EMA stack has one name on every timeframe): STRAT_EMASTACK_NAME_4H is no longer registered or shipped. The held file 20261230q that created it stays (its row stays unread in the database); nothing reads the key, and emaLineSet L3 guards that it stays gone from code and defaults. */
+const RETIRED_BY_EMA_NAME = new Set(['STRAT_EMASTACK_NAME_4H']);
+
 type Rows = Map<string, Map<string, string>>;   // key -> locale -> value
 /* two letters or language-REGION (pt-BR), and an optional E prefix (an escape string: TG_BOT_HELP has line breaks): the old pattern read neither, so those rows were never checked (#2638) */
 const ROW = /\('([A-Za-z0-9_]+)','([a-z]{2}(?:-[A-Z]{2})?)',(E?)'((?:[^']|'')*)'\)/g;
@@ -53,6 +56,7 @@ for (const f of held) {
       const en = loc.get('en'); if (en === undefined) continue;
       if (RETIRED_BY_3700.has(k)) continue;   // retired by #3700 (see RETIRED_BY_3700); M7 guards it
       if (RETIRED_BY_3665.has(k)) continue;   // retired on purpose (see RETIRED_BY_3665); M6 guards that it stays retired
+      if (RETIRED_BY_EMA_NAME.has(k)) continue;   // the 4h name retired on 31 Dec 2026 (see RETIRED_BY_EMA_NAME)
       if (later.some((p) => p.get(k)?.has('en'))) continue;
       assert.ok(k in defaults, `${k}: has an en row in the ${name} block but no shipped default`);
       assert.equal(en, defaults[k], `${f} ${name} ${k}: the stored English differs from the shipped default, so the words depend on whether the migration ran`);
@@ -70,7 +74,7 @@ for (const f of held) {
     }
   });
   test(`M4. ${f}: every key is registered in labelKeys.ts`, () => {
-    for (const k of prod.keys()) if (!RETIRED.has(k) && !RETIRED_BY_3665.has(k) && !RETIRED_BY_3700.has(k)) assert.ok(keysSrc.includes(`'${k}'`), `${k} is not registered in lib/labelKeys.ts: nothing reads it`);
+    for (const k of prod.keys()) if (!RETIRED.has(k) && !RETIRED_BY_3665.has(k) && !RETIRED_BY_3700.has(k) && !RETIRED_BY_EMA_NAME.has(k)) assert.ok(keysSrc.includes(`'${k}'`), `${k} is not registered in lib/labelKeys.ts: nothing reads it`);
   });
 }
 
