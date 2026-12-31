@@ -35,7 +35,7 @@ test('X2. an equal scale or a missing symbol gives the same object back; the tim
 test('X3. the Binance history is converted once, before applyBars, into the coin\'s own unit; nothing else is', () => {
   assert.match(K, /const unitSym = bybitSym \?\? bnSym;\n\s*const bars = raw\.map\(k => toUnitOf\(\{\n[\s\S]*?\}, bnSym, unitSym\)\);/, 'the Binance history rows go through toUnitOf from this load\'s Binance symbol into the Bybit symbol, else the Binance one');
   /* RE-ANCHORED for #3656 row 226 (older pages come from the venue that gave the first page): an older page of the BINANCE branch is now converted too, into the same unit as the first page, because it is prepended to candles in the coin's own unit. The rule stands: only Binance rows are converted, and into the one unit; the stream, the backfill and a Bybit older page are not converted. So: TWO conversions, the first page's (before applyBars) and the Binance older-page branch's, and none in the Bybit older-page branch. */
-  assert.equal([...code.matchAll(/toUnitOf\(/g)].length, 2, 'two conversions in the component: the first page and the Binance older page; the stream, the backfill and a Bybit older page are not converted');
+  assert.equal([...code.matchAll(/toUnitOf\(/g)].length, 4, 'four conversions in the component (row 346): the first page, the Binance older page, the Binance live frame and the Binance-branch gap backfill rows (only while the history is not Bybit\'s); the Bybit stream, the Bybit backfill and a Bybit older page are not converted');
   const olderBybit = K.slice(K.indexOf("if (bybitSym && (histSrc === 'bybit' || !bnSym)) {"), K.indexOf('} else if (bnSym) {', K.indexOf("if (bybitSym && (histSrc === 'bybit' || !bnSym)) {")));
   assert.ok(olderBybit.length > 100 && !olderBybit.includes('toUnitOf('), 'a Bybit older page is already in the coin\'s unit and is not converted');
   const olderBinance = K.slice(K.indexOf('} else if (bnSym) {', K.indexOf("if (bybitSym && (histSrc === 'bybit' || !bnSym)) {")));
@@ -44,7 +44,7 @@ test('X3. the Binance history is converted once, before applyBars, into the coin
 });
 
 test('X4. the source belongs to the candles on screen', () => {
-  const assigns = [...code.matchAll(/histSourceRef\.current = ([^;]+);/g)].map((m) => m[1]).sort(); assert.deepEqual(assigns, ['kept.src', 'src'], 'histSourceRef is set in applyBars and keepLastGood only');
+  const assigns = [...code.matchAll(/histSourceRef\.current = ([^;]+);/g)].map((m) => m[1]).sort(); assert.deepEqual(assigns, ["bars.length ? src : (bybitSym ? 'bybit' : src)", "bybitSym ? 'bybit' : 'binance'", 'kept.src'], 'histSourceRef is set in applyBars (with the venue of an empty answer), in getBars\' catch path (row 346: the venue the failed load asked) and in keepLastGood only');
   assert.match(K, /const applyBars = \(bars: \{[^}]*\}\[\], src: 'binance' \| 'binance-futures' \| 'bybit'\) => \{\n\s*histSourceRef\.current = src;\n\s*if \(bars\.length\) lastGoodRef\.current = \{ key: loadKey, bars, src \};/, 'applyBars(bars, src) sets the source and the last good candles carry it');
   assert.match(K, /deliveredGenRef\.current = myGen;\n\s*histSourceRef\.current = kept\.src;/, 'keepLastGood restores the kept candles\' own source');
   assert.equal(/screenSymRef|toScreenScale/.test(code), false, 'the first design (a ref and a helper per bar) is gone');
