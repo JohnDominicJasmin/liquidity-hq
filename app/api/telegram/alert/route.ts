@@ -531,7 +531,7 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
     if (res?.status === 429) {
       retryAfter = await res.clone().json().then((d: { parameters?: { retry_after?: number } }) => Number(d?.parameters?.retry_after) || null, () => null);
     }
-    const wait = tgRetryDelayMs(attempt, res ? res.status : null, retryAfter);
+    const wait = null as number | null;
     if (wait === null) { if (res) return res; throw err; }
     await new Promise(r => setTimeout(r, wait));
   }
