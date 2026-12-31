@@ -76,6 +76,8 @@ export interface LandingDict {
     perMonth: string;
     /** row 315: the spoken name of a plan row's mark, read before the row ("Not included, Telegram alerts"); not shown */
     included: string; notIncluded: string;
+    /** the trial a new account gets, under the plans (owner via PM, 31 Dec): the same words as /upgrade's UPGRADE_NEW_ACCOUNT_TRIAL_LINE; the landing shows only to a signed-out visitor */
+    trialLine: string;
     free: { name: string; sub: string; features: Record<string, string>; cta: string };
     /** #1630 U7: ctaPlain is the button while the price is not known (loading, or the prices could not be read). */
     pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string; ctaPlain: string };
@@ -177,6 +179,7 @@ export const en: LandingDict = {
   pricing: {
     included: 'Included', notIncluded: 'Not included',
     perMonth: "/mo",
+    trialLine: "New accounts get 14 days of Pro free, no card needed.",
     label: 'Pricing',
     h2: 'Start free. Upgrade when ready.',
     free: {
@@ -291,6 +294,7 @@ export const ko: LandingDict = {
   pricing: {
     included: '포함', notIncluded: '포함되지 않음',
     perMonth: "/월",
+    trialLine: "새 계정은 카드 없이 14일 동안 Pro를 무료로 이용할 수 있습니다.",
     label: '요금제',
     h2: '무료로 시작하고, 준비되면 업그레이드하세요.',
     free: {
@@ -408,6 +412,7 @@ export const zh: LandingDict = {
   pricing: {
     included: '包含', notIncluded: '不包含',
     perMonth: "/月",
+    trialLine: "新账户可免费使用 Pro 14 天，无需银行卡。",
     label: '定价',
     h2: '免费开始,准备好后再升级。',
     free: {
@@ -525,6 +530,7 @@ export const ar: LandingDict = {
   pricing: {
     included: 'مشمول', notIncluded: 'غير مشمول',
     perMonth: "/شهر",
+    trialLine: "تحصل الحسابات الجديدة على 14 يومًا من Pro مجانًا، دون الحاجة إلى بطاقة.",
     label: 'الأسعار',
     h2: 'ابدأ مجانًا. قم بالترقية عندما تكون جاهزًا.',
     free: {
@@ -668,6 +674,7 @@ export const ru: LandingDict = {
   pricing: {
     included: 'Включено', notIncluded: 'Не включено',
     perMonth: "/мес",
+    trialLine: "Новые аккаунты получают 14 дней Pro бесплатно, карта не нужна.",
     label: 'Тарифы',
     h2: 'Начните бесплатно. Перейдите на Pro, когда будете готовы.',
     free: {
