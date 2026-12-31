@@ -93,7 +93,7 @@ export default function ConfluenceScore(
      *
      * It uses `ribbonRead`, so above the analysis ceiling (1W/1M), where the hook reads 1D only as a
      * stand-in and the top row says the ribbon is not read, there is no EMA row and no vote either. */
-    ...(!ribbonRead
+    ...(!(emaSignal.loading || emaSignal.verdict === 'LOADING' || emaSignal.error || emaSignal.signalLock)
       ? []
       : [{
           kind: 'directional' as const,

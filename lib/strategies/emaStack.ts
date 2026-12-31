@@ -28,7 +28,7 @@ export const MIN_CANDLES = 601;
    timeframe draws the same set: EMA 9, 20, 50 and 100 and the 200 SIMPLE average (MA 200). Which of them the signal reads is the rule's business
    (see the header); the others are drawn for the picture of the trend. */
 export interface EmaStackLine { readonly n: number; readonly ma: boolean }
-const LINES_ALL: readonly EmaStackLine[] = [{ n: 9, ma: false }, { n: 20, ma: false }, { n: 50, ma: false }, { n: 100, ma: false }, { n: 200, ma: true }];
+const LINES_ALL: readonly EmaStackLine[] = [{ n: 9, ma: false }, { n: 20, ma: false }, { n: 50, ma: false }, { n: 100, ma: false }, { n: 200, ma: false }];
 const LINES_BY_TF: Readonly<Record<string, readonly EmaStackLine[]>> = {};
 /** The lines drawn on a timeframe (the same set on every one today). */
 export function emaStackLines(tf?: string | null): readonly EmaStackLine[] { return (tf ? LINES_BY_TF[tf] : undefined) ?? LINES_ALL; }
@@ -93,7 +93,7 @@ function breakAt(c: readonly OHLCV[], cl: number[], E: number[][], a: number[], 
 function drawnLines(candles: readonly OHLCV[], closes: number[], tf: string | null | undefined): StrategyOverlay['lines'] {
   const n = candles.length;
   return emaStackLines(tf).map(({ n: period, ma }) => {
-    const arr = ma ? smaArr(closes, period) : emaArr(closes, period);
+    const arr = emaArr(closes, period);
     return {
       points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
       role: 'ref' as const, labelKey: ma ? 'STRAT_OV_MA' as const : 'STRAT_OV_EMA' as const, labelParams: { n: String(period) },
@@ -106,7 +106,7 @@ export function detectEmaStack(candles: readonly OHLCV[], ctx: StrategyContext):
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   const closes = candles.map(c => c.close);
-  const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), ma200 = smaArr(closes, 200);
+  const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), ma200 = emaArr(closes, 200);
   const a = atrArr(candles as OHLCV[], 14);
   /* The timeframe's set of lines (emaStackLines), drawn whatever the verdict (owner, 2026-12-10; one set, 31 Dec 2026). */
   const lines = drawnLines(candles, closes, ctx?.tf);
