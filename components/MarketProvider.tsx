@@ -1228,7 +1228,7 @@ export default function MarketProvider(
           btcNetGex,
           btcGexFlip: btcGexFlip ?? null,
           btcGexLevels,
-          btcGexAt: Date.now(),
+          btcGexAt: null,
         } : {}),
       }));
     } catch { /* fail silently */ }

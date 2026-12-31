@@ -16,7 +16,7 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
     /* Whole pixels rounded up, written only when the height changed, so the chart's resize and this observer cannot set each other off. */
     let last = -1;
     const set = () => {
-      const h = Math.ceil(el.getBoundingClientRect().height);
+      const h = Math.floor(el.getBoundingClientRect().height);
       if (h === last) return;
       last = h;
       root.style.setProperty('--notice-h', `${h}px`);

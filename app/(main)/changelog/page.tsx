@@ -51,7 +51,7 @@ export default function Changelog() {
             {(() => {
               const newest = translatedGroups(CHANGELOG[0], locale) != null;
               const older = CHANGELOG.slice(1).some(e => translatedGroups(e, locale) != null);
-              return t(!newest && !older ? 'CHANGELOG_ENGLISH_NOTE' : newest && !older ? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE3');
+              return t(!newest ? 'CHANGELOG_ENGLISH_NOTE' : newest && !older ? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE3');
             })()}
           </p>
         )}

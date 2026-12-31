@@ -361,7 +361,7 @@ export function rowToSettings(row: Record<string, unknown>): UserSettings {
     account_range:      (row.account_range      as string | null) ?? null,
     risk_pct:           +(row.risk_pct        ?? DEFAULT_SETTINGS.risk_pct),
     display_name:       (row.display_name       as string | null) ?? null,
-    country:            (row.country            as string | null) ?? null,
+    country:            (row.country            as string | null) ?? 'Other',
     trading_experience: (row.trading_experience as string | null) ?? null,
     trading_style:      (row.trading_style      as string | null) ?? null,
     trading_challenge:  (row.trading_challenge  as string | null) ?? null,

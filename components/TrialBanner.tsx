@@ -36,7 +36,7 @@ export default function TrialBanner() {
   /* NOT ON /upgrade (PM, 31 Dec): each of these rows has the link to /upgrade as its only action, and the customer is already there; the page then
      does not move when a row would appear. The payment-failed row is a separate component (components/PaymentFailedBanner.tsx) and still shows. */
   const pathname = usePathname();
-  if (pathname === '/upgrade') return null;
+  if (pathname === '/upgrade/') return null;
   return (
     <>
       <TrialEndedNotice />

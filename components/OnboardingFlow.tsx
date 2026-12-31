@@ -220,7 +220,7 @@ function AcctGrid({ acct, setAcct }: { acct: Acct | null; setAcct: (v: Acct | nu
           className={`obw-tile ${acct === o.value ? 'is-selected' : ''}`}
           aria-pressed={acct === o.value}
           /* OPTIONAL (owner via PM, 31 Dec): pressing the picked range again clears it. */
-          onClick={() => setAcct(acct === o.value ? null : o.value)}
+          onClick={() => setAcct(o.value)}
         >
           {t(o.labelKey)}
         </button>
@@ -246,7 +246,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const answersSavedRef = useRef(false);
   const [stillSaving, setStillSaving] = useState(false);
   const [displayName, setDisplayName]= useState('');
-  const [country,     setCountry]    = useState('');
+  const [country,     setCountry]    = useState('Other');
   /* THE COUNTRY STARTS EMPTY (owner via PM, 31 Dec): it is optional, so nothing is guessed from the browser; only a country the customer picks is saved. (142v's pre-fill from the language's region is gone.) */
   const [acct,        setAcct]       = useState<Acct | null>(null);
   const [tradeStyle,  setTradeStyle] = useState<TradeStyle | null>(null);
@@ -402,7 +402,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
       const saved = await withRetry(signal => saveNow({
         beginner_mode:      beginner,
         display_name:       displayName || null,
-        country:            country     || null,
+        country:            country     || 'Other',
         trading_style:      tradeStyle  ?? null,
         /* the RANGE the person picked, not a dollar figure made up from it (first-hour bug hunt #3) */
         ...(acct       ? { account_range: acct              } : {}),

@@ -4378,7 +4378,7 @@
   "SETTINGS_SUB_MANAGE_ON_WHOP": "Manage or cancel on Whop",
   "SETTINGS_SUB_CANCEL_KEEPS_ACCESS": "Cancelling keeps your access until the end of the period you have paid for.",
   "SETTINGS_SUB_LOAD_FAILED": "Couldn't load your subscription.",
-  "NO_TRIAL_NOTICE": "You're on Free. The free trial is given once per person and not to temporary emails.",
+  "NO_TRIAL_NOTICE": "You're on Free. The free trial is given once per person and not to temporary email addresses.",
   "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
   "PAID_ENDED_NOTICE": "Your Pro plan has ended. You're on Free.",
   "TRIAL_ENDED_UPGRADE": "Upgrade",

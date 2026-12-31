@@ -4389,7 +4389,7 @@ body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bot
 @media (min-width: 641px) { .notice-row { font-size: 0.875rem; padding-inline-start: 18px; } }
 /* THREE LINES ON A PHONE (PM, 31 Dec): beside the link and the close button a phone leaves the words about 250 px, and the no-trial notice's sentence needs three
    lines there in every language but zh; two lines cut it. Wider screens keep the two-line cap above. */
-@media (max-width: 640px) { .notice-row-text { -webkit-line-clamp: 3; } }
+@media (max-width: 640px) { .notice-row-text { -webkit-line-clamp: 2; } }
 
 /* ── SETTINGS PAGE ───────────────────────────────────────────────────────── */
 .st-page { max-width: 720px; margin: 0 auto; padding-bottom: 60px; }
@@ -10218,7 +10218,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .tip-icon::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
 /* The Markets page buttons (row 330, PM: the look stays): 26 x 26 numbers and about 28 px high Previous / Next, 4 px apart. The touch box is 44 px high and only 2 px (half the gap) wider on each side, so neighbours never overlap. */
 .mkt-page-btn { position: relative; }
-.mkt-page-btn::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
+.mkt-page-btn::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: max(100%, 24px); transform: translateY(-50%); }
 
 /* Ask AI panel: the header icons (history, expand, close) and the quick-question chips are drawn small. The hit area grows to 44px and nothing drawn changes, except the chip strip: it clips its own overflow, so it gets 4px more padding above and below (8px taller in all) to hold a 44px box. */
 .gchat-icon-btn { position: relative; }
@@ -10464,7 +10464,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE CHART'S DEFAULT HEIGHT FROM 981 PX: shorter, so the chart, the strategy row and the panels under it fit one 1440 x 864 screen (approved layout, 2026-12-22). It follows the window's height (100vh less the header, the market line, the toolbar, the row, the panels and the gaps), never below 340 or above 560 px. A height the visitor set with the drag bar is an inline style and still wins. */
 @media (min-width: 981px) {
-  .arena-ws .klc-canvas { height: max(clamp(260px, calc(100vh - 620px - var(--ticker-h) - var(--notice-h)), 520px), calc(40vh - var(--notice-h))); } /* starts at least 40% of the window tall; the verdict row stays above it; the news bar's height is taken off the rule as before */
+  .arena-ws .klc-canvas { height: max(clamp(260px, calc(100vh - 620px - var(--ticker-h) - var(--notice-h)), 520px), calc(40vh)); } /* starts at least 40% of the window tall; the verdict row stays above it; the news bar's height is taken off the rule as before */
 }
 
 /* THE TABS PANEL AND ITS CARDS (981 px and up): the tabs sit left, not stretched; under them the Signals tab is two flat columns (the selected strategy, the EMA ribbon strategy) split by one line. */
