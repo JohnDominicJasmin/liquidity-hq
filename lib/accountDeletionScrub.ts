@@ -6,7 +6,7 @@ type Admin = ReturnType<typeof getSupabaseAdmin>;
 
 /* WHAT A DELETION ALSO CLEARS, AND WHAT THE HOURLY JOB AGES OUT (PM order 31 Dec, item 4).
  *
- * After an account is deleted, only the payment record stays (with the email address used to pay). These are the rows that held the person
+ * After an account is deleted, the payment record (with the email address used to pay) and the trial fingerprint's hash stay. These are the rows that held the person
  * without being the payment record:
  *   - the trial fingerprint keeps its keyed hash (the owner decides about the hash itself) but no longer names the deleted account;
  *   - the staff audit rows about the account keep what staff did, with the account's email address taken out of their detail;
