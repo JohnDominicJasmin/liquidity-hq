@@ -1041,7 +1041,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   useEffect(() => {
     if (!phoneMenu) return;
     phoneMenuRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePhoneMenu(true); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePhoneMenu(false); } };
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (phoneMenuRef.current?.contains(t) || tfMoreBtnRef.current?.contains(t) || layersBtnRef.current?.contains(t)) return;

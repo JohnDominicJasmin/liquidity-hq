@@ -197,7 +197,7 @@ export default function UpgradePage() {
      which is exactly what is added. */
   const nowMs = useServerNow(60_000);
   const trialMsLeft = isTrial && trialEndsAt ? trialEndsAt - nowMs : NaN;   // trialEndsAt is already ms since epoch (AuthProvider)
-  const trialDays = Number.isFinite(trialMsLeft) ? trialDaysLeft(trialMsLeft) : 0;
+  const trialDays = Number.isFinite(trialMsLeft) ? Math.floor(trialMsLeft / 86_400_000) : 0;
   /* With no time left (0) the Pro card keeps the trial's end date, as before. */
   const trialEnds = isTrial && trialEndsAt ? new Date(trialEndsAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
