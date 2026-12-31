@@ -29,7 +29,7 @@ export const MIN_CANDLES = 601;
    (see the header); the others are drawn for the picture of the trend. */
 export interface EmaStackLine { readonly n: number; readonly ma: boolean }
 const LINES_ALL: readonly EmaStackLine[] = [{ n: 9, ma: false }, { n: 20, ma: false }, { n: 50, ma: false }, { n: 100, ma: false }, { n: 200, ma: true }];
-const LINES_BY_TF: Readonly<Record<string, readonly EmaStackLine[]>> = {};
+const LINES_BY_TF: Readonly<Record<string, readonly EmaStackLine[]>> = { '1h': [{ n: 9, ma: false }, { n: 20, ma: false }, { n: 50, ma: false }, { n: 100, ma: false }, { n: 200, ma: false }] };
 /** The lines drawn on a timeframe (the same set on every one today). */
 export function emaStackLines(tf?: string | null): readonly EmaStackLine[] { return (tf ? LINES_BY_TF[tf] : undefined) ?? LINES_ALL; }
 /** The EMA lengths of a timeframe's set: while the EMA stack is picked, the chart's EMA ribbon draws only these of its own lengths (CC fault 3); the
@@ -144,7 +144,7 @@ export function detectEmaStack(candles: readonly OHLCV[], ctx: StrategyContext):
     verdict: found.d === 1 ? 'buy' : 'sell', signalTimestamp: ts, signalDir: dir,
     /* ema200 carries the MA 200's value ONLY so a label row still holding the old text ({ema200}, kept up to 10 minutes by lib/labelsServer.ts after the
        deploy) finds a number until 20261231p arrives. No text, line, wait or rule reads it. Remove with the next release. */
-    params: { lineSet: 2, pullback: found.pullback, tag: 20, ema20: e20[k], ema50: e50[k], ema100: e100[k], ma200: ma200[k], ema200: ma200[k], stop: found.stop, inv: found.stop },
+    params: { lineSet: 2, pullback: found.pullback, tag: 20, ema20: e20[k], ema50: e50[k], ema100: e100[k], ma200: ma200[k], stop: found.stop, inv: found.stop },
     overlay: { levels: [{ price: found.stop, role: 'invalid', fromTs: ts, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines, marker: { ts, dir } },
   };
 }
@@ -224,7 +224,7 @@ export const EMA_STACK: StrategyDef = {
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
   chips: [],
-  lineOnlyPeriods: emaStackLines().map(l => l.n),
+  lineOnlyPeriods: [20, 50, 100, 200],
   lineOnlyMa: emaStackLines().filter(l => l.ma).map(l => l.n),
   logTfs: ['15m', '1h', '4h'],
   detect: detectEmaStack,

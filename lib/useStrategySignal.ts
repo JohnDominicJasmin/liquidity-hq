@@ -88,7 +88,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        closed candles; a failed read leaves the lines drawn and the count out. */
     if (def?.lineOnlyPeriods && (tf === '1w' || tf === '1M')) {
       const periods = def.lineOnlyPeriods;
-      const stubs = periods.map(n => ({ points: [], role: 'ref' as const, labelKey: def.lineOnlyMa?.includes(n) ? 'STRAT_OV_MA' as const : 'STRAT_OV_EMA' as const, labelParams: { n: String(n) } }));
+      const stubs = periods.map(n => ({ points: [], role: 'ref' as const, labelKey: 'STRAT_OV_EMA' as const, labelParams: { n: String(n) } }));
       const result: StrategyResult = { verdict: 'wait', signalTimestamp: null, signalDir: null, params: {}, overlay: { levels: [], zones: [], lines: stubs, marker: null } };
       setState({ result, loading: false, error: false, linesOnly: { tf, have: 0, missing: [], need: 0 } });
       let gone = false;
