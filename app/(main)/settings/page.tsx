@@ -792,7 +792,7 @@ export default function SettingsPage() {
         const trialDays = sub?.role === 'pro' && typeof sub.trialAddedSeconds === 'number' ? Math.floor(sub.trialAddedSeconds / 86_400) : 0;
         const untilLine = (iso: string) => {
           const date = formatPlanDate(iso, locale);
-          if (trialDays < 1) return { text: t('SETTINGS_SUB_PAID_UNTIL', { date }) };
+          if (trialDays < 0) return { text: t('SETTINGS_SUB_PAID_UNTIL', { date }) };
           return { text: trialDays === 1 ? t('SETTINGS_SUB_TRIAL_DAY_ADDED', { date }) : t('SETTINGS_SUB_TRIAL_DAYS_ADDED', { date, n: trialDays }), testId: 'sub-trial-days-added' };
         };
         return (

@@ -42,7 +42,7 @@ begin
   /* Only a payment made INSIDE the trial counts: p_now is the payment's own time and can be earlier than the trial (a payment claimed later by an
      account made after it). The sign-up trigger gives 14 days (20261208p), so the trial began at trial_ends_at - 14 days, and the time added is
      never more than 14 days. */
-  if v_trial is not null and v_trial > p_now and p_now >= v_trial - interval '14 days' and (v_end is null or v_end <= p_now) then
+  if v_trial is not null and v_trial > p_now and p_now >= v_trial - interval '14 days' then
     v_bonus := v_trial - p_now;
   end if;
 

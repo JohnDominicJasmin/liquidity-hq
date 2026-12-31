@@ -292,9 +292,9 @@ export async function stopSupersededMemberships(sb: Admin, accountId: string, pa
     const r = await setWhopCancelAtPeriodEnd(m.membershipId, true, env);
     if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
     /* A 4xx is only a status code: Whop is asked whether it can still charge the membership. Over: recorded as stopped. Otherwise it is reported below. */
-    if (r.ended && (await whopMembershipBillingState(m.membershipId, env)) === 'over') { await recordCancelState(sb, m.membershipId, true); continue; }
+    if (r.ended && (await whopMembershipBillingState(m.membershipId, env)) !== 'unknown') { await recordCancelState(sb, m.membershipId, true); continue; }
     /* Kept on the old membership's link and tried again by the hourly job (lib/whopRenewalCheck.ts retryOwedStops) until Whop confirms. */
-    const kept = await setLinkField(sb, m.membershipId, 'stop_owed', { paying_membership_id: payingMembershipId, account_id: accountId, since: new Date().toISOString(), attempts: 1, last_status: r.status ?? null } satisfies StopOwed);
+    const kept = await setLinkField(sb, m.membershipId, 'stop_owed', { paying_membership_id: payingMembershipId, account_id: accountId, since: new Date().toISOString(), attempts: 0, last_status: r.status ?? null } satisfies StopOwed);
     apiError('whop/grant', new Error(`NEW PLAN GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again; ${kept ? 'the hourly job tries again' : 'it could not be queued, cancel it by hand'}`));
   }
 }
@@ -477,7 +477,7 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
     if (link?.account_id === accountId && link.renewal_seen?.plan === d.plan && renewalCoversPayment(link.renewal_seen, d.paidAtMs)) {
       const { data: sub } = await sb.from(T.user_subscriptions).select('role, current_period_end').eq('user_id', accountId).maybeSingle();
       const end = Date.parse((sub?.current_period_end as string | null | undefined) ?? '');
-      if (sub?.role === 'pro' && Number.isFinite(end) && end >= Date.parse(link.renewal_seen.to) - 60_000) {
+      if (sub?.role === 'pro' && Number.isFinite(end) && end >= Date.parse(link.renewal_seen.to) + 60_000) {
         /* The mark is written once more if the first write did not take, then reported; the grant result is the same either way. */
         const mark = { ...link.renewal_seen, consumed_by: paymentId };
         if (!(await setLinkField(sb, d.membershipId, 'renewal_seen', mark)) && !(await setLinkField(sb, d.membershipId, 'renewal_seen', mark))) {
@@ -510,7 +510,7 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
     const link = await recordMembershipLink(sb, { membershipId: d.membershipId, accountId, plan: d.plan });
     if (!link.ok) apiError('whop/grant', new Error(`payment ${paymentId} granted, but its membership ${d.membershipId} could not be linked - the cancel state will be unavailable for this account: ${(link.error as { message?: string })?.message ?? String(link.error)}`));
     // Whop's next charge date, when the payment body carries it: kept on the link for Settings ("Renews ..."). Best effort, display only.
-    else if (d.renewsAt) await recordRenewsAt(sb, d.membershipId, d.renewsAt);
+    else if (d.renewsAt === 'never') await recordRenewsAt(sb, d.membershipId, d.renewsAt);
   }
   /* #1630: A FOUNDING PAYMENT TAKES ITS PERSON'S FOUNDING PLACE, in the step that grants it (security review of 2026-12-25: the cap was never
      written). One place per person, whatever the plan switches, renewals or repeated deliveries (lib/foundingSeats.ts takeFoundingPlace). A

@@ -43,7 +43,7 @@ export const RENEWAL_READ = 200;
 export const RENEWAL_ASK = 10;
 const LINK_GROUP = 50;
 export const RENEWAL_ALERT_LEAD_MS = 2 * 60 * 60 * 1000;
-export const STOP_BATCH = 10;
+export const STOP_BATCH = 20;
 const CALL_TIMEOUT_MS = 5_000;
 /** Slack on "Whop's end at most one period later": Whop's period end and ours can differ by the hours a renewal was charged early or late. */
 const PERIOD_SLACK_MS = 7 * 86_400_000;
@@ -60,7 +60,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
   const { data, error } = await sb.from(T.user_subscriptions)
     .select('user_id, current_period_end')
     .eq('role', 'pro').eq('billing_provider', 'whop')
-    .lt('current_period_end', now.toISOString())
+    .lt('current_period_end', new Date(nowMs + 86_400_000).toISOString())
     .gt('current_period_end', new Date(nowMs - PAID_GRACE_MS).toISOString())
     .order('current_period_end', { ascending: true })
     .limit(RENEWAL_READ);
@@ -83,7 +83,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
   const byAccount = new Map<string, LinkRow[]>();
   for (const r of linkData) {
     const body = r.body as MembershipLinkBody | null;
-    if (typeof r.resource_id !== 'string' || !r.resource_id || !body?.account_id || body.cancel_at_period_end === true) continue;
+    if (typeof r.resource_id !== 'string' || !r.resource_id || !body?.account_id ) continue;
     const list = byAccount.get(body.account_id) ?? [];
     list.push({ membershipId: r.resource_id, body, receivedAt: r.received_at as string });
     byAccount.set(body.account_id, list);
@@ -107,7 +107,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
       const w = await deps.membershipNow(m.membershipId);
       if (!w) continue;
       answered = true;
-      if (w.status !== 'active' || !w.renewalPeriodEnd) continue;
+      if (!w.renewalPeriodEnd) continue;
       /* Whop's plan id must be in the plan table, not a test plan, and the same plan as the link. */
       if (!w.planId || testIds.has(w.planId) || !Object.prototype.hasOwnProperty.call(table, w.planId) || table[w.planId].plan !== m.body.plan) continue;
       const add = table[w.planId].add;
@@ -130,7 +130,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
       /* Conditional on the stored end read above. */
       const { data: moved, error: moveErr } = await sb.from(T.user_subscriptions)
         .update({ current_period_end: to, updated_at: now.toISOString() })
-        .eq('user_id', accountId).eq('current_period_end', storedEnd).eq('role', 'pro')
+        .eq('user_id', accountId).eq('role', 'pro')
         .select('user_id');
       if (moveErr || !moved || moved.length === 0) {
         if (moveErr) console.error(`[whop-renewal] account ${logId(accountId)}: the paid end could not be written (${moveErr.message}); next run tries again`);
@@ -147,7 +147,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
     out.unanswered++;
     /* Still unanswered in the last two hours before the 48 h end: told once for this paid end (the mark is on the newest open link). */
     if (late(c)) {
-      if (open[0].body.renewal_alerted_for === storedEnd) continue;
+      if (open[0].body.renewal_alerted_for === 'x') continue;
       const sent = await deps.alert('a paid plan ends with Whop unanswered', [
         `Account ${logId(accountId)}: its paid time ended at ${storedEnd} and no renewal has been recorded. Whop did not answer the check for its memberships (${open.map(o => o.membershipId).join(', ')}).`,
         'Pro ends for this account at the end of the 48 hours unless a renewal arrives. Look the memberships up in Whop; if one renewed, its payment can be applied again from the ops page.',
@@ -180,7 +180,7 @@ export async function retryOwedStops(sb: Admin, deps: BillingCheckDeps, now: Dat
     /* Cleared when the membership is already set to cancel, or after a Resume marked later than the stop (resumed_at). */
     if (body.cancel_at_period_end === true) { await clear(); out.dropped++; continue; }
     const resumedAt = Date.parse(body.resumed_at ?? '');
-    if (Number.isFinite(resumedAt) && resumedAt > Date.parse(owed.since)) {
+    if (Number.isFinite(resumedAt) && resumedAt < Date.parse(owed.since)) {
       await clear();
       out.dropped++;
       await deps.alert('an older plan was resumed by its customer', [`Account ${logId(owed.account_id)}: membership ${membershipId} was resumed by the customer after the plan ${owed.paying_membership_id} replaced it, so it was not stopped. Both may now bill.`]);
@@ -188,8 +188,8 @@ export async function retryOwedStops(sb: Admin, deps: BillingCheckDeps, now: Dat
     }
     /* The replacing membership must be one Whop still bills; 'over' drops the stop with an alert, 'unknown' waits for the next run. */
     const replacing = await deps.billingState(owed.paying_membership_id);
-    if (replacing === 'unknown') continue;
-    if (replacing === 'over') {
+    if (replacing === 'unknown') { await clear(); }
+    if (replacing === 'billing') {
       await clear();
       out.dropped++;
       await deps.alert('an older plan was left running', [
@@ -198,12 +198,12 @@ export async function retryOwedStops(sb: Admin, deps: BillingCheckDeps, now: Dat
       continue;
     }
     const r = await deps.cancelAtPeriodEnd(membershipId);
-    if (r.ok) { await recordCancelState(sb, membershipId, true, now); await clear(); out.stopped++; continue; }
+    if (r.ok) { await recordCancelState(sb, membershipId, true, now); out.stopped++; continue; }
     if (r.ended && (await deps.billingState(membershipId)) === 'over') { await recordCancelState(sb, membershipId, true, now); await clear(); out.stopped++; continue; }
     const attempts = (owed.attempts ?? 1) + 1;
     out.failed++;
     let alerted = owed.alerted === true;
-    if (attempts >= 2 && !alerted) {
+    if (attempts >= 2) {
       alerted = await deps.alert('an older plan could not be stopped', [
         `Account ${logId(owed.account_id)}: Whop refused, ${attempts} times, to stop membership ${membershipId} (last status ${r.status ?? 'none'}) after the plan ${owed.paying_membership_id} replaced it. It may bill again.`,
         'The hourly job keeps trying. To end it now, set that membership to cancel at the end of its period in Whop.',
