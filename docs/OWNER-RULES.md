@@ -336,7 +336,7 @@ one-line recap is still a recap. **If PM or QA could act on it, they receive it 
 
 | Goes to PM/DevOps | Goes to him |
 |---|---|
-| status, progress, what merged | the four gates below |
+| status, progress, what merged | the three things of section 3 |
 | findings, measurements, negative results | a decision only he can make, once |
 | blockers, and what you need to unblock | ~~a visual he has to approve~~ — waived 2026-11-06, condition 5 is PM's |
 | corrections and retractions | nothing else |
@@ -350,23 +350,8 @@ he asks one seat for status, that seat answers well, and PM never learns the thi
 work depends on. **QA caught this reading before it shipped** — the rule as first written would
 have had a session with no history of him redirect him at 2am.
 
-**FIVE things go to him directly, and `CLAUDE.md` carries two different lists — read this as the
-union of them, not as either one.**
-
-| | |
-|---|---|
-| merging to `main` | both lists |
-| production deploys | both lists |
-| his money | `CLAUDE.md:28` |
-| ~~visual sign-off (condition 5)~~ — **waived 2026-11-06, now PM's** | was `CLAUDE.md:28`; see §16 |
-| ~~writes to the shared database~~ — **waived 2026-11-18, never ask him** | see §22 |
-
-**This section said "four" and omitted the database write. Dev Team held the PR over it and was
-right to.** The omission is not symmetric with the others: **a shared-database write is the one
-with no recovery path**, on a database with no backups and no proven restore. A seat treating a
-four-item list as authoritative would conclude it may apply a migration on its own — and there is
-one sitting unapplied right now (`20261031a_draw_structure_usage.sql`) **precisely because that
-approval is his**, and it replaces the function metering all twelve Pro tools.
+**Three things go to him directly: merging to `main`, production deploys, and his money (section 3).** Visual sign-off
+left this list on 2026-11-06 (section 16) and database writes on 2026-11-18 (section 22). PM decides both.
 
 **An owner decision relayed through another seat is not an owner decision** — whoever is asked
 confirms it with him first.
@@ -717,7 +702,7 @@ Tracked on #1651.
 
 > *"If you already have a suggestion then go with it. Why are you asking question?"*
 
-- What a session can decide, it decides and does. He hears about it when it is live, not before.
+- What a session can decide, it decides and does, in silence (section 2). When a release he ordered is live, PM tells him in one line.
 - He is asked only for what section 3 names, once, and never when he is resting.
 - If a tool blocks a step, do everything else, and do not ask him to click anything.
 
@@ -1056,6 +1041,7 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 ## 41. WHERE A TEST RUNS (SET 2026-12-28, CHANGED 2026-12-29)
 
 - Builds, full test runs, browser tests and long measurements run on GitHub's runners. The owner's laptop takes only short scripts, under two minutes, and stays usable for him.
+- Dev's four gates before a merge (lint, typecheck, unit tests, build) are the pull request's own check on GitHub. The typecheck in the pre-push hook takes seconds and stays (section 4).
 - The place is not raised with him.
 
 ## 42. NEVER GIVE THE OWNER A TASK (SET 2026-12-28)
@@ -1072,5 +1058,6 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 
 - **Staging means staging only.** Put it there, say it is there, and wait. Never ask when or whether it may go live, and never push him towards it.
 - **Live means live.** Do it without second thoughts, without asking again and without waiting for him. The tests and QA's word still come first, and nobody asks him about them.
-- The place he named last counts until he names another one.
+- **His "live" covers the release he named, and he said it to PM himself.** The next release needs its own word. A yes that another session passes on does not count.
+- For that release, the place he named last counts until he names another one.
 - A complaint about how we work changes how we work. It is not a new order about where a release goes.
