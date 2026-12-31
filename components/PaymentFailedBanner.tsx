@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import { markNoticeReadDone, noticeReadKey } from '@/lib/noticeHold';
 import { useLabels } from '@/lib/labels';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -32,7 +33,7 @@ export default function PaymentFailedBanner() {
         if (!r.ok) return;
         const sub = (await r.json()) as { paymentFailed?: boolean; currentPeriodEnd?: string | null; cancelAtPeriodEnd?: boolean };
         if (alive && sub.paymentFailed === true) { setEndsAt(paidEndsAtMs(sub.currentPeriodEnd ?? null, sub.cancelAtPeriodEnd === true)); setFailedFor(userId); }
-      } catch { /* nothing to say */ }
+      } catch { /* nothing to say */ } finally { markNoticeReadDone(noticeReadKey('pf', userId)); }   // row 348: NoticeRows waits for this read
     })();
     return () => { alive = false; };
   }, [userId, paying]);
