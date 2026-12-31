@@ -3,7 +3,7 @@
  *   - a negative case "just outside a limit": the oracle says none, AND with the one condition it is built to break switched off (`off`) the oracle says signal, so the case fails for that reason and no other.
  * Every case is also used mirrored (a Sell): prices reflected around the base price, taker flow swapped. Exactly-on-the-edge is not asserted by equality (float arithmetic of two programs may differ in the last digit): "just inside" is the limit less a millionth, "just outside" the limit plus a millionth.
  * Written from the words only. */
-import { ema, atrAt, fromCloses, flat, lin, mirror, emaStackSignals, crossSignals, cvdSignals, lastOnly, type C } from './arenaRules1228.ts';
+import { ema, sma, atrAt, fromCloses, flat, lin, mirror, emaStackSignals, crossSignals, cvdSignals, lastOnly, type C } from './arenaRules1228.ts';
 
 export const P0 = 10_000;
 export type RuleId = 'ema_stack' | 'ema_cross' | 'cvd_absorption';
@@ -12,7 +12,7 @@ const EPS = 1e-6;
 /** the flat stretch every EMA stack case opens with: the stack answers only after it has read enough candles */
 const PRE = 700;
 const solve = (f: (x: number) => number, lo: number, hi: number): number => { for (let k = 0; k < 220; k++) { const m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; } return (lo + hi) / 2; };
-const maxLine = (c: readonly C[], i: number) => { const cl = c.map((x) => x.close); return Math.max(...[20, 50, 100, 200].map((n) => ema(cl, n)[i])); };
+const maxLine = (c: readonly C[], i: number) => { const cl = c.map((x) => x.close); return Math.max(...[...[20, 50, 100].map((n) => ema(cl, n)[i]), sma(cl, 200)[i]]); };
 
 /* ======== EMA 20/50/100/200 ======== */
 /** 1a: flat, a dip, `hold` candles below the slowest line, `extra` candles that closed beyond all four and fell back, then the breaking candle at `ratio` ATR beyond the last line */
@@ -77,7 +77,7 @@ export function brkEma100(): C[] {
     const legs = 5 + Math.floor(rnd() * 2); const closes: number[] = [...flat(P0, PRE)]; let p = P0;
     for (let l = 0; l < legs; l++) { const len = 20 + Math.floor(rnd() * 60); const target = P0 + (rnd() - 0.5) * 300; for (let j = 1; j <= len; j++) closes.push(p + ((target - p) * j) / len); p = target; }
     const mk = (x: number) => fromCloses([...closes, x], 3);
-    const lines = (c: C[]) => { const cl = c.map((y) => y.close); const i = c.length - 1; return [20, 50, 100, 200].map((n) => ema(cl, n)[i]); };
+    const lines = (c: C[]) => { const cl = c.map((y) => y.close); const i = c.length - 1; return [...[20, 50, 100].map((n) => ema(cl, n)[i]), sma(cl, 200)[i]]; };
     const f = (x: number) => { const c = mk(x); const i = c.length - 1; return (c[i].close - Math.max(...lines(c))) / atrAt(c, i); };
     const c = mk(solve((v) => f(v) - 0.3, p - 300, p + 600)); const L = lines(c);
     if (L.indexOf(Math.max(...L)) === 2 && emaStackSignals(c).some((s) => s.i === c.length - 1 && s.kind === 'break')) { ema100Memo = c; return c; }

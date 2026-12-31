@@ -36,6 +36,13 @@ test('V1b. on 1W and 1M (above the analysis ceiling) there is no Choppiness row 
   const r = rows({ coin: 'doge', emaSignal: READ, jpyUsd: null, structure: null, aboveCeiling: true });
   assert.deepEqual(r.filter((x) => x === CHOP || x === DIV), [], 'the rows read "clear" from the 1d stand-in read on a timeframe where the ribbon is not read');
 });
+test('V1b2. (row 339) on 1W and 1M the EMA ribbon row and its vote are gone too; on 1D and below the row stays, for a long and for a short read', () => {
+  const EMA = 'CONFLUENCE_SCORE_FACTOR_EMA_RIBBON';
+  assert.equal(rows({ coin: 'doge', emaSignal: READ, jpyUsd: null, structure: null, aboveCeiling: true }).includes(EMA), false, 'a row for the ribbon on a timeframe where the ribbon is not read (it voted from the 1d stand-in)');
+  assert.equal(rows({ coin: 'doge', emaSignal: READ, jpyUsd: null, structure: null, aboveCeiling: false }).includes(EMA), true, 'CONTROL: the ribbon row is there on a timeframe where it is read');
+  for (const bad of [{ loading: true }, { error: true }, { signalLock: true }, { verdict: 'LOADING' }]) assert.equal(rows({ coin: 'doge', emaSignal: { ...READ, ...bad }, jpyUsd: null, structure: null }).includes(EMA), false, `no read (${JSON.stringify(bad)}): no row`);
+  assert.match(SRC, /\.\.\.\(!ribbonRead\n/, 'the row is no longer dropped on !ribbonRead');
+});
 test('V1c. with the ribbon read but no chop value there is no Choppiness row, and the RSI divergence row is there', () => {
   const r = rows({ coin: 'doge', emaSignal: { ...READ, chopRegime: null }, jpyUsd: null, structure: null });
   assert.equal(r.includes(CHOP), false, 'a Choppiness row without a value reads "clear"'); assert.equal(r.includes(DIV), true, 'CONTROL: the RSI divergence row stays');
