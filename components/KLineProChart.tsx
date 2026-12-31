@@ -1196,20 +1196,65 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   const rwWrapRef = useRef<HTMLDivElement | null>(null);
   const rwTouch = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const rwTouchAt = useRef(0);
-  useEffect(() => { rwTouch.current = null; setRwTooltip(null); }, [coin, tf]);
+  /* ROW 343 (PM, 31 Dec): A TAP ON A BUY OR SELL MARKER SHOWS ITS FIRED PRICE, the tag the mouse shows on hover (the emaSignal overlay's onMouseEnter),
+     same look, nothing new drawn. A tap reaches a marker within 10 px of its arrow box, the same reach beyond the drawn shape as a reversal marker's
+     22 px from its centre (its ring is 12 px). When both are within reach the nearer one opens, and only one. The tapped marker is kept by its candle
+     and direction, because the markers are drawn again on every new bar and a new drawing must keep the price showing. A tap elsewhere, a drag, a
+     second finger, or a change of coin or timeframe hides it. */
+  const RW_RING = 12, MARK_TOUCH_SLACK = RW_TOUCH_REACH - RW_RING;
+  const [tapMark, setTapMark] = useState<{ ts: number; dir: 'long' | 'short' } | null>(null);
+  const tapMarkRef = useRef(tapMark);
+  tapMarkRef.current = tapMark;   // read by the marker drawing below, which must not draw again only because a tap changed
+  const tapMarkShown = useRef<{ ts: number; dir: 'long' | 'short' } | null>(null);
   useEffect(() => {
-    if (!rwTooltip) return;
-    const away = (ev: PointerEvent) => { if (!rwWrapRef.current?.contains(ev.target as Node)) setRwTooltip(null); };
+    const chart = chartRef.current;
+    if (!chart) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const is = (o: any, k: { ts: number; dir: string } | null) => !!k && o?.points?.[0]?.timestamp === k.ts && o?.extendData?.dir === k.dir;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const o of ((chart as any).getOverlays?.({ name: 'emaSignal' }) ?? []) as any[]) {
+      const on = is(o, tapMark), was = is(o, tapMarkShown.current);
+      if (on !== was) chart.overrideOverlay({ id: o.id, extendData: { ...o.extendData, hovered: on } });
+    }
+    tapMarkShown.current = tapMark;
+  }, [tapMark]);
+  const closeTapped = () => { setRwTooltip(null); setTapMark(null); };
+  useEffect(() => { rwTouch.current = null; setRwTooltip(null); setTapMark(null); }, [coin, tf]);
+  useEffect(() => {
+    if (!rwTooltip && !tapMark) return;
+    const away = (ev: PointerEvent) => { if (!rwWrapRef.current?.contains(ev.target as Node)) { setRwTooltip(null); setTapMark(null); } };
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
-  }, [rwTooltip]);
-  /** the direction of the reversal marker within `reach` px of this point of the window, or null */
-  const reversalAt = (clientX: number, clientY: number, reach: number): 'bullish' | 'bearish' | null => {
+  }, [rwTooltip, tapMark]);
+  /** the Buy or Sell marker nearest this point of the window, by the distance from the point to its arrow box, if that is at most `slack` px */
+  const markerAt = (clientX: number, clientY: number, slack: number): { ts: number; dir: 'long' | 'short'; d: number } | null => {
+    const chart = chartRef.current;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!chart || !rect) return null;
+    const mx = clientX - rect.left, my = clientY - rect.top;
+    let best: { ts: number; dir: 'long' | 'short'; d: number } | null = null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const o of ((chart as any).getOverlays?.({ name: 'emaSignal' }) ?? []) as any[]) {
+      const ed = o?.extendData as { dir?: string; price?: number } | undefined, p = o?.points?.[0];
+      if (!ed || (ed.dir !== 'long' && ed.dir !== 'short') || ed.price == null || !isFinite(ed.price) || !p) continue;   // a padlock has no price
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const c = (chart as any).convertToPixel?.({ timestamp: p.timestamp, value: p.value }, { paneId: 'candle_pane' }) as { x: number; y: number } | null;
+      if (!c || !isFinite(c.x) || !isFinite(c.y) || c.x < 0 || c.y < 0) continue;   // the same test as the drawing: not drawn, not tappable
+      /* the arrow box as drawn (emaSignal createPointFigures): x - 50 to x - 10, y - 9 to y + 9 */
+      const dx = Math.max(c.x - 50 - mx, 0, mx - (c.x - 10)), dy = Math.max(c.y - 9 - my, 0, my - (c.y + 9));
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d <= slack && (!best || d < best.d)) best = { ts: p.timestamp, dir: ed.dir, d };
+    }
+    return best;
+  };
+  /** the reversal marker nearest this point of the window, with its distance from the marker's centre, if that is at most `reach` px */
+  const reversalAt = (clientX: number, clientY: number, reach: number): { dir: 'bullish' | 'bearish'; d: number } | null => {
     const chart = chartRef.current;
     const warnings = emaSignal?.reversalWarnings;
     const rect = containerRef.current?.getBoundingClientRect();
     if (!chart || !warnings?.length || !rect) return null;
     const mx = clientX - rect.left, my = clientY - rect.top;
+    let best: { dir: 'bullish' | 'bearish'; d: number } | null = null;
     for (const w of warnings) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const coord = (chart as any).convertToPixel?.(
@@ -1218,9 +1263,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       ) as { x: number; y: number } | null;
       if (!coord || !isFinite(coord.x) || !isFinite(coord.y)) continue;
       const cy = w.dir === 'bearish' ? coord.y - 24 : coord.y + 24;
-      if (Math.sqrt((mx - coord.x) ** 2 + (my - cy) ** 2) <= reach) return w.dir;
+      const d = Math.sqrt((mx - coord.x) ** 2 + (my - cy) ** 2);
+      if (d <= reach && (!best || d < best.d)) best = { dir: w.dir, d };
     }
-    return null;
+    return best;
   };
 
   // User-adjustable chart height (drag handle below the canvas), persisted.
@@ -4061,7 +4107,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         // price is carried in extendData as well as in the point, because
         // createPointFigures only receives screen coordinates - by the time it
         // runs, the price behind the y pixel is gone.
-        extendData: { dir, pending, price, hovered: false, word: dir === 'long' ? markBuy : markSell, px: currencyPrefix(coinRef.current) },   // row 159: HK$ on a HK coin, not a bare $
+        extendData: { dir, pending, price, hovered: dir !== 'locked' && tapMarkRef.current?.ts === ts && tapMarkRef.current.dir === dir, word: dir === 'long' ? markBuy : markSell, px: currencyPrefix(coinRef.current) },   // row 159: HK$ on a HK coin, not a bare $
         points: [{ timestamp: ts, value: price }],
       } as OverlayCreate);
     };
@@ -5330,8 +5376,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         style={{ position: 'relative' }}
         onMouseMove={(e) => {
           if (Date.now() - rwTouchAt.current < RW_AFTER_TOUCH_MS) return;
-          const dir = reversalAt(e.clientX, e.clientY, RW_MOUSE_REACH);
-          setRwTooltip(dir ? { x: e.clientX, y: e.clientY, dir } : null);
+          const hit = reversalAt(e.clientX, e.clientY, RW_MOUSE_REACH);
+          setRwTooltip(hit ? { x: e.clientX, y: e.clientY, dir: hit.dir } : null);
         }}
         onMouseLeave={() => { if (Date.now() - rwTouchAt.current >= RW_AFTER_TOUCH_MS) setRwTooltip(null); }}
         onPointerDown={(e) => {
@@ -5339,13 +5385,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           rwTouchAt.current = Date.now();
           /* A finger that is not the first one down is a pinch. The first finger always starts afresh: a count of fingers down could stay up for good when
              the touched figure is redrawn under the finger and its pointerup never reaches here (PM, row 342). */
-          if (!e.isPrimary) { rwTouch.current = null; setRwTooltip(null); return; }
+          if (!e.isPrimary) { rwTouch.current = null; closeTapped(); return; }
           rwTouch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
         }}
         onPointerMove={(e) => {
           const t0 = rwTouch.current;
           if (e.pointerType !== 'touch' || !t0 || t0.id !== e.pointerId || t0.moved) return;
-          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; setRwTooltip(null); }   // a drag
+          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; closeTapped(); }   // a drag
         }}
         onPointerUp={(e) => {
           if (e.pointerType !== 'touch') return;
@@ -5353,14 +5399,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const t0 = rwTouch.current;
           rwTouch.current = null;
           if (!t0 || t0.id !== e.pointerId || t0.moved) return;
-          const dir = reversalAt(e.clientX, e.clientY, RW_TOUCH_REACH);
-          setRwTooltip(dir ? { x: e.clientX, y: e.clientY, dir } : null);
+          /* the nearer of the two, measured from each one's drawn shape; only one opens */
+          const rev = reversalAt(e.clientX, e.clientY, RW_TOUCH_REACH);
+          const mark = markerAt(e.clientX, e.clientY, MARK_TOUCH_SLACK);
+          const revD = rev ? Math.max(0, rev.d - RW_RING) : Infinity;
+          if (rev && (!mark || revD <= mark.d)) { setTapMark(null); setRwTooltip({ x: e.clientX, y: e.clientY, dir: rev.dir }); }
+          else if (mark) { setRwTooltip(null); setTapMark({ ts: mark.ts, dir: mark.dir }); }
+          else closeTapped();
         }}
         onPointerCancel={(e) => {
           if (e.pointerType !== 'touch') return;
           rwTouchAt.current = Date.now();
           rwTouch.current = null;
-          setRwTooltip(null);
+          closeTapped();
         }}
       >
         <div
