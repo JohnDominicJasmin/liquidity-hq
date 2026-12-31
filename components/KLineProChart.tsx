@@ -2645,7 +2645,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              2. the lowest-price number's WHOLE drawn box (lowMarkBox): klinecharts draws it itself, at the lowest low of the visible candles, its arrow and
                 its 10 px text to the right of the candle on the left half of the chart and to the left of it on the right half;
              3. the caption's place (captionPlace): where it always was, unless its box meets the number's; then one row up, else to the right of the number,
-                each only where it meets no line name, no label of the box (Stop among them), no status word and not the number; else where it always was. */
+                each only where it meets no line name, no label of the box (Stop among them), no status word, no GEX tag, no Buy / Sell mark, no S/R tag
+                and not the number; else where it always was. */
         const drawnTexts = new WeakMap<object, Map<string, PaneBox[]>>();
         /* the drawn box of a text figure, as klinecharts measures it (getTextRect: padding + text + padding wide, padding + size + padding tall) and its border */
         const textFigureBox = (attrs: Record<string, unknown>, styles: Record<string, unknown> | undefined): PaneBox | null => {
@@ -2716,16 +2717,37 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const y0 = Math.min(tipY, tipY + o0, textY - size / 2), y1 = Math.max(tipY, tipY + o0, textY + size / 2);
           return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
         };
-        const CAPTION_ROW = 14;   // the status word's row above the caption (y H - 20 against H - 6)
+        /* the MAX PAIN and flip tags of gexLevelLine, as that overlay draws them: at the left edge (x 6), 3 px (plus its labelYOffset) above its line, baseline bottom,
+           9 px text with 5 / 2 px padding; a line above the pane draws nothing */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const captionPlace = (chart: any, text: string, W: number, H: number, others: PaneBox[]): { x: number; y: number } => {
+        const gexTagBoxes = (chart: any): PaneBox[] => {
+          const out: PaneBox[] = [];
+          for (const o of chart?.getOverlays?.({ name: 'gexLevelLine' }) ?? []) {
+            if (o?.visible === false) continue;
+            const g = o.extendData as { gexType?: 'maxpain' | 'flip'; price?: number; labelYOffset?: number; px?: string } | undefined;
+            const pt = (o.points as Array<{ timestamp?: number; value?: number }> | undefined)?.[0];
+            if (!g || !pt || typeof pt.value !== 'number' || typeof g.price !== 'number') continue;
+            const r = chart.convertToPixel?.({ value: pt.value }, { paneId: 'candle_pane' });
+            const y = (Array.isArray(r) ? r[0] : r)?.y;
+            if (typeof y !== 'number' || !isFinite(y) || y < 0) continue;
+            const text = `${g.gexType === 'maxpain' ? 'MAX PAIN' : 'γ FLIP'} ${g.px ?? '$'}${fmtPx(g.price)}`;
+            const b = textFigureBox({ x: 6, y: y - 3 - (g.labelYOffset ?? 0), text, align: 'left', baseline: 'bottom' }, { size: 9, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 });
+            if (b) out.push(b);
+          }
+          return out;
+        };
+        const CAPTION_ROW = 14;   // the status word's row above the caption (y H - 20 against H - 6)
+        /* a place must not meet: the number, the box's labels and status word (`others`), the strategy's line names and level, zone and band labels, the GEX
+           tags (MAX PAIN, flip), every Buy / Sell mark of the strategy (past ones too) and the S/R tags where they are drawn */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const captionPlace = (chart: any, text: string, W: number, H: number, others: PaneBox[], px: string): { x: number; y: number } => {
           const home = { x: 6, y: H - 6 };
           const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD, cw = textW(text, 10) + 2 * BOX_TEXT_PAD_X;
           const boxAt = (x: number, yb: number): PaneBox => ({ x, y: yb - th, w: cw, h: th });
           const meets = (a: PaneBox, b: PaneBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
           const mark = chart ? lowMarkBox(chart, W) : null;
           if (!mark || !meets(boxAt(home.x, home.y), mark)) return home;   // nothing in its way: it does not move
-          const taken = [mark, ...others, ...drawnStrategyTexts(chart)];
+          const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart), ...strategyMarkBoxes(chart), ...srTagBoxesDrawn(chart, W, H, px)];
           const free = (x: number, yb: number) => { const b = boxAt(x, yb); return b.y >= 2 && b.x >= 2 && b.x + b.w <= W - 4 && !taken.some(o => meets(b, o)); };
           if (free(home.x, home.y - CAPTION_ROW)) return { x: home.x, y: home.y - CAPTION_ROW };
           const rx = mark.x + mark.w + 6;
@@ -3070,7 +3092,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const capH = bounding?.height ?? 300;
             const statusFig = d.status ? { type: 'text', attrs: { x: 6, y: capH - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } } : null;
             const statusBox = statusFig ? textFigureBox(statusFig.attrs, statusFig.styles) : null;
-            const cap = captionPlace(chart, d.caption, w, capH, [...L.labels.map(lb => lb.box), ...(statusBox ? [statusBox] : [])]);
+            const cap = captionPlace(chart, d.caption, w, capH, [...L.labels.map(lb => lb.box), ...(statusBox ? [statusBox] : [])], (overlay.extendData as BoxData).px ?? '$');
             out.push({ type: 'text', attrs: { x: cap.x, y: cap.y, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
             if (statusFig) out.push(statusFig);
             /* THE BOX TAKES NO EVENTS (it is painted on top, zLevel BOX_Z_LEVEL): a figure with ignoreEvent is skipped by klinecharts' hit test, so a click, a hover or a drag on an alert line, a price line or the crosshair under the box still reaches it. The overlay is locked already (no drag); this also keeps its figures from consuming the click. */
