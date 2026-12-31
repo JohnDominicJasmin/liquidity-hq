@@ -98,7 +98,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         /* a line needs one candle more than its length to be drawn at all (its first value is at the n-th close, and one point is no line): with 100 monthly
            candles the EMA 100 is not drawn either, so it is named with the 200 (PM, 31 Dec) */
         const missing = periods.filter(n => n >= have);
-        const missingNames = missing.map(n => `${def.lineOnlyMa?.includes(n) ? 'MA' : 'EMA'} ${n}`);
+        const missingNames = missing.map(n => `EMA ${n}`);
         setState(prev => (prev.result === result ? { ...prev, linesOnly: { tf, have, missing, missingNames, need: missing.length ? Math.max(...missing) + 1 : 0 } } : prev));
       }).catch(() => { /* the lines stay drawn; the count is simply not shown */ });
       return () => { gone = true; };
