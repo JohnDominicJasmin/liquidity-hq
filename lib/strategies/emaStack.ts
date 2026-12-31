@@ -142,7 +142,9 @@ export function detectEmaStack(candles: readonly OHLCV[], ctx: StrategyContext):
   const ts = candles[k].time;
   return {
     verdict: found.d === 1 ? 'buy' : 'sell', signalTimestamp: ts, signalDir: dir,
-    params: { lineSet: 2, pullback: found.pullback, tag: 20, ema20: e20[k], ema50: e50[k], ema100: e100[k], ma200: ma200[k], stop: found.stop, inv: found.stop },
+    /* ema200 carries the MA 200's value ONLY so a label row still holding the old text ({ema200}, kept up to 10 minutes by lib/labelsServer.ts after the
+       deploy) finds a number until 20261231p arrives. No text, line, wait or rule reads it. Remove with the next release. */
+    params: { lineSet: 2, pullback: found.pullback, tag: 20, ema20: e20[k], ema50: e50[k], ema100: e100[k], ma200: ma200[k], ema200: ma200[k], stop: found.stop, inv: found.stop },
     overlay: { levels: [{ price: found.stop, role: 'invalid', fromTs: ts, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines, marker: { ts, dir } },
   };
 }
