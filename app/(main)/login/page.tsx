@@ -1,5 +1,6 @@
 'use client';
 import { IconMail } from '@/components/icons';
+import { deadlineSignal } from '@/lib/deadlineSignal';
 import { withSignInLimit } from '@/lib/signInDeadline';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
@@ -104,6 +105,7 @@ function LoginInner() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: ask.email, password: ask.password, ...(token ? { captchaToken: token } : {}) }),
+      signal: deadlineSignal(15_000),   // row 310: a slow answer ends like a failed one (the plain blocked line)
     })
       .then(res => res.json())
       .then((j: { reason?: string | null }) => {

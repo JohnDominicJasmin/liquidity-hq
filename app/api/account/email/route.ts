@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     /* THE CONFIRMATION LINK RETURNS TO OUR OWN ADDRESS, never to one the request names (an Origin header is the caller's to set); the auth service's redirect allowlist stays the second guard. */
     const origin = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/+$/, '') || new URL(req.url).origin;
     const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '');
-    const res = await fetch(`${base}/auth/v1/user?redirect_to=${encodeURIComponent(`${origin}/auth/callback?next=/settings`)}`, {
+    const res = await fetch(`${base}/auth/v1/user?redirect_to=${encodeURIComponent(`${origin}/auth/callback?next=${encodeURIComponent('/settings?email=1')}`)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ email }),
