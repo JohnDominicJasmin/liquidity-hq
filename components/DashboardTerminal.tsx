@@ -9,7 +9,7 @@
  * targeted rules for hardcoded px values like .edge-card and .scc-card). */
 
 import { fundingBandOf } from '@/lib/fundingBands';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useOnboarding } from '@/components/OnboardingProvider';
 import {
@@ -154,7 +154,29 @@ function TCoinSidebar() {
   const watchlist = settings.watchlist ?? [];
   const pinned = watchlist.filter((id): id is CoinId => (COINS as string[]).includes(id));
   const rest    = COINS.filter(id => !watchlist.includes(id));
-  const visibleCoins = [...pinned, ...rest].slice(0, SIDEBAR_DEFAULT);
+  /* ROW 305: every picked coin shows, the others fill up to SIDEBAR_DEFAULT; "+N more" counts the coins really left out. Past SIDEBAR_DEFAULT the list
+     scrolls inside the height of its first SIDEBAR_DEFAULT cards (measured, cards differ in height), so a long watchlist does not push the rail down. */
+  const visibleCoins = [...pinned, ...rest].slice(0, Math.max(SIDEBAR_DEFAULT, pinned.length));
+  const notShown = COINS.length - visibleCoins.length;
+  const scrolls = visibleCoins.length > SIDEBAR_DEFAULT;
+  const listRef = useRef<HTMLDivElement>(null);
+  const shownKey = visibleCoins.join(',');
+  const [listMax, setListMax] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || !scrolls) { setListMax(null); return; }
+    const measure = () => {
+      const first = el.children[0] as HTMLElement | undefined, last = el.children[SIDEBAR_DEFAULT - 1] as HTMLElement | undefined;
+      if (first && last) setListMax(last.offsetTop + last.offsetHeight - first.offsetTop);
+    };
+    measure();
+    /* THE CARDS ARE OBSERVED, NOT THE LIST (QA 31 Dec: nine coins crushed every card to about 20 px). The list's height is the result of the measure, so
+       observing it fed the measure its own output; the first SIDEBAR_DEFAULT cards are what it reads, and they cannot shrink (csb2-coin-list > * is
+       flex-shrink 0), so a card that grows later (price, signal) is measured again and nothing else is. */
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    for (const c of Array.from(el.children).slice(0, SIDEBAR_DEFAULT)) ro?.observe(c);
+    return () => ro?.disconnect();
+  }, [scrolls, shownKey]);   // the cards observed are the ones shown now (a changed list with the same length too)
 
   return (
     <div className="csb2-container">
@@ -169,6 +191,7 @@ function TCoinSidebar() {
           <CoinMultiSelect label={t('SETTINGS_SECTION_WATCHLIST')} value={watchlist} onChange={next => update({ watchlist: next })} />
         </div>
       )}
+      <div ref={listRef} data-testid="csb2-coin-list" className="csb2-coin-list" style={{ display: 'flex', flexDirection: 'column', gap: 6, position: 'relative', ...(scrolls && listMax ? { maxHeight: listMax, overflowY: 'auto', overscrollBehavior: 'contain' } : {}) }}>
       {visibleCoins.map(id => {
         const d      = store.coins[id];
         const dec    = COIN_DEC[id];
@@ -184,15 +207,17 @@ function TCoinSidebar() {
         const health = computeCoinHealth(d, id);
         const badgeCol = coinBadgeColor(id);
 
-        let sig: { text: string; col: string } | null = null;
+        /* SHORT WORDS ON THE CHIP, THE SENTENCE IN ITS TITLE (PM, item L 7): the chip is capped at 130 px with an ellipsis, so the funding and divergence
+           chips carry a few words and the full sentence is on hover. */
+        let sig: { text: string; col: string; title?: string } | null = null;
         if (d?.fundingRate != null) {
           const fr = d.fundingRate * 100;
           /* The same funding bands as classifyFunding and the scanner (S9): heavy positive at +0.05%, heavy negative at -0.03% (this used 0.04 / -0.02, so one coin read differently on different screens). */
-          if (fr >= 0.05)       sig = { text: t('DASH_SIDEBAR_SIG_LONGS_OVERCROWDED', { pct: fmtSignedPct(fr) }), col: 'var(--red)' };
-          else if (fr <= -0.03) sig = { text: t('DASH_SIDEBAR_SIG_SHORTS_SQUEEZED', { pct: fmtSignedPct(fr) }),   col: 'var(--green)' };
+          if (fr >= 0.05)       sig = { text: t('DASH_SIDEBAR_SIG_LONGS_PAY', { pct: Math.abs(fr).toFixed(4) + '%' }), col: 'var(--red)', title: t('DASH_SIDEBAR_SIG_LONGS_OVERCROWDED', { pct: fmtSignedPct(fr) }) };
+          else if (fr <= -0.03) sig = { text: t('DASH_SIDEBAR_SIG_SHORTS_PAY', { pct: Math.abs(fr).toFixed(4) + '%' }), col: 'var(--green)', title: t('DASH_SIDEBAR_SIG_SHORTS_SQUEEZED', { pct: fmtSignedPct(fr) }) };
         }
-        if (!sig && d?.cvdDivergence === 'bullish') sig = { text: t('DASH_SIDEBAR_SIG_SMART_BUYERS'), col: 'var(--green)' };
-        if (!sig && d?.cvdDivergence === 'bearish') sig = { text: t('DASH_SIDEBAR_SIG_SMART_SELLERS'), col: 'var(--red)' };
+        if (!sig && d?.cvdDivergence === 'bullish') sig = { text: t('DASH_SIDEBAR_SIG_FELL_BUYERS'), col: 'var(--green)', title: t('DASH_SIDEBAR_SIG_SMART_BUYERS') };
+        if (!sig && d?.cvdDivergence === 'bearish') sig = { text: t('DASH_SIDEBAR_SIG_ROSE_SELLERS'), col: 'var(--red)', title: t('DASH_SIDEBAR_SIG_SMART_SELLERS') };
         if (!sig && d?.oiTrend === 'strong_up')     sig = { text: t('DASH_SIDEBAR_SIG_NEW_BUYERS'),  col: 'var(--green)' };
         if (!sig && d?.oiTrend === 'strong_down')   sig = { text: t('DASH_SIDEBAR_SIG_NEW_SELLERS'), col: 'var(--red)' };
         if (!sig && d?.chartPattern) {
@@ -284,7 +309,7 @@ function TCoinSidebar() {
               )}
               <Sparkline24h coin={id} width={SPARK_W} height={14} />
               {sig && (
-                <span className="csb2-sig" title={sig.text} style={{ color: sig.col }}>
+                <span className="csb2-sig" title={sig.title ?? sig.text} style={{ color: sig.col }}>
                   {sig.text}
                 </span>
               )}
@@ -296,8 +321,9 @@ function TCoinSidebar() {
           </div>
         );
       })}
+      </div>
 
-      <Link
+      {notShown > 0 && <Link
         href="/markets"
         style={{
           display: 'block', width: '100%', background: 'none', border: 'none',
@@ -306,8 +332,8 @@ function TCoinSidebar() {
           textAlign: 'center', textDecoration: 'none',
         }}
       >
-        {t('DASH_SIDEBAR_MORE_COINS', { count: COINS.length - SIDEBAR_DEFAULT })}
-      </Link>
+        {t('DASH_SIDEBAR_MORE_COINS', { count: notShown })}
+      </Link>}
     </div>
   );
 }
@@ -325,9 +351,12 @@ function TCascadeAlertBanner() {
 
   if (!alert) return null;
 
-  const usdStr = alert.totalUsd >= 1e6
-    ? `$${(alert.totalUsd / 1e6).toFixed(1)}M`
-    : `$${(alert.totalUsd / 1e3).toFixed(0)}K`;
+  /* THE NAMED SIDE'S OWN AMOUNT (PM, item L 9): "Long liquidation cascade: $X in 60 seconds. Longs were liquidated" read the longs and shorts
+     together. A banner that names a side shows that side's amount; only the one that names no side (both, or neither ahead) shows the total. */
+  const amount = alert.side === 'LONG' ? alert.longUsd ?? alert.totalUsd : alert.side === 'SHORT' ? alert.shortUsd ?? alert.totalUsd : alert.totalUsd;
+  const usdStr = amount >= 1e6
+    ? `$${(amount / 1e6).toFixed(1)}M`
+    : `$${(amount / 1e3).toFixed(0)}K`;
   const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG2')
               : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT2')
               : t('DASH_CASCADE_LABEL_NEUTRAL2');

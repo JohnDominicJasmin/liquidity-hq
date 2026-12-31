@@ -1,5 +1,6 @@
 'use client';
 import { CLOSE_SKEW_MS, dropFormingBy, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from '@/lib/candles';
+import { dateLocale } from '@/lib/dateLocale';
 import { wakeWhenOverdue } from '@/lib/candleWake';
 import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -100,14 +101,14 @@ function fmtAge(candlesAgo: number, t: (k: LabelKey, v?: Record<string, string |
    invisible until the 1000x Bybit normalisation landed and the real per-token
    price finally reached this function. Significant digits rather than a fixed
    scale, so the same call works for BTC at 64,000 and PEPE at 0.0000027. */
-function fmtP(n: number): string {
-  if (n >= 10000) return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
-  if (n >= 100)   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  if (n >= 1)     return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
-  if (n >= 0.01)  return n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+function fmtP(n: number, loc?: string): string {   // row 308: `loc` = the page's language
+  if (n >= 10000) return n.toLocaleString(loc, { maximumFractionDigits: 0 });
+  if (n >= 100)   return n.toLocaleString(loc, { maximumFractionDigits: 2 });
+  if (n >= 1)     return n.toLocaleString(loc, { maximumFractionDigits: 3 });
+  if (n >= 0.01)  return n.toLocaleString(loc, { maximumFractionDigits: 4 });
   // toLocaleString caps at 20 fraction digits; significant digits keeps a
   // meaningful number of them regardless of how many leading zeros there are.
-  return n.toLocaleString(undefined, { maximumSignificantDigits: 4 });
+  return n.toLocaleString(loc, { maximumSignificantDigits: 4 });
 }
 
 /* ── Event colour helpers ── */
@@ -131,7 +132,7 @@ function evBg(ev: StructureEvent): string {
 interface Props { coin: CoinId; onData?: (d: MSData | null) => void }
 
 export default function MarketStructure({ coin, onData }: Props) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [data,    setData]    = useState<MSData | null>(null);
   const [loading, setLoading] = useState(true);
   const [err,     setErr]     = useState('');
@@ -300,7 +301,7 @@ export default function MarketStructure({ coin, onData }: Props) {
                     {le.type} <span className="ms-dir-glyph" aria-hidden="true">{le.dir === 'bullish' ? '▲' : '▼'}</span>
                   </span>
           </span>
-          <span className="ms-ev-price">{currencyPrefix(coin)}{fmtP(le.price)}</span>
+          <span className="ms-ev-price">{currencyPrefix(coin)}{fmtP(le.price, dateLocale(locale))}</span>
           <span className="ms-ev-ago">{fmtAge(le.candlesAgo, t)}</span>
           {le.type === 'CHoCH' && (
             <span style={{ fontSize: 'var(--fs-caption)', color: evCol(le), fontWeight: 700, marginLeft: 4 }}>{t('MARKET_STRUCTURE_FLIP_TAG')}</span>
@@ -313,13 +314,13 @@ export default function MarketStructure({ coin, onData }: Props) {
         {d.lastSwingHigh != null && (
           <div className="ms-level">
             <span className="ms-level-lbl">{t('MARKET_STRUCTURE_SWING_HIGH_LABEL')}</span>
-            <span className="ms-level-val" style={{ color: 'var(--red)' }}>{currencyPrefix(coin)}{fmtP(d.lastSwingHigh)}</span>
+            <span className="ms-level-val" style={{ color: 'var(--red)' }}>{currencyPrefix(coin)}{fmtP(d.lastSwingHigh, dateLocale(locale))}</span>
           </div>
         )}
         {d.lastSwingLow != null && (
           <div className="ms-level">
             <span className="ms-level-lbl">{t('MARKET_STRUCTURE_SWING_LOW_LABEL')}</span>
-            <span className="ms-level-val" style={{ color: 'var(--green-2)' }}>{currencyPrefix(coin)}{fmtP(d.lastSwingLow)}</span>
+            <span className="ms-level-val" style={{ color: 'var(--green-2)' }}>{currencyPrefix(coin)}{fmtP(d.lastSwingLow, dateLocale(locale))}</span>
           </div>
         )}
       </div>
@@ -334,7 +335,7 @@ export default function MarketStructure({ coin, onData }: Props) {
                     {ev.type} <span className="ms-dir-glyph" aria-hidden="true">{ev.dir === 'bullish' ? '▲' : '▼'}</span>
                   </span>
               </span>
-              <span className="ms-hist-price">{currencyPrefix(coin)}{fmtP(ev.price)}</span>
+              <span className="ms-hist-price">{currencyPrefix(coin)}{fmtP(ev.price, dateLocale(locale))}</span>
               <span className="ms-hist-ago">{fmtAge(ev.candlesAgo, t)}</span>
             </div>
           ))}

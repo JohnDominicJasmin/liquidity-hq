@@ -1,6 +1,7 @@
 'use client';
 import { signInReturnHref } from '@/lib/signInWall';
 import { useState, useEffect, useRef } from 'react';
+import SettingsTimeZone from '@/components/SettingsTimeZone';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf, FREE_FALLBACK_TF } from '@/lib/limits';
@@ -215,6 +216,8 @@ export default function SettingsPage() {
   /* the status as this page reads it: 'loading' while the plan resolves, so the saved-timeframe expression below (pinned by arenaSoundPrefs F2) shows no chip selected until the plan is known */
   const entitlementStatus: typeof authEntitlement | 'loading' = planResolving ? 'loading' : authEntitlement;
   const { settings, update, chosen } = useSettings();
+  /* Row 303: what is typed in a threshold field, while it is focused (thresholdInput below). */
+  const [thresholdDrafts, setThresholdDrafts] = useState<Partial<Record<ThresholdField, string>>>({});
   // Held WITH the account it was read for (QA, #1499): when the signed-in user changes, the
   // previous account's answer used to stay on screen until the new read landed. Anyone
   // else's answer now reads as 'loading'.
@@ -601,6 +604,24 @@ export default function SettingsPage() {
     const v = clampThreshold(field, settings[field]);
     if (v !== null && v !== settings[field]) update({ [field]: v });
   };
+  /* ROW 303: "A field left empty uses the standard value shown in it as an example" (SETTINGS_THRESHOLDS_DEFAULT_NOTE) is what the field does. What is typed is
+     held as a draft: a number is saved as before, an empty field saves nothing (alerts keep the stored value). Leaving it empty saves the standard value
+     (DEFAULT_SETTINGS, the same value the alert jobs fall back to), and a field at the standard value shows the example. A number out of range is brought
+     inside the range on leaving, as before. A stored value is never changed by opening the page. */
+  const thresholdInput = (field: ThresholdField) => ({
+    value: thresholdDrafts[field] ?? (chosen.has(field) && settings[field] !== DEFAULT_SETTINGS[field] ? settings[field] : ''),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const raw = e.target.value;
+      setThresholdDrafts(d => ({ ...d, [field]: raw }));
+      if (raw.trim() !== '') update({ [field]: num(raw) });
+    },
+    onBlur: () => {
+      const raw = thresholdDrafts[field];
+      setThresholdDrafts(d => { const { [field]: _drop, ...rest } = d; void _drop; return rest; });
+      if (raw !== undefined && raw.trim() === '') { if (settings[field] !== DEFAULT_SETTINGS[field]) update({ [field]: DEFAULT_SETTINGS[field] }); return; }
+      clampOnBlur(field)();
+    },
+  });
 
   return (
     <div className="st-page" data-testid="settings-page">
@@ -953,6 +974,8 @@ export default function SettingsPage() {
       {/* ── 4. Notification Thresholds ── */}
       <Section title={t('SETTINGS_SECTION_NOTIFICATIONS2')}>
         <div className="st-desc">{t('SETTINGS_NOTIF_DESC2')}</div>
+        {/* #1185: the account's time zone, which the quiet hours, the daily summary and alert times follow (components/SettingsTimeZone.tsx) */}
+        <SettingsTimeZone />
 
         {/* Push enable/disable toggle */}
         <div className="st-field" style={{ marginBottom: 4 }}>
@@ -1015,11 +1038,12 @@ export default function SettingsPage() {
 
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
-        {(['fr_threshold', 'fng_fear', 'fng_greed', 'rsi_ob', 'rsi_os', 'squeeze_threshold'] as const).some(k => !chosen.has(k)) && (
+        {(['fr_threshold', 'fng_fear', 'fng_greed', 'rsi_ob', 'rsi_os', 'squeeze_threshold'] as const).some(k => !chosen.has(k) || settings[k] === DEFAULT_SETTINGS[k]) && (   /* row 303: shown while any field shows its example */
           <div className="st-desc" data-testid="thresholds-default-note">{t('SETTINGS_THRESHOLDS_DEFAULT_NOTE')}</div>
         )}
         <div className="st-row">
-          <div className="st-field st-field-half">
+          {/* Row 302: alone in its row, this field is its row's last child, and .st-field:last-child drops the 12 px every other row keeps below it. */}
+          <div className="st-field st-field-half" style={{ marginBottom: 12 }}>
             <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER3')}</label>
             <div className="st-input-wrap">
               <input
@@ -1030,9 +1054,7 @@ export default function SettingsPage() {
                 max={THRESHOLD_RANGES.fr_threshold.max}
                 step="0.01"
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fr_threshold })}
-                value={chosen.has('fr_threshold') ? settings.fr_threshold : ''}
-                onChange={e => update({ fr_threshold: num(e.target.value) })}
-                onBlur={clampOnBlur('fr_threshold')}
+                {...thresholdInput('fr_threshold')}
               />
               <span className="st-affix st-suffix">%</span>
             </div>
@@ -1050,9 +1072,7 @@ export default function SettingsPage() {
                 min={THRESHOLD_RANGES.fng_fear.min}
                 max={THRESHOLD_RANGES.fng_fear.max}
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_fear })}
-                value={chosen.has('fng_fear') ? settings.fng_fear : ''}
-                onChange={e => update({ fng_fear: num(e.target.value) })}
-                onBlur={clampOnBlur('fng_fear')}
+                {...thresholdInput('fng_fear')}
               />
             </div>
           </div>
@@ -1066,9 +1086,7 @@ export default function SettingsPage() {
                 min={THRESHOLD_RANGES.fng_greed.min}
                 max={THRESHOLD_RANGES.fng_greed.max}
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_greed })}
-                value={chosen.has('fng_greed') ? settings.fng_greed : ''}
-                onChange={e => update({ fng_greed: num(e.target.value) })}
-                onBlur={clampOnBlur('fng_greed')}
+                {...thresholdInput('fng_greed')}
               />
             </div>
           </div>
@@ -1085,9 +1103,7 @@ export default function SettingsPage() {
                 min={THRESHOLD_RANGES.rsi_ob.min}
                 max={THRESHOLD_RANGES.rsi_ob.max}
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_ob })}
-                value={chosen.has('rsi_ob') ? settings.rsi_ob : ''}
-                onChange={e => update({ rsi_ob: num(e.target.value) })}
-                onBlur={clampOnBlur('rsi_ob')}
+                {...thresholdInput('rsi_ob')}
               />
             </div>
           </div>
@@ -1101,9 +1117,7 @@ export default function SettingsPage() {
                 min={THRESHOLD_RANGES.rsi_os.min}
                 max={THRESHOLD_RANGES.rsi_os.max}
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_os })}
-                value={chosen.has('rsi_os') ? settings.rsi_os : ''}
-                onChange={e => update({ rsi_os: num(e.target.value) })}
-                onBlur={clampOnBlur('rsi_os')}
+                {...thresholdInput('rsi_os')}
               />
             </div>
           </div>
@@ -1120,9 +1134,7 @@ export default function SettingsPage() {
                 min={THRESHOLD_RANGES.squeeze_threshold.min}
                 max={THRESHOLD_RANGES.squeeze_threshold.max}
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.squeeze_threshold })}
-                value={chosen.has('squeeze_threshold') ? settings.squeeze_threshold : ''}
-                onChange={e => update({ squeeze_threshold: num(e.target.value) })}
-                onBlur={clampOnBlur('squeeze_threshold')}
+                {...thresholdInput('squeeze_threshold')}
               />
             </div>
           </div>
@@ -1188,7 +1200,7 @@ export default function SettingsPage() {
 
       {/* Its own last section, apart from Sign out (page 1 review): a destructive control does not sit under a routine one. */}
       <Section title={t('ACCOUNT_DELETE_SECTION')}>
-        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} paidUntil={sub?.currentPeriodEnd ?? null} />
       </Section>
 
     </div>

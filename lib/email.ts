@@ -22,6 +22,8 @@ interface WelcomeEmailArgs {
   to: string;
   /** The account's language (lib/emailCopy.ts emailLocaleForUser); English when absent. */
   locale?: Locale;
+  /** X4: 'free' for an account that got no trial (the body names the Free plan and why there is no trial); the trial form when absent. */
+  form?: 'trial' | 'free';
 }
 
 interface BanEmailArgs {
@@ -32,7 +34,10 @@ interface BanEmailArgs {
 
 interface TrialEndingArgs {
   to: string;
-  daysLeft: number;
+  /** When the trial ends (epoch ms): the mail names the day and the time, never a count (item N). */
+  endsAt: number;
+  /** The zone the account saved in Settings; none (or an invalid one) is written as UTC. */
+  timeZone?: string | null;
   locale?: Locale;
 }
 
@@ -42,6 +47,7 @@ import { reportHealth, healthError } from '@/lib/apiHealth';
 import { WHOP_MANAGE_URL } from './checkout.ts';
 import { SUPPORT_EMAIL } from './supportContact.ts';
 import { isOptedOut, unsubscribeUrl } from '@/lib/emailOptOut';
+import { trialEndParts } from '@/lib/trialEndText';
 import { emailCopy, type EmailCopy } from '@/lib/emailCopy';
 import type { Locale } from '@/lib/locales';
 
@@ -67,8 +73,9 @@ async function brevoFetch(init: RequestInit): Promise<Response> {
 }
 
 /* EVERY EMAIL TO A CUSTOMER GOES THROUGH HERE (142aj): a footer with the unsubscribe link, and the List-Unsubscribe headers mail apps use for their own
-   button. Product emails (welcome, trial) can be switched off; mail about a payment or the account is always sent, and its footer says so. Without
-   EMAIL_OPTOUT_SECRET there is no link to make, and the mail goes out as before. Admin and alert mail does not use this. */
+   button. Product emails (welcome, trial) can be switched off; mail about a payment or the account is always sent, and its footer says so. The link is
+   signed with the key lib/emailOptOut.ts reads from the database (lhq_email_optout_key), not from an environment variable; when that key cannot be read
+   there is no link to make, and the mail goes out without one. Admin and alert mail does not use this. */
 async function brevoCustomerFetch(kind: 'product' | 'transactional', c: EmailCopy, init: RequestInit): Promise<Response> {
   const body = JSON.parse(String(init.body)) as { to?: { email: string }[]; htmlContent?: string; headers?: Record<string, string> };
   const to = body.to?.[0]?.email ?? '';
@@ -421,7 +428,7 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WELCOME_TITLE', { app: APP_NAME })}</h2>
-      <p style="margin:0 0 12px">${c('EMAIL_WELCOME_BODY')}</p>
+      <p style="margin:0 0 12px">${c(args.form === 'free' ? 'EMAIL_WELCOME_BODY_FREE' : 'EMAIL_WELCOME_BODY')}</p>
       <p style="margin:0 0 12px">${c('EMAIL_WELCOME_JUMP_IN', undefined, { link: `<a href="${arenaUrl}">${arenaUrl}</a>` })}</p>
       <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_FEEDBACK')}</p>
     </div>`;
@@ -471,8 +478,10 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
 
   const upgradeUrl = appUrl('/upgrade');
   const c = await emailCopy(args.locale);
-  const when = args.daysLeft <= 1 ? c.text('EMAIL_TRIAL_TOMORROW') : c.text('EMAIL_TRIAL_IN_DAYS', { days: args.daysLeft });
-  const subject = c.text('EMAIL_TRIAL_SUBJECT', { app: APP_NAME, when });
+  /* THE END IS NAMED, NOT COUNTED (PM, item N): the job runs once a day, so "in 2 days" was usually tomorrow and a late run made "tomorrow" false. The day
+     and the time, in the reader's saved zone or in UTC written as such, stay true whenever the mail is sent or read. */
+  const { day, time } = trialEndParts(args.endsAt, args.locale ?? 'en', args.timeZone);
+  const subject = c.text('EMAIL_TRIAL_SUBJECT_ON', { app: APP_NAME, day });
 
   /* PRO IS ON SALE (Whop is live; PM 2026-12-10, #3128 B40): the email always carries the way to keep Pro. The "Pro is not on sale yet" branch, and the isProBuyable switch behind it, are gone: it was dead text. */
   const cta = `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_KEEP', undefined, { link: `<a href="${upgradeUrl}">${upgradeUrl}</a>` })}</p>`;
@@ -480,7 +489,8 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
      macro context and Dry Powder were all Pro-gated but missing from the first version, so the email undersold the loss by four features. */
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_TRIAL_TITLE', { when })}</h2>
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_TRIAL_TITLE_ON', { day })}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_TRIAL_ENDS_AT', { day, time })}</p>
       <p style="margin:0 0 12px">${c('EMAIL_TRIAL_INTRO')}</p>
       <ul style="margin:0 0 12px;padding-left:20px">
         <li>${c('EMAIL_TRIAL_LOCK_AI2')}</li>
@@ -554,7 +564,7 @@ export async function sendProWaitingEmail(args: { to: string; why: 'no_account' 
 }
 
 /** A renewal payment did not go through. Sent once per paid period (app/api/whop/webhook). */
-export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale }): Promise<boolean> {
+export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale; timeZone?: string | null; endsAt?: number | null }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
@@ -563,7 +573,7 @@ export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_FAILED_TITLE')}</h2>
-      <p style="margin:0 0 12px">${c('EMAIL_FAILED_BODY')}</p>
+      <p style="margin:0 0 12px">${args.endsAt != null && args.endsAt > Date.now() ? c('EMAIL_FAILED_BODY_UNTIL', trialEndParts(args.endsAt, args.locale ?? 'en', args.timeZone)) : c('EMAIL_FAILED_BODY')}</p>
       <p style="margin:0 0 12px"><a href="${WHOP_MANAGE_URL}">${c('EMAIL_FAILED_LINK')}</a></p>
       <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_QUESTIONS')}</p>
     </div>`;

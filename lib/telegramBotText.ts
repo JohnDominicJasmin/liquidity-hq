@@ -45,6 +45,11 @@ export function botStatusText(o: {
   return `<b>Connected</b>\nAlerts: ${alerts}\nQuiet hours: ${quiet}\nPlan: ${plan}`;
 }
 
+/** The one line sent when Pro comes back after the chat was told alerts were paused (X3). */
+export function planBackText(): string {
+  return 'Your Telegram alerts are on again.';
+}
+
 /** The one message sent when Pro or the trial ends. `upgradeUrl` is the plan page. */
 export function planEndedText(upgradeUrl: string, wasTrial: boolean): string {
   return `Your ${wasTrial ? 'Pro trial' : 'Pro plan'} has ended, so Telegram alerts are paused.\nUpgrade to turn them back on: ${upgradeUrl}`;

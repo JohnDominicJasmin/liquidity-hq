@@ -315,7 +315,7 @@ export default function OnChainScore() {
             {data.active_addresses && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{t('ON_CHAIN_SCORE_ACTIVE_ADDRESSES_LABEL')}:</span>{' '}
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{data.active_addresses.toLocaleString()}</span>
+                <span style={{ fontFamily: 'var(--font-mono)' }}>{data.active_addresses.toLocaleString(dateLocale(locale))}</span>
               </div>
             )}
           </div>

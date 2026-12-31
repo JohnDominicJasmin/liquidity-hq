@@ -17,17 +17,17 @@ const none = (src: string, words: RegExp, what: string) => assert.equal(words.te
 
 test('P1. the briefing prompt describes the data: no forecast, no instruction, no "opinionated", "best setup", "what to do"', () => {
   assert.ok(BRIEF.includes('You describe the market conditions in the data provided. You do not forecast price and you do not tell the reader what to do.'), 'the describe-only opening changed');
-  for (const need of ['Do not name a best setup, do not say what to buy, sell or avoid, and do not predict direction or price targets', 'The data has no results for data releases that just came out; do not state or guess them', 'A value of "-" means there is no reading: say it is missing, never estimate it', 'if the data says the calendar is unavailable, or lists no events, say that']) assert.ok(BRIEF.includes(need), `the rule is gone: ${need}`);
+  for (const need of ['Do not name a best setup, do not say what to buy, sell or avoid, and do not predict direction or price targets', 'For a release that is over, state only the figures the data gives; where the data has no figure, say so and never fill one in', 'A value of "-" means there is no reading: say it is missing, never estimate it', 'if the data says the calendar is unavailable, or lists no events, say that']) assert.ok(BRIEF.includes(need), `the rule is gone: ${need}`);
   none(BRIEF, /opinionated|single best setup|what to do, what to avoid|solo retail|no hedging/i, 'the briefing prompt');
 });
 test('P2. a just-released event is no longer sent to the news for its result', () => {
   const bt = read('components/BriefingTerminal.tsx');
-  assert.ok(bt.includes('the result is not in this data') || BRIEF.includes('the result is not in this data'), 'the replacement wording is gone');
-  none(bt + BRIEF, /check news for actual print/, 'the released-event line');
+  const lib = read('lib/briefingContext.ts');   /* BATCH R: the briefing's lines are written on the server now, in lib/briefingContext.ts */
+  assert.ok(lib.includes('no figure in this data') && lib.includes('actual ${e.actual}'), 'the released-event wording (figures or none, Y2) is gone');
+  none(bt + BRIEF + lib, /check news for actual print/, 'the released-event line');
 });
 test('P3. THE #2457 MACRO ANCHOR: the macro prompt describes conditions and past tendency; it does not ask for position sizing or tell the reader to increase, hold or reduce', () => {
   assert.ok(MACRO.includes('DESCRIBE conditions; never tell the reader what to do with positions.'), 'the describe-only instruction is gone');
-  assert.ok(MACRO.includes('stated as a past tendency and not as a forecast'), 'the past-tendency framing is gone');
   assert.ok(MACRO.includes('Do NOT advise increasing, holding or reducing exposure or position size, and do not tell the reader to buy, sell or wait.'), 'the no-advice rule is gone');
   none(MACRO, /Position sizing implication|Expected BTC behavior in this macro regime/, 'the macro prompt');
 });

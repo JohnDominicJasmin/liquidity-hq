@@ -75,6 +75,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
   fundingRef.current = fundingRate;
 
   useEffect(() => {
+    if (!tf) return;   // no timeframe yet (the Arena has not decided it, item U): nothing is read, the state stays loading
     const k = key;
     const setState = (v: StrategySignalState | ((prev: StrategySignalState) => StrategySignalState)) =>
       setTagged(prev => {

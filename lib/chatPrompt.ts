@@ -89,6 +89,11 @@ export const CHAT_STRATEGY_NAMES: Readonly<Record<string, string>> = {
   sr_flip: 'Support / resistance flip', range_bounce: 'Range bounce', fvg: 'Fair value gap', bos_fvg: 'Break of structure + FVG', session_sweep: 'Asia / London session sweep',
   funding_oi_squeeze: 'Funding + OI squeeze', cvd_absorption: 'CVD absorption',
 };
+/** The name on one timeframe where the strategy reads other lines there (row 296: the EMA stack on 4h); every other timeframe uses the table above. */
+const CHAT_STRATEGY_NAMES_BY_TF: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  '4h': { ema_stack: 'EMA 9/20/100 + MA 200 (on 4h: EMA 9, 20 and 100; the MA 200 is drawn only, never a condition)' },
+};
+const chatStrategyName = (id: string, tf: string | undefined): string | undefined => (tf ? CHAT_STRATEGY_NAMES_BY_TF[tf]?.[id] : undefined) ?? CHAT_STRATEGY_NAMES[id];
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown, max: number): string | undefined => {
@@ -143,7 +148,7 @@ export const FOLLOW_UPS_MARKER = 'FOLLOW-UPS:';
    buffer, EMA9/20 spread, WaveTrend), but the chat's data has none of those values, so the model was told to apply rules it could not
    check; and "it will reverse" was a forecast. Both are gone. One missing-value rule: "-" means no reading. */
 const HEAD = [
-  'You are a crypto derivatives data assistant embedded in Liquidity Hunter HQ.',
+  'You are a crypto derivatives data assistant embedded in LiquidityHQ.',
   'The trader asks short, direct questions. Give concise, bullet-pointed answers that describe what the data shows. Do not predict prices or tell the trader to buy or sell.',
   'A value of "-" means no reading: say it is missing, never estimate it. Never invent numbers. Be honest about uncertainty.',
 ];
@@ -205,8 +210,8 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     ...(ctx.selection
       ? ['', `The trader is currently weighing these indicators: ${ctx.selection}. Give them more weight in your answer, and say plainly if they disagree with what the rest of the data shows.`]
       : []),
-    ...(ctx.strategy && CHAT_STRATEGY_NAMES[ctx.strategy]
-      ? ['', `The trader has picked the Arena strategy "${CHAT_STRATEGY_NAMES[ctx.strategy]}". When they ask about their strategy or setup, answer in its terms, and say plainly if the data disagrees with it.`]
+    ...(ctx.strategy && chatStrategyName(ctx.strategy, ctx.arena?.tf)
+      ? ['', `The trader has picked the Arena strategy "${chatStrategyName(ctx.strategy, ctx.arena?.tf)}". When they ask about their strategy or setup, answer in its terms, and say plainly if the data disagrees with it.`]
       : []),
     ...(ctx.arena ? arenaLines(ctx.arena) : []),
     // The trader's own RSI / EMA settings (#1651): the Arena read already gets them; the chat did not.
@@ -214,7 +219,7 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
   ];
   if (opts.minimal && !opts.search) {
     return [
-      'You are a crypto data assistant embedded in Liquidity Hunter HQ.',
+      'You are a crypto data assistant embedded in LiquidityHQ.',
       'Answer concisely and directly. Do not predict prices or tell the trader to buy or sell. Flag uncertainty.',
       `Coin: ${c}/USDT` + (ctx.price != null ? ` · Price: ${fmtPrice(ctx.price)}` : ''),
       NO_TOOLS,
@@ -236,17 +241,17 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     ln('RSI 15m/1h/4h/1D', [0, 1, 2, 3].map((i) => (rsi[i] != null ? (rsi[i] as number).toFixed(0) : '-')).join(' / ')),
     ln('CVD Divergence', !cvdSourceExists(ctx.coin) ? 'unavailable for this coin' : cvdDivergenceText(ctx.cvdDivergence, ctx.cvd != null)),
     ln('MA20 (15m)', ctx.ma20 != null ? fmtPrice(ctx.ma20) : '-'),
-    ln('Vol ratio', ctx.volRatio != null ? ctx.volRatio.toFixed(2) + 'x' : '-'),
+    ln('Volume ratio (last closed 15m candle vs the average of the last 99, Bybit)', ctx.volRatio != null ? ctx.volRatio.toFixed(2) + 'x' : '-'),
     ln('CVD (1h)', !cvdSourceExists(ctx.coin) ? 'unavailable for this coin' : ctx.cvd != null ? cvdUsdText(ctx.cvd) : '-'),
-    ln('Funding', or(ctx.funding)),
-    ln('Open Interest', ctx.oi != null ? '$' + (ctx.oi / 1e9).toFixed(2) + 'B' : '-'),
-    ln(ctx.ratioVenue ? `Long/Short % (${ctx.ratioVenue}, accounts, 1h)` : 'Long/Short %', ctx.longRatio != null ? (ctx.longRatio * 100).toFixed(1) + '% / ' + ((ctx.shortRatio ?? 0) * 100).toFixed(1) + '%' + ratioNote(ctx.longRatio, ctx.shortRatio ?? 0) : '-'),
+    ln('Funding (the app\'s band for the rate per 8 hours)', or(ctx.funding)),
+    ln('Open Interest (Bybit perpetual, USD)', ctx.oi != null ? '$' + (ctx.oi / 1e9).toFixed(2) + 'B' : '-'),
+    ln(ctx.ratioVenue ? `Long/Short % (${ctx.ratioVenue}, accounts, 1h)` : 'Long/Short %', ctx.longRatio != null && ctx.shortRatio != null ? (ctx.longRatio * 100).toFixed(1) + '% / ' + (ctx.shortRatio * 100).toFixed(1) + '%' + ratioNote(ctx.longRatio, ctx.shortRatio) : '-'   /* both sides or neither: a missing short side is not 0% */),
     ln('Squeeze score', or(ctx.squeeze)),
-    ln('Basis', ctx.basisPct != null ? ctx.basisPct.toFixed(4) + '%' : '-'),
-    ln('Order book', ctx.bidWalls?.length ? 'Bids: ' + ctx.bidWalls.map(fmtPrice).join(', ') : '-'),
+    ln('Basis (perpetual price over the spot price; the venue depends on the coin)', ctx.basisPct != null ? ctx.basisPct.toFixed(4) + '%' : '-'),
+    ln('Order book (Binance spot, the 3 largest bids in the top 50 levels)', ctx.bidWalls?.length ? 'Bids: ' + ctx.bidWalls.map(fmtPrice).join(', ') : '-'),
     '',
     '=== MACRO ===',
-    ln('Fear & Greed', ctx.fng != null ? `${ctx.fng} (${or(ctx.fngLabel)})` : '-'),
+    ln('Fear & Greed (Alternative.me, daily value)', ctx.fng != null ? `${ctx.fng} (${or(ctx.fngLabel)})` : '-'),
     ln('BTC Dominance', ctx.btcDom != null ? ctx.btcDom.toFixed(2) + '%' : '-'),
     // BTC's option market says nothing direct about another coin's: only a BTC chat gets it (#1631 B).
     ...(isBtc ? [
@@ -255,19 +260,18 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
         ? fmtPrice(ctx.btcMaxPain) + (maxPainExpiryText(ctx.btcMaxPainExpiry) ? ` (expiry ${maxPainExpiryText(ctx.btcMaxPainExpiry)})` : '')
         : '-'),
     ] : []),
-    ln('Stablecoin supply', ctx.stablecoinSupply != null
+    ln('USDT+USDC supply (DefiLlama)', ctx.stablecoinSupply != null
       ? '$' + ctx.stablecoinSupply.toFixed(1) + 'B' + (ctx.stablecoinChg30d != null
         ? ` (30d ${signedUsd(ctx.stablecoinChg30d, 'B', 1)}${ctx.stablecoinChg30d <= -0.5 ? ' - shrinking, not dry powder' : ''})` : '')
       : '-'),
     /* NEVER AN UNDATED FIGURE (#1651 L117): the flow is the latest SETTLED US session, so it is printed with its day and left out when the day is unknown. */
     ln('BTC ETF flow', ctx.etfNetFlow != null && ctx.etfFlowDate ? `${signedUsd(ctx.etfNetFlow, 'M', 0)} (settled session ${ctx.etfFlowDate})` : '-'),
     ln('ETH ETF flow', ctx.ethEtfNetFlow != null && ctx.ethEtfFlowDate ? `${signedUsd(ctx.ethEtfNetFlow, 'M', 0)} (settled session ${ctx.ethEtfFlowDate})` : '-'),
-    ln('BTC exchange net flow', ctx.btcExchangeNetFlow != null ? signedUsd(ctx.btcExchangeNetFlow, 'M', 1) : '-'),
     ln('Sector rotation', or(ctx.sectorRotation)),
     ln('Structure break (1h)', or(ctx.structure)),
     ln('Session', or(ctx.session)),
     '',
-    '=== LIVE NEWS FEED ===',
+    '=== RECENT HEADLINES (newest first; their times are not in this data) ===',
     ctx.headlines?.length ? ctx.headlines.map((h, i) => `${i + 1}. ${h}`).join('\n') : (opts.search ? 'No alerts yet - use live search tools.' : 'No alerts loaded.'),
     '',
     '=== GEOPOLITICAL EVENTS (last 12h) ===',

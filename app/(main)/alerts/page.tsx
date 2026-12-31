@@ -152,9 +152,13 @@ export default function AlertsPage() {
   const [paLoading, setPaLoading]     = useState(false);
   const [paCoin, setPaCoin]           = useState('btc');
   const [paPrice, setPaPrice]         = useState('');
+  /* AA2: the add button is never a dead end. Tapped without a price, it puts the cursor in the price field and marks it missing (aria-invalid, a red edge,
+     the existing line under the form); typing clears the mark. While it sends it is disabled and looks it. */
+  const [paMissing, setPaMissing]     = useState(false);
+  const paPriceRef = useRef<HTMLInputElement>(null);
   /* 142ab, page 2 review: the live price is the placeholder and a helper line ("BTC now $68,058"); the box itself stays EMPTY. A price filled in as the value could be added unchanged and fire at once. */
   const paLive = useLivePrice(paCoin);
-  const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(undefined, { maximumFractionDigits: 0 }) : priceForInput(paLive);
+  const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(dateLocale(locale), { maximumFractionDigits: 0 }) : priceForInput(paLive);
   // 142am: at the limit the error offers one step: remove the oldest alert and add this one.
   const [paAtLimit, setPaAtLimit]       = useState(false);
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
@@ -671,6 +675,33 @@ export default function AlertsPage() {
     const sent = removePriceAlert(id, putItBack);
     undo.start(() => sent.then(() => undefined), () => { void restorePriceAlert(id, sent, putItBack); }, 'alert');
   };
+  /* ROW 304: an account without Pro sees its saved alerts read-only and can delete them. The Undo needs Pro (the restore is a Pro action), so this delete asks first. */
+  const [paConfirmDelete, setPaConfirmDelete] = useState<number | null>(null);
+  const confirmLockedDelete = () => {
+    const id = paConfirmDelete;
+    setPaConfirmDelete(null);
+    if (id == null) return;
+    setPaError('');
+    const index = priceAlerts.findIndex(a => a.id === id);
+    const item = priceAlerts[index];
+    if (!item) return;
+    setPriceAlerts(prev => prev.filter(a => a.id !== id));
+    void removePriceAlert(id, () => setPriceAlerts(prev => putBack(prev, item, index, a => a.id)));
+  };
+  /* The coin, direction, price and note of one saved alert: the same row on the Pro list and on the read-only one (row 304). */
+  const alertRowMain = (alert: PriceAlert) => (
+    <div className="ax-row-main">
+      <div>
+        <span className="ax-coin">{COIN_LABELS[alert.coin] ?? alert.coin.toUpperCase()}</span>{' '}
+        <span className={`ax-dir ${alert.direction === 'above' ? 'up' : 'dn'}`}>
+          <span aria-hidden="true">{alert.direction === 'above' ? '↑' : '↓'}</span>
+          <span className="sr-only">{alert.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
+        </span>{' '}
+        <b className="mono">${fmtAlertPrice(Number(alert.target_price), dateLocale(locale))}</b>
+      </div>
+      {alert.label && <div className="ax-row-note">{alert.label}</div>}
+    </div>
+  );
   /* The Undo: waits for the delete's answer, then asks for the alert back. Back = shown at its old place; refused or failed = it stays deleted, and the page says so. */
   const restorePriceAlert = async (id: number, sent: Promise<boolean>, putItBack: () => void) => {
     if (!(await sent)) return;   // the delete was refused: the alert is already back on screen
@@ -1143,6 +1174,7 @@ export default function AlertsPage() {
       <AuthGate
         title={t('ALERTS_AUTHGATE_TITLE')}
         desc={t('ALERTS_AUTHGATE_DESC2')}
+        signUp
       >
         {entitlementsResolving ? (
           <div className="ax-panel"><SkeletonBar width={160} height={14} /></div>
@@ -1154,11 +1186,39 @@ export default function AlertsPage() {
              everyone, so a free user's alert saved and then silently never
              fired. Lock it up front instead - same pattern as the Telegram
              card above - and the API enforces it too (PRO_REQUIRED). */
+          <>
           <LockedFeatureCard
             title={t('ALERTS_PRICE_ALERTS_LABEL')}
             description={t('ALERTS_PRICE_LOCKED_DESC')}
             onUnlock={() => setUpgradeGate(t('ALERTS_PRICE_ALERTS_LABEL'))}
           />
+          {/* SAVED ALERTS ARE KEPT, NOT LOST (PM, next batch B): an account that made price alerts on the trial or on Pro keeps them active when its plan
+              ends; the alert job only skips an owner who is not Pro (app/api/telegram/alert checkPriceAlerts), and they fire again once it is. Said here,
+              so the customer is not left thinking they were deleted or are still watching. */}
+          {priceAlerts.length > 0 && (
+            <p className="ax-small" data-testid="price-alerts-paused">
+              {priceAlerts.length === 1 ? t('ALERTS_PRICE_SAVED_PAUSED_ONE') : t('ALERTS_PRICE_SAVED_PAUSED', { n: priceAlerts.length })}
+            </p>
+          )}
+          {/* Row 304: the saved alerts, read-only, each with Delete (asks first). No create, no edit without Pro. */}
+          {priceAlerts.length > 0 && (
+            <div className="ax-rows" data-testid="price-alerts-saved-locked" style={{ marginTop: 10 }}>
+              {priceAlerts.map(alert => (
+                <div key={alert.id} className="ax-row">
+                  {alertRowMain(alert)}
+                  <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} data-testid="price-alert-locked-delete" onClick={() => { setPaError(''); setPaConfirmDelete(alert.id); }}>
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {paError && <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
+          <DialogShell open={paConfirmDelete !== null} title={t('ALERTS_DELETE_ARIA')} safeLabel={t('CONFIRM_KEEP_BUTTON')} actionLabel={t('CONFIRM_DELETE_BUTTON')} tone="danger"
+                       onSafe={() => setPaConfirmDelete(null)} onAction={confirmLockedDelete} testId="price-alert-delete-confirm">
+            {t('CONFIRM_CANNOT_UNDO')}
+          </DialogShell>
+          </>
         ) : (
         <section className="ax-panel">
           <h4>{t('ALERTS_PRICE_ALERTS_LABEL')}</h4>
@@ -1178,7 +1238,7 @@ export default function AlertsPage() {
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-price">{t('ALERTS_PRICE_ARIA')}</label>
-              <input id="pa-price" className="ax-ctl mono" type="number" placeholder={paNowText ?? t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined} value={paPrice} onChange={e => setPaPrice(e.target.value)} />
+              <input id="pa-price" ref={paPriceRef} className="ax-ctl mono" type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined} aria-invalid={paMissing || undefined} style={paMissing ? { borderColor: 'var(--red)' } : undefined} value={paPrice} onChange={e => { setPaPrice(e.target.value); if (paMissing) { setPaMissing(false); setPaError(''); } }} />
               {paNowText && <div id="pa-price-now" className="ax-small">{t('ALERTS_PRICE_NOW', { coin: COIN_LABELS[paCoin] ?? paCoin.toUpperCase(), price: paNowText })}</div>}
             </div>
             <div className="ax-field wide">
@@ -1187,7 +1247,8 @@ export default function AlertsPage() {
               <CharsLeft id="pa-note-left" length={paLabel.length} max={TEXT_LIMITS.alertLabel} />
             </div>
           </div>
-          <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
+          <button type="button" className="tjx-outline accent" disabled={paAdding} style={paAdding ? { opacity: 0.5 } : undefined}
+            onClick={() => { if (!paPrice) { setPaMissing(true); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); paPriceRef.current?.focus(); return; } void addPriceAlert(); }}>
             {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
           </button>
           <div role="status">
@@ -1264,17 +1325,7 @@ export default function AlertsPage() {
                 </div>
               ) : (
                 <div key={alert.id} className="ax-row">
-                  <div className="ax-row-main">
-                    <div>
-                      <span className="ax-coin">{COIN_LABELS[alert.coin] ?? alert.coin.toUpperCase()}</span>{' '}
-                      <span className={`ax-dir ${alert.direction === 'above' ? 'up' : 'dn'}`}>
-                        <span aria-hidden="true">{alert.direction === 'above' ? '↑' : '↓'}</span>
-                        <span className="sr-only">{alert.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
-                      </span>{' '}
-                      <b className="mono">${fmtAlertPrice(Number(alert.target_price))}</b>
-                    </div>
-                    {alert.label && <div className="ax-row-note">{alert.label}</div>}
-                  </div>
+                  {alertRowMain(alert)}
                   <button type="button" className="tjx-outline fit" data-testid="price-alert-edit-open" onClick={() => { setPaError(''); setPaEdit({ id: alert.id, price: String(alert.target_price), dir: alert.direction === 'below' ? 'below' : 'above', label: alert.label ?? '', saving: false }); }}>{t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')}</button>
                   <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
@@ -1295,9 +1346,9 @@ export default function AlertsPage() {
                         <span aria-hidden="true">{a.direction === 'above' ? '↑' : '↓'}</span>
                         <span className="sr-only">{a.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
                       </span>{' '}
-                      <b className="mono">${fmtAlertPrice(Number(a.target_price))}</b>
+                      <b className="mono">${fmtAlertPrice(Number(a.target_price), dateLocale(locale))}</b>
                     </div>
-                    <div className="ax-row-note">{new Date(a.triggered_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                    <div className="ax-row-note">{new Date(a.triggered_at).toLocaleString(dateLocale(locale), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
                   </div>
                   <button type="button" className="tjx-outline fit" onClick={() => setAlertAgain(a)}>{t('ALERTS_PA_SET_AGAIN')}</button>
                 </div>

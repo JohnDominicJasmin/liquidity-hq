@@ -654,7 +654,8 @@ test('S1 CONTROLS. a missing session key, a shared key, an unregistered key, a l
 });
 
 /* ═════════════════════════ D. hToHM stays English, hToHMt is the screen ═════════════════════════ */
-const BRF = read('components/BriefingTerminal.tsx');
+/* BATCH R: hToHM and the AI-prompt line moved to lib/briefingContext.ts (the server builds the briefing's text); hToHMt and the event row stay in the page. The two sources are read together, so every cut and every mutation below still sees both halves. */
+const BRF = read('components/BriefingTerminal.tsx') + '\n' + read('lib/briefingContext.ts');
 type DurFns = { hToHM: (h: number) => string; hToHMt: (h: number, t: T) => string };
 const durBuild = (src: string): DurFns => ({ hToHM: load<DurFns['hToHM']>(cutBlock(src, 'function hToHM('), 'hToHM'), hToHMt: load<DurFns['hToHMt']>(cutBlock(src, 'function hToHMt('), 'hToHMt') });
 /* [hours, the old English text, routed key + variables, text per language] */
@@ -685,7 +686,7 @@ function dCallViolations(src: string): string[] {
   const plain = callArgs(src, 'hToHM'), loc = callArgs(src, 'hToHMt');
   if (plain.length !== 1 || plain[0].length !== 1 || plain[0][0] !== 'lh') v.push(`hToHM is called ${plain.length} time(s): ${JSON.stringify(plain)}, expected once with (lh) for the prompt`);
   if (loc.length !== 1 || loc[0].length !== 2 || loc[0][0] !== 'lh' || loc[0][1] !== 't') v.push(`hToHMt is called ${loc.length} time(s): ${JSON.stringify(loc)}, expected once with (lh, t) for the screen`);
-  if (!src.includes('lines.push(`  ${e.type}: ${e.name} in ${hToHM(lh)} (${e.impact} impact)`);')) v.push('the AI-prompt line no longer reads the English hToHM');
+  if (!src.includes('${e.name} in ${hToHM(lh)} (${e.impact} impact${figs ?')) v.push('the AI-prompt line no longer reads the English hToHM');
   /* RE-ANCHORED 2026-12-25 (#3593 C2): the event row says NOW only at zero (`lh <= 0`), so the row and the countdown card agree; below a minute it reads "in 1m" */
   if (!src.includes("lh <= 0 ? t('BRIEFING_EVENT_NOW') : t('BRIEFING_EVENT_IN', { time: hToHMt(lh, t) })")) v.push('the event row does not read hToHMt behind the NOW guard');
   if (/hToHMt\([^)]*\)[^\n]*(?:lines\.push|prompt)/.test(src)) v.push('hToHMt reaches the prompt');
@@ -707,12 +708,12 @@ test('D1-D2 CONTROLS. a localized hToHM, a swapped h / m, a wrong key, a display
   assert.deepEqual(durViolations(durBuild(BRF)), [], 'CONTROL: the real source passes'); assert.deepEqual(dCallViolations(BRF), [], 'CONTROL: the real source passes');
   const mD = (from: string, to: string, why: string) => { assert.equal(BRF.split(from).length, 2, `CONTROL: anchor not unique: ${from}`); assert.ok(durViolations(durBuild(BRF.replace(from, () => to))).length > 0, `${why}: not flagged`); };
   const mC = (from: string, to: string, why: string) => { assert.equal(BRF.split(from).length, 2, `CONTROL: anchor not unique: ${from}`); assert.ok(dCallViolations(BRF.replace(from, () => to)).length > 0, `${why}: not flagged`); };
-  mD("return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;\n}\n\n/* hToHM for the SCREEN", "return mins > 0 ? `${hrs}시간 ${mins}분` : `${hrs}시간`;\n}\n\n/* hToHM for the SCREEN", 'hToHM localized');
+  mD("return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;\n}\nconst utcHM", "return mins > 0 ? `${hrs}시간 ${mins}분` : `${hrs}시간`;\n}\nconst utcHM", 'hToHM localized');
   mD("t('BRIEFING_DUR_HM', { h: hrs, m: mins })", "t('BRIEFING_DUR_HM', { h: mins, m: hrs })", 'h / m swapped');
   mD("if (totalMins < 60) return t('BRIEFING_DUR_MIN', { m: totalMins });", "if (totalMins < 60) return t('BRIEFING_DUR_H', { h: totalMins });", 'minutes sent to the hours key');
   mD(": t('BRIEFING_DUR_H', { h: hrs });", ": `${hrs}h`;", 'hours reverts to English');
   mC("t('BRIEFING_EVENT_IN', { time: hToHMt(lh, t) })", "t('BRIEFING_EVENT_IN', { time: hToHM(lh) })", 'the display on the English function');
-  mC('in ${hToHM(lh)} (${e.impact} impact)', 'in ${hToHMt(lh, t)} (${e.impact} impact)', 'the prompt on the localized function');
+  mC('in ${hToHM(lh)} (${e.impact} impact${figs', 'in ${hToHMt(lh, t)} (${e.impact} impact${figs', 'the prompt on the localized function');
   mC("lh <= 0 ? t('BRIEFING_EVENT_NOW') : ", '', 'the NOW guard removed');
 });
 

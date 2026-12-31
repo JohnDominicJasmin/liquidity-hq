@@ -71,7 +71,7 @@ export default function GexTable() {
           </div>
         )}
         {btcMaxPain != null && (
-          <div className="gex-meta">{maxPainDate ? t('GEX_TABLE_MAX_PAIN_LABEL_EXPIRY', { date: maxPainDate, price: btcMaxPain.toLocaleString() }) : t('GEX_TABLE_MAX_PAIN_LABEL', { price: btcMaxPain.toLocaleString() })} <span style={{ fontWeight: 400, color: 'var(--txt2)' }}>{t('GEX_TABLE_MAX_PAIN_DESC')}</span></div>
+          <div className="gex-meta">{maxPainDate ? t('GEX_TABLE_MAX_PAIN_LABEL_EXPIRY', { date: maxPainDate, price: btcMaxPain.toLocaleString(dateLocale(locale)) }) : t('GEX_TABLE_MAX_PAIN_LABEL', { price: btcMaxPain.toLocaleString(dateLocale(locale)) })} <span style={{ fontWeight: 400, color: 'var(--txt2)' }}>{t('GEX_TABLE_MAX_PAIN_DESC')}</span></div>
         )}
       </div>
 
@@ -92,10 +92,10 @@ export default function GexTable() {
           if (btcGexFlip != null && spotPrice > 0) {
             if (spotPrice > btcGexFlip) {
               lean = 'bull';
-              leanReason = t('GEX_TABLE_LEAN_ABOVE_FLIP', { flip: btcGexFlip.toLocaleString() });
+              leanReason = t('GEX_TABLE_LEAN_ABOVE_FLIP', { flip: btcGexFlip.toLocaleString(dateLocale(locale)) });
             } else {
               lean = 'bear';
-              leanReason = t('GEX_TABLE_LEAN_BELOW_FLIP', { flip: btcGexFlip.toLocaleString() });
+              leanReason = t('GEX_TABLE_LEAN_BELOW_FLIP', { flip: btcGexFlip.toLocaleString(dateLocale(locale)) });
             }
           } else if (largestGexLevel && spotPrice > 0) {
             if (largestGexLevel.strike > spotPrice) {
@@ -164,7 +164,7 @@ export default function GexTable() {
         <div className="gex-flip-row">
           {btcGexFlip != null && (
             <div>
-              {t('GEX_TABLE_FLIP_LINE_LABEL')} <span>${btcGexFlip.toLocaleString()}</span>
+              {t('GEX_TABLE_FLIP_LINE_LABEL')} <span>${btcGexFlip.toLocaleString(dateLocale(locale))}</span>
               <span style={{ color: 'var(--txt3)', fontWeight: 400 }}> {t('GEX_TABLE_FLIP_LINE_DESC', { dir: (btcGexFlip < (spotPrice || btcGexFlip)) ? t('GEX_TABLE_DIR_BELOW') : t('GEX_TABLE_DIR_ABOVE') })}</span>
             </div>
           )}
@@ -172,7 +172,7 @@ export default function GexTable() {
             const top = btcGexLevels.reduce((a, b) => Math.abs(a.gex) > Math.abs(b.gex) ? a : b);
             return (
               <div>
-                {t('GEX_TABLE_STRONGEST_MAGNET_LABEL')} <span>${top.strike.toLocaleString()}</span>
+                {t('GEX_TABLE_STRONGEST_MAGNET_LABEL')} <span>${top.strike.toLocaleString(dateLocale(locale))}</span>
                 <span style={{ color: 'var(--txt3)', fontWeight: 400 }}> {t('GEX_TABLE_STRONGEST_MAGNET_DESC')}</span>
               </div>
             );

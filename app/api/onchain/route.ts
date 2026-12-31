@@ -88,7 +88,7 @@ function buildOnChainPrompt(stats: BlockchainStats | null, btcPrice: number): st
     '  Net outflow from exchanges=70, near zero=50, net inflow into exchanges=30 (the app scores these three bands, whatever the size)',
     '',
     'WHALE SCORE (large-tx behavior, weight 20%):',
-    '  Based on whale exchange deposits, large-tx count, or any whale data you find.',
+    '  This one is YOUR ESTIMATE, not a measured figure: base it only on whale data you found in this search (exchange deposits, large-transaction counts), name its source and date, and return null if you found none.',
     '  Bullish whale behavior (accumulation, low exchange deposits)=70-95',
     '  Neutral=50, Bearish whale behavior (distribution, high exchange deposits)=5-35',
     '',

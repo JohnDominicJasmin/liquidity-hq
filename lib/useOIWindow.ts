@@ -97,6 +97,7 @@ export function useOIWindow(coin: CoinId, tf: string): OIWindowData {
   useEffect(() => {
     /* A coin or timeframe switch never shows the old number under the new label: the loading state (or this pair's memory) at once, and an answer of an
        earlier pair is dropped (`cancelled` covers the timeframe as well as the coin). */
+    if (!tf) return;   // no timeframe yet (the Arena has not decided it, item U): nothing is read, the state stays loading
     let cancelled = false;
     const key = `${coin}|${tf}`;
     const kept = memory.get(key);

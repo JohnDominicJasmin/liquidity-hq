@@ -1,5 +1,6 @@
 'use client';
-import { lazy, Suspense, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLazyPart } from '@/lib/useLazyPart';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { formatPlanDate } from '@/lib/planDate';
@@ -10,7 +11,6 @@ import { usd } from '@/lib/pricing';
 import { useRouter } from 'next/navigation';
 import { signInWallHref } from '@/lib/signInWall';
 
-const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
 
 /* Settings > Subscription, a monthly subscriber: switch to yearly without cancelling and buying again (142ag).
  * Step 1 says what will happen. Step 2 is the yearly checkout in the same dialog, the account email filled and locked. The monthly plan is stopped by the
@@ -30,6 +30,11 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
   const [choice, setChoice] = useState<ServerCheckoutChoice | 'unavailable' | null>(null);
   const close = () => { setOpen(false); setStep('confirm'); setEmbedFailed(false); };
   const retry = () => { setEmbedFailed(false); setEmbedKey(k => k + 1); };
+  /* Z5: the checkout's file is loaded here, not by React.lazy, so a file that fails to load shows the failure below (its message, Try again, the hosted
+     checkout) instead of rising to the page's error screen. Try again loads it again (lib/useLazyPart.ts). */
+  const embedPart = useLazyPart('checkout', () => import('@/components/WhopCheckoutEmbed'), open && step === 'pay' ? embedKey : null);
+  const WhopCheckoutEmbed = embedPart.Comp;
+  useEffect(() => { if (embedPart.failed) setEmbedFailed(true); }, [embedPart.failed]);
   const ask = async () => {
     setChoice(null);
     const a = await askCheckoutPlan('annual', (await getAuthToken().catch(() => null)) ?? null);
@@ -78,9 +83,9 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
             </div>
           </>
         ) : (
-          <Suspense fallback={<p className="st-desc">{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}>
-            <WhopCheckoutEmbed key={embedKey} planId={ready.whopPlanId} email={email} environment={ready.environment} returnUrl={returnUrl} onFailed={() => setEmbedFailed(true)} />
-          </Suspense>
+          !WhopCheckoutEmbed
+            ? <p className="st-desc">{t('UPGRADE_WHOP_EMBED_LOADING')}</p>
+            : <WhopCheckoutEmbed key={embedKey} planId={ready.whopPlanId} email={email} environment={ready.environment} returnUrl={returnUrl} onFailed={() => setEmbedFailed(true)} />
         )}
       </DialogShell>
     </>

@@ -3,7 +3,7 @@ import { apiError } from '@/lib/apiError';
 import { withAdmin } from '@/lib/admin-auth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +53,7 @@ export const GET = withAdmin(async (req) => {
   const subsById = new Map<string, { role: string; ls_status: string | null }>();
   if (ids.length) {
     const { data: subs, error: subsErr } = await admin.from(T.user_subscriptions)
-      .select('user_id, role, ls_status, trial_ends_at, current_period_end')
+      .select(`user_id, ls_status, ${PLAN_ROW_COLUMNS}`)
       .in('user_id', ids);
     // A failed lookup here must never silently read as "role: free" for every
     // user on the page - that's a real subscription value, not a safe default

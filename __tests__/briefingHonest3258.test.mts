@@ -53,8 +53,11 @@ test('B3. the page: no "key levels" in the hint, the Fear & Greed day, the domin
 });
 
 test('B4. the chips and the AI read the same list from one place: the page computes notableRows once from notableSignals and hands the AI its English lines (at most 10 coins); the top-setup floor is the squeeze 40 the AI is told', () => {
-  assert.ok(PAGE.includes('.map(r => ({ id: r.id, items: notableSignals(r.c!) }))') && PAGE.includes('notableRows.slice(0, 10).map(r => `${COIN_LABELS[r.id]}: ${r.items.map(notableEnglish).join(\'; \')}`)'), 'the AI list is not built from the same rows as the chips');
-  assert.ok(PAGE.includes('const TOP_SETUP_MIN_SCORE = 40;') && PAGE.includes("squeeze score ${sq.score}/100"), 'the crowded list floor or wording changed');
+  /* BATCH R: the AI list is built on the server (lib/briefingContext.ts) from the same helpers the page's chips use: notableSignals for the rows, notableEnglish for the lines, at most 10 coins; the floor is one constant (BRIEFING_TOP_SETUP_MIN, 40) used by both. The wording is run in briefingContext30dec.test.mts C5. */
+  const lib = read('lib/briefingContext.ts');
+  assert.ok(PAGE.includes('.map(r => ({ id: r.id, items: notableSignals(r.c!) }))'), 'the page chips are not built from notableSignals');
+  assert.ok(lib.includes("import { notableSignals, notableEnglish } from './briefingSignals.ts';") && lib.includes('r.items.map(notableEnglish).join(\'; \')') && lib.includes('.slice(0, 10);') && lib.includes('notableSignals({'), 'the AI list is not built from the same helpers as the chips, at most 10 coins');
+  assert.ok(lib.includes('export const BRIEFING_TOP_SETUP_MIN = 40;') && PAGE.includes('const TOP_SETUP_MIN_SCORE = BRIEFING_TOP_SETUP_MIN;') && lib.includes("squeeze score ${sq.score}/100"), 'the crowded list floor or wording changed');
   const api = read('app/api/briefing/route.ts'); assert.ok(/NOTABLE SIGNALS/.test(api) && /MOST CROWDED POSITIONING/.test(api) && /not (a )?direction|how one-sided/i.test(api), 'the AI system prompt does not tell the model to use the two lists and that crowding is not a direction');
 });
 

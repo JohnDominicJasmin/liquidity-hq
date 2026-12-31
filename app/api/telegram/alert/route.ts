@@ -16,12 +16,12 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { readFng, type FNGData } from '@/lib/fng';
 import { fundingBandOf, SHARE_EDGES } from '@/lib/fundingBands';
 import { selectAllRows } from '@/lib/selectAllRows';
-import { loadHeldUserIds, sendPlanLapseNotices } from '@/lib/telegramAlertHolds';
+import { loadHeldUserIds, sendPlanLapseNotices, sendPlanBackNotices } from '@/lib/telegramAlertHolds';
 import { recordApiHealth, reportHealth, healthError } from '@/lib/apiHealth';
 import { onCooldown, markSent, lastSentAt, exportCooldownState, importCooldownState, beginStagedMarks, commitStagedMarks, discardStagedMarks } from '@/lib/alertCooldown';
 import { apiError } from '@/lib/apiError';
 import { fmtAlertPrice } from '@/lib/alertPrice';
-import { evaluatePriceAlert, type Candle1m } from '@/lib/priceAlertEval';
+import { evaluatePriceAlert, crossingSeen, type Candle1m } from '@/lib/priceAlertEval';
 import {
   EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS, heldCandleVenue,
 } from '@/lib/ribbonCandles';
@@ -31,7 +31,7 @@ import {
   isStructureEnabled, structureTfForRuleKey,
 } from '@/lib/structurePrefs';
 import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, OHLCV } from '@/lib/strategyCore';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { wilderRsi } from '@/lib/rsi';
 import { exchangeFetch, exchangeCoolingDown } from '@/lib/exchangeGuard';
@@ -455,7 +455,7 @@ const sendTally = { ok: 0, failed: 0, paused: false, reasons: new Set<string>() 
    Process memory, like the tally above: a restart drops them, and the still-active alert fires again on its next touch. Bounded by the
    active alerts - entries for alerts that are gone are pruned on every run. */
 /** What a hold owes: the touch, and the target / direction it was for (an edited alert drops its hold). */
-interface HeldTouch { target: number; direction: string; level: number; atMs: number }
+interface HeldTouch { target: number; direction: string; level: number; atMs: number; /** X2: was the crossing seen (lib/priceAlertEval.ts crossingSeen); absent = seen (a wick, or a hold from before) */ seen?: boolean | null }
 const PRICE_ALERT_PENDING = new Map<number, PendingDelivery<HeldTouch>>();
 /** Alerts whose message LANDED but whose switch-off write failed. They are not sent again while they are here; each run retries the write first. Process memory like the holds above: a restart drops it and the still-active alert fires
  *  once more, which is the most a database outage can now cost (it used to be a repeat on every 5-minute tick for as long as the outage lasted). */
@@ -863,6 +863,7 @@ function resetRunCounters(): void {
   bybitOi5mThisPass.clear();
   futures15mThisPass.clear();
   passBybit.refused = {}; passBybit.retried = 0; passBybit.rescued = 0; passBybit.fallbackOkx = 0; passBybit.sleptMs = 0;
+  passBybit.startedAt = Date.now(); passBybit.wakeUntil = 0; passBybit.wakeQueued = 0;
 }
 
 /* #3407: ABOUT 30% OF PASSES SKIPPED BYBIT, AND IT WAS A RATE LIMIT, NOT A BLOCK. Production's `bybit:breaker` row reads "rate limit inside a 200; bybit calls paused for 5 s": Bybit answers HTTP 200 with
@@ -871,11 +872,19 @@ function resetRunCounters(): void {
    refusals were never 403 (geo) and never a long breaker; they were a few seconds of "slow down".
    WHAT IS DONE NOW, in this order, per call: (1) wait out the pause the guard names (at most 8 s, plus a little jitter so the whole pass does not wake together) and ask again, up to twice; a real breaker (minutes) is not waited for.
    (2) For a CANDLE read still refused, the same candles from OKX (the venue the chart's own fallback uses), so the pass completes; only a call both venues refused is a skip. (3) Whatever happened is counted
-   and written into the `alert:pass` health detail, so a pass that needed either is visible and a pass that still missed says so. A total of 60 s of waiting per pass is the ceiling. */
-const passBybit = { refused: {} as Record<string, number>, retried: 0, rescued: 0, fallbackOkx: 0, sleptMs: 0 };
+   and written into the `alert:pass` health detail, so a pass that needed either is visible and a pass that still missed says so. Waiting is bounded in real time per pass and wakes in groups (row 294, below). */
+const passBybit = { refused: {} as Record<string, number>, retried: 0, rescued: 0, fallbackOkx: 0, sleptMs: 0, startedAt: Date.now(), wakeUntil: 0, wakeQueued: 0 };
 const BYBIT_RETRY_MAX_WAIT_MS = 8_000;
 const BYBIT_RETRIES = 2;
-const BYBIT_RETRY_BUDGET_MS = 60_000;
+/* THE WAITING BUDGET IS REAL TIME (row 294). It was a SUM of every caller's pause against 60 s, but the callers wait at the same moment: eleven or twelve
+   5-second waits used it up in five seconds of real time, and every later call broke out at once into a skip or OKX. Now a call may wait only while its wait
+   (and its place in the restart below) ends by BYBIT_WAIT_UNTIL_MS after the pass began. The ceiling is the host's 30 s per request, which the other
+   scheduled routes keep at 28 s; a full-hour pass takes about 23 s with no waiting, so waits end by 20 s and leave the rest of the pass its time. */
+const BYBIT_WAIT_UNTIL_MS = 20_000;
+/* After a pause the waiting calls start again in small groups, not all at once, so their own burst does not cause the next pause: the n-th call woken by
+   one pause goes BYBIT_WAKE_GAP_MS later for every BYBIT_WAKE_GROUP calls before it. Each call still asks at most 1 + BYBIT_RETRIES times, as before. */
+const BYBIT_WAKE_GROUP = 4;
+const BYBIT_WAKE_GAP_MS = 300;
 const BYBIT_LIMIT_BODY = /^\s*\{\s*"retCode"\s*:\s*100(06|18)\b/;
 const sleepMs = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 function noteBybitRefusal(kind: string): void { passBybit.refused[kind] = (passBybit.refused[kind] ?? 0) + 1; }
@@ -904,12 +913,18 @@ async function bybitGet(url: string, opts: RequestInit): Promise<{ res: Response
       if (st !== 429) return { res: null, kind };
     }
     if (attempt === BYBIT_RETRIES) break;
-    const until = exchangeCoolingDown('bybit')?.until ?? Date.now() + 5_000;
-    const wait = Math.max(0, until - Date.now());
-    if (wait > BYBIT_RETRY_MAX_WAIT_MS || passBybit.sleptMs + wait > BYBIT_RETRY_BUDGET_MS) break;
+    const now = Date.now();
+    const until = exchangeCoolingDown('bybit')?.until ?? now + 5_000;
+    const wait = Math.max(0, until - now);
+    if (wait > BYBIT_RETRY_MAX_WAIT_MS) break;   // a real breaker (minutes) is not waited for
+    /* One pause wakes its callers in groups: the count restarts with each new pause. */
+    if (until > passBybit.wakeUntil + 1_000) { passBybit.wakeUntil = until; passBybit.wakeQueued = 0; }
+    const place = Math.floor(passBybit.wakeQueued / BYBIT_WAKE_GROUP) * BYBIT_WAKE_GAP_MS;
+    const pause = wait + place + 100 + Math.floor(Math.random() * 200);
+    if (now + pause > passBybit.startedAt + BYBIT_WAIT_UNTIL_MS) break;   // the real-time budget (above): later calls go to OKX or are skipped, as before
+    passBybit.wakeQueued += 1;
     passBybit.retried += 1;
-    const pause = wait + 100 + Math.floor(Math.random() * 500);
-    passBybit.sleptMs += pause;
+    passBybit.sleptMs += pause;   // kept for the pass note: the sum of the waits, no longer a budget
     await sleepMs(pause);
   }
   return { res: null, kind };
@@ -1601,11 +1616,15 @@ async function checkPriceAlerts(
       await tg(token, to, `ℹ️ <b>Price alert removed</b>\n\nYour alert on <b>${escapeHtml(String(a.coin).toUpperCase())}</b> at <b>$${fmtAlertPrice(a.target_price)}</b> was switched off because LiquidityHQ no longer covers this coin. Nothing else changed.`);
     }
     const rows = allRows.filter(a => covered.has(a.coin));
+    /* The candles of a coin are read when an alert of it may have been touched by a wick (no live hit), as before, and, since X2, when an alert of
+       it has a live hit: they tell whether the crossing was seen. Only a hit adds a read, so a quiet run costs what it did. */
     const wickCoins = [...new Set(rows
       .filter(a => evaluatePriceAlert(a, prices[a.coin] ?? null, []) == null)
       .map(a => a.coin))];
+    const hitCoins = rows.filter(a => evaluatePriceAlert(a, prices[a.coin] ?? null, []) != null).map(a => a.coin);
+    const candleCoins = [...new Set([...wickCoins, ...hitCoins])];
     const candlesByCoin = new Map<string, Candle1m[]>();
-    await runBatched(wickCoins.map(coin => async () => {
+    await runBatched(candleCoins.map(coin => async () => {
       const m = bybitMarketForCoin(coin);
       if (!m) return;
       const cs = await fetchBybitCandles(m.symbol, '1', WICK_LOOKBACK_MIN, undefined, m.category);
@@ -1643,17 +1662,24 @@ async function checkPriceAlerts(
 
       const label    = LABELS[alert.coin] ?? alert.coin.toUpperCase();
       const dirLabel = alert.direction === 'above' ? '📈 Crossed Above' : '📉 Crossed Below';
+      /* X2: "Crossed" only when the crossing was seen. A live-price hit with every eligible candle already past says the price is past the level and
+         that it was reached earlier; with no candle to tell, it says only where the price is. A wick touch is a seen crossing. */
+      const seen: boolean | null = pending ? (pending.body.seen ?? true) : touch!.via === 'wick' ? true : crossingSeen(alert, candlesByCoin.get(alert.coin) ?? null);
+      const pastLabel = alert.direction === 'above' ? '📈 Price is above' : '📉 Price is below';
 
       /* What is owed is the TOUCH (QA's and PM's review of #1669). A retry rebuilds the message now, saying when the target was reached and
          today's price, instead of resending a "Current: $X" that was current hours ago. */
       const hit: HeldTouch = pending ? pending.body : touch!.via === 'wick'
         ? { target: alert.target_price, direction: alert.direction, level: touch!.level, atMs: touch!.atMs }
-        : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now() };
+        : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now(), seen };
       /* THE TOUCH TIME IS IN THE RECIPIENT'S OWN ZONE (bounty PM-B23, hunt D4): the body carries a token and tg() puts each recipient's own clock in, UTC only when the zone is unknown (alertTimeIn). */
       const at = alertAtToken(hit.atMs);
       const body = `🎯 <b>${label} Price Alert Triggered</b>\n\n` +
-        `${dirLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
-        (pending
+        `${seen === true ? dirLabel : pastLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
+        (seen === false ? 'The level was reached earlier.\n' : '') +
+        (seen !== true
+          ? (price != null ? `Current: $${fmtAlertPrice(price)}` : '')
+          : pending
           ? `Reached: $${fmtAlertPrice(hit.level)} at ${at}` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
           : touch!.via === 'wick'
             ? `Reached: $${fmtAlertPrice(touch!.level)} (1-minute ${alert.direction === 'above' ? 'high' : 'low'} at ${at})` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
@@ -2898,7 +2924,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     // Paged (#1397) - a plain read stops at 1000 rows, and a Pro user past
     // that point was treated as free and dropped from every alert.
     const { data } = await selectAllRows('alert:user_subscriptions', 'user_id', () =>
-      admin.from(T.user_subscriptions).select('user_id, role, trial_ends_at, current_period_end'));
+      admin.from(T.user_subscriptions).select(`user_id, ${PLAN_ROW_COLUMNS}`));
     const now = Date.now();
     for (const row of data ?? []) {
       // #1630 GO-LIVE 1: paid Pro ends with the paid time (period end + 48 h), not only in the AI routes. One shared rule, lib/paidPeriod.ts.
@@ -2907,6 +2933,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
       if (kind === 'trial') trialUserIds.add(row.user_id as string);
     }
     void sendPlanLapseNotices(token, data ?? [], now); // one "plan ended" message per lapse (lib/planLapse.ts); never throws
+    void sendPlanBackNotices(token, data ?? [], now); // X3: one "alerts are on again" line when Pro is back after the pause message; never throws
   } catch { /* admin key not configured - allChatIds falls back to the env var below */ }
   alertPhase = 'held-users';
   HELD_USERS = await loadHeldUserIds(Date.now());

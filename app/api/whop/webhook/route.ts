@@ -7,7 +7,7 @@ import { verifyWhopWebhook } from '@/lib/whop';
 import { readWhopPayment } from '@/lib/whopEntitlement';
 import { applyWhopDelivery, applyWhopMembershipEvent, isSettingsRefusal, recordRetry, replayNeedsReprocess, noteWhopFailedPayment } from '@/lib/whopGrant';
 import { sendPaymentFailedEmail, sendProWaitingEmail } from '@/lib/email';
-import { emailLocaleForUser } from '@/lib/emailCopy';
+import { paymentFailedReader } from '@/lib/emailCopy';
 import { markMailOwed } from '@/lib/whopMailRetry';
 import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
@@ -175,7 +175,7 @@ async function tellFailedPayment(sb: ReturnType<typeof getSupabaseAdmin>, event:
     const { data } = await sb.auth.admin.getUserById(r.accountId);
     const to = data?.user?.email;
     // F2: told only once sent; a refused (or unaddressable) mail is marked owed on the membership link and the hourly retry job sends it.
-    if (!to || !(await sendPaymentFailedEmail({ to, locale: await emailLocaleForUser(r.accountId) }))) {
+    if (!to || !(await sendPaymentFailedEmail({ to, ...(await paymentFailedReader(r.accountId)) }))) {   // X3: with the date Pro ends if it stays unpaid
       if (!(await markMailOwed(sb, r.key, { kind: 'payment_failed', account_id: r.accountId }))) console.warn('[whop/webhook] failed-payment email was not sent and could not be marked owed');
     }
   } catch (e) {

@@ -17,6 +17,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { chatProductFacts } from '@/lib/chatProductFacts';
 import { xaiFetch } from '@/lib/xai';
 import { recordAiCall } from '@/lib/aiCallLog';
 import { T } from '@/lib/tables';
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
 
   /* The system prompt is written AFTER the plan read: the indicators the trader "is weighing" come from the browser, so a plan the server KNOWS is not entitled names only the first one (Free is one at a time).
      An unknown or failed plan read leaves it as sent. */
-  const messages = [{ role: 'system', content: withChatLanguage(buildChatSystemPrompt({ ...ctx, selection: capChatSelection(ctx.selection, plan.status === 'not_entitled') }, { search: isSearch, minimal: body.minimal === true }), resolveChatLocale(body.locale)) }, ...history];
+  const messages = [{ role: 'system', content: withChatLanguage(buildChatSystemPrompt({ ...ctx, selection: capChatSelection(ctx.selection, plan.status === 'not_entitled') }, { search: isSearch, minimal: body.minimal === true }) + chatProductFacts(ctx.strategy, ctx.arena?.tf), resolveChatLocale(body.locale)) }, ...history];
 
   // Atomic check-and-increment (reserve before spending on xAI) - closes the
   // TOCTOU race the old read-then-upsert pattern had between concurrent requests.

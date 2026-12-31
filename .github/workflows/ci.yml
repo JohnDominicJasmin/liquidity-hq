@@ -1000,6 +1000,11 @@ jobs:
         if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
         run: node qa/localdb/apply-label-migrations.mjs
 
+      # QA (1 Jan): the runner snapshot is older than 20261230p (cancel_at_period_end), so every signed-in plan read failed here. Same step as local-db-e2e.yml; local database only.
+      - name: Apply the column migrations a test needs (local database only)
+        if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
+        run: node qa/localdb/apply-column-migrations.mjs
+
       # Chromium only. Firefox and WebKit roughly triple install time, and this
       # app ships as a Chromium-based PWA plus a Capacitor Android shell, so
       # neither engine reflects a real user.

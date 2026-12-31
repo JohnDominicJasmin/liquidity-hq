@@ -125,7 +125,7 @@ test('S1. source: the page asks once for a signed-in buyer and the embed hands m
   const page = strip(read('app/(main)/upgrade/page.tsx')), embed = strip(read('components/WhopCheckoutEmbed.tsx')), grant = strip(read('lib/whopGrant.ts'));
   assert.ok(/if \(!user\?\.id \|\| !selectedPlan \|\| binding !== undefined\) return;/.test(page), 'the binding is asked for without a signed-in buyer, or again after it was answered');
   assert.ok(/fetch\('\/api\/whop\/binding', \{ method: 'POST'/.test(page) && /AbortSignal\.timeout\(5000\)/.test(page), 'the binding request or its 5 s limit is gone');
-  assert.ok(/binding === undefined\s*\?/.test(page) && /metadata=\{binding \?\? undefined\}/.test(page), 'the embed does not wait for the answer, or does not get the values');
+  assert.ok(/binding === undefined \|\| !WhopCheckoutEmbed\s*\?/.test(page) && /metadata=\{binding \?\? undefined\}/.test(page), 'the embed does not wait for the answer, or does not get the values');
   assert.ok(/\{\.\.\.\(metadata \? \{ metadata \} : \{\}\)\}/.test(embed), 'the embed does not hand metadata to Checkout');
   assert.ok(/if \(!accountId && bindingEnabled\(env\)\) \{(?: *\/\/[^\n]*)?\s*const paidMs = payment\?\.paidAt \? Date\.parse\(payment\.paidAt\) : NaN;\s*const boundId = verifiedBinding\(payment\?\.metadata, Number\.isFinite\(paidMs\) \? paidMs : now\.getTime\(\), env\);/.test(grant), 'the binding is not tried only when no membership link named the account, or it is not compared with the PAYMENT\'s paid time');
   assert.ok(/boundUser\?\.user && boundUser\.user\.email_confirmed_at\) \{ accountId = boundId;/.test(grant), 'a bound account no longer needs a confirmed address');

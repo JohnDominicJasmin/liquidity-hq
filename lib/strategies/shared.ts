@@ -84,6 +84,38 @@ export function tradeCall(i: CallInput): StrategyResult {
 }
 
 /** 3-bar swing pivots (a high no lower than the 3 candles each side, a low no higher) among the last `look` candles, as indexes and prices, oldest first. The pivots need 3 candles on the right, so the newest 3 never qualify. */
+/** THE POSITION BOX FOR A STRATEGY THAT ONLY HAD A "WRONG IF" LEVEL (owner 2026-12-25, CC1, the seven of #1413). The verdict and the signal time
+ *  are not touched. Entry = the signal candle's close; stop = the strategy's own "Wrong if" level, unchanged; target = the nearest support or
+ *  resistance in the trade's direction at least one risk distance away (nearestLevel), or none, never an invented one. The result then carries the
+ *  same entry, stop and target as a tradeCall strategy, so the chart's box, the call box and the strategies log read the same numbers. A stop too close
+ *  for a box (stopTooClose), on the wrong side, or missing leaves the result exactly as it was: its "Wrong if" line stays everywhere, as before. */
+export function withPositionBox(r: StrategyResult, candles: readonly OHLCV[]): StrategyResult {
+  const ov = r.overlay;
+  if ((r.verdict !== 'buy' && r.verdict !== 'sell') || !ov?.marker) return r;
+  const inv = ov.levels.find(l => l.role === 'invalid' && l.labelKey === 'STRAT_OV_INVALID');
+  const si = candles.findIndex(c => c.time === ov.marker!.ts);
+  if (!inv || si < 0) return r;
+  const dir = ov.marker.dir, entry = candles[si].close, stop = inv.price;
+  if (!Number.isFinite(entry) || !Number.isFinite(stop) || (dir === 'long' ? stop >= entry : stop <= entry) || stopTooClose(entry, stop)) return r;
+  /* A strategy may fix its target as a multiple of the stop distance (params.targetR: the EMA stack on 4h, 3 times, row 296); every other one keeps the
+     nearest level at least one stop distance away. */
+  const fixedR = typeof r.params.targetR === 'number' && r.params.targetR > 0 ? r.params.targetR : null;
+  const target = fixedR != null ? entry + (dir === 'long' ? 1 : -1) * fixedR * Math.abs(entry - stop)
+    : nearestLevel(srPrices(candles.slice(0, si + 1), entry), entry, dir, Math.abs(entry - stop));
+  const ratio = rr(entry, stop, target);
+  const params: Record<string, number | boolean> = { ...r.params, entry, stop, inv: stop };
+  if (target != null) params.target = target;
+  if (ratio != null) params.rr = ratio;
+  const ts = ov.marker.ts;
+  const levels = [
+    ...ov.levels.filter(l => l !== inv),
+    { price: entry, role: 'confirm' as const, fromTs: ts, labelKey: 'STRAT_OV_ENTRY' as const },
+    { price: stop, role: 'invalid' as const, fromTs: inv.fromTs ?? ts, labelKey: 'STRAT_OV_STOP' as const },
+    ...(target != null ? [{ price: target, role: 'watch' as const, fromTs: ts, labelKey: 'STRAT_OV_TARGET' as const }] : []),
+  ];
+  return { ...r, params, overlay: { ...ov, levels } };
+}
+
 export function swingPivots3(candles: readonly OHLCV[], look = 20): { highs: Array<{ i: number; p: number }>; lows: Array<{ i: number; p: number }> } {
   const from = Math.max(3, candles.length - look);
   const highs: Array<{ i: number; p: number }> = [], lows: Array<{ i: number; p: number }> = [];

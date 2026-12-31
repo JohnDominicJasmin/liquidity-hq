@@ -5,7 +5,7 @@ import { T } from '@/lib/tables';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { selectAllRows } from '@/lib/selectAllRows';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { loadHeldUserIds } from '@/lib/telegramAlertHolds';
 import { loadSent, saveSent, pendingChats, pruneSent, type SentMap } from '@/lib/macroAlertSent';
 import { reportHealth } from '@/lib/apiHealth';
@@ -105,7 +105,7 @@ async function run(req: Request): Promise<NextResponse> {
     // Paged (#1397) - a plain read stops at 1000 rows, and a Pro user past
     // that point was treated as free and never sent a macro alert.
     const { data } = await selectAllRows('macro-alert:user_subscriptions', 'user_id', () =>
-      admin.from(T.user_subscriptions).select('user_id, role, trial_ends_at, current_period_end'));
+      admin.from(T.user_subscriptions).select(`user_id, ${PLAN_ROW_COLUMNS}`));
     const now = Date.now();
     for (const row of data ?? []) {
       // #1630 GO-LIVE 1: paid Pro ends with the paid time (period end + 48 h), not only in the AI routes. One shared rule, lib/paidPeriod.ts.
@@ -190,7 +190,8 @@ async function run(req: Request): Promise<NextResponse> {
       /* THE PARTS THAT EXIST, JOINED (off-site failing-text sweep, PM 2026-11-20): a previous value without an estimate no longer starts the line with a separator. */
       const figures = [event.estimate ? tgText('TG_MACRO_ESTIMATE', labels, { value: telegramText(event.estimate) }) : '', event.previous ? tgText('TG_MACRO_PREV', labels, { value: telegramText(event.previous) }) : ''].filter(Boolean);
       if (figures.length) msg += figures.join('  |  ') + '\n';
-      msg += `\n${tgText('TG_MACRO_HIGH_IMPACT', labels)}`;
+      /* ONLY WHAT OUR CALENDAR MARKS HIGH SAYS SO (PM, item L 3): PPI, PCE, GDP, retail sales and Fed speakers are medium there, and every reminder ended "High-impact release". */
+      if (event.impact === 'high') msg += `\n${tgText('TG_MACRO_HIGH_IMPACT', labels)}`;
       return msg;
     };
 

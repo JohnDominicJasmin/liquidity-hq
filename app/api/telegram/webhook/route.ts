@@ -9,7 +9,7 @@ import { rateLimit } from '@/lib/rateLimit';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { noteChatRevoked, noteChatLinked } from '@/lib/telegramRestore';
 import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, BOT_PLAN_FREE, botStatusText } from '@/lib/telegramBotText';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
@@ -249,7 +249,7 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, l
     if (cmd === 'pause') return BOT_PAUSED;
     /* A Free (lapsed) account is not told "on": the cron sends it nothing. A failed plan read falls back to the plain reply. */
     const { data: sub, error: subErr } = await admin.from(T.user_subscriptions)
-      .select('role, trial_ends_at, current_period_end')
+      .select(PLAN_ROW_COLUMNS)
       .eq('user_id', data[0].user_id)
       .maybeSingle();
     return !subErr && planKindOfRow(sub, Date.now()) === 'free' ? BOT_RESUMED_NO_PLAN : BOT_RESUMED;
@@ -263,7 +263,7 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, l
   if (error) return BOT_READ_FAILED;
   if (!s?.user_id) return BOT_NOT_LINKED;
   const { data: sub, error: subErr } = await admin.from(T.user_subscriptions)
-    .select('role, trial_ends_at, current_period_end')
+    .select(PLAN_ROW_COLUMNS)
     .eq('user_id', s.user_id)
     .maybeSingle();
   if (subErr) return BOT_READ_FAILED;
@@ -290,7 +290,7 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, l
  *  A failed plan read gives the plain line (the old reply), never a false "no plan". `withStop` adds the "/stop" hint to the plain line only. */
 async function connectedReply(admin: ReturnType<typeof getSupabaseAdmin>, userId: string, withStop: boolean): Promise<{ text: string; extra: Record<string, unknown> }> {
   try {
-    const { data: sub, error } = await admin.from(T.user_subscriptions).select('role, trial_ends_at, current_period_end').eq('user_id', userId).maybeSingle();
+    const { data: sub, error } = await admin.from(T.user_subscriptions).select(PLAN_ROW_COLUMNS).eq('user_id', userId).maybeSingle();
     if (!error && planKindOfRow(sub, Date.now()) === 'free') {
       return { text: '✅ Connected. Your plan does not include Telegram alerts, so none will arrive until you upgrade to Pro.', extra: pageButton('/upgrade') };
     }
@@ -348,7 +348,8 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
   const previousChat = typeof before?.telegram_chat_id === 'string' ? before.telegram_chat_id.trim() : '';
   noteChatRevoked(chat.id);   // this chat now belongs to the claiming account: an Undo made earlier by any account cannot take it back (#3622, one chat one account)
   const { error } = await admin.from(T.user_settings).upsert(
-    { user_id: claimed.user_id, telegram_chat_id: String(chat.id), updated_at: new Date().toISOString() },
+    /* A DIFFERENT chat clears the pause record (X3): an "alerts are on again" line goes only to the chat that got the pause message. */
+    { user_id: claimed.user_id, telegram_chat_id: String(chat.id), updated_at: new Date().toISOString(), ...(previousChat !== String(chat.id) ? { telegram_lapse_notified_at: null } : {}) },
     { onConflict: 'user_id' },
   );
   noteChatRevoked(chat.id);   // and after the write, as for /stop (#3622)

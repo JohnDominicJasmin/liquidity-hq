@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { planKindOfRow } from '@/lib/paidPeriod';
+import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
 import { membershipsForAccount } from '@/lib/whopGrant';
 import { canCancelHere, whopTestMode } from '@/lib/whopCancel';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     const db = getSupabaseAdmin();
     const { data, error } = await db
       .from(T.user_subscriptions)
-      .select('role, trial_ends_at, ls_status, ls_subscription_id, current_period_end, billing_provider')
+      .select(`${PLAN_ROW_COLUMNS}, ls_status, ls_subscription_id, billing_provider`)
       .eq('user_id', userId)
       .maybeSingle();
     // Fail closed: 503 lets the panel show a neutral "couldn't load" rather than a wrong state.

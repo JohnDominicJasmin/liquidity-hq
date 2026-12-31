@@ -3,6 +3,7 @@ import DEFAULT_EN from '@/lib/labelDefaults.en.json';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { resolveOfferedLocale, type Locale } from '@/lib/locales';
+import { paidEndsAtMs } from '@/lib/paidPeriod';
 
 /* THE WORDS OF AN EMAIL, IN THE ACCOUNT'S OWN LANGUAGE (142aj part 2, OWNER-RULES 30).
  *
@@ -40,6 +41,46 @@ export async function emailCopy(locale?: Locale | null): Promise<EmailCopy> {
     .replace(/\{(\w+)\}/g, (whole, name: string) => (vars && name in vars ? String(vars[name]) : whole))
     .replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   return copy;
+}
+
+/** The language and the time zone an account chose in Settings (item N: the trial mail names its end in the reader's zone). English and no zone when it
+ *  has none or the read fails: an email must still go out, and no zone is written as UTC. */
+export async function emailReaderForUser(userId: string | null | undefined): Promise<{ locale: Locale; timeZone: string | null }> {
+  if (!userId) return { locale: 'en', timeZone: null };
+  try {
+    const { data } = await getSupabaseAdmin().from(T.user_settings).select('language, timezone').eq('user_id', userId).maybeSingle();
+    const tz = (data as { timezone?: string | null } | null)?.timezone;
+    return { locale: resolveOfferedLocale((data?.language as string | null | undefined) ?? 'en'), timeZone: typeof tz === 'string' && tz ? tz : null };
+  } catch {
+    return { locale: 'en', timeZone: null };
+  }
+}
+
+/** THE WELCOME MAIL'S LANGUAGE (PM, X1): the account's saved setting first; then the language the page was showing when it asked (if it is an offered one);
+ *  then the account's metadata (`lang`, written at sign-up and with every choice); then English. The page asks at the first sign-in, before its own first
+ *  save of the setting has landed, which is why the sent language comes second. */
+export async function welcomeEmailLocale(userId: string, sent: unknown, metaLang: unknown): Promise<Locale> {
+  let saved: string | null = null;
+  try {
+    const { data } = await getSupabaseAdmin().from(T.user_settings).select('language').eq('user_id', userId).maybeSingle();
+    saved = (data?.language as string | null | undefined) ?? null;
+  } catch { /* unread: the next candidates decide */ }
+  const offered = (v: unknown): Locale | null => (typeof v === 'string' && v && resolveOfferedLocale(v) === v ? (v as Locale) : null);
+  return offered(saved) ?? offered(sent) ?? offered(metaLang) ?? 'en';
+}
+
+/** For the payment-failed mail (X3): the reader's language and clock, and when Pro ends if the renewal stays unpaid (lib/paidPeriod.ts paidEndsAtMs, the
+ *  same calculation that ends it). endsAt is null when the period's end cannot be read; the mail then names no date, and none either when it goes
+ *  out late (an hourly retry) after that moment (lib/email.ts). */
+export async function paymentFailedReader(userId: string): Promise<{ locale: Locale; timeZone: string | null; endsAt: number | null }> {
+  const reader = await emailReaderForUser(userId);
+  let endsAt: number | null = null;
+  try {
+    /* With the cancel mark (#3760), so the date is the one paidPeriodLapsed ends Pro at, as on the payment-failed banner. */
+    const { data } = await getSupabaseAdmin().from(T.user_subscriptions).select('current_period_end, cancel_at_period_end').eq('user_id', userId).maybeSingle();
+    endsAt = paidEndsAtMs((data?.current_period_end as string | null | undefined) ?? null, (data as { cancel_at_period_end?: unknown } | null)?.cancel_at_period_end === true);
+  } catch { /* unread: no date */ }
+  return { ...reader, endsAt };
 }
 
 /** The language an account chose in Settings, as one the app offers. English when it has none, or when the read fails: an email must still go out. */

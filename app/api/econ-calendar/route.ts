@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { fetchFredRows, FRED_TTL_DEFAULT, FRED_TTL_RELEASE } from '@/lib/fred';
-import { FRED_CFG, fredActual, scheduledImpact } from '@/lib/econActual';
+import { FRED_CFG, fredActual, fredPrevious, scheduledImpact } from '@/lib/econActual';
 import { cached } from '@/lib/apiCache';
 import { etToUtcMs, scheduledInstants, SCHEDULE_READ_ON, SCHEDULE_COVERS_THROUGH } from '@/lib/econSchedule';
 import { polledCacheControl } from '@/lib/cacheHeaders';
@@ -79,19 +79,38 @@ async function enrichWithFRED(events: CalEvent[], now: Date): Promise<void> {
     // Include events up to 6h in the future so a release that has just come out picks its number up
     return diff < 6 * 3600_000 && diff > -windowMs && !e.actual;
   });
-  if (past.length === 0) return;
-
   const needed = [...new Set(past.map(e => FRED_CFG[e.type]?.id).filter(Boolean))] as string[];
+  /* THE PREVIOUS NUMBER COMES FROM THE SAME ROWS (#1185, PM next batch E). A series only a coming event needs is read on the normal 12-hour cache
+     (FRED_TTL_DEFAULT), never on the 10-minute release one: at most one extra read per series every 12 hours, for the few of the seven not
+     already read for an actual. */
+  const comingOnly = [...new Set(events.map(e => FRED_CFG[e.type]?.id).filter(Boolean))].filter(id => !needed.includes(id as string)) as string[];
+  if (needed.length === 0 && comingOnly.length === 0) return;
   /* AROUND A RELEASE THE FRED ROWS ARE RE-READ EVERY 10 MINUTES (they were cached 12 hours, so a number could show up to 12 hours after FRED published it). "Around" = an event without an actual that is within 6 hours ahead or 36 hours behind. */
   const aroundRelease = past.some(e => { const d = now.getTime() - new Date(e.isoDate).getTime(); return d > -6 * 3600_000 && d < 36 * 3600_000; });
   const fredTtl = aroundRelease ? FRED_TTL_RELEASE : FRED_TTL_DEFAULT;
-  const data = Object.fromEntries(await Promise.all(needed.map(async id => [id, await fetchFredRows(id, fredTtl)])));
+  const data = Object.fromEntries(await Promise.all([
+    ...needed.map(async id => [id, await fetchFredRows(id, fredTtl)] as const),
+    ...comingOnly.map(async id => [id, await fetchFredRows(id, FRED_TTL_DEFAULT)] as const),
+  ]));
 
   for (const e of past) {
     const cfg = FRED_CFG[e.type];
     if (!cfg || !data[cfg.id]?.length) continue;
     const v = fredActual(data[cfg.id], new Date(e.isoDate).getTime(), e.type, now.getTime());   // the route's own clock (C1)
     if (v) e.actual = v;
+  }
+  /* the next coming release of each kind (FOMC's previous is known only for the next meeting) */
+  const nextOfType = new Map<string, number>();
+  for (const e of events) {
+    const ts = new Date(e.isoDate).getTime();
+    if (ts > now.getTime() && ts < (nextOfType.get(e.type) ?? Infinity)) nextOfType.set(e.type, ts);
+  }
+  for (const e of events) {
+    const cfg = FRED_CFG[e.type];
+    if (!cfg || !data[cfg.id]?.length || e.previous) continue;
+    const ts = new Date(e.isoDate).getTime();
+    const p = fredPrevious(data[cfg.id], ts, e.type, now.getTime(), nextOfType.get(e.type) === ts);
+    if (p) e.previous = p;
   }
 }
 

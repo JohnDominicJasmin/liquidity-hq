@@ -1082,6 +1082,8 @@ export function useEMAStrategy(
   }, []);
 
   useEffect(() => {
+    /* No timeframe yet (the Arena has not decided it, item U): nothing is read. */
+    if (!tf) { setSig(STRATEGY_LOADING); return; }
     let cancelled = false;   // this run only: set by its own cleanup, never set back
     let lateLoad = false;    // R2: the last good load ended before the candle that just closed
 

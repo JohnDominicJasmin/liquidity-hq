@@ -532,7 +532,8 @@ export async function POST(req: NextRequest) {
       || usageResult.reason === 'disabled';
     const blockedBody = { error: rateLimitMessage(usageResult.reason, limit, label), usage: allUsage() };
     if (ourFault) {
-      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE' }, { status: 503, headers: { 'x-ai-reason': usageResult.reason } });
+      // `charged: false`: refused before the reservation (our own state: the spend ledger unreadable, AI switched off), so no read was taken (next batch I).
+      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE', charged: false }, { status: 503, headers: { 'x-ai-reason': usageResult.reason } });
     }
     // F4: which cap was hit, as blockedResponse sends it, so the page can tell a monthly cap from a daily one.
     return NextResponse.json({ ...blockedBody, code: 'RATE_LIMIT' }, { status: 429, headers: { 'x-ai-reason': usageResult.reason } });
@@ -592,7 +593,7 @@ export async function POST(req: NextRequest) {
     } else {
       /* THE PER-FEATURE ENGINE SWITCH, QUICK READ ONLY (#1631, owner decision 2026-11-13). `engineFor('quick')` is 'grok' unless an `app_config.ai_engines` row names an
          allowlisted Claude model for it, and it fails open to Grok. The key must exist too. If the Claude call FAILS (any transport or API error), this read is made on
-         Grok instead, once: both processors are named in the legal strings, so Grok receiving the same data is a declared path. Deep is never switchable (it needs X). */
+         Grok instead, once. The legal strings name xAI only, so no row may name a Claude model until the privacy policy names Anthropic too (lib/aiEngine.ts). Deep is never switchable (it needs X). */
       let claudeText: string | null = null;
       if (claudeConfigured()) {
         const engine = await engineFor('quick');

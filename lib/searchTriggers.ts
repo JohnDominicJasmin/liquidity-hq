@@ -11,6 +11,8 @@
  * agree or the meter lies.
  */
 
+import { COIN_UNIVERSE } from './coinUniverse.generated.ts';
+
 // Auto-enable live search when message clearly needs current web data
 export const SEARCH_TRIGGERS = [
   // Questions about why / what
@@ -69,8 +71,36 @@ const TRIGGER_RE = new RegExp(
  * directions - the questions that must still escalate, and the ones that must
  * not - so a future edit to the list cannot quietly widen either.
  */
-export function needsLiveSearch(text: string): boolean {
-  return TRIGGER_RE.test(text);
+/* A COIN PAIR IS NOT THE STABLECOIN WORD (PM, item V): "BTC/USDT", "BTCUSDT", "BTC-USDT" and "BTC USDT" (USDC the same) name a market, so they are taken out before
+   the words are matched; "is USDT safe" or "USDT supply" still trigger. Only the tickers this app tracks count as the left half, so "is USDT" is not a pair. */
+const PAIR_TICKERS = [...new Set(COIN_UNIVERSE.flatMap(r => [r.id, r.ticker ?? '']).filter(Boolean).map(t => t.toLowerCase()))]
+  .sort((a, b) => b.length - a.length).map(escapeRe).join('|');
+const PAIR_RE = new RegExp(`\\b(?:${PAIR_TICKERS})\\s*[-/ ]?\\s*(?:usdt|usdc)\\b`, 'gi');
+const withoutPairs = (text: string): string => text.replace(PAIR_RE, ' ');
+
+/* THE WORDS THAT MAKE A QUESTION ABOUT NEWS, for the AI's own follow-up chips: no time words
+   ("right now", "today"), which our own texts use for an ordinary read, and no market words ("whale", "pump"), which the chat's data already covers. */
+export const NEWS_TRIGGERS = [
+  'why', 'what happened', 'reason', 'cause', 'catalyst',
+  'news', 'narrative', 'breaking', 'announcement',
+  'trump', 'elon', 'powell', 'jerome', 'blackrock', 'saylor',
+  'fed', 'fomc', 'cpi', 'ppi', 'nfp', 'inflation', 'gdp',
+  'rate cut', 'rate hike', 'interest rate', 'tariff', 'sanction',
+  'war', 'conflict', 'russia', 'ukraine', 'china', 'japan', 'boj',
+  'etf', 'sec', 'regulation', 'hack', 'exploit', 'halving',
+];
+const NEWS_RE = new RegExp(`\\b(?:${NEWS_TRIGGERS.map(escapeRe).join('|')})s?\\b`, 'i');
+
+/** Where a question came from. `typed`: the reader wrote it (or changed one we filled in): every trigger word counts. `news`: a News card's question about a
+ *  story: it searches, in every language (the story is the news). `followup`: the AI's own follow-up chips: only the news words count. `own`: any other
+ *  question the app wrote (the quick chips, the Arena's question, an explain button, a whale card): it never starts a live search by itself. */
+export type QuestionOrigin = 'typed' | 'news' | 'followup' | 'own';
+
+export function needsLiveSearch(text: string, origin: QuestionOrigin = 'typed'): boolean {
+  if (origin === 'own') return false;
+  if (origin === 'news') return true;
+  const t = withoutPairs(text);
+  return origin === 'followup' ? NEWS_RE.test(t) : TRIGGER_RE.test(t);
 }
 
 /* Plurals are stored, not derived. The first version of this appended "s" to
