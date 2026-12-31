@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TRIAL_DAYS } from '@/lib/limits';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useServerNow } from '@/lib/useNow';
+import { trialDaysLeft } from '@/lib/trialDays';
 import { useLazyPart } from '@/lib/useLazyPart';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -191,12 +192,13 @@ export default function UpgradePage() {
      them: nothing is chosen, charged or navigated until a plan button is pressed. */
   const { t, locale } = useLabels();
   /* A trial account is on Pro features, not on Free: the Free card must not call Free its plan, and the Pro card says so with the trial days left. The buy buttons stay, so they can pay before the trial ends. */
-  /* PM's words: paying during the trial adds the exact time left after the paid period (lhq_extend_subscription_keep_trial). The line names it
-     in whole days rounded down; with less than one whole day left the card shows the trial's end date, as before. */
+  /* PM's words: paying during the trial adds the exact time left after the paid period (lhq_extend_subscription_keep_trial). The days are counted by
+     lib/trialDays.ts, the same count as the plan badge and the trial banner, so one screen shows one number; the line promises "the rest of your trial",
+     which is exactly what is added. */
   const nowMs = useServerNow(60_000);
   const trialMsLeft = isTrial && trialEndsAt ? trialEndsAt - nowMs : NaN;   // trialEndsAt is already ms since epoch (AuthProvider)
-  const trialDaysLeft = Number.isFinite(trialMsLeft) ? Math.floor(trialMsLeft / 86_400_000) : 0;
-  /* Under one whole day left the Pro card keeps the trial's end date instead (PM). */
+  const trialDays = Number.isFinite(trialMsLeft) ? trialDaysLeft(trialMsLeft) : 0;
+  /* With no time left (0) the Pro card keeps the trial's end date, as before. */
   const trialEnds = isTrial && trialEndsAt ? new Date(trialEndsAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
   useEffect(() => {
@@ -765,7 +767,7 @@ export default function UpgradePage() {
                 canBuy={purchaseReady && !nothingToSell && quote.status === 'ready' && !!quote[period]}
                 busyLabel={asking ? t('UPGRADE_LOADING') : redirecting ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : null}
                 alert={offerAlert}
-                trialLine={trialDaysLeft >= 2 ? t('UPGRADE_TRIAL_DAYS_LEFT_ADDED', { n: trialDaysLeft }) : trialDaysLeft === 1 ? t('UPGRADE_TRIAL_DAY_LEFT_ADDED') : trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
+                trialLine={trialDays >= 2 ? t('UPGRADE_TRIAL_DAYS_LEFT_ADDED', { n: trialDays }) : trialDays === 1 ? t('UPGRADE_TRIAL_DAY_LEFT_ADDED') : trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
               />
               {/* THE TRIAL A NEW ACCOUNT GETS, UNDER THE PLANS (owner via PM, 31 Dec): only for a signed-out visitor. Every account gets its trial from the sign-up trigger
                   (supabase/migrations 20261208p: 14 days, none for a temporary address or a repeat), so a signed-in account has its trial, had it, has Pro, or got none:
