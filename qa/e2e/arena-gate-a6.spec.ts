@@ -21,6 +21,7 @@ import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
 import { withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
+import { isShown } from '../../lib/strategyAlternate.ts';
 
 mkdirSync('qa/.shots', { recursive: true });
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -69,13 +70,21 @@ function statusOf(call: Call, rows: Row[], kLast: number): 'open' | 'target' | '
 const sameCall = (a: Call, b: Call) => a.ts === b.ts && a.dir === b.dir && Math.abs(a.entry - b.entry) < 1e-9 * Math.abs(a.entry) && Math.abs(a.stop - b.stop) < 1e-9 * Math.abs(a.stop) && Math.abs(a.target - b.target) < 1e-9 * Math.abs(a.target);
 const touchesBoth = (call: Call, r: Row) => { const hi = +r[2], lo = +r[3]; return (call.dir === 'long' ? lo <= call.stop && hi >= call.target : hi >= call.stop && lo <= call.target); };
 
+/** 1 Jan: the page shows a signal only when it is NOT a repeat of the last one's direction (lib/strategyAlternate.ts isShown, owner 28 Dec); a repeat is drawn as a wait with no box. The detector alone picks calls the page hides on purpose, so a call is kept only when the page's own rule shows it. */
+async function shownByPage(id: string, coin: string, sym: string, tf: string, kLast: number, c: Call): Promise<boolean> {
+  const def = findStrategy(id)!; const tfMs = TF_MS[tf]; const all = cands(rowsOf(sym, tf).slice(0, kLast + 1)); const loaded = all.slice(0, -1);
+  const cx = (k: number) => ({ coin, tf, tfMs, btcCandles: def.needsBtc && coin !== 'btc' ? cands(REC.BTCUSDT[tf].filter((r) => r[0] <= loaded[k].time).slice(-300)) : undefined }) as never;
+  const walk = { window: candlesWanted(def, tfMs, Date.now()), ctxAt: cx, cache: new Map(), isCancelled: () => false };
+  return isShown(def, loaded as never, { ts: c.ts, dir: c.dir } as never, walk as never);
+}
+
 type Pick = { id: string; coin: string; sym: string; tf: string; k: number; call: Call; status: 'open' | 'target' | 'stopped'; both?: boolean; built?: boolean };
 const closeOnes: Array<{ id: string; coin: string; sym: string; tf: string; k: number; call: Call; status: 'open' }> = [];
-function plan() {
+async function plan() {
   const want: Record<string, Pick | null> = { S1: null, S2: null, S3: null, S4: null };
   outer: for (const id of IDS) for (const tf of TFS) for (const [coin, sym] of COINS) {
     const tfMs = TF_MS[tf]; if (!usable(id, coin, tfMs)) continue; const rows = REC[sym][tf]; const def = findStrategy(id)!; const need = Math.max(def.minCandles, 50) + 1;
-    for (let k = Math.max(need, rows.length - 160); k < rows.length; k++) { const c = callAt(id, coin, sym, tf, k); if (!c) continue; if (c.tooClose) { if (closeOnes.length < 2 && !closeOnes.some((x) => x.id === id && x.coin === coin && x.tf === tf)) closeOnes.push({ id, coin, sym, tf, k, call: c, status: 'open' }); continue; } const st = statusOf(c, rows, k);
+    for (let k = Math.max(need, rows.length - 160); k < rows.length; k++) { const c = callAt(id, coin, sym, tf, k); if (!c) continue; if (!c.tooClose && !(await shownByPage(id, coin, sym, tf, k, c))) continue; if (c.tooClose) { if (closeOnes.length < 2 && !closeOnes.some((x) => x.id === id && x.coin === coin && x.tf === tf)) closeOnes.push({ id, coin, sym, tf, k, call: c, status: 'open' }); continue; } const st = statusOf(c, rows, k);
       const mk = (extra: Partial<Pick> = {}): Pick => ({ id, coin, sym, tf, k, call: c, status: st, ...extra });
       if (st === 'open' && !want.S1) want.S1 = mk(); if (st === 'target' && !want.S2) want.S2 = mk(); if (st === 'stopped' && !want.S3) want.S3 = mk();
       if (!want.S4 && st === 'stopped') { for (let i = 0; i <= k; i++) if (rows[i][0] > c.ts && touchesBoth(c, rows[i])) { want.S4 = mk({ both: true }); break; } }
@@ -91,7 +100,7 @@ const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_
 const IVB: Record<string, string> = { '1h': '60', '4h': '240', '15m': '15' };
 
 test('A6: the box status on a live candle, a closing candle and after sleep', async ({ browser }) => {
-  const want = plan(); console.log(`[A6] calls left out because their stop is within 0.30 % of the entry (no box since #3650): ${tooClose}`); console.log(`[A6] plan: ${JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v && { id: v.id, coin: v.coin, tf: v.tf, k: v.k, status: v.status }])))}`);
+  const want = await plan(); console.log(`[A6] calls left out because their stop is within 0.30 % of the entry (no box since #3650): ${tooClose}`); console.log(`[A6] plan: ${JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v && { id: v.id, coin: v.coin, tf: v.tf, k: v.k, status: v.status }])))}`);
   const bad: string[] = []; const say = (c: string, ok: boolean, what: string) => { console.log(`[A6] ${c}: ${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) bad.push(`${c}: ${what}`); };
   for (const k of Object.keys(want)) if (!want[k]) say(`${k} CONTROL`, false, 'no cell of this kind exists in the recordings (see the plan line)');
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
