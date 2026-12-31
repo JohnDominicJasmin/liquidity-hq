@@ -882,7 +882,21 @@ function futures15m(sym: string): Promise<unknown[][] | null> {
   }
   return p;
 }
+/* Where each coin and timeframe's Buy / Sell or structure candle set came from this pass (one entry per coin and timeframe, so the two scans
+   reading the same set count once), for the [alert] line's `candles=` part. */
+const candleVenueThisPass = new Map<string, string>();
+const VENUE_TAG: Record<string, string> = { 'binance-futures': 'bnf', bybit: 'bybit', okx: 'okx' };
+function noteCandleVenue(coin: string, tf: string, nowMs: number): void {
+  const v = heldCandleVenue(coin, tf as EMASignalTF, nowMs);
+  candleVenueThisPass.set(`${coin}|${tf}`, v ? (VENUE_TAG[v] ?? v) : 'none');
+}
+function candleVenueCounts(): Record<string, number> {
+  const out: Record<string, number> = { bnf: 0, bybit: 0, okx: 0, none: 0 };
+  for (const v of candleVenueThisPass.values()) out[v] = (out[v] ?? 0) + 1;
+  return out;
+}
 function resetRunCounters(): void {
+  candleVenueThisPass.clear();
   runCounters.bybitKlineCalls = 0;
   runCounters.candleCacheHits = 0;
   bybitOi5mThisPass.clear();
@@ -2337,7 +2351,9 @@ async function checkEMASignal(
     try {
       // Closed candles only (owner decision 2026-10-22): the newest kline is still forming, and an alert sent on it cannot be taken back if
       // it closes back across EMA50. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
-      const candles = closedCandles(await fetchRibbonCandles(coin, tf), tf);
+      const readAt = Date.now();
+      const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt), tf);
+      noteCandleVenue(coin, tf, readAt);
       if (candles.length < 55) return; // same minimum runway the chart's own hook requires
       /* the venue these candles came from, read at once (the same held set): the entry price below is one of their closes */
       const entryVenue = heldCandleVenue(coin, tf) ?? undefined;
@@ -2633,7 +2649,9 @@ async function checkStructureSignal(
     try {
       // Closed candles only, like the EMA alert (owner, 2026-10-22: "alert only on finished candles"). The message says "price closed
       // above the prior swing high"; on the forming candle that close has not happened yet. See closedCandles in lib/ribbonCandles.ts.
-      const candles = closedCandles(await fetchRibbonCandles(coin, tf), tf);
+      const readAt = Date.now();
+      const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt), tf);
+      noteCandleVenue(coin, tf, readAt);
       if (candles.length < 30) return;
 
       const signals = detectStructureSignals(
@@ -3337,6 +3355,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     recipients: recipients.length,
     skipped:    skipCounts,
     failReasons: [...sendTally.reasons],
+    candles:    candleVenueCounts(),
   }));
   console.log(`[alert] bybit_kline_calls=${runCounters.bybitKlineCalls} candle_cache_hits=${runCounters.candleCacheHits}`);
   /* The names follow the order of the list above. */
