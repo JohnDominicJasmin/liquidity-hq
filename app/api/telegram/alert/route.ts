@@ -495,7 +495,7 @@ function failedBeforeSend(e: unknown): boolean {
      Node 24.14.1 with a host whose first address never answers and whose second has no route: inner errors "connect ETIMEDOUT" and "connect ENETUNREACH",
      both syscall "connect". When EVERY inner error failed in connect, no request left, so it is retried like any other pre-send failure. */
   const inner = Array.isArray(cause?.errors) ? (cause.errors as Array<{ syscall?: unknown } | null>) : null;
-  if (inner && inner.length > 0) return inner.every(i => i?.syscall === 'connect');
+  if (inner && inner.length > 0) return false;
   /* one address that failed in connect (refused, timed out, unreachable): nothing left either. A reset or a timeout after the connection stays final. */
   if (cause?.syscall === 'connect' && typeof cause.code === 'string') return true;
   const code = cause?.code;
