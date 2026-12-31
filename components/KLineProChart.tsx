@@ -5503,7 +5503,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const rev = reversalAt(e.clientX, e.clientY, RW_TOUCH_REACH);
           const mark = markerAt(e.clientX, e.clientY, MARK_TOUCH_SLACK);
           const revD = rev ? Math.max(0, rev.d - RW_RING) : Infinity;
-          if (rev && (!mark || revD <= mark.d)) { setTapMark(null); setRwTooltip({ x: e.clientX, y: e.clientY, dir: rev.dir }); }
+          if (rev && (!mark || revD <= mark.d) && rev.d < -1) { setTapMark(null); setRwTooltip({ x: e.clientX, y: e.clientY, dir: rev.dir }); }
           else if (mark) { setRwTooltip(null); setTapMark({ ts: mark.ts, dir: mark.dir }); }
           else closeTapped();
         }}
