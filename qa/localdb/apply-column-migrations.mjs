@@ -34,3 +34,5 @@ for (const f of DIRECT) {
   if (r.status !== 0) { console.error(`[column-migrations] STOP: the plan read selects "${cols}" but the runner database cannot answer it (${(r.stderr || '').trim().split('\n')[0]}). A signed-in test account would show no plan. Add the migration that adds the column to qa/localdb/apply-column-migrations.mjs.`); process.exit(1); }
   console.log(`[column-migrations] the plan read (${cols}) answers on the runner database`);
 }
+
+{ const r = spawnSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-q', '-f', '-'], { input: "insert into lhq_dev_labels (key, locale, value) values ('NO_TRIAL_NOTICE','ru','У вас Free: пробного периода нет.'), ('NO_TRIAL_NOTICE','ko','Free 플랜입니다. 이 이메일은 무료 체험 대상이 아닙니다.') on conflict (key, locale) do update set value = excluded.value, updated_at = now()", encoding: 'utf8' }); if (r.status !== 0) { console.error('[column-migrations] notice words FAILED\n' + r.stderr); process.exit(1); } console.log('[column-migrations] the 20261230r notice words are stored'); }
