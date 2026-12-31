@@ -2367,7 +2367,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
            Entry and R:R between Stop and Target), plus one more: a Target or Stop label whose DRAWN box meets a drawn S/R tag moves clear of it, on its
            own side of the entry and inside the pane; if no such place exists it stays where it was. */
         type BoxLabelOut = { key: 'target' | 'stop' | 'entry' | 'rr'; text: string; x: number; y: number; align: 'left' | 'right'; baseline: 'top' | 'bottom'; color: 'green' | 'red' | 'ink'; box: PaneBox };
-        type BoxData = { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; entryLabelled?: boolean; outside?: boolean; px?: string };
+        type BoxData = { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; entryLabelled?: boolean; outside?: boolean; px?: string; long?: boolean };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const positionBoxLayout = (chart: any, e: { x: number; y: number }, t: { x: number; y: number } | undefined, sPt: { x: number; y: number }, w: number, H: number, d: BoxData) => {
           const narrow = w < 460;
@@ -2405,38 +2405,46 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
           const centre = (y: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? y + th / 2 : y - th / 2);
           const atLine = (lineY: number, baseline: 'top' | 'bottom') => (baseline === 'top' ? lineY - th / 2 : lineY + th / 2);
-          const clearAt = (text: string, x: number, y: number, baseline: 'top' | 'bottom') => !tagBoxes.some(tb => meets(drawn(text, x, y, lalign, baseline), tb));
-          const placeLevel = (text: string, y0: number, baseline: 'top' | 'bottom', above: boolean, lineY: number, pinned: boolean): { x: number; y: number } => {
+          /* `avoid`: drawn box labels already placed (the Stop is given the Target's box: the two never lie on each other) */
+          const clearAt = (text: string, x: number, y: number, baseline: 'top' | 'bottom', avoid: PaneBox[] = []) => { const b = drawn(text, x, y, lalign, baseline); return !tagBoxes.some(tb => meets(b, tb)) && !avoid.some(ab => meets(b, ab)); };
+          const placeLevel = (text: string, y0: number, baseline: 'top' | 'bottom', above: boolean, lineY: number, pinned: boolean, avoid: PaneBox[] = []): { x: number; y: number } => {
             if (pinned) return { x: lx, y: y0 };
             const near = (yy: number) => Math.abs(centre(yy, baseline) - lineY) <= MAX_FROM_LINE;
             const top = (yy: number) => (baseline === 'top' ? yy : yy - th);
             const inPane = (yy: number) => top(yy) >= 2 && top(yy) + th <= H - 2;
             const ownSide = (yy: number) => (above ? yy <= e.y - APART_PX : yy >= e.y + APART_PX);
             const y1 = near(y0) ? y0 : atLine(lineY, baseline);
-            if (clearAt(text, lx, y1, baseline)) return { x: lx, y: y1 };
+            if (clearAt(text, lx, y1, baseline, avoid)) return { x: lx, y: y1 };
             const cands: number[] = [];
-            for (const tb of tagBoxes) { cands.push(tb.y - th - 1 + (baseline === 'top' ? 0 : th)); cands.push(tb.y + tb.h + 1 + (baseline === 'top' ? 0 : th)); }
-            const ok = cands.filter(yy => near(yy) && inPane(yy) && ownSide(yy) && clearAt(text, lx, yy, baseline)).sort((p1, p2) => Math.abs(p1 - y1) - Math.abs(p2 - y1));
+            for (const tb of [...tagBoxes, ...avoid]) { cands.push(tb.y - th - 1 + (baseline === 'top' ? 0 : th)); cands.push(tb.y + tb.h + 1 + (baseline === 'top' ? 0 : th)); }
+            const ok = cands.filter(yy => near(yy) && inPane(yy) && ownSide(yy) && clearAt(text, lx, yy, baseline, avoid)).sort((p1, p2) => Math.abs(p1 - y1) - Math.abs(p2 - y1));
             if (ok.length) return { x: lx, y: ok[0] };
             const yl = atLine(lineY, baseline);
-            for (let x = lx - 4; drawn(text, x, yl, lalign, baseline).x >= 2; x -= 4) if (clearAt(text, x, yl, baseline)) return { x, y: yl };
+            for (let x = lx - 4; drawn(text, x, yl, lalign, baseline).x >= 2; x -= 4) if (clearAt(text, x, yl, baseline, avoid)) return { x, y: yl };
+            /* nothing clear of the tags: still clear of `avoid`, the nearest height within 30 px of its line inside the pane (a tag may be under it, never the other label) */
+            if (avoid.length) {
+              for (let dd = 0; dd <= MAX_FROM_LINE; dd++) for (const sg of [1, -1]) { const yy = yl + sg * dd; if (inPane(yy) && !avoid.some(ab => meets(drawn(text, lx, yy, lalign, baseline), ab))) return { x: lx, y: yy }; }
+            }
             return { x: lx, y: yl };
           };
           const labels: BoxLabelOut[] = [];
           let targetLabel: BoxLabel | null = null;
           if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
-            const up = t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
+            /* THE TARGET'S SIDE IS THE TRADE'S (PM 31 Dec, QA label-gap 1a-ema100-last: entry and target on one pixel row read the target as "below", the Stop's side, and both labels took one place) */
+            const up = d.long != null ? d.long : t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
             const tp = pin(apart(up ? t.y + 3 : t.y - 3, up ? -1 : 1), d.targetText, 'T');
             const pinned = tp.text !== d.targetText;
             const at = placeLevel(tp.text, keepSide(clearOfSrTags(tp.y, up ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), up), bl, up, t.y, pinned);
             targetLabel = { y: at.y, hang: up, above: up };
             labels.push({ key: 'target', text: tp.text, x: at.x, y: at.y, align: lalign, baseline: bl, color: 'green', box: drawn(tp.text, at.x, at.y, lalign, bl) });
           }
-          const sUp = sPt.y < e.y, sbl: 'top' | 'bottom' = sPt.y > e.y ? 'bottom' : 'top';
-          const sp = pin(apart(sPt.y > e.y ? sPt.y - 3 : sPt.y + 3, sPt.y > e.y ? 1 : -1), d.stopText, 'S');
+          /* the Stop's side is the trade's too (a long's stop is below the entry), and its label keeps clear of the Target's drawn box */
+          const sUp = d.long != null ? !d.long : sPt.y < e.y, sbl: 'top' | 'bottom' = sUp ? 'top' : 'bottom';
+          const sp = pin(apart(!sUp ? sPt.y - 3 : sPt.y + 3, !sUp ? 1 : -1), d.stopText, 'S');
           const sPinned = sp.text !== d.stopText;
-          const sAt = placeLevel(sp.text, keepSide(clearOfSrTags(sp.y, sPt.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), sUp), sbl, sUp, sPt.y, sPinned);
-          const stopLabel: BoxLabel = { y: sAt.y, hang: sPt.y <= e.y, above: sUp };
+          const targetBox = labels.find(l => l.key === 'target')?.box;
+          const sAt = placeLevel(sp.text, keepSide(clearOfSrTags(sp.y, !sUp ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), sUp), sbl, sUp, sPt.y, sPinned, targetBox ? [targetBox] : []);
+          const stopLabel: BoxLabel = { y: sAt.y, hang: sUp, above: sUp };
           labels.push({ key: 'stop', text: sp.text, x: sAt.x, y: sAt.y, align: lalign, baseline: sbl, color: 'red', box: drawn(sp.text, sAt.x, sAt.y, lalign, sbl) });
           /* Entry and R:R sit just right of the box when its labels are outside, else at the entry candle; between Stop and Target (lib/boxLabelPlacement.ts) */
           const ex = (outLab ? x1 + 2 : Math.max(0, e.x)) + 4;
@@ -4188,6 +4196,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         targetText: target != null ? `${tl('STRAT_OV_TARGET')} ${px}${fmtPx(target)} (${pct(target)})` : '',
         entryText: `${tl('STRAT_OV_ENTRY')} ${px}${fmtPx(entry)}`,
         entryLabelled: false,
+        long: stop < entry,   // the trade's direction: the Target and Stop labels take their sides from it, never from pixels
         px,   // the S/R tags' widths are measured with the coin's own price prefix (positionBoxLayout)
         stopText: `${tl('STRAT_OV_STOP')} ${px}${fmtPx(stop)} (${pct(stop)})`,
         rrText: target != null && strategyCall.rr != null ? tl('CHANNEL_BOX_RR', { rr: strategyCall.rr.toFixed(1) }) : '',
