@@ -754,10 +754,10 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE NEXT RELEASE (#3778 and the landing trial line). Date and tag are the planned merge day, 2 Jan 2027 (PM); they move if the merge day moves. One line per change a
+    /* THE NEXT RELEASE (#3778, the landing trial line and the EMA stack's lines). Date and tag are the UTC day of the release merge, 1 Jan 2027 (PM); they move if the merge day moves. One line per change a
        customer can notice; changes with nothing new to see add no line. */
-    date: '2027-01-02',
-    tag: 'v2027.01.02',
+    date: '2027-01-01',
+    tag: 'v2027.01.01',
     items: [
       "Set-up asks nothing you must answer: your country and account size are optional.",
       "The pricing page and the home page say your first account comes with 14 days of Pro free.",
@@ -772,6 +772,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The FAQ and About say which exchange supplies which data.",
       "The BTC risk level on Research shows funding per 8 hours.",
       "Screen readers read the password rules and the plan marks as words.",
+      "The EMA stack strategy draws EMA 9, 20, 50 and 100 and the 200 moving average on every timeframe, under one name.",
     ],
   },
   {
