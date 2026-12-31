@@ -46,6 +46,13 @@ export async function GET(req: NextRequest) {
     const role = planKindOfRow(data, Date.now()) === 'pro' ? 'pro' : 'free';
     const lsStatus = (data?.ls_status as string) ?? null;
     const currentPeriodEnd = (data?.current_period_end as string) ?? null;
+    /* The trial time left that the first payment added (migration 20261231j). Read on its own, so a database without the column still
+       answers the rest; any failure means no line. */
+    let trialAddedSeconds: number | null = null;
+    if (role === 'pro') {
+      const { data: ta, error: taErr } = await db.from(T.user_subscriptions).select('trial_added_seconds').eq('user_id', userId).maybeSingle();
+      if (!taErr && typeof (ta as { trial_added_seconds?: unknown } | null)?.trial_added_seconds === 'number') trialAddedSeconds = (ta as { trial_added_seconds: number }).trial_added_seconds;
+    }
     const hasSubscription = Boolean(data?.ls_subscription_id);
     /* In-app cancel (Whop): only where this host can (the API key, or test mode on a test site) and a membership is linked to this
        account; set below. Otherwise the panel keeps the link to Whop. `canResume` is the undo of a pending cancellation. */
@@ -96,7 +103,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, plan, testMode: whopTestMode(), paymentFailed, renewsAt });
+    return NextResponse.json({ role, lsStatus, currentPeriodEnd, trialAddedSeconds, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, plan, testMode: whopTestMode(), paymentFailed, renewsAt });
   } catch (e) {
     console.error('[subscription] GET exception:', e instanceof Error ? e.message : String(e));
     return NextResponse.json({ error: 'Failed to load' }, { status: 503 });

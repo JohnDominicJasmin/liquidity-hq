@@ -8,7 +8,7 @@ import { rateLimit } from '@/lib/rateLimit';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
-import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
+import { membershipsForAccount, recordCancelState, setLinkField } from '@/lib/whopGrant';
 import { canCancelHere, setWhopCancelAtPeriodEnd, whopMembershipBillingState, whopTestMode } from '@/lib/whopCancel';
 
 export const dynamic = 'force-dynamic';
@@ -80,6 +80,8 @@ export async function POST(req: NextRequest) {
       }
       changed += 1;
       const wrote = await recordCancelState(db, m.membershipId, cancel, new Date(), startedAt);
+      /* The customer's own Resume, kept on the link, so a stop the hourly job still owes on this membership is never made after it. */
+      if (!cancel && !(await setLinkField(db, m.membershipId, 'resumed_at', startedAt.toISOString()))) console.error(`[subscription/cancel] resume not marked: membership=${m.membershipId}`);
       // Whop has already taken the change; its notice writes the same state, so this is reported, not turned into a failure.
       if (!wrote) {
         console.error(`[subscription/cancel] state not recorded: membership=${m.membershipId}`);

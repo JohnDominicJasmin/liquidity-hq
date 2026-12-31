@@ -81,7 +81,33 @@ export function membershipHash(membershipId: string): string {
   return crypto.createHash('sha256').update(`whop-membership:${membershipId}`).digest('hex');
 }
 
-export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null; /** Whop's next charge date for this membership, display only */ renews_at?: string | null }
+/** An older membership the app must still stop (Whop refused when the new renewing plan was granted). Kept on that membership's own link row. */
+export interface StopOwed { paying_membership_id: string; account_id: string; since: string; attempts: number; alerted?: boolean; last_status?: number | null }
+/** Written by lib/whopRenewalCheck.ts: the stored end before (`from`) and after (`to`), the plan, Whop's period (`whop_start`, `whop_end`),
+ *  and `consumed_by`, the payment id grantOnce matched to it. */
+export interface RenewalSeen { from: string; to: string; plan?: string | null; whop_start?: string; whop_end?: string; recorded_at: string; consumed_by?: string | null }
+
+/** Writes (or, with null, removes) one key of a membership's link row body. False when the row could not be read or written. An update, never a delete. */
+export async function setLinkField(sb: Admin, membershipId: string, field: 'stop_owed' | 'renewal_seen' | 'renewal_alerted_for' | 'renewal_asked_at' | 'resumed_at', value: unknown): Promise<boolean> {
+  const key = membershipHash(membershipId);
+  const { data, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
+  if (error || !data || typeof data.body !== 'object' || data.body === null) return false;
+  const { [field]: _drop, ...rest } = data.body as Record<string, unknown>;
+  void _drop;
+  const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: value === null ? rest : { ...rest, [field]: value } }).eq('payload_hash', key);
+  return !writeErr;
+}
+
+/** True when renewal_seen is not consumed and `paidAtMs` lies from 3 days before Whop's period start (else `from`) to the middle of that period.
+ *  False without a paid time. */
+export function renewalCoversPayment(seen: RenewalSeen | null | undefined, paidAtMs: number | null | undefined): boolean {
+  if (!seen || seen.consumed_by || typeof paidAtMs !== 'number' || !Number.isFinite(paidAtMs)) return false;
+  const from = Date.parse(seen.whop_start ?? seen.from), to = Date.parse(seen.whop_end ?? seen.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return false;
+  return paidAtMs >= from - 3 * 86_400_000 && paidAtMs < from + (to - from) / 2;
+}
+
+export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null; /** Whop's next charge date for this membership, display only */ renews_at?: string | null; /** a stop of this membership Whop refused, tried again hourly (lib/whopRenewalCheck.ts) */ stop_owed?: StopOwed; /** a renewal the hourly check recorded from Whop before its payment arrived */ renewal_seen?: RenewalSeen; /** the paid end an unanswered-check alert was sent for */ renewal_alerted_for?: string; /** when the hourly check last asked Whop about this account (turns) */ renewal_asked_at?: string; /** when the customer pressed Resume on this membership (app/api/subscription/cancel) */ resumed_at?: string }
 
 /** Links a membership to the account it granted Pro to. Best effort: a failure here costs the cancel STATE, never the grant, so it is
  *  swallowed by the caller. A second payment on the same membership (a renewal) is a harmless duplicate key. */
@@ -267,7 +293,9 @@ export async function stopSupersededMemberships(sb: Admin, accountId: string, pa
     if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
     /* A 4xx is only a status code: Whop is asked whether it can still charge the membership. Over: recorded as stopped. Otherwise it is reported below. */
     if (r.ended && (await whopMembershipBillingState(m.membershipId, env)) === 'over') { await recordCancelState(sb, m.membershipId, true); continue; }
-    apiError('whop/grant', new Error(`NEW PLAN GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
+    /* Kept on the old membership's link and tried again by the hourly job (lib/whopRenewalCheck.ts retryOwedStops) until Whop confirms. */
+    const kept = await setLinkField(sb, m.membershipId, 'stop_owed', { paying_membership_id: payingMembershipId, account_id: accountId, since: new Date().toISOString(), attempts: 1, last_status: r.status ?? null } satisfies StopOwed);
+    apiError('whop/grant', new Error(`NEW PLAN GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again; ${kept ? 'the hourly job tries again' : 'it could not be queued, cancel it by hand'}`));
   }
 }
 
@@ -422,7 +450,7 @@ async function takeOverFailedMarker(sb: Admin, marker: string): Promise<void> {
   await sb.from(T.whop_webhook_events).delete().eq('payload_hash', marker).eq('body->>state', 'failed');
 }
 
-export async function grantOnce(sb: Admin, paymentId: string, accountId: string, d: { plan: string; add: { months?: number; days?: number }; membershipId?: string | null; renewsAt?: string | null }, now: Date = new Date()): Promise<GrantResult | { kind: 'already_applied' }> {
+export async function grantOnce(sb: Admin, paymentId: string, accountId: string, d: { plan: string; add: { months?: number; days?: number }; membershipId?: string | null; renewsAt?: string | null; paidAtMs?: number | null }, now: Date = new Date()): Promise<GrantResult | { kind: 'already_applied' }> {
   const marker = appliedHash(paymentId);
   const writeMarker = () => sb.from(T.whop_webhook_events).insert({
     payload_hash: marker,
@@ -440,6 +468,21 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
   if (lockErr) {
     if (lockErr.code === '23505') return { kind: 'already_applied' };
     return { kind: 'error', what: 'applied-marker write', err: lockErr };
+  }
+  /* A payment matched to the link's renewal_seen (same account and plan, renewalCoversPayment, stored end at least `to`) writes its
+     applied marker and consumes the mark without extending the period. */
+  if (d.membershipId && d.paidAtMs != null) {
+    const { data: linkRow } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', membershipHash(d.membershipId)).maybeSingle();
+    const link = linkRow?.body as MembershipLinkBody | null | undefined;
+    if (link?.account_id === accountId && link.renewal_seen?.plan === d.plan && renewalCoversPayment(link.renewal_seen, d.paidAtMs)) {
+      const { data: sub } = await sb.from(T.user_subscriptions).select('role, current_period_end').eq('user_id', accountId).maybeSingle();
+      const end = Date.parse((sub?.current_period_end as string | null | undefined) ?? '');
+      if (sub?.role === 'pro' && Number.isFinite(end) && end >= Date.parse(link.renewal_seen.to) - 60_000) {
+        await setLinkField(sb, d.membershipId, 'renewal_seen', { ...link.renewal_seen, consumed_by: paymentId });
+        if (d.renewsAt) await recordRenewsAt(sb, d.membershipId, d.renewsAt);
+        return { kind: 'granted', plan: d.plan, periodEnd: new Date(end) };
+      }
+    }
   }
   const res = await grantToAccount(sb, accountId, d, now);
   if (res.kind !== 'granted') {
@@ -589,7 +632,8 @@ export async function applyWhopDelivery(
      those hours at the end of the period they paid for. The payment's own paid time is used when the body carries one and it is not in the future; paidAt() still never forfeits paid time (a period that has fully elapsed
      counts from now), and a replay counts from the payment's time, else from the stored receipt, as before. */
   const countFrom = paidAt(payment?.paidAt ?? receivedAt, now, decision.add);
-  const res = await grantOnce(sb, paymentId, accountId, { ...decision, renewsAt: paymentRenewsAt(i.event) }, countFrom);
+  const paidMsForCheck = payment?.paidAt ? Date.parse(payment.paidAt) : NaN;
+  const res = await grantOnce(sb, paymentId, accountId, { ...decision, renewsAt: paymentRenewsAt(i.event), paidAtMs: Number.isFinite(paidMsForCheck) ? paidMsForCheck : null }, countFrom);
   if (res.kind === 'granted') {
     if (paymentRenews(i.event, env) === true) await stopSupersededMemberships(sb, accountId, decision.membershipId, env).catch((e) => apiError('whop/grant', e));
     return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };

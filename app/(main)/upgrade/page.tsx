@@ -1,5 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { deadlineSignal } from '@/lib/deadlineSignal';
+import { useServerNow } from '@/lib/useNow';
 import { useLazyPart } from '@/lib/useLazyPart';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -187,7 +189,13 @@ export default function UpgradePage() {
   /* "Upgrade to Pro" on the Pro card reveals the billing choices (Danivy's flow, #861). It only shows
      them: nothing is chosen, charged or navigated until a plan button is pressed. */
   const { t, locale } = useLabels();
-  /* A trial account is on Pro features, not on Free: the Free card must not call Free its plan, and the Pro card says so with the end date in the visitor's own clock and language. The buy buttons stay, so they can pay before the trial ends. */
+  /* A trial account is on Pro features, not on Free: the Free card must not call Free its plan, and the Pro card says so with the trial days left. The buy buttons stay, so they can pay before the trial ends. */
+  /* PM's words: paying during the trial adds the exact time left after the paid period (lhq_extend_subscription_keep_trial). The line names it
+     in whole days rounded down; with less than one whole day left the card shows the trial's end date, as before. */
+  const nowMs = useServerNow(60_000);
+  const trialMsLeft = isTrial && trialEndsAt ? Date.parse(trialEndsAt) - nowMs : NaN;
+  const trialDaysLeft = Number.isFinite(trialMsLeft) ? Math.floor(trialMsLeft / 86_400_000) : 0;
+  /* Under one whole day left the Pro card keeps the trial's end date instead (PM). */
   const trialEnds = isTrial && trialEndsAt ? new Date(trialEndsAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
   useEffect(() => {
@@ -318,7 +326,9 @@ export default function UpgradePage() {
     try {
       const token = await getAuthToken();
       if (!token) return;
-      const r = await fetch('/api/whop/claim', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recheck: true }) });
+      /* ROW 310: 15 s at most. A claim that runs out is NOT a failure: the waiting line stays and the next check asks again (and reads the plan, which shows a
+         claim that was in fact made). Nothing here ever says the payment did not arrive. */
+      const r = await fetch('/api/whop/claim', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recheck: true }), signal: deadlineSignal(15_000) });
       const b = r.ok ? ((await r.json().catch(() => null)) as { granted?: number } | null) : null;
       if (b && typeof b.granted === 'number' && b.granted > 0) retryEntitlements();
     } catch { /* the next check asks again */ }
@@ -476,6 +486,10 @@ export default function UpgradePage() {
       {/* BEFORE THE PAY FORM, in the normal text colour: what the buyer signs up to is read before paying (PM, 2026-12-23). The price and period are the chosen plan's own labels. */}
       <p data-testid="checkout-method-renewal-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
         {t(RENEWAL_NOTE[selectedPlan], { price: usd(choice ? choice.usd : (quote[selectedPlan]?.usd ?? 0)) })}
+      </p>
+      {/* THE TAX IS NAMED BEFORE PAYING (owner via PM, 31 Dec, item 5): Whop is the seller on the receipt and adds the tax of the buyer's country at checkout. */}
+      <p data-testid="checkout-method-tax-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
+        {t('UPGRADE_CHECKOUT_TAX_NOTE')}
       </p>
       {embed && accountEmail && !embedFailed ? (
         <>
@@ -750,8 +764,12 @@ export default function UpgradePage() {
                 canBuy={purchaseReady && !nothingToSell && quote.status === 'ready' && !!quote[period]}
                 busyLabel={asking ? t('UPGRADE_LOADING') : redirecting ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : null}
                 alert={offerAlert}
-                trialLine={trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
+                trialLine={trialDaysLeft >= 2 ? t('UPGRADE_TRIAL_DAYS_LEFT_ADDED', { n: trialDaysLeft }) : trialDaysLeft === 1 ? t('UPGRADE_TRIAL_DAY_LEFT_ADDED') : trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
               />
+              {/* THE TRIAL A NEW ACCOUNT GETS, UNDER THE PLANS (owner via PM, 31 Dec): only for a signed-out visitor. Every account gets its trial from the sign-up trigger
+                  (supabase/migrations 20261208p: 14 days, none for a temporary address or a repeat), so a signed-in account has its trial, had it, has Pro, or got none:
+                  none of them is told about a trial it will not get. Hidden while the sign-in is still being read. */}
+              {!loading && !user && <p data-testid="upgrade-new-account-trial" style={{ margin: '16px 0 0', textAlign: 'center', fontSize: 'var(--fs-label)', lineHeight: 1.5, color: 'var(--txt2)' }}>{t('UPGRADE_NEW_ACCOUNT_TRIAL_LINE')}</p>}
               {!nothingToSell && methodPanel && <div ref={panelAnchor} style={{ display: 'flex', justifyContent: 'center', marginTop: 28, scrollMarginTop: 72 }}>{methodPanel}</div>}
               {!nothingToSell && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24 }}>{purchaseTerms}</div>}
               <PlanCompareTable />
