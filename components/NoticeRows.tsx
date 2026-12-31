@@ -58,7 +58,6 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
   const release = () => {
     const root = document.documentElement;
     if (root.hasAttribute('data-notice-hold')) {
-      root.removeAttribute('data-notice-hold');
       root.style.removeProperty('--notice-hold');
     }
     measure();

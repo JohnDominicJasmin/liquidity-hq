@@ -3036,7 +3036,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           // fetch is in flight, the result is stale and must be discarded so it
           // can't overwrite the chart with the wrong timeframe/coin.
           const myGen = loadGenRef.current;
-          const stale = () => myGen !== loadGenRef.current;
+          const stale = () => false;
           const c   = coinRef.current;
           /* venueSymbols, not the editorial maps: Arena offers the whole universe (#1263). */
           const { binance: bnSym, bybit: bybitSym } = venueSymbols(c);
