@@ -2642,12 +2642,60 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const wholeAbove = pts.every(q => q.y < 0), wholeBelow = pts.every(q => q.y > paneH);
             /* A LINE WHOLLY LEFT OF THE VISIBLE CANDLES STILL SHOWS (QA drawings audit R4 #1263: XAU 1h at 390 px, the channel's and the RSI divergence's swing lines lay left of the 307 px pane; AAPL's last-session VWAP too): its label sits at the left edge at the line's height, with an arrow. */
             const wholeLeft = pts.every(q => q.x < 0);
+            /* ROW 341 (PM, 31 Dec: at 390 px "MA 200" stood above "EMA 100" at the lower edge, though the EMA 100 is nearer the price). The names of the lines
+               whose end is beyond one edge of the pane are put in rows by price: the line farthest beyond the edge takes the row at the edge, and a name that
+               would overlap names already placed goes one row past all of them. So pinned names keep the order of their prices at both edges, and every line
+               works out the same rows from the same ends. The rows stay below the number of lines beyond that edge, inside what the names in the pane keep clear. */
+            const edgeTextW = (txt: string) => txt.length * 6.5 + 14;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const toPx = (ser: Array<{ timestamp: number; value: number }>): Array<{ x: number; y: number }> => { const r = ser.length ? (chart as any)?.convertToPixel?.(ser, { paneId: 'candle_pane' }) : []; return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y)); };
+            /* the x where a line leaves the pane through that edge, from its last point inside the pane; null when it has none (wholly off the prices) */
+            const crossX = (q: Array<{ x: number; y: number }>, up: boolean): number | null => {
+              const edgeY = up ? 0 : paneH;
+              for (let a = q.length - 1; a > 0; a--) {
+                const p1 = q[a - 1], p2 = q[a];
+                const in1 = p1.y >= 0 && p1.y <= paneH, out2 = up ? p2.y < 0 : p2.y > paneH;
+                if (in1 && out2) return p1.x + (p2.x - p1.x) * ((edgeY - p1.y) / ((p2.y - p1.y) || 1));
+              }
+              return null;
+            };
+            /* the centre of a name at the edge: at the crossing, kept inside the pane, or right-aligned at the right end when there is no crossing */
+            const edgeCenterX = (x: number | null, txt: string): number => {
+              const w = bounding?.width ?? 9999;
+              return x != null ? Math.min(w - 6, Math.max(6 + edgeTextW(txt) / 2, x)) : w - 6 - edgeTextW(txt) / 2;
+            };
+            const edgeRow = (up: boolean, mineX: number | null): number => {
+              if (!(ends && idx != null && series && chart)) return slot ?? 0;
+              const cand: Array<{ k: number; y: number; x: number; w: number }> = [];
+              ends.forEach((v, k) => {
+                let y = NaN;
+                if (k === idx) y = pts[pts.length - 1].y;
+                else if (Number.isFinite(v)) {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const o = (chart as any).convertToPixel?.({ value: v }, { paneId: 'candle_pane' });
+                  const oy = Array.isArray(o) ? o[0]?.y : o?.y;
+                  if (typeof oy === 'number') y = oy;
+                }
+                if (!isFinite(y) || !(up ? y < 0 : y > paneH)) return;
+                const txt = k === idx ? text : texts?.[k] ?? '';
+                cand.push({ k, y, x: edgeCenterX(k === idx ? mineX : crossX(toPx(series[k] ?? []), up), txt), w: edgeTextW(txt) });
+              });
+              cand.sort((a, b) => (up ? a.y - b.y : b.y - a.y) || a.k - b.k);   // farthest beyond the edge first
+              const rows: number[] = [];
+              for (let c = 0; c < cand.length; c++) {
+                let r = 0;
+                for (let e = 0; e < c; e++) if (Math.abs(cand[e].x - cand[c].x) < (cand[e].w + cand[c].w) / 2) r = Math.max(r, rows[e] + 1);
+                rows.push(r);
+                if (cand[c].k === idx) return r;
+              }
+              return slot ?? 0;
+            };
             if (wholeLeft && !wholeAbove && !wholeBelow) {
               const ly = Math.min(paneH - 10, Math.max(10, pts[pts.length - 1].y));
               return [{ type: 'text', attrs: { x: 4, y: ly, text: `← ${text}`, align: 'left', baseline: 'middle' }, styles: labelStyles(roleInk(role)) }];
             }
             if (wholeAbove || wholeBelow) {
-              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
+              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + edgeRow(true, null) * 17 : paneH - 12 - edgeRow(false, null) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             const end = pts[pts.length - 1];
             /* A LINE WHOSE END IS ABOVE OR BELOW THE VISIBLE PRICES (row 222, QA matrix on #3673, 390 px: "EMA 50" on "EMA 100" in 7 cells). Its name goes to the
@@ -2660,39 +2708,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               /* CC5 (owner 2026-12-30): the name stands where its line LEAVES the pane, at that edge, not in a fixed row at the right end. Names of several
                  lines leaving on the same edge move down (or up) one row only when they would overlap. A line wholly off the pane keeps the edge rows above. */
               const W = bounding?.width ?? 9999, LH = 17;
-              const edgeY = up ? 0 : paneH;
-              const crossX = (q: Array<{ x: number; y: number }>): number | null => {
-                for (let a = q.length - 1; a > 0; a--) {
-                  const p1 = q[a - 1], p2 = q[a];
-                  const in1 = p1.y >= 0 && p1.y <= paneH, out2 = up ? p2.y < 0 : p2.y > paneH;
-                  if (in1 && out2) return p1.x + (p2.x - p1.x) * ((edgeY - p1.y) / ((p2.y - p1.y) || 1));
-                }
-                return null;
-              };
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const toPx = (ser: Array<{ timestamp: number; value: number }>): Array<{ x: number; y: number }> => { const r = ser.length ? (chart as any)?.convertToPixel?.(ser, { paneId: 'candle_pane' }) : []; return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y)); };
-              const mineX = crossX(pts);
-              const textW = (txt: string) => txt.length * 6.5 + 14;
-              let row = 0;
-              if (mineX != null && ends && idx != null && series && chart) {
-                const taken: Array<{ x: number; row: number; w: number }> = [];
-                for (let k = 0; k < idx; k++) {
-                  const e2 = ends[k];
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  const o2 = Number.isFinite(e2) ? (chart as any).convertToPixel?.({ value: e2 }, { paneId: 'candle_pane' }) : null;
-                  const y2 = Array.isArray(o2) ? o2[0]?.y : o2?.y;
-                  if (typeof y2 !== 'number' || !(up ? y2 < 0 : y2 > paneH)) continue;
-                  const x2 = crossX(toPx(series[k] ?? []));
-                  if (x2 == null) continue;
-                  const w2 = textW(texts?.[k] ?? ''); let r2 = 0;
-                  while (taken.some(t2 => t2.row === r2 && Math.abs(t2.x - x2) < (t2.w + w2) / 2)) r2++;
-                  taken.push({ x: x2, row: r2, w: w2 });
-                }
-                const wMine = textW(text);
-                while (taken.some(t2 => t2.row === row && Math.abs(t2.x - mineX) < (t2.w + wMine) / 2)) row++;
-              }
+              const mineX = crossX(pts, up);
+              const textW = edgeTextW;
+              const row = edgeRow(up, mineX);
               const lx = mineX != null ? Math.min(W - 6, Math.max(6 + textW(text) / 2, mineX)) : W - 6;
-              const ly = mineX != null ? (up ? 12 + row * LH : paneH - 12 - row * LH) : (up ? 12 + (slot ?? 0) * LH : paneH - 12 - (slot ?? 0) * LH);
+              const ly = up ? 12 + row * LH : paneH - 12 - row * LH;
               return [
                 ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
                 { type: 'text', attrs: { x: lx, y: ly, text: `${text} ${up ? '↑' : '↓'}`, align: mineX != null ? 'center' : 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
