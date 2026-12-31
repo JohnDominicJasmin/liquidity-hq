@@ -174,7 +174,7 @@ function detectEmaStack4h(candles: readonly OHLCV[]): StrategyResult {
     let j = k;
     if (order !== 0) while (j > first && ord(j - 1) === order) j--;
     const orderSince = order !== 0 && j > first ? candles[j].time : null;
-    return { ...WAIT, params: { rule4h: true, lineSet: 2, order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
+    return { ...WAIT, params: { rule4h: true, order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
   const dir = found.d === 1 ? 'long' : 'short';
   const ts = candles[k].time;
