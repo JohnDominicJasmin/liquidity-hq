@@ -89,8 +89,11 @@ export default function ConfluenceScore(
      * leave it out of the array - the same thing `rotation` does below, and for the same reason the
      * comment above it gives: it "drops out entirely rather than voting neutral on a question that
      * does not apply". `computeConfluence`'s denominator is the sum of factors actually present,
-     * which is what makes that safe. */
-    ...(emaSignal.loading || emaSignal.verdict === 'LOADING' || emaSignal.error || emaSignal.signalLock
+     * which is what makes that safe.
+     *
+     * It uses `ribbonRead`, so above the analysis ceiling (1W/1M), where the hook reads 1D only as a
+     * stand-in and the top row says the ribbon is not read, there is no EMA row and no vote either. */
+    ...(!ribbonRead
       ? []
       : [{
           kind: 'directional' as const,
