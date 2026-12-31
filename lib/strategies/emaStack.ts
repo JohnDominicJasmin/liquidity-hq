@@ -21,8 +21,17 @@ import type { LabelKey } from '../labelKeys.ts';
  *    The MA 200 is drawn, never a condition. The target is 3 times the stop distance (params.targetR, read by shared.ts withPositionBox).
  *    params.rule4h marks a reading made by this rule, so the texts and the fire log tell the two rules apart. */
 export const MIN_CANDLES = 601;
-/** The EMA lengths the 4h rule reads (the MA 200 is a simple average, not an EMA): while the EMA stack is picked on 4h, the chart's EMA ribbon draws only these of its own lengths (CC fault 3). */
-export const EMA_STACK_4H_LENGTHS: readonly number[] = [9, 20, 100];
+/* THE LINES THIS STRATEGY DRAWS, PER TIMEFRAME (owner via PM, 31 Dec 2026): one table, so a timeframe can get its own set in one place. Today every
+   timeframe draws the same set: EMA 9, 20, 50 and 100 and the 200 SIMPLE average (MA 200). Which of them the signal reads is the rule's business
+   (see the header); the others are drawn for the picture of the trend. */
+export interface EmaStackLine { readonly n: number; readonly ma: boolean }
+const LINES_ALL: readonly EmaStackLine[] = [{ n: 9, ma: false }, { n: 20, ma: false }, { n: 50, ma: false }, { n: 100, ma: false }, { n: 200, ma: true }];
+const LINES_BY_TF: Readonly<Record<string, readonly EmaStackLine[]>> = {};
+/** The lines drawn on a timeframe (the same set on every one today). */
+export function emaStackLines(tf?: string | null): readonly EmaStackLine[] { return (tf ? LINES_BY_TF[tf] : undefined) ?? LINES_ALL; }
+/** The EMA lengths of a timeframe's set: while the EMA stack is picked, the chart's EMA ribbon draws only these of its own lengths (CC fault 3); the
+ *  saved lengths are not changed, and with no strategy picked the ribbon is untouched. */
+export function emaStackRibbonLengths(tf?: string | null): readonly number[] { return emaStackLines(tf).filter(l => !l.ma).map(l => l.n); }
 export const CANDLE_LIMIT = 1000;
 const EMA_BARS = 120; // how many of the latest bars each drawn EMA line covers
 /* The OLD rule's two numbers, no longer read by the rule. Kept exported only so __tests__/strategy3EmaStack.test.mts (QA's, pinning the old rule) still
@@ -77,6 +86,18 @@ function breakAt(c: readonly OHLCV[], cl: number[], E: number[][], a: number[], 
   return { stop: d * ext };
 }
 
+/** The drawn lines of a timeframe's set (emaStackLines), the last EMA_BARS of each, labelled at their right end, whatever the verdict. */
+function drawnLines(candles: readonly OHLCV[], closes: number[], tf: string | null | undefined): StrategyOverlay['lines'] {
+  const n = candles.length;
+  return emaStackLines(tf).map(({ n: period, ma }) => {
+    const arr = ma ? smaArr(closes, period) : emaArr(closes, period);
+    return {
+      points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
+      role: 'ref' as const, labelKey: ma ? 'STRAT_OV_MA' as const : 'STRAT_OV_EMA' as const, labelParams: { n: String(period) },
+    };
+  });
+}
+
 export function detectEmaStack(candles: readonly OHLCV[], ctx: StrategyContext): StrategyResult {
   if (ctx?.tf === '4h') return detectEmaStack4h(candles);
   const n = candles.length;
@@ -84,12 +105,8 @@ export function detectEmaStack(candles: readonly OHLCV[], ctx: StrategyContext):
   const closes = candles.map(c => c.close);
   const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), e200 = emaArr(closes, 200);
   const a = atrArr(candles as OHLCV[], 14);
-  /* The four EMAs themselves (the last EMA_BARS of each), labelled at their right end, whatever the verdict: they are what this strategy reads (owner, 2026-12-10). */
-  const emaLine = (arr: number[], period: number): StrategyOverlay['lines'][number] => ({
-    points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
-    role: 'ref', labelKey: 'STRAT_OV_EMA', labelParams: { n: String(period) },
-  });
-  const lines = [emaLine(e20, 20), emaLine(e50, 50), emaLine(e100, 100), emaLine(e200, 200)];
+  /* The timeframe's set of lines (emaStackLines), drawn whatever the verdict (owner, 2026-12-10; one set, 31 Dec 2026). */
+  const lines = drawnLines(candles, closes, ctx?.tf);
   const k = n - 1;
   /* PM's reference (quiet/pic-alt.mts): the pullback rule first, then the break; of the two directions the later one checked (Sell) stands if both fire. */
   let found: { d: Dir; stop: number; pullback: boolean } | null = null;
@@ -134,11 +151,7 @@ function detectEmaStack4h(candles: readonly OHLCV[]): StrategyResult {
   const closes = candles.map(c => c.close);
   const e9 = emaArr(closes, 9), e20 = emaArr(closes, 20), e100 = emaArr(closes, 100), ma200 = smaArr(closes, 200);
   const a = atrArr(candles as OHLCV[], 14);
-  const line = (arr: number[], period: number, ma: boolean): StrategyOverlay['lines'][number] => ({
-    points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
-    role: 'ref', labelKey: ma ? 'STRAT_OV_MA' : 'STRAT_OV_EMA', labelParams: { n: String(period) },
-  });
-  const lines = [line(e9, 9, false), line(e20, 20, false), line(e100, 100, false), line(ma200, 200, true)];
+  const lines = drawnLines(candles, closes, '4h');
   const k = n - 1;
   let found: { d: Dir; stop: number; pullback: boolean } | null = null;
   const far = { v: false };
@@ -201,11 +214,13 @@ export const EMA_STACK: StrategyDef = {
     const base = k ?? (r.verdict === 'buy' ? 'STRAT_EMASTACK_BUY' : r.verdict === 'sell' ? 'STRAT_EMASTACK_SELL' : 'STRAT_EMASTACK_WAIT');
     return KEYS_4H[base] ?? null;
   },
-  tfKeys: { '4h': { nameKey: 'STRAT_EMASTACK_NAME_4H', descKey: 'STRAT_EMASTACK_DESC_4H', tipKey: 'STRAT_TIP_EMASTACK_4H' } },
+  /* One name on every timeframe (owner via PM, 31 Dec 2026); on 4h only the description and the menu tip differ, because the 4h signal reads other lines. */
+  tfKeys: { '4h': { descKey: 'STRAT_EMASTACK_DESC_4H', tipKey: 'STRAT_TIP_EMASTACK_4H' } },
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
   chips: [],
-  lineOnlyPeriods: [20, 50, 100, 200],
+  lineOnlyPeriods: emaStackLines().map(l => l.n),
+  lineOnlyMa: emaStackLines().filter(l => l.ma).map(l => l.n),
   logTfs: ['15m', '1h', '4h'],
   detect: detectEmaStack,
 };
