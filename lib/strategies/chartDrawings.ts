@@ -332,19 +332,22 @@ export async function pastSignals(
 
 export interface WatchedItem { labelKey: LabelKey; labelParams?: Record<string, string>; price: string }
 
-/** What the "Watching" line names, from the drawing: its levels, the box edges of a zone, and where each line ends now. Nearest to the last close first, at most four. */
+/** What the "Watching" line names, from the drawing: its levels, the box edges of a zone, and where each line ends now. Nearest to the last close first.
+ *  Every drawn line is always named; levels and zones together are cut to the four nearest. */
 export function watchedItems(result: StrategyResult | null): WatchedItem[] {
   if (!result || result.verdict !== 'wait' || !result.overlay) return [];
   const o = result.overlay;
   const ref = result.lastClose;
   const items: Array<WatchedItem & { at: number }> = [];
+  const lineItems: Array<WatchedItem & { at: number }> = [];
   for (const l of o.levels) if (l.role === 'watch' || l.role === 'confirm') items.push({ labelKey: l.labelKey, labelParams: l.labelParams, price: priceText(l.price), at: l.price });
   for (const z of o.zones) items.push({ labelKey: z.labelKey, price: `${priceText(z.bottom)} - ${priceText(z.top)}`, at: (z.top + z.bottom) / 2 });
   for (const ln of o.lines) {
     const end = ln.points[ln.points.length - 1];
-    if (end && Number.isFinite(end.price)) items.push({ labelKey: ln.labelKey, labelParams: ln.labelParams, price: priceText(end.price), at: end.price });
+    if (end && Number.isFinite(end.price)) lineItems.push({ labelKey: ln.labelKey, labelParams: ln.labelParams, price: priceText(end.price), at: end.price });
   }
-  if (ref != null && Number.isFinite(ref)) items.sort((a, b) => Math.abs(a.at - ref) - Math.abs(b.at - ref));
-  else items.sort((a, b) => a.at - b.at);
-  return items.slice(0, 4).map(({ labelKey, labelParams, price }) => ({ labelKey, labelParams, price }));
+  const order = (list: Array<WatchedItem & { at: number }>) => (ref != null && Number.isFinite(ref)
+    ? list.sort((a, b) => Math.abs(a.at - ref) - Math.abs(b.at - ref))
+    : list.sort((a, b) => a.at - b.at));
+  return order([...order(items).slice(0, 4), ...lineItems]).map(({ labelKey, labelParams, price }) => ({ labelKey, labelParams, price }));
 }
