@@ -1,0 +1,116 @@
+/* QA (1 Jan): #3781 rows 337 and 338, cut out of the real source and run (no browser).
+ *   M1  markBoxesMeet (the pixel test between two mark labels): PM's live case (Sell 28 Dec and Buy 29 Dec, 4 candles apart, 48 px apart in height: no meeting), a real overlap, the edges of both axes (a past mark 40 x 7, a live or forming one 50 x 9, 2 px to spare), a failed pixel conversion (the word stays)
+ *   M2  which marks get a word: the newest mark always (the live call, or else the latest past mark); an older mark has as rivals only the NEWER marks, plus the forming mark on the live candle; the older one yields only where markBoxesMeet says the boxes meet
+ *   M3  the old "gap to the next mark" is gone from the chart
+ *   S1  sideOfStrategy (the top row's Strategy cell): a lines-only strategy on 1W or 1M says "wait" once loaded (never "Loading"), null while it really loads or after an error; every other state as before
+ *   S2  the 1W/1M count: which lines are missing and named (EMA 9/20/50/100, MA 200), and how many candles are needed
+ * WHAT IT CANNOT PROVE: the picture of the labels (the pictures and the marks spec do that), the chart's own pixel conversion. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+
+const root = new URL('../', import.meta.url);
+const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replace(/\r\n/g, '\n');
+const chartSrc = read('components/KLineProChart.tsx');
+
+/* ---------- M1: markBoxesMeet ---------- */
+const mStart = chartSrc.indexOf('type MarkRival ='); const mFn = chartSrc.indexOf('function markBoxesMeet(', mStart); const mEnd = chartSrc.indexOf('\n}\n', mFn) + 3;
+assert.ok(mStart > 0 && mFn > mStart && mEnd > mFn, 'CONTROL: the pixel test was not found in the chart file');
+const meet = new Function(`${stripTypeScriptTypes(chartSrc.slice(mStart, mEnd))}\nreturn markBoxesMeet;`)() as (chart: unknown, c: { x: number; y: number }, past: boolean, r: { ts: number; value: number; past: boolean }) => boolean;
+const chartAt = (q: unknown) => ({ convertToPixel: () => q });
+const R = (past: boolean) => ({ ts: 1, value: 1, past });
+
+test('M1. the pixel test: PM\'s live case does not meet, a real overlap does, the edges are exact on both axes, a failed conversion keeps the word', () => {
+  const c = { x: 600, y: 300 };
+  assert.equal(meet(chartAt({ x: 632, y: 252 }), c, true, R(false)), false, 'Sell 28 Dec and Buy 29 Dec: 4 candles (32 px) apart and 48 px apart in height must both keep their word');
+  assert.equal(meet(chartAt({ x: 632, y: 300 }), c, true, R(false)), true, 'CONTROL: the same x at the same height does meet');
+  assert.equal(meet(chartAt({ x: 612, y: 303 }), c, true, R(true)), true, 'a real overlap');
+  assert.equal(meet(chartAt({ x: 800, y: 300 }), c, true, R(false)), false, 'far to the right');
+  assert.equal(meet(chartAt({ x: 400, y: 300 }), c, true, R(false)), false, 'far to the left');
+  /* past x past: w 40, h 7, margin 2 */
+  assert.equal(meet(chartAt({ x: c.x + 41, y: c.y }), c, true, R(true)), true, 'x edge, inside by 1'); assert.equal(meet(chartAt({ x: c.x + 42, y: c.y }), c, true, R(true)), false, 'x edge, on the margin');
+  assert.equal(meet(chartAt({ x: c.x - 41, y: c.y }), c, true, R(true)), true); assert.equal(meet(chartAt({ x: c.x - 42, y: c.y }), c, true, R(true)), false);
+  assert.equal(meet(chartAt({ x: c.x, y: c.y - 15 }), c, true, R(true)), true, 'y edge above, inside by 1'); assert.equal(meet(chartAt({ x: c.x, y: c.y - 16 }), c, true, R(true)), false);
+  assert.equal(meet(chartAt({ x: c.x, y: c.y + 15 }), c, true, R(true)), true); assert.equal(meet(chartAt({ x: c.x, y: c.y + 16 }), c, true, R(true)), false);
+  /* a live or forming mark (50 x 9) against a past one (40 x 7): x from c.x - 52 to c.x + 42, y from c.y - 18 to c.y + 18 */
+  assert.equal(meet(chartAt({ x: c.x + 41, y: c.y }), c, false, R(true)), true); assert.equal(meet(chartAt({ x: c.x + 42, y: c.y }), c, false, R(true)), false);
+  assert.equal(meet(chartAt({ x: c.x - 51, y: c.y }), c, false, R(true)), true); assert.equal(meet(chartAt({ x: c.x - 52, y: c.y }), c, false, R(true)), false);
+  assert.equal(meet(chartAt({ x: c.x, y: c.y - 17 }), c, false, R(true)), true); assert.equal(meet(chartAt({ x: c.x, y: c.y - 18 }), c, false, R(true)), false);
+  /* the pixel conversion may answer an array, nothing, or numbers that are not finite: then there is no meeting (the word stays) */
+  assert.equal(meet(chartAt([{ x: 612, y: 303 }]), c, true, R(true)), true, 'an array answer is read');
+  for (const bad of [undefined, null, {}, { x: NaN, y: 1 }, { x: 1, y: Infinity }, [], 'x']) assert.equal(meet(chartAt(bad), c, true, R(true)), false, `answer ${JSON.stringify(bad)}`);
+  assert.equal(meet({}, c, true, R(true)), false, 'a chart without the conversion');
+});
+
+/* ---------- M2: which marks get a word ---------- */
+const aStart = chartSrc.indexOf('const live = bars.length ? bars[bars.length - 1] : null;'); const aEnd = chartSrc.indexOf('  }, [strategyOverlay, chartReady', aStart);
+assert.ok(aStart > 0 && aEnd > aStart, 'CONTROL: the mark assembly was not found in the chart file');
+const assemble = new Function('bars', 'idxOf', 'marks', 'strategyFormingShown', 'tl', 'add', stripTypeScriptTypes(chartSrc.slice(aStart, aEnd))) as (bars: unknown[], idxOf: Map<number, number>, marks: unknown[], forming: boolean, tl: (k: string) => string, add: (n: string, p: unknown[], e: Record<string, unknown>) => void) => void;
+type Out = { ts: number; always: boolean; rivals: Array<{ ts: number; past: boolean }>; past: boolean; dir: string; word: string };
+function run(marks: Array<{ ts: number; dir: 'long' | 'short'; past: boolean }>, forming: boolean): Out[] {
+  const bars = Array.from({ length: 12 }, (_, i) => ({ timestamp: (i + 1) * 100, close: 100 + i }));   // bars at 100, 200, ... 1200 (the last one is the live candle)
+  const idxOf = new Map(bars.map((b, i) => [b.timestamp, i])); const out: Out[] = [];
+  assemble(bars, idxOf, marks.filter((m) => idxOf.has(m.ts)), forming, (k) => k, (_n, p, e) => out.push({ ts: (p[0] as { timestamp: number }).timestamp, always: e.always as boolean, rivals: e.rivals as Out['rivals'], past: e.past as boolean, dir: e.dir as string, word: e.word as string }));
+  return out;
+}
+const by = (o: Out[], ts: number) => o.find((x) => x.ts === ts)!;
+
+test('M2. the newest mark always keeps its word; an older one has only newer marks (and the forming one) as rivals', () => {
+  /* two past marks, no live call: the newer is the newest (SOL 4h: Buy and Sell of 23 Dec two candles apart: the newer has its word) */
+  let o = run([{ ts: 300, dir: 'short', past: true }, { ts: 500, dir: 'long', past: true }], false);
+  assert.equal(o.length, 2); assert.equal(by(o, 500).always, true, 'the newer of two past marks keeps its word'); assert.deepEqual(by(o, 500).rivals, []);
+  assert.equal(by(o, 300).always, false, 'the older one can yield'); assert.deepEqual(by(o, 300).rivals.map((r) => r.ts), [500], 'its only rival is the newer mark');
+  /* the order of the list does not matter */
+  o = run([{ ts: 500, dir: 'long', past: true }, { ts: 300, dir: 'short', past: true }], false); assert.equal(by(o, 500).always, true); assert.equal(by(o, 300).always, false);
+  /* a live call: it is the newest; every past mark can yield, to the newer ones only */
+  o = run([{ ts: 200, dir: 'long', past: true }, { ts: 400, dir: 'short', past: true }, { ts: 600, dir: 'long', past: false }], false);
+  assert.equal(by(o, 600).always, true); assert.equal(by(o, 400).always, false); assert.equal(by(o, 200).always, false);
+  assert.deepEqual(by(o, 200).rivals.map((r) => r.ts).sort(), [400, 600]); assert.deepEqual(by(o, 400).rivals.map((r) => r.ts), [600]);
+  /* a single mark has its word, whatever it is */
+  assert.equal(run([{ ts: 300, dir: 'long', past: true }], false)[0].always, true); assert.equal(run([{ ts: 300, dir: 'long', past: false }], false)[0].always, true);
+  /* the forming mark on the live candle is a rival of every mark that can yield, and never of the newest */
+  o = run([{ ts: 300, dir: 'short', past: true }, { ts: 500, dir: 'long', past: true }], true);
+  assert.equal(by(o, 500).always, true, 'the newest finished mark keeps its word even with a forming mark'); assert.deepEqual(by(o, 500).rivals, []);
+  assert.deepEqual(by(o, 300).rivals.map((r) => r.ts).sort(), [500, 1200], 'the older mark has the newer mark and the forming mark (the live candle) as rivals');
+  assert.equal(by(o, 300).rivals.find((r) => r.ts === 1200)!.past, false, 'the forming mark is a live-size rival');
+  /* the words: Buy for long, Sell for short */
+  assert.equal(by(run([{ ts: 300, dir: 'long', past: true }], false), 300).word, 'CHART_EMA_MARK_BUY'); assert.equal(by(run([{ ts: 300, dir: 'short', past: true }], false), 300).word, 'CHART_EMA_MARK_SELL');
+});
+
+test('M3. the drawing keeps a word for the newest mark or where nothing newer meets it; no "gap to the next mark" is left', () => {
+  assert.ok(chartSrc.includes("const fits = always === true || !(rivals ?? []).some(r => markBoxesMeet(chart, c, past === true, r));"), 'the rule that decides whether a word is drawn changed');
+  assert.ok(!/gapBars/.test(chartSrc), 'gapBars is still in the chart file');
+});
+
+/* ---------- S1: the top row ---------- */
+const sStart = read('components/ArenaPhoneControls.tsx').indexOf('export function sideOfStrategy('); const phoneSrc = read('components/ArenaPhoneControls.tsx'); const sEnd = phoneSrc.indexOf('\n}\n', sStart) + 3;
+assert.ok(sStart > 0 && sEnd > sStart, 'CONTROL: sideOfStrategy was not found');
+const side = new Function(`${stripTypeScriptTypes(phoneSrc.slice(sStart, sEnd).replace('export function', 'function'))}\nreturn sideOfStrategy;`)() as (s: Record<string, unknown>) => string | null;
+const lines = { tf: '1w', have: 0, missing: [], need: 0 };
+
+test('S1. the top row: Wait on 1W and 1M once loaded, nothing while loading or after an error, the usual answers otherwise', () => {
+  for (const tf of ['1w', '1M']) {
+    assert.equal(side({ result: { verdict: 'wait' }, loading: false, error: false, linesOnly: { ...lines, tf } }), 'wait', `${tf}: lines only, loaded`);
+    assert.equal(side({ result: { verdict: 'wait' }, loading: false, error: false, linesOnly: { tf, have: 60, missing: [100, 200], need: 201, missingNames: ['EMA 100', 'MA 200'] } }), 'wait', `${tf}: with the count`);
+  }
+  assert.equal(side({ result: { verdict: 'wait' }, loading: true, error: false, linesOnly: lines }), null, 'while it really loads: no word');
+  assert.equal(side({ result: { verdict: 'wait' }, loading: false, error: true, linesOnly: lines }), null, 'after an error: no word');
+  assert.equal(side({ result: { verdict: 'buy' }, loading: false, error: false }), 'long'); assert.equal(side({ result: { verdict: 'sell' }, loading: false, error: false }), 'short'); assert.equal(side({ result: { verdict: 'wait' }, loading: false, error: false }), 'wait');
+  assert.equal(side({ result: null, loading: false, error: false }), null, 'no result yet'); assert.equal(side({ result: { verdict: 'buy' }, loading: true, error: false }), null); assert.equal(side({ result: { verdict: 'buy' }, loading: false, error: false, unavailable: true }), null); assert.equal(side({ result: { verdict: 'buy' }, loading: false, error: false, unsupportedTf: true }), null);
+});
+
+/* ---------- S2: the count on 1W and 1M ---------- */
+const hook = read('lib/useStrategySignal.ts'); const h1 = hook.indexOf('const missing = periods.filter('); const h2 = hook.indexOf('\n', hook.indexOf('const missingNames = missing.map(', h1)); const need = /need: (missing\.length \? Math\.max\(\.\.\.missing\) \+ 1 : 0)/.exec(hook.slice(h2, h2 + 400));
+assert.ok(h1 > 0 && h2 > h1 && need, 'CONTROL: the count code was not found');
+const count = new Function('periods', 'have', 'def', `${stripTypeScriptTypes(hook.slice(h1, h2))}\nreturn { missing, missingNames, need: ${need![1]} };`) as (p: number[], have: number, def: { lineOnlyMa?: number[] }) => { missing: number[]; missingNames: string[]; need: number };
+
+test('S2. the count: a line is missing when it needs more candles than there are; the 200 is named MA; need is the longest missing line plus one', () => {
+  const P = [9, 20, 50, 100, 200]; const def = { lineOnlyMa: [200] };
+  assert.deepEqual(count(P, 8, def), { missing: [9, 20, 50, 100, 200], missingNames: ['EMA 9', 'EMA 20', 'EMA 50', 'EMA 100', 'MA 200'], need: 201 });
+  assert.deepEqual(count(P, 60, def), { missing: [100, 200], missingNames: ['EMA 100', 'MA 200'], need: 201 });
+  assert.deepEqual(count(P, 100, def), { missing: [100, 200], missingNames: ['EMA 100', 'MA 200'], need: 201 }, 'with 100 candles the EMA 100 is not drawn either');
+  assert.deepEqual(count(P, 101, def), { missing: [200], missingNames: ['MA 200'], need: 201 });
+  assert.deepEqual(count(P, 201, def), { missing: [], missingNames: [], need: 0 });
+  assert.deepEqual(count([20, 50], 30, {}), { missing: [50], missingNames: ['EMA 50'], need: 51 }, 'a strategy with no MA line names only EMAs');
+});

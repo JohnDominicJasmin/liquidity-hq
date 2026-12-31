@@ -16,7 +16,7 @@ import { installPaidAiFence } from './_no-paid-ai';
 mkdirSync('qa/.shots', { recursive: true });
 /* THE MENU AS #2516 + #2566 SHIP IT (16 strategies, GROUPED: Beginner / Trend, Price action / SMC, Sessions): the option order in the DOM is the group order, not the registry order. */
 const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_demand', 'sr_flip', 'fvg', 'bos_fvg', 'rsi_divergence', 'bb_squeeze', 'ny_open_breakout', 'session_sweep', 'vwap_reclaim', 'funding_oi_squeeze', 'cvd_absorption'];
-const NAMES_EN = ['EMA 20/50/100/200 stack', 'Golden / death cross (EMA 50/200)', 'Range bounce', 'Liquidity sweep + structure shift', 'Supply / demand zone retest', 'Support / resistance flip', 'Fair value gap', 'Break of structure + FVG', 'RSI divergence', 'Bollinger squeeze breakout', 'New York open breakout', 'Asia / London session sweep', 'VWAP reclaim', 'Funding + OI squeeze', 'CVD absorption'];
+const NAMES_EN = ['EMA 9/20/50/100 + MA 200', 'Golden / death cross (EMA 50/200)', 'Range bounce', 'Liquidity sweep + structure shift', 'Supply / demand zone retest', 'Support / resistance flip', 'Fair value gap', 'Break of structure + FVG', 'RSI divergence', 'Bollinger squeeze breakout', 'New York open breakout', 'Asia / London session sweep', 'VWAP reclaim', 'Funding + OI squeeze', 'CVD absorption'];
 const OLD = ['Liquidity Sweep', 'Trend Follow', 'Mean Reversion'];
 
 type Open = { width?: number; theme?: 'dark' | 'light'; loc?: string; saved?: string | null; chips?: string[] | null; failKlines?: 'all' | 'btc' | null; coin?: string; tf?: string };

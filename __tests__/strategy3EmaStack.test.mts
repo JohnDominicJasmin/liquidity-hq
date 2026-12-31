@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { detectEmaStack, EMA_STACK, FRESH_BARS, MIN_CANDLES, MIN_UNSTACKED } from '../lib/strategies/emaStack.ts';
-import { emaArr } from '../lib/strategyCore.ts';
 import { emaStackSignals } from '../qa/fixtures/arenaRules1228.ts';
 
 /* QA's cells for strategy 3 (#2311, rewritten for #2607): EMA 20/50/100/200 stack SIGNALLED ON ITS FORMATION ONLY. The ORACLE below is written from the new header, with its own SMA-seeded EMA (not emaArr) and its own loops:
@@ -24,10 +23,12 @@ function sma0Ema(closes: number[], period: number): number[] {   // NaN until `p
   let sum = 0; for (let i = 0; i < period; i++) sum += closes[i]; let e = sum / period; out[period - 1] = e; const k = 2 / (period + 1);
   for (let i = period; i < closes.length; i++) { e = closes[i] * k + e * (1 - k); out[i] = e; } return out;
 }
+/** The plain mean of the last `p` closes (the MA 200 the page draws and, off 4h, the signal reads since 31 Dec 2026); NaN until p closes exist. Written here, not the app's. */
+function smaOracle(closes: number[], p: number): number[] { const out: number[] = new Array(closes.length).fill(NaN); let s = 0; for (let i = 0; i < closes.length; i++) { s += closes[i]; if (i >= p) s -= closes[i - p]; if (i >= p - 1) out[i] = s / p; } return out; }
 interface Call { verdict: 'buy' | 'sell' | 'wait'; formationIdx: number; gap: number }
 function stackCall(cs: C[]): Call {
   const n = cs.length; const wait: Call = { verdict: 'wait', formationIdx: -1, gap: -1 }; if (n < 601) return wait;
-  const cl = cs.map((c) => c.close), a = sma0Ema(cl, 20), b = sma0Ema(cl, 50), c = sma0Ema(cl, 100), d = sma0Ema(cl, 200);
+  const cl = cs.map((c) => c.close), a = sma0Ema(cl, 20), b = sma0Ema(cl, 50), c = sma0Ema(cl, 100), d = smaOracle(cl, 200);
   const side = (i: number): 1 | -1 | 0 => (a[i] > b[i] && b[i] > c[i] && c[i] > d[i] ? 1 : a[i] < b[i] && b[i] < c[i] && c[i] < d[i] ? -1 : 0);
   const s = side(n - 1); if (s === 0) return wait;
   const holds = (i: number) => side(i) === s && (s === 1 ? cl[i] > a[i] : cl[i] < a[i]);
@@ -53,17 +54,19 @@ test('E1c. the PULLBACK signal is gone: a candle that dips to the 20 and closes 
   assert.equal(detectEmaStack(upP, ctx).verdict, 'wait', 'bullish pullback candle'); assert.equal(detectEmaStack(dnP, ctx).verdict, 'wait', 'bearish pullback candle');
   assert.equal(detectEmaStack(up, ctx).verdict, 'wait', 'a quiet established trend'); assert.equal(detectEmaStack(trend(N, 100, 0), ctx).verdict, 'wait', 'flat: no ordered stack');
 });
-test('E1d. the stack needs ALL four in order: 20 > 50 > 100 with the 100 still under the 200 is not a stack', () => {
-  const cs: C[] = []; let p = 500; for (let i = 0; i < 200; i++) { const c = 500 - 1.5 * i; cs.push(candle(i, c, p)); p = c; } for (let i = 0; i < 60; i++) { const c = 200 + 4 * (i + 1); cs.push(candle(200 + i, c, p)); p = c; }
-  const cl = cs.map((x) => x.close), n = cs.length, a = emaArr(cl, 20), b = emaArr(cl, 50), c = emaArr(cl, 100), d = emaArr(cl, 200);
-  assert.ok(a[n - 1] > b[n - 1] && b[n - 1] > c[n - 1] && c[n - 1] < d[n - 1], 'CONTROL: 20 > 50 > 100 but 100 < 200'); assert.equal(detectEmaStack(cs, ctx).verdict, 'wait');
+test('E1d. the stack needs ALL four in order: 20 > 50 > 100 with the 100 still under the MA 200 is not a stack (31 Dec 2026: the 200 is the plain mean of 200 closes)', () => {
+  const cs: C[] = []; let p = 500; const push = (c: number) => { cs.push(candle(cs.length, c, p)); p = c; };   // 400 flat, 200 falling, 50 rising: 650 candles, enough for the app to read
+  for (let i = 0; i < 400; i++) push(500); for (let i = 0; i < 200; i++) push(500 - 1.5 * i); for (let i = 0; i < 50; i++) push(200 + 3 * (i + 1));
+  const cl = cs.map((x) => x.close), n = cs.length, a = sma0Ema(cl, 20), b = sma0Ema(cl, 50), c = sma0Ema(cl, 100), d = smaOracle(cl, 200);
+  assert.equal(n, 650, 'CONTROL: the series is long enough for the app to read'); assert.ok(a[n - 1] > b[n - 1] && b[n - 1] > c[n - 1] && c[n - 1] < d[n - 1], 'CONTROL: 20 > 50 > 100 but 100 < MA 200');
+  const r = detectEmaStack(cs, ctx); assert.equal(r.verdict, 'wait'); assert.equal(r.params.order, 0, 'the app reads the four lines as mixed, not as a bullish stack');
 });
 
 /* ── E2 a wobble does not re-arm it ── */
 test('E2. a one-candle dip under the 20 in an established stack (the stack stays in order) and the re-formation next candle is WAIT, not a new signal', () => {
   const N = 652; const cs = trend(N, 100, 1);
   cs[N - 2] = { ...cs[N - 2], close: cs[N - 2].close - 14, low: cs[N - 2].close - 14.3 };   // the wobble: close well under the 20, the stack still in order
-  const cl = cs.map((x) => x.close), a = sma0Ema(cl, 20), b = sma0Ema(cl, 50), c = sma0Ema(cl, 100), d = sma0Ema(cl, 200), w = N - 2;
+  const cl = cs.map((x) => x.close), a = sma0Ema(cl, 20), b = sma0Ema(cl, 50), c = sma0Ema(cl, 100), d = smaOracle(cl, 200), w = N - 2;
   assert.ok(a[w] > b[w] && b[w] > c[w] && c[w] > d[w] && cl[w] < a[w], 'CONTROL: stack in order, close under the 20 on the wobble candle');
   assert.ok(cl[N - 1] > a[N - 1] && a[N - 1] > b[N - 1], 'CONTROL: the next candle closes back above the 20 (holds again)');
   assert.equal(stackCall(cs).verdict, 'wait', 'oracle: the stack had been in order the candle before, so it is not a new formation');

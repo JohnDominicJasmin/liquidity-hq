@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stepClearOfFixed, TAG_STEP_GAP, TAG_STEP_X, type PaneBox } from '../lib/lineLabelPlacement.ts';
-import { EMA_STACK_4H_LENGTHS } from '../lib/strategies/emaStack.ts';
+import { emaStackRibbonLengths } from '../lib/strategies/emaStack.ts';
 
 const W = 400, H = 300;
 const near = (a: PaneBox, b: PaneBox, gap: number) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
@@ -67,10 +67,10 @@ test('F6. random scenes: every answer is clear and inside; a fixed place is neve
 });
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-test('R1. the 4h EMA stack reads 9, 20 and 100; only it, on 4h, narrows the ribbon', () => {
-  assert.deepEqual([...EMA_STACK_4H_LENGTHS], [9, 20, 100]);
+test('R1. the EMA stack draws the EMAs 9, 20, 50 and 100 on every timeframe; only it narrows the ribbon', () => {
+  for (const tf of ['15m', '1h', '4h', '1d', '1w', undefined]) assert.deepEqual([...emaStackRibbonLengths(tf)], [9, 20, 50, 100], `ribbon lengths on ${String(tf)}`);
   const page = read('app/(main)/arena/page.tsx'), chart = read('components/KLineProChart.tsx');
-  assert.match(page, /<KLineProChart ribbonOnlyLengths=\{arenaStrategy === 'ema_stack' && readTf === '4h' \? EMA_STACK_4H_LENGTHS : null\}/, 'the page narrows the ribbon for something other than the EMA stack on 4h');
+  assert.match(page, /<KLineProChart ribbonOnlyLengths=\{arenaStrategy === 'ema_stack' \? emaStackRibbonLengths\(readTf\) : null\}/, 'the page narrows the ribbon for something other than the EMA stack, or not on every timeframe');
   assert.match(chart, /ribbonOnlyLengths = null/, 'the chart does not default to the full ribbon'); assert.ok(chart.includes('is not drawn while ribbonOnlyLengths is set'), 'the chart no longer takes a length the strategy does not read off the ribbon');
   assert.match(chart, /const ribbonOnlyKey = ribbonOnlyLengths \? ribbonOnlyLengths\.join\(','\) : '';/, 'a change of the lengths does not re-run the chart effect');
 });
