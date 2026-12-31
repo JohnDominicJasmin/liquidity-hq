@@ -83,6 +83,9 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
   );
 }
 
+/* THE MEASURED LEVELS THIS PAGE LISTS, in its table and in the live card under it (row 326): the same heaviest 8, so the card no longer repeats every level of the coin. */
+const LIQ_TABLE_ROWS = 8;
+
 /* The leverages the plain ladder lists. */
 const PLAIN_LEVERAGES = new Set(['100x', '50x', '25x', '20x', '10x', '5x', '3x', '2x']);
 /* How many levels the ladder can list at all: the tiers it keeps (PM, item L 2: "{count} of {total} leverage levels in range", both from the ladder's own list, never typed). */
@@ -418,7 +421,7 @@ export default function LiqTerminal() {
           {!graceOver && realClusters.every(c => c.coin.toLowerCase() !== coin) && (
             <div className="liq-cl-hold" aria-hidden="true"><SkeletonBar width={160} height={14} radius={4} /></div>
           )}
-          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} live={priceLive} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
+          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, LIQ_TABLE_ROWS)} currentPrice={cd.price} live={priceLive} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
 
           <div className="liq-stats-row">
             {/* A SIDE WITH NO ACCOUNT SPLIT AT ALL IS HIDDEN, not drawn as a dash (failure-text audit A14). The block keeps its space so the three columns do not shift. */}
@@ -509,7 +512,10 @@ export default function LiqTerminal() {
             /* #1651: was `?? 0.5`. The substituted half never tripped either threshold, so an unknown retail split read as "no
                divergence" - a verdict, quietly, from a number nobody measured. Unknown now means the comparison is not made, and the
                banner's retailPct can never be an invented 50. */
-            const retailLong = cd.bnLongRatio ?? null;
+            /* THE SAME RETAIL FIGURES AS THE STATS ROW ABOVE (row 323): the Binance account split read at the range's period, or the store's 1 h one while that read is missing, so the warning
+               and the row never print two different shares for one thing. */
+            const retailLong = retailPos?.longRatio ?? cd.bnLongRatio ?? null;
+            const retailShort = retailPos ? retailPos.shortRatio : cd.bnShortRatio ?? null;
 
             const longSqueezeRisk  = retailLong !== null && retailLong > 0.55 && whaleShort > 0.52;
             const shortSqueezeRisk = retailLong !== null && retailLong < 0.45 && whaleLong  > 0.52;
@@ -586,7 +592,7 @@ export default function LiqTerminal() {
                       ) : (
                         <>
                           <span style={{ color: 'var(--amber)', fontWeight: 700 }}>{t('LIQ_WHALE_SHORT_SQUEEZE_TITLE')}</span>
-                          {' '}{t('LIQ_WHALE_SHORT_SQUEEZE_BODY', { retailPct: ((1 - retailLong) * 100).toFixed(0), whalePct: (whaleLong * 100).toFixed(0) })}
+                          {' '}{t('LIQ_WHALE_SHORT_SQUEEZE_BODY', { retailPct: ((retailShort ?? 1 - retailLong) * 100).toFixed(0), whalePct: (whaleLong * 100).toFixed(0) })}
                         </>
                       )}
                     </div>
@@ -655,7 +661,7 @@ export default function LiqTerminal() {
         </>
       )}
 
-      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} onHistoryReadAt={setHistReadAt} onHistoryPartial={setHistPartial} coinFilter={coin.toUpperCase()} />
+      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} onHistoryReadAt={setHistReadAt} onHistoryPartial={setHistPartial} coinFilter={coin.toUpperCase()} clusterRows={LIQ_TABLE_ROWS} />
       <WhaleTradesFeed />
       <GexTable />
     </div>

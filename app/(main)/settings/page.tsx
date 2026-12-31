@@ -1,5 +1,6 @@
 'use client';
 import { signInReturnHref } from '@/lib/signInWall';
+import { isTimeout } from '@/lib/writeCheck';
 import { useState, useEffect, useRef } from 'react';
 import SettingsTimeZone from '@/components/SettingsTimeZone';
 import Link from 'next/link';
@@ -250,7 +251,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null; renewsAt?: string | null };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null; renewsAt?: string | null; trialAddedSeconds?: number | null };
   const [sub, setSub] = useState<SubState | null>(null);
   /* Back from the yearly checkout after a payment (`checkout=yearly`, or `status=succeeded` with a payment id): the subscription is read again every 6 s for two
      minutes, then every 30 s for ten more, until the plan reads yearly, so the panel changes without a reload. */
@@ -327,7 +328,7 @@ export default function SettingsPage() {
       try {
         const token = await getAuthToken();
         if (!token) throw new Error('no session token');
-        const res = await fetch('/api/telegram/status', { headers: { Authorization: `Bearer ${token}` } });
+        const res = await fetch('/api/telegram/status', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(15_000) });   // row 310: ends in the error line, not a long wait
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const d = await res.json() as { configured?: unknown; paused?: unknown };
         if (typeof d.configured !== 'boolean') throw new Error('malformed status response');
@@ -385,7 +386,7 @@ export default function SettingsPage() {
         const sub = await reg.pushManager.getSubscription();
         if (!sub) return;
         const token = await getAuthToken();
-        const res = await fetch('/api/push/subscribe', {
+        const res = await sendPushOnce({
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify(sub.toJSON()),
@@ -437,6 +438,13 @@ export default function SettingsPage() {
     setTimeout(() => setPwSaved(false), 3000);
   }
 
+  /* ROW 310: the notification switch's request, with a time limit. Both writes can be sent twice safely (the server stores one row per endpoint, and a delete
+     of this account's row), so after a time-out the same request is sent once more and its answer is the one that counts: the switch then shows what the
+     server holds, not a guess. */
+  async function sendPushOnce(init: RequestInit): Promise<Response> {
+    const send = () => fetch('/api/push/subscribe', { ...init, signal: deadlineSignal(15_000) });
+    try { return await send(); } catch (e) { if (!isTimeout(e)) throw e; return await send(); }
+  }
   async function handlePushToggle() {
     if (pushWorking) return;
     setPushWorking(true);
@@ -452,7 +460,7 @@ export default function SettingsPage() {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           const token = await getAuthToken();
-          const del = await fetch('/api/push/subscribe', {
+          const del = await sendPushOnce({
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify({ endpoint: sub.endpoint }),
@@ -484,7 +492,7 @@ export default function SettingsPage() {
           applicationServerKey: vapidKey,
         });
         const token = await getAuthToken();
-        const res = await fetch('/api/push/subscribe', {
+        const res = await sendPushOnce({
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify(sub.toJSON()),
@@ -517,6 +525,7 @@ export default function SettingsPage() {
       res = await fetch('/api/push/test', {
         method: 'POST',
         headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        signal: deadlineSignal(15_000),   // row 310: a slow answer ends in the "could not send" line
       });
     } catch { /* offline or blocked: reported below as "other" */ }
     setTestResult(res?.ok ? 'sent' : 'error');
@@ -777,7 +786,16 @@ export default function SettingsPage() {
 
       {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
              cancels here when this host can (components/SubscriptionCancel.tsx), and on Whop otherwise. ── */}
-      {subView && subView.kind !== 'hidden' && (
+      {subView && subView.kind !== 'hidden' && (() => {
+        /* PM's words: the trial time left that the first payment added, in whole days rounded down (never more than was added). When it applies it takes the
+           place of "Paid until": one line names the date once, under Active. Under one whole day, "Paid until" stays. */
+        const trialDays = sub?.role === 'pro' && typeof sub.trialAddedSeconds === 'number' ? Math.floor(sub.trialAddedSeconds / 86_400) : 0;
+        const untilLine = (iso: string) => {
+          const date = formatPlanDate(iso, locale);
+          if (trialDays < 1) return { text: t('SETTINGS_SUB_PAID_UNTIL', { date }) };
+          return { text: trialDays === 1 ? t('SETTINGS_SUB_TRIAL_DAY_ADDED', { date }) : t('SETTINGS_SUB_TRIAL_DAYS_ADDED', { date, n: trialDays }), testId: 'sub-trial-days-added' };
+        };
+        return (
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
@@ -790,6 +808,7 @@ export default function SettingsPage() {
                 renewsAt={sub.renewsAt ?? null}
                 testMode={sub.testMode === true}
                 plan={sub.plan ?? null}
+                untilLine={subView.untilDate ? untilLine(subView.untilDate) : null}
                 onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
               />
             ) : subView.kind === 'cancelled' ? (
@@ -809,11 +828,11 @@ export default function SettingsPage() {
                     {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(sub.renewsAt, locale) })}
                   </div>
                 )}
-                {subView.untilDate && (
-                  <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_PAID_UNTIL', { date: formatPlanDate(subView.untilDate, locale) })}
+                {subView.untilDate && ((u: { text: string; testId?: string }) => (
+                  <div className="st-desc" data-testid={u.testId} style={{ marginTop: 4 }}>
+                    {u.text}
                   </div>
-                )}
+                ))(untilLine(subView.untilDate))}
                 <a className="st-plain-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>
                   {t('SETTINGS_SUB_MANAGE_ON_WHOP')}
                 </a>
@@ -826,7 +845,8 @@ export default function SettingsPage() {
             )}
           </div>
         </Section>
-      )}
+        );
+      })()}
 
       {/* ── 2. Watchlist ── */}
       <Section title={t('SETTINGS_SECTION_WATCHLIST2')}>

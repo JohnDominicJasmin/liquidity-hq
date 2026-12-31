@@ -12,7 +12,12 @@ import { paymentFailureOpen } from './paymentFailed.ts';
 import { appliedHash, pendingClaimHash } from './whopGrant.ts';
 
 type Admin = ReturnType<typeof getSupabaseAdmin>;
-export type OwedMail = { kind: 'payment_failed'; account_id: string; attempts?: number } | { kind: 'pro_waiting'; email: string; why: 'no_account' | 'unconfirmed'; paymentId: string | null; attempts?: number };
+export type OwedMail = ({ kind: 'payment_failed'; account_id: string; attempts?: number } | { kind: 'pro_waiting'; email: string; why: 'no_account' | 'unconfirmed'; paymentId: string | null; attempts?: number }) & {
+  /** When a retry run took this mail to send it (ISO). Another run leaves it alone for CLAIM_MS; any later mark replaces the mail without it. */
+  claimed_at?: string;
+};
+/** How long a claim holds: longer than one run takes, shorter than the hour between runs, so a run that died lets the next one send. */
+export const CLAIM_MS = 30 * 60_000;
 export const MAIL_MAX_ATTEMPTS = 24;
 
 /** Marks (or, with null, clears) the mail owed on one stored row. Returns false when the row could not be read or written. */
@@ -44,6 +49,9 @@ export async function retryOwedMails(sb: Admin, deps: MailRetryDeps): Promise<{ 
     const still = await stillTrue(sb, owed, row.body as Record<string, unknown>);
     if (still === null) continue;   // the check could not be read: try again next hour, the attempt is not counted
     if (!still) { await markMailOwed(sb, row.payload_hash as string, null); continue; }
+    /* THE MAIL IS CLAIMED BEFORE IT IS SENT. The write lands only if the mail is still as this run read it, so of two runs at the same
+       time one sends and the other moves on. */
+    if (!(await claimOwed(sb, row.payload_hash as string, owed))) continue;
     let ok = false;
     try {
       ok = owed.kind === 'payment_failed' ? await deps.sendPaymentFailed(owed.account_id)
@@ -57,10 +65,33 @@ export async function retryOwedMails(sb: Admin, deps: MailRetryDeps): Promise<{ 
       console.error(`[whop-mail] MAIL STILL OWED after ${attempts} tries: kind=${owed.kind} row=${row.payload_hash as string}`);
       await markMailOwed(sb, row.payload_hash as string, null);
     } else {
-      await markMailOwed(sb, row.payload_hash as string, { ...owed, attempts });
+      const { claimed_at: _claim, ...unclaimed } = owed;   // the claim ends with the attempt
+      void _claim;
+      await markMailOwed(sb, row.payload_hash as string, { ...unclaimed, attempts } as OwedMail);
     }
   }
   return { checked: data?.length ?? 0, sent, failed, gaveUp };
+}
+
+/** Takes an owed mail for this run. False when another run holds a claim younger than CLAIM_MS, or when the row changed since it was read
+ *  (the update is filtered on the mark, the attempt and the claim this run saw), or when the write failed: the mail then stays owed for a later run. */
+async function claimOwed(sb: Admin, payloadHash: string, owed: OwedMail): Promise<boolean> {
+  const seen = typeof owed.claimed_at === 'string' ? owed.claimed_at : null;
+  if (seen && Date.now() - Date.parse(seen) < CLAIM_MS) return false;
+  /* the body is read again just before the claim and written back from that read, not from the batch read, so a field written since the batch
+     read (by the webhook) is kept; the filters below still require the mark as this run saw it */
+  const { data: fresh, error: readErr } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', payloadHash).maybeSingle();
+  if (readErr || !fresh || typeof fresh.body !== 'object' || fresh.body === null) return false;
+  const body = fresh.body as Record<string, unknown>;
+  const now = body.mail_owed as OwedMail | null | undefined;
+  if (!now || now.kind !== owed.kind || (now.attempts ?? null) !== (owed.attempts ?? null) || (now.claimed_at ?? null) !== seen) return false;
+  const next = { ...body, mail_owed: { ...now, claimed_at: new Date().toISOString() } };
+  /* still owed, still the same attempt, and still with the claim this run saw: a mail another run has sent (its mark removed) or counted since is not taken */
+  let q = sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', payloadHash).not('body->mail_owed->>kind', 'is', null);
+  q = typeof owed.attempts === 'number' ? q.eq('body->mail_owed->>attempts', String(owed.attempts)) : q.is('body->mail_owed->>attempts', null);
+  q = seen ? q.eq('body->mail_owed->>claimed_at', seen) : q.is('body->mail_owed->>claimed_at', null);
+  const { data, error } = await q.select('payload_hash');
+  return !error && (data?.length ?? 0) === 1;
 }
 
 /** True while the owed mail still says something true; null when that could not be read. */

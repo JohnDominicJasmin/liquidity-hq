@@ -86,8 +86,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
   const rpc = p.match(/^\/rest\/v1\/rpc\/(.+)$/);
   if (rpc) {
-    if (/extend_subscription$/.test(rpc[1])) {
-      const args = JSON.parse(await req.text()) as Record<string, unknown>; db.extendArgs.push({ fn: rpc[1], ...args });
+    if (/extend_subscription(_keep_trial)?$/.test(rpc[1])) {
+      const args = JSON.parse(await req.text()) as Record<string, unknown>;
+      /* #3778: the grant asks lhq_extend_subscription_keep_trial first. Where nothing is installed it is missing like the old one (the code then falls back to the old name, which is what these cells count); where the stand-in answers, the new name is the one call. */
+      if (/_keep_trial$/.test(rpc[1]) && db.extend === null) return json(404, { code: 'PGRST202', message: 'Could not find the function' });
+      db.extendArgs.push({ fn: rpc[1], ...args });
       if (db.extend === null) return json(404, { code: 'PGRST202', message: 'Could not find the function' });   // not installed here: the fallback path is what most cells exercise
       if (db.extend === 'error') return json(500, { code: 'XX000', message: 'extend boom' });
       if (db.extend === 'admin') return json(200, [{ outcome: 'admin_grant', period_end: null }]);

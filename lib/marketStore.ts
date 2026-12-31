@@ -248,6 +248,7 @@ export type MarketStore = {
   btcNetGex: number | null;    // total net GEX in $ (positive = dealers long gamma)
   btcGexFlip: number | null;   // zero-gamma strike - cross = regime change
   btcGexLevels: GexLevel[];    // top strikes near ATM for chart
+  btcGexAt: number | null;     // when the GEX figures above were read (ms); kept while later reads fail, so the panel can say how old they are (row 325)
   /* Liquidation Cascade Alert */
   cascadeAlert: {
     coin: string;              // e.g. 'BTC', 'MARKET'
@@ -311,6 +312,7 @@ export const defaultStore: MarketStore = {
   btcNetGex: null,
   btcGexFlip: null,
   btcGexLevels: [],
+  btcGexAt: null,
   cascadeAlert: null,
   liqWatchSince: null,
   liqCollectSince: null,

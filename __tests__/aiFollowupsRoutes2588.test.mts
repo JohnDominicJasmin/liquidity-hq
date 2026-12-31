@@ -73,7 +73,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (req.method === 'POST') { if (queueMode === 'down') return json(500, { message: 'no table', code: '42P01' }); queue.inserted.push(JSON.parse(await req.text())); return new Response(null, { status: 201 }); }
     if (req.method === 'GET') return json(200, queue.rows);
     if (req.method === 'DELETE') { queue.deleted.push(url.searchParams.get('id') ?? ''); return new Response(null, { status: 204 }); }
-    if (req.method === 'PATCH') { queue.updated.push({ id: url.searchParams.get('id') ?? '', body: JSON.parse(await req.text()) }); return new Response(null, { status: 204 }); }
+    if (req.method === 'PATCH') { const id = url.searchParams.get('id') ?? ''; queue.updated.push({ id, body: JSON.parse(await req.text()) }); return new Response(JSON.stringify([{ id: id.replace(/^eq\./, '') }]), { status: 200, headers: { 'content-type': 'application/json' } }); }   // #3778 row 317: the claim answers the row it took (select id)
   }
   if (p.endsWith('trades') && req.method === 'GET') return json(200, trades);
   if (p.startsWith('/rest/v1/rpc/lhq_ai_spend_')) return json(200, 0);
@@ -378,7 +378,8 @@ test('Q2. a refund that lands removes its row; each row is tried once', async ()
   queue.rows = [queued(1, 0), queued(2, 5)];
   const res = await retry('placeholder-cron'); assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { checked: 2, refunded: 2, failed: 0, gaveUp: 0 });
-  assert.equal(net.refunds.length, 2); assert.deepEqual(queue.deleted, ['eq.1', 'eq.2']); assert.equal(queue.updated.length, 0);
+  assert.equal(net.refunds.length, 2); assert.deepEqual(queue.deleted, ['eq.1', 'eq.2']);
+  assert.deepEqual(queue.updated.map((u) => [u.id, u.body.attempts]), [['eq.1', 1], ['eq.2', 6]], 'each row is claimed once (its attempt counted) before the refund is asked');
 });
 
 test('Q3. a refund that fails keeps its row and counts the attempt; the 24th failure is reported as still owed', async () => {

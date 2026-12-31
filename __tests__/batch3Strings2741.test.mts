@@ -557,7 +557,7 @@ function cViolations(src: string): string[] {
 /** the stored / option value and the search, as written in the source and run on the real filter */
 function c3Violations(src: string): string[] {
   const v: string[] = []; const need = (s: string, why: string) => { if (!src.includes(s)) v.push(`${why}: not found: ${s.slice(0, 80)}`); };
-  need("onClick={() => { onChange(c.name); setOpen(false); triggerRef.current?.focus(); }}", 'the option stores the ENGLISH name');
+  need("onClick={() => { onChange(isActive ? '' : c.name); setOpen(false); triggerRef.current?.focus(); }}", 'the option stores the ENGLISH name');
   need('const isActive = value === c.name;', 'the active option is found by the stored name'); need('const selected = COUNTRIES.find(c => c.name === value);', 'the selected country is found by the stored name');
   need('<span style={{ flex: 1 }}>{label(c)}</span>', 'the option text is the label'); need('id="obw-country-value" style={{ overflow: \'hidden\', textOverflow: \'ellipsis\', whiteSpace: \'nowrap\' }}>{label(selected)}</span>', 'the chosen country shows the label');
   need('country:            country     || null,', 'the saved country is the stored state'); need('<CountrySelect value={country} onChange={setCountry} />', 'the picker writes the stored state');
@@ -601,7 +601,7 @@ test('C1-C3 CONTROLS. a localized stored name, a wrong code, a localized option 
   m(cViolations, "try { return new Intl.DisplayNames([locale], { type: 'region' }).of(c.code) ?? c.name; } catch { return c.name; }", "return new Intl.DisplayNames([locale], { type: 'region' }).of(c.code) ?? c.name;", 'the catch removed');
   m(cViolations, "if (locale === 'en') return c.name;", "if (locale === 'en') return c.name + '!';", 'English changed');
   m(cViolations, "return c.name === 'Other' ? t('ONBOARDING_FLOW_COUNTRY_OTHER') : c.name;", "return c.name;", 'Other reverts to English');
-  m(c3Violations, 'onChange(c.name); setOpen(false);', 'onChange(label(c)); setOpen(false);', 'the stored value is the label');
+  m(c3Violations, "onChange(isActive ? '' : c.name); setOpen(false);", "onChange(isActive ? '' : label(c)); setOpen(false);", 'the stored value is the label');   // #3778: pressing the chosen country again clears it
   m(c3Violations, ' || label(c).toLowerCase().includes(query.toLowerCase())', '', 'search lost the localized half');
   m(c3Violations, 'c.name.toLowerCase().includes(query.toLowerCase()) ||', '', 'search lost the English half');
   m(c3Violations, '{label(selected)}</span>', '{selected.name}</span>', 'the chosen country shows English');

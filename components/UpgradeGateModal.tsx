@@ -366,7 +366,7 @@ export default function UpgradeGateModal({ open, onClose, feature, signUpBack, d
             'UPGRADE_GATE_BULLET_5',
           ] as const).map(k => (
             <li key={k} style={{ display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.5 }}>
-              <span style={{ color: 'var(--green)', fontSize: '0.75rem', flexShrink: 0 }}>✓</span>
+              <span style={{ color: 'var(--green)', fontSize: '0.75rem', flexShrink: 0 }} aria-hidden="true">✓</span>
               {t(k)}
             </li>
           ))}

@@ -37,12 +37,12 @@ export default function Disclaimer() {
       }}>
         {SECTIONS.map(s => (
           <div key={s.titleKey}>
-            <div style={{
-              fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)',
+            <h2 style={{
+              marginTop: 0, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)',
               marginBottom: 10, lineHeight: 1.3,
             }}>
               {t(s.titleKey)}
-            </div>
+            </h2>
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.75 }}>
               {t(s.bodyKey)}
             </div>

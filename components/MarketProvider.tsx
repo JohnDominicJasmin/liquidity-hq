@@ -1217,14 +1217,19 @@ export default function MarketProvider(
         .slice(0, 8)
         .sort((a, b) => b.strike - a.strike);
 
+      /* A READ WITH NO GAMMA KEEPS THE LAST GOOD GEX AND ITS TIME (row 325): the panel shows how old its figures are (btcGexAt), and that age keeps growing while
+         reads fail or come back empty; only a read with gamma replaces them. Before any good read the fields stay null and the panel is left out, as before. */
       setStore(s => ({
         ...s,
         btcPcRatio: pcRatio,
         btcMaxPain: maxPain,
         btcMaxPainExpiry: maxPainExpiry,
-        btcNetGex,                         // proper null only when no data
-        btcGexFlip: btcGexFlip ?? null,
-        btcGexLevels,
+        ...(hasGexData ? {
+          btcNetGex,
+          btcGexFlip: btcGexFlip ?? null,
+          btcGexLevels,
+          btcGexAt: Date.now(),
+        } : {}),
       }));
     } catch { /* fail silently */ }
   }, []);

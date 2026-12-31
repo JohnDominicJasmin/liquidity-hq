@@ -46,7 +46,13 @@ export default function Changelog() {
         {locale !== 'en' && (
           <p data-testid="changelog-english-note" style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 8, lineHeight: 1.7 }}>
             {/* The newest release is written in the five languages; the older ones are English only. */}
-            {t(translatedGroups(CHANGELOG[0], locale) ? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE')}
+            {/* THE NOTE SAYS WHAT THE LIST BELOW HOLDS (row 328): it looked at the newest entry only, so with the newest in English it said every note is in English while older ones
+                were shown in the reader's language. No entry in the language: all English; only the newest: NOTE2; any other mix: NOTE3. */}
+            {(() => {
+              const newest = translatedGroups(CHANGELOG[0], locale) != null;
+              const older = CHANGELOG.slice(1).some(e => translatedGroups(e, locale) != null);
+              return t(!newest && !older ? 'CHANGELOG_ENGLISH_NOTE' : newest && !older ? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE3');
+            })()}
           </p>
         )}
       </div>

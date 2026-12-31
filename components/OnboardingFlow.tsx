@@ -60,7 +60,7 @@ const COUNTRIES: { flag: string; name: string; code?: string }[] = [
 ];
 
 const STEP_COPY: { titleKey: LabelKey; descKey: LabelKey }[] = [
-  { titleKey: 'ONBOARDING_FLOW_TITLE_PROFILE', descKey: 'ONBOARDING_FLOW_DESC_PROFILE' },
+  { titleKey: 'ONBOARDING_FLOW_TITLE_PROFILE', descKey: 'ONBOARDING_FLOW_DESC_PROFILE2' },
   { titleKey: 'ONBOARDING_FLOW_TITLE_STYLE', descKey: 'ONBOARDING_FLOW_DESC_STYLE' },
 ];
 
@@ -166,7 +166,8 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (v: strin
                   aria-pressed={isActive}
                   /* Back to the picker button: closing the list removes the option that
                      had focus, which otherwise dropped it to <body> (QA, #1499). */
-                  onClick={() => { onChange(c.name); setOpen(false); triggerRef.current?.focus(); }}
+                  /* THE COUNTRY IS OPTIONAL (owner via PM, 31 Dec): pressing the chosen one again clears it, so the customer can go on without one. */
+                  onClick={() => { onChange(isActive ? '' : c.name); setOpen(false); triggerRef.current?.focus(); }}
                 >
                   <span style={{ fontSize: '1.125rem', lineHeight: 1, flexShrink: 0 }}>{c.flag}</span>
                   <span style={{ flex: 1 }}>{label(c)}</span>
@@ -202,7 +203,7 @@ function OptionRow<T extends string>({ value, selected, label, sub, onClick }: {
 }
 
 /* ── Account size 2x2 grid ── */
-function AcctGrid({ acct, setAcct }: { acct: Acct | null; setAcct: (v: Acct) => void }) {
+function AcctGrid({ acct, setAcct }: { acct: Acct | null; setAcct: (v: Acct | null) => void }) {
   const { t } = useLabels();
   const opts: { value: Acct; labelKey: LabelKey }[] = [
     { value: '1k5k',     labelKey: 'ONBOARDING_FLOW_ACCT_1K_5K'     },
@@ -218,7 +219,8 @@ function AcctGrid({ acct, setAcct }: { acct: Acct | null; setAcct: (v: Acct) => 
           type="button"
           className={`obw-tile ${acct === o.value ? 'is-selected' : ''}`}
           aria-pressed={acct === o.value}
-          onClick={() => setAcct(o.value)}
+          /* OPTIONAL (owner via PM, 31 Dec): pressing the picked range again clears it. */
+          onClick={() => setAcct(acct === o.value ? null : o.value)}
         >
           {t(o.labelKey)}
         </button>
@@ -245,21 +247,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [stillSaving, setStillSaving] = useState(false);
   const [displayName, setDisplayName]= useState('');
   const [country,     setCountry]    = useState('');
-  /* 142v: the country starts as the one the browser says (its language's region, e.g. en-GB -> United Kingdom), when it is in the list; the customer can change it. Nothing is
-     assumed when the browser gives no region. Set once, only while the field is still empty. */
-  useEffect(() => {
-    setCountry(prev => {
-      if (prev) return prev;
-      try {
-        for (const lang of navigator.languages ?? [navigator.language]) {
-          const region = new Intl.Locale(lang).region;   // only a region the browser really names ("en" alone says none)
-          const hit = region ? COUNTRIES.find(c => c.code === region) : undefined;
-          if (hit) return hit.name;
-        }
-      } catch { /* no usable language: the field stays empty */ }
-      return prev;
-    });
-  }, []);
+  /* THE COUNTRY STARTS EMPTY (owner via PM, 31 Dec): it is optional, so nothing is guessed from the browser; only a country the customer picks is saved. (142v's pre-fill from the language's region is gone.) */
   const [acct,        setAcct]       = useState<Acct | null>(null);
   const [tradeStyle,  setTradeStyle] = useState<TradeStyle | null>(null);
 
@@ -347,7 +335,9 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const copy   = STEP_COPY[step];
 
   function canNext() {
-    if (step === 0) return country !== '' && acct !== null;
+    /* COUNTRY AND ACCOUNT RANGE ARE OPTIONAL (owner via PM, 31 Dec): the first step goes on without either. Nothing reads a missing one as a default: the country is
+       stored as null and read by nothing; no range means none is stored and Settings shows no "You picked" line. */
+    if (step === 0) return true;
     return tradeStyle !== null;
   }
 
@@ -518,12 +508,12 @@ export default function OnboardingFlow({ onStartTour }: Props) {
                 </div>
 
                 <div style={{ marginBottom: 'var(--space-5)' }}>
-                  <label className="obw-label" id="obw-country-label">{t('ONBOARDING_FLOW_COUNTRY_LABEL')}</label>
+                  <label className="obw-label" id="obw-country-label">{t('ONBOARDING_FLOW_COUNTRY_LABEL')} <span className="opt">{t('ONBOARDING_FLOW_OPTIONAL')}</span></label>
                   <CountrySelect value={country} onChange={setCountry} />
                 </div>
 
                 <div>
-                  <label className="obw-label" id="obw-acct-label">{t('ONBOARDING_FLOW_ACCOUNT_RANGE_LABEL')}</label>
+                  <label className="obw-label" id="obw-acct-label">{t('ONBOARDING_FLOW_ACCOUNT_RANGE_LABEL')} <span className="opt">{t('ONBOARDING_FLOW_OPTIONAL')}</span></label>
                   <AcctGrid acct={acct} setAcct={setAcct} />
                 </div>
               </>

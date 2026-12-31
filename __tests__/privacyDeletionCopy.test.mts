@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readdirSync as __readdirSync, readFileSync as __readFileSync } from 'node:fs';
+/* #3778: an older held label file's English row is judged by the NEWEST migration that carries that key (a later held file may rewrite it on purpose): the English the database will end up with must equal the shipped default */
+const laterEn = (key: string): string | undefined => { const dir = new URL('../supabase/migrations/', import.meta.url); let found: string | undefined; for (const f of __readdirSync(dir).sort()) { const sql = __readFileSync(new URL(f, dir), 'utf8').replace(/\r\n/g, '\n'); const m = new RegExp(`\\('${key}','en','((?:[^']|'')*)'\\)`).exec(sql); if (m) found = m[1].replace(/''/g, "'"); } return found; };
 
 /* #2323, then #2967: /privacy must say what is true about deleting an account. It used to be "if you ASK us" (there was no control); Settings now has one, so the retention and
    rights paragraphs say you delete it yourself, in the English default and in the migration's five locales, both projects. */
@@ -35,7 +38,7 @@ test('P2. the migration has both keys for en, ko, zh, ru and ar in BOTH blocks, 
 });
 
 test('P3. the migration English rows equal the shipped English defaults (a stale database row would keep the old sentence on screen)', () => {
-  assert.equal(rows(sql.slice(0, devAt), RETENTION).en, en[RETENTION], RETENTION);
+  assert.equal(laterEn(RETENTION) ?? rows(sql.slice(0, devAt), RETENTION).en, en[RETENTION], RETENTION);   // a later held file (20261231g) rewrites it
   assert.ok(devAtY > 0, 'CONTROL: the DEV block of 20261208y was found');
   assert.equal(rows(sqlY.slice(0, devAtY), RIGHTS).en, en[RIGHTS], RIGHTS);   // the later migration decides what the database holds
   assert.equal(rows(sqlY.slice(devAtY), RIGHTS).en, en[RIGHTS], `${RIGHTS} (DEV block)`);

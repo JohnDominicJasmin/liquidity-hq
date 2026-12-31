@@ -3,6 +3,7 @@
 // EMA cross, distribution, RSI, whales). Reads the resolved rows through the server
 // (/api/alert-outcomes) - writes only ever happen server-side via the alert cron.
 import { useEffect, useState } from 'react';
+import { deadlineSignal } from '@/lib/deadlineSignal';
 import { StatRow } from '@/components/BacktestStatsUI';
 import Tip from '@/components/Tip';
 import EmptyState from '@/components/EmptyState';
@@ -49,7 +50,7 @@ export default function AlertOutcomes() {
       let data: FireRow[] | null = null;
       let err: { message: string } | null = null;
       try {
-        const res = await fetch('/api/alert-outcomes');
+        const res = await fetch('/api/alert-outcomes', { signal: deadlineSignal(15_000) });   // row 310: a slow answer ends like a failed one (the panel stays hidden)
         if (!res.ok) err = { message: 'unavailable' };
         else data = ((await res.json()) as { rows?: FireRow[] }).rows ?? [];
       } catch { err = { message: 'unavailable' }; }

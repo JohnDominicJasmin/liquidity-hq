@@ -12,9 +12,13 @@ type Admin = ReturnType<typeof getSupabaseAdmin>;
  * because a grant that fails is "paid and not Pro", which is worse than the race. Any other failure is `error`. */
 
 const FN = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_extend_subscription' : 'lhq_extend_subscription';
+/* The grant that keeps the trial time left (migration 20261231j). A NEW name beside the six-argument one, never a changed
+   signature: a second overload with a defaulted argument could make the running site's call ambiguous and stop every grant. Until the new one is
+   on a database, the old one is called and the trial time is not added (today's behaviour). */
+const FN_KEEP_TRIAL = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_extend_subscription_keep_trial' : 'lhq_extend_subscription_keep_trial';
 
 export type ExtendResult =
-  | { kind: 'granted'; periodEnd: Date }
+  | { kind: 'granted'; periodEnd: Date; /** the trial time left that this grant added after the paid period, in seconds (0 or absent: none) */ trialAddedSeconds?: number }
   | { kind: 'admin_grant' }
   | { kind: 'unavailable' }
   | { kind: 'error'; err: unknown };
@@ -28,21 +32,23 @@ export async function extendSubscription(
   sb: Admin,
   a: { userId: string; add: { months?: number; days?: number }; plan: string | null; provider: 'whop'; now: Date },
 ): Promise<ExtendResult> {
-  const { data, error } = await sb.rpc(FN, {
+  const args = {
     p_user_id: a.userId,
     p_months: a.add.months ?? 0,
     p_days: a.add.days ?? 0,
     p_plan: a.plan,
     p_provider: a.provider,
     p_now: a.now.toISOString(),
-  });
+  };
+  let { data, error } = await sb.rpc(FN_KEEP_TRIAL, args);
+  if (error && isMissingFunction(error)) ({ data, error } = await sb.rpc(FN, args));
   if (error) return isMissingFunction(error) ? { kind: 'unavailable' } : { kind: 'error', err: error };
-  const row = (Array.isArray(data) ? data[0] : data) as { outcome?: string; period_end?: string | null } | null | undefined;
+  const row = (Array.isArray(data) ? data[0] : data) as { outcome?: string; period_end?: string | null; trial_added_seconds?: number | null } | null | undefined;
   if (!row || typeof row.outcome !== 'string') return { kind: 'error', err: new Error('lhq_extend_subscription returned no row') };
   if (row.outcome === 'admin_grant') return { kind: 'admin_grant' };
   if (row.outcome === 'granted' && row.period_end) {
     const periodEnd = new Date(row.period_end);
-    if (!Number.isNaN(periodEnd.getTime())) return { kind: 'granted', periodEnd };
+    if (!Number.isNaN(periodEnd.getTime())) return { kind: 'granted', periodEnd, ...(typeof row.trial_added_seconds === 'number' && row.trial_added_seconds > 0 ? { trialAddedSeconds: row.trial_added_seconds } : {}) };
   }
   return { kind: 'error', err: new Error(`lhq_extend_subscription returned an unexpected outcome: ${String(row.outcome)}`) };
 }

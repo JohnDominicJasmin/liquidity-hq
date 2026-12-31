@@ -210,9 +210,9 @@ for (const c of CAN_CANCEL) {
  * which is what let dev push the implementation at all (CONTRIBUTING.md step 0: a pin that blocks dev's push is loosened to a
  * both-trees-green form first, then tightened on dev's pushed branch BEFORE the merge). This is that tightening: the three new
  * fields are required here, so dev omitting one now fails rather than passing quietly. */
-const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'canResume', 'provider', 'cancelAtPeriodEnd', 'canceledAt', 'plan', 'testMode', 'paymentFailed', 'renewsAt'];   // #3583: renewsAt (Whop's own next charge date, null when Whop gave none) is the thirteenth
+const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'canResume', 'provider', 'cancelAtPeriodEnd', 'canceledAt', 'plan', 'testMode', 'paymentFailed', 'renewsAt', 'trialAddedSeconds'];   // #3778: the trial seconds added to a paid period (null when none)   // #3583: renewsAt (Whop's own next charge date, null when Whop gave none) is the thirteenth
 
-test('G3. the response carries exactly the thirteen documented fields, and never the subscription, customer or membership id', async () => {
+test('G3. the response carries exactly the fourteen documented fields, and never the subscription, customer or membership id', async () => {
   reset();
   /* Seeded so the leak checks below have something to find. The membership id is deliberately server-side only:
    * the route neither selects nor returns it, and the stand-in REST layer returns only the selected columns, so

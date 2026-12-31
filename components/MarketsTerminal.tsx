@@ -440,6 +440,7 @@ export default function MarketsTerminal() {
             <span className="mkt-mono" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
               {t('MARKETS_RANGE_OF', { start: rangeStart, end: rangeEnd, total: rows.length })}
             </span>
+            {/* 4 px APART, AS BEFORE (row 330, PM: the look stays): each button's touch box (globals.css, .mkt-page-btn::after) is 44 px high and reaches 2 px, half this gap, past each side, so neighbours never overlap. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <button
                 className="mkt-page-btn"
