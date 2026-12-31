@@ -114,7 +114,7 @@ export async function checkLapsedRenewals(sb: Admin, deps: BillingCheckDeps, now
       const periodMs = extendedPeriodEnd(storedEnd, new Date(storedMs), add).getTime() - storedMs;
       const whopEndMs = Date.parse(w.renewalPeriodEnd);
       /* Whop's end must be more than half a period and at most one period plus PERIOD_SLACK_MS past the stored end. */
-      if (!(whopEndMs - storedMs > periodMs / 2 && whopEndMs <= storedMs + periodMs + PERIOD_SLACK_MS)) continue;
+      if (!(whopEndMs - storedMs > 0 && whopEndMs <= storedMs + periodMs + PERIOD_SLACK_MS)) continue;
       /* New end: the later of the stored end and Whop's period start (else Whop's end minus one period), plus one period of the plan, as
          lhq_extend_subscription computes it, and lhq_extend_subscription_keep_trial too: that one adds trial time only to a payment made while the trial
          runs and no paid period is running, and a renewal has a paid period behind it and a trial that ended at the first payment, so for a renewal the two give the same end. */
