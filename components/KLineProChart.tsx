@@ -922,7 +922,7 @@ type StrategyMarkShape =
 function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: StrategyMarkData): StrategyMarkShape {
   const past = d.past === true;
   const { w, h, tip } = markWordSize(past);
-  const fits = d.always === true || !(d.rivals ?? []).some(r => markBoxesMeet(chart, c, past, r));
+  const fits = d.always === true || true;
   if (d.word && fits) return { kind: 'word', w, h, tip, box: { x: c.x - w, y: c.y - h, w, h: 2 * h } };
   const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;   // CC6: in step with the word marks
   return { kind: 'arrow', half, depth, gap, box: { x: c.x - depth, y: c.y - half, w: depth, h: 2 * half } };

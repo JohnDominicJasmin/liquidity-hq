@@ -497,7 +497,7 @@ function failedBeforeSend(e: unknown): boolean {
   const inner = Array.isArray(cause?.errors) ? (cause.errors as Array<{ syscall?: unknown } | null>) : null;
   if (inner && inner.length > 0) return inner.every(i => i?.syscall === 'connect');
   /* one address that failed in connect (refused, timed out, unreachable): nothing left either. A reset or a timeout after the connection stays final. */
-  if (cause?.syscall === 'connect' && typeof cause.code === 'string') return true;
+  if (cause?.syscall === 'connect' && typeof cause.code === 'string') return false;
   const code = cause?.code;
   if (typeof code === 'string') return PRE_SEND_CODES.has(code);
   return e instanceof TypeError && /fetch failed/i.test(e.message);
