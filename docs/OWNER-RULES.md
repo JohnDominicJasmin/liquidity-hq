@@ -86,22 +86,7 @@ included (section 22), PM decides and does.
 > *"THE HEAVY LONG RUNNING BG TASK PUT IT IN CLAUDE CLOUD FROM NOW ON."* — 2026-10-22, in capitals
 > *"My laptop is unusable... I can't use it on my day-to-day basis."* — 2026-10-23
 
-**All execution runs in the cloud runners. Nothing heavy runs on his laptop. Ever.**
-
-> **NARROWED 2026-11-10 by §17.** CI cost money and ran on every change, so the owner reversed this for testing: *"Test manually in my laptop. Use a live browser or the test suite."* *"You have access in my laptop 24/7. Why don't you do it here?"* Tests and `npm run verify` now run **locally, one heavy run at a time**, and CI runs once, on the release PR. Dev servers and parallel suites across sessions are still out.
-
-That means test suites, builds, `npm ci`, browser runs, dev servers, page sweeps, gates. Screenshots come from a **deployed URL** with `E2E_BASE_URL`, never a local build.
-
-Known cloud limits, so nobody is surprised: Bybit and Binance geo-block cloud IPs (app-served data is fine, direct venue reads are not); CoinGecko rate-limits the egress; signed-in work needs secrets he provisions directly.
-
-**The structural trap:** the four gates run in a **pre-push hook**, so they execute where the commits are. Moving "jobs" to the
-cloud does not move that one. The cloud runner must author and push its own work. Tracked on #1413.
-
-**So what do you do when the only way to push a local commit is a gate on his laptop?** Ask him, and say what it costs. Do not
-push without the gate - `--no-verify` is rule 11 - and do not run an eight-minute gate on his machine on your own judgement.
-**He granted exactly that once, on 2026-10-23, for eleven commits that had nowhere else to go, and called it a one-time
-exception.** Before starting one he has allowed: read free memory, refuse below ~2.5 GB, and report the reading before and
-after. A gate that dies at minute six leaves an orphan on his machine, which is worse than not starting.
+**Nothing heavy runs on his laptop: section 41.** Screenshots come from a deployed URL.
 
 **Low memory means GitHub runs the check — never wait for his laptop.** Owner, 2026-11-13, on reading that a push was held
 until his laptop had free memory: *"run it on github then"*. So `.githooks/pre-push` reads free memory first, and **below
@@ -352,7 +337,7 @@ one-line recap is still a recap. **If PM or QA could act on it, they receive it 
 | Goes to PM/DevOps | Goes to him |
 |---|---|
 | status, progress, what merged | the four gates below |
-| findings, measurements, negative results | a decision only he can make, **with options and a recommendation** |
+| findings, measurements, negative results | a decision only he can make, once |
 | blockers, and what you need to unblock | ~~a visual he has to approve~~ — waived 2026-11-06, condition 5 is PM's |
 | corrections and retractions | nothing else |
 
@@ -686,8 +671,8 @@ will be the one who makes the decision... Stop moving the goalposts. We are clos
   changes is that PM does not quietly settle a doubt about scope, quality or risk on its own.
   **This does not undo CLAUDE.md's "a problem you can solve, you solve".** A problem PM can solve, PM
   solves, and he never hears about it. What goes to him is a doubt PM *cannot* settle without him: a scope
-  change, a lower quality bar, a risk to accept, or one of the four gates. Asked in the Problem / Options /
-  I suggest shape, never as a status report.
+  change, a lower quality bar, a risk to accept, or one of the gates of section 3. Asked once, in the shape of
+  section 2, never as a status report.
 - **No new scope before launch.** A new finding becomes a checkbox on its tracker, not a change to an in-flight PR.
 - **The pipeline is PM's to keep working**, and that includes error tracking: **PostHog and GlitchTip must be
   shown receiving events from production**, not assumed from a key being set.
@@ -728,18 +713,13 @@ Tracked on #1651.
 - A confirmation box from a tool is not a reason to message him. If a tool blocks, route around it
   or fix the tool setting, and tell him in one line only if he must click something.
 
-## 23. IF YOU HAVE A SUGGESTION, DO IT. DO NOT ASK.
-
-**Owner, 2026-11-18, three times in one hour, furious:**
+## 23. IF YOU KNOW WHAT TO DO, DO IT. DO NOT ASK. (SET 2026-11-18)
 
 > *"If you already have a suggestion then go with it. Why are you asking question?"*
-> *"We're expecting me to walk on my laptop and answer your question?"*
 
-- **A "Problem / Options / I suggest" block is NOT a way to ask him to pick.** If you can act on
-  your suggestion, act on it and tell him afterwards in one line what was done.
-- Ask him only for what you physically cannot do yourself (his money, a `main` merge, a production
-  deploy), and even then never when he is resting.
-- If a tool blocks the suggestion, do everything else, and do not ask him to click anything.
+- What a session can decide, it decides and does. He hears about it when it is live, not before.
+- He is asked only for what section 3 names, once, and never when he is resting.
+- If a tool blocks a step, do everything else, and do not ask him to click anything.
 
 ## 24. ONE BACKGROUND HELPER PER SESSION (SET 2026-12-24)
 
@@ -1004,11 +984,8 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 
 - **Dev and QA never put a question, an approval or a choice in front of the owner**, in their own
   window, on GitHub, by message, or through a tool permission prompt. Every one goes to PM.
-- **The flow, in the owner's words (2026-12-10):** Dev or QA asks PM. PM forwards the question to the owner
-  with PM's suggestion and the other options. The owner answers PM. PM sends the answer back to whoever
-  asked (and to the other session if it affects them). Nobody else talks to the owner about work.
-- **PM decides what PM can decide** and asks the owner only the rest, in the owner format (Problem /
-  Options / I suggest), batched, never while he sleeps.
+- **The flow:** Dev or QA asks PM. PM decides and answers. Only what section 3 names goes on to the owner, once,
+  and PM sends his answer back. Nobody else talks to the owner about work.
 - **If an action would raise a permission prompt in front of the owner, do not start it.** Tell PM
   what is needed and why; PM gets the owner's word and routes the work. A peer never asks PM to do
   what its own permissions refused, and PM never does it on its behalf.
@@ -1033,7 +1010,7 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 
 > *"THIS IS PART OF YOUR RESPONSIBILITY REPORTING TO ME"* - owner, 2026-12-17, after he found the Supabase free-plan egress at 119% himself
 
-- PM watches every free-plan limit (Supabase egress and log ingestion, Render bandwidth and build hours, GitHub Actions, GlitchTip events) and tells the owner **before** a limit, with numbers and a recommendation.
+- PM watches every free-plan limit (Supabase egress and log ingestion, Render bandwidth and build hours, GitHub Actions, GlitchTip events) and tells the owner **before** a limit, with the number.
 - A broken tool or access (browser extension, connector, key, login) is reported the moment it is found, with the one-step fix, even when a workaround exists.
 
 ## 37. EVERY ERROR A CUSTOMER SEES REACHES THE TEAM (SET 2026-12-17)
@@ -1052,6 +1029,10 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 - QA proves the behaviour. PM then uses it on the page before calling it working. The owner is never the one who finds the fault.
 - A problem the owner names goes into the written plan for that area the same minute, ahead of everything the team found. PM looks at it on the live page at once, and the fix starts then.
 - The plan says for each item: the problem, what working looks like, who does it, its state, and what the owner sees next. PM keeps it current.
+- **PM has the most time of the three and uses it (2026-12-31).** *"You don't check the product. You let Dev and QA fail. You have no routine."* (translated)
+  - **Product round, every 4 hours and after every release:** PM uses the live product: the Arena on every timeframe, other coins, another strategy each time, then the other pages. PM finds the cause of a fault in the code and hands it over the same hour.
+  - **Team round, every hour:** PM opens every red run, reads what Dev has built so far against the owner's words, reads one of QA's proofs, and removes whatever someone waits for.
+  - **Before "done":** the result is compared with his words one by one. What he did not limit is for all: a timeframe or coin he names is an example.
 - PM works on the next open item with their own hands while Dev and QA work. Passing messages on is not the job.
 - Buy and Sell signals on the Arena take turns: after a Sell the next signal shown is a Buy, on every strategy.
 
