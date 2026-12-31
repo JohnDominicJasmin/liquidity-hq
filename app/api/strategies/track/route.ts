@@ -133,7 +133,7 @@ export async function GET(req: Request) {
             ruleKey: `strat_${def.id}_${tf}`,
             coin,
             dir: r.signalDir,
-            label: `${def.id} ${r.verdict} ${coin.toUpperCase()} ${tf}${r.params.sigma != null ? ` sigma ${r.params.sigma} window ${r.params.n ?? ''}` : ''}${r.params.rule4h === true ? ' rule 4h' : ''}`,   // row 296: the 4h EMA stack's own rule
+            label: `${def.id} ${r.verdict} ${coin.toUpperCase()} ${tf}${r.params.sigma != null ? ` sigma ${r.params.sigma} window ${r.params.n ?? ''}` : ''}${r.params.rule4h === true ? ' rule 4h' : ''}${r.params.lineSet != null ? ` lines ${r.params.lineSet}` : ''}`,   // row 296: the 4h EMA stack's own rule; lines 2: the set of 31 Dec 2026
             price: closed[k].close,
             firedAt: new Date(at + tfMs).toISOString(),
             source: set?.venue,
@@ -165,7 +165,7 @@ export async function GET(req: Request) {
           coin,
           dir: r.signalDir,
           /* The per-fire log of the derivatives strategies carries its sigma and window so the thresholds can be tuned after launch (PM, 2026-11-17). */
-          label: `${def.id} ${r.verdict} ${coin.toUpperCase()} ${tf}${r.params.sigma != null ? ` sigma ${r.params.sigma} window ${r.params.n ?? ''}` : ''}${r.params.rule4h === true ? ' rule 4h' : ''}`,   // row 296: the 4h EMA stack's own rule
+          label: `${def.id} ${r.verdict} ${coin.toUpperCase()} ${tf}${r.params.sigma != null ? ` sigma ${r.params.sigma} window ${r.params.n ?? ''}` : ''}${r.params.rule4h === true ? ' rule 4h' : ''}${r.params.lineSet != null ? ` lines ${r.params.lineSet}` : ''}`,   // row 296: the 4h EMA stack's own rule; lines 2: the set of 31 Dec 2026
           price: upTo[upTo.length - 1].close,
           firedAt: new Date(closeAt).toISOString(),
           /* The venue the candles came from (nullable column `source`, additive; nothing reads it yet): a track record is never averaged across a source change without saying so. */
