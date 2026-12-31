@@ -233,6 +233,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-grok-unreadable': 'CLICKS the Quick read button, which calls /api/grok - a billed xAI route - safe only while the route stub matches; signs in with a DEV-project fixture, not a production account. Same reason as arena-bad-answer-copy.',
   'arena-header-verdicts': 'signs in as the A fixture (a dev-project account that does not exist on production); forces every word of the five verdict cells in the Arena header at 981-1920, 768 and 390 px in four languages; dispatch-only (QA_SWEEP).',
   'arena-language-fit': 'signs in as the A fixture (a dev-project account that does not exist on production); the new Arena in ru and ko at 1280 and 390 px, sideways scroll and cut text; dispatch-only (QA_SWEEP).',
+  'names-seeds-3783d': 'line names against marks on built series, release build, local build only',
   'arena-matrix': 'a QA sweep on the runner build: signs in as the A and B fixtures, reads the dev-only chart seam; never part of the default suite (QA_SWEEP)',
   'arena-nothing-lost': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); the checks of the last Arena PR (#3503): market cards equal the strip, squeeze line, failed settings read, counts and reset time; dispatch-only (QA_SWEEP).',
   'arena-numbers': 'a QA sweep on the runner build: signs in as the A fixture and WRITES strategy_params through Edit settings; never part of the default suite (QA_SWEEP)',
