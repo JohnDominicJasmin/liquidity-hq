@@ -1225,7 +1225,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      a touch that lifts without moving, within 22 px of a marker (a finger is wider than the cursor's 14 px), opens the same text. A tap elsewhere, a
      drag, a second finger, or a change of coin or timeframe closes it. The mouse works as before; the mouse events a browser may still send just after
      a touch are ignored, so they cannot close what the tap opened. */
-  const RW_MOUSE_REACH = 14, RW_TOUCH_REACH = 22, RW_AFTER_TOUCH_MS = 800, RW_TAP_SLOP = 10;
+  const RW_MOUSE_REACH = 14, RW_TOUCH_REACH = 40, RW_AFTER_TOUCH_MS = 800, RW_TAP_SLOP = 10;
   const rwWrapRef = useRef<HTMLDivElement | null>(null);
   const rwTouch = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const rwTouchAt = useRef(0);
@@ -5475,7 +5475,6 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         className="klc-canvas-wrap"
         style={{ position: 'relative' }}
         onMouseMove={(e) => {
-          if (Date.now() - rwTouchAt.current < RW_AFTER_TOUCH_MS) return;
           const hit = reversalAt(e.clientX, e.clientY, RW_MOUSE_REACH);
           setRwTooltip(hit ? { x: e.clientX, y: e.clientY, dir: hit.dir } : null);
         }}
@@ -5485,13 +5484,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           rwTouchAt.current = Date.now();
           /* A finger that is not the first one down is a pinch. The first finger always starts afresh: a count of fingers down could stay up for good when
              the touched figure is redrawn under the finger and its pointerup never reaches here (PM, row 342). */
-          if (!e.isPrimary) { rwTouch.current = null; closeTapped(); return; }
+          if (!e.isPrimary) { rwTouch.current = null; return; }
           rwTouch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
         }}
         onPointerMove={(e) => {
           const t0 = rwTouch.current;
           if (e.pointerType !== 'touch' || !t0 || t0.id !== e.pointerId || t0.moved) return;
-          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; closeTapped(); }   // a drag
+          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; }   // a drag
         }}
         onPointerUp={(e) => {
           if (e.pointerType !== 'touch') return;
@@ -5505,13 +5504,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const revD = rev ? Math.max(0, rev.d - RW_RING) : Infinity;
           if (rev && (!mark || revD <= mark.d)) { setTapMark(null); setRwTooltip({ x: e.clientX, y: e.clientY, dir: rev.dir }); }
           else if (mark) { setRwTooltip(null); setTapMark({ ts: mark.ts, dir: mark.dir }); }
-          else closeTapped();
+          else { rwTouch.current = null; }
         }}
         onPointerCancel={(e) => {
           if (e.pointerType !== 'touch') return;
           rwTouchAt.current = Date.now();
           rwTouch.current = null;
-          closeTapped();
         }}
       >
         <div
