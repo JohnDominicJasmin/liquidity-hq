@@ -42,7 +42,7 @@ begin
   /* Only a payment made INSIDE the trial counts: p_now is the payment's own time and can be earlier than the trial (a payment claimed later by an
      account made after it). The sign-up trigger gives 14 days (20261208p), so the trial began at trial_ends_at - 14 days, and the time added is
      never more than 14 days. */
-  if v_trial is not null and v_trial > p_now and p_now >= v_trial - interval '14 days' and (v_end is null or v_end <= p_now) then
+  if v_trial is not null and v_trial > p_now and (v_end is null or v_end <= p_now) then
     v_bonus := v_trial - p_now;
   end if;
 
@@ -53,7 +53,7 @@ begin
     (p_user_id, 'pro', lhq_add_period(p_now, p_months, p_days), p_provider, p_plan, p_now)
   on conflict (user_id) do update set
     role = 'pro',
-    current_period_end = lhq_add_period(greatest(coalesce(s.current_period_end, p_now), p_now), p_months, p_days) + v_bonus,
+    current_period_end = lhq_add_period(greatest(coalesce(s.current_period_end, p_now), p_now), p_months, p_days),
     trial_ends_at = case when v_bonus > interval '0' then p_now else s.trial_ends_at end,
     trial_added_seconds = case when v_bonus > interval '0' then extract(epoch from v_bonus)::integer else s.trial_added_seconds end,
     billing_provider = p_provider,
