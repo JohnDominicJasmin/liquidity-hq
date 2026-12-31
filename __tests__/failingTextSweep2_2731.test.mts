@@ -13,6 +13,7 @@
  * mutation of the app file that breaks a rule turns the named test red; each test was mutation-checked on a scratch copy.
  * WHAT THIS CANNOT PROVE: that the line / the card is drawn or absent on screen, and the refresh trigger in a browser (qa/e2e/failing-text-2731.spec.ts). */
 import test from 'node:test';
+import { BYBIT_FIRST_PAGE_BUDGET_MS, BINANCE_LIVE_FIRST_FRAME_MS } from '../lib/chartSync.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
@@ -92,7 +93,7 @@ const T_NEWEST = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - HOUR_MS;
 const bars3 = (newestOpen: number) => [[String(newestOpen - 2 * HOUR_MS), '1', '2', '0.5', '1.5', '10'], [String(newestOpen - HOUR_MS), '1.5', '2.5', '1', '2', '11'], [String(newestOpen), '2', '3', '1.5', '2.5', '12']];
 let GOOD = bars3(T_NEWEST);
 
-function chartHarness(world: World) {
+function chartHarness(world: World, extra: Record<string, unknown> = {}) {
   const failedCalls: boolean[] = [];
   const cbs: Array<{ bars: Bar[]; more: unknown }> = [];
   const refs = {
@@ -107,7 +108,7 @@ function chartHarness(world: World) {
     markHistoryFailed: (v: boolean) => { failedCalls.push(v); },
     setHistoryViaServerBybitFallback: () => {}, setLoadingTf: () => {}, setBarsTick: () => {}, endFade: () => {}, syncEmaRibbon: () => {},
     computeSRLevels: () => [], detectStructureSignals: () => [], PA_MAX: 5,
-    periodToBybitInterval: () => '60', periodToBnInterval: () => '1h', HISTORY_ATTEMPT_TIMEOUT_MS: 1_000, deadlineSignal: () => undefined,
+    periodToBybitInterval: () => '60', periodToBnInterval: () => '1h', HISTORY_ATTEMPT_TIMEOUT_MS: 1_000, BYBIT_FIRST_PAGE_BUDGET_MS: 6_000, deadlineSignal: () => undefined,
     fetchBybitKlinesRetry: async () => {
       if (world.bybit === 'throw') throw new Error('stand-in: network down');
       if (world.bybit === 'null') return null;
@@ -119,6 +120,7 @@ function chartHarness(world: World) {
     console: { error: () => {}, warn: () => {}, log: () => {} },
     /* #3587 T5: keepLastGood reads the timeframe, its length and the settle time */
     TF_MS: { '1h': 3_600_000, '4h': 14_400_000 }, tf: world.period === FOUR_HOUR ? '4h' : '1h', CLOSE_SKEW_MS: 3_000,
+    ...extra,   /* ROW 346: a cell may replace a stand-in (the budget signal, the Bybit call, the Binance call) */
   };
   const getBarsFn = compileIn(GETBARS_SRC, scope) as (a: unknown) => Promise<void>;
   return {
@@ -265,4 +267,66 @@ test('C4. (#3587 T5) a refresh fails and the KEPT candles are behind now (newest
     assert.deepEqual(h.cbs[1].bars, first, 'the candles must still be shown');
     assert.equal(raised(h, mark), 1, 'kept candles that are behind now must raise the flag exactly once (retry + notice)');
   } finally { GOOD = saved; }
+});
+
+/* ══ row 346: nothing on screen and Bybit refuses: the Binance candles within about 8 s, Bybit's attempts together get one budget ═══════════════════════════ */
+function budgetWorld(world: World, mode: { cutBudget: boolean }) {
+  const budgetAsked: number[] = []; const bybitCalls: Array<{ signal?: AbortSignal } | undefined> = []; let binanceCalls = 0;
+  const h = chartHarness(world, {
+    deadlineSignal: (ms: number) => { budgetAsked.push(ms); return mode.cutBudget ? AbortSignal.abort() : new AbortController().signal; },
+    fetchBybitKlinesRetry: async (_s: unknown, _i: unknown, _n: unknown, o: { signal?: AbortSignal } | undefined) => {
+      bybitCalls.push(o);
+      if (world.bybit === 'null') return null;
+      return { result: { list: [...GOOD].reverse() } };
+    },
+    fetch: async () => { binanceCalls++; return world.binance === 'ok' ? { ok: true, json: async () => GOOD.map((r) => [...r]), headers: { get: () => null } } : { ok: false, json: async () => ({}), headers: { get: () => null } }; },
+  });
+  return { h, budgetAsked, bybitCalls, binanceCalls: () => binanceCalls };
+}
+const BOTH: World['venues'] = { binance: 'BTCUSDT', bybit: 'BTCUSDT' };
+
+test('Y1. (row 346) the budget constants: 6 s for the Bybit part of a first page, 10 s for the Binance live stream\'s first frame', () => {
+  assert.equal(BYBIT_FIRST_PAGE_BUDGET_MS, 6_000); assert.equal(BINANCE_LIVE_FIRST_FRAME_MS, 10_000);
+});
+
+test('Y2. (row 346) Bybit good on an empty chart: the budget is asked once for the first page, the Bybit candles are shown, and Binance is never asked', async () => {
+  const w = budgetWorld({ venues: BOTH, bybit: 'ok', binance: 'ok', period: HOUR }, { cutBudget: false });
+  await w.h.load(); assert.deepEqual(w.budgetAsked, [BYBIT_FIRST_PAGE_BUDGET_MS], 'the first page asks for the Bybit budget'); assert.equal(w.bybitCalls.length, 1, 'one Bybit call'); assert.ok(w.bybitCalls[0]?.signal, 'the budget travels with the Bybit call');
+  assert.equal(w.binanceCalls(), 0, 'with Bybit answering, Binance is never asked for the first page'); assert.equal(w.h.cbs.length, 1); assert.equal(w.h.cbs[0].bars.length, 3, 'the candles are on screen'); assert.equal(w.h.refs.histSourceRef.current, 'bybit', 'the history is Bybit\'s');
+});
+
+test('Y3. (row 346) Bybit refuses and the budget runs out on an empty chart: the Bybit attempts stop (one call), Binance answers, candles on screen, no failure line, the history is Binance\'s', async () => {
+  const w = budgetWorld({ venues: BOTH, bybit: 'null', binance: 'ok', period: HOUR }, { cutBudget: true });
+  await w.h.load(); assert.equal(w.bybitCalls.length, 1, 'Bybit was asked once, not three times'); assert.ok(w.binanceCalls() >= 1, 'Binance was asked');
+  assert.equal(w.h.cbs.length, 1); assert.equal(w.h.cbs[0].bars.length, 3, 'the candles are on screen'); assert.equal(raised(w.h, 0), 0, 'no "could not load" line'); assert.equal(w.h.refs.histSourceRef.current, 'binance', 'the history is Binance\'s, so the live candles come from Binance too');
+});
+
+test('Y4. (row 346) the budget is only for an EMPTY chart with a Binance pair: with candles already on screen, or a Bybit-only coin, Bybit keeps its full retry (no budget asked)', async () => {
+  const a = budgetWorld({ venues: BOTH, bybit: 'ok', binance: 'ok', period: HOUR }, { cutBudget: true }); await a.h.load(); assert.equal(a.budgetAsked.length, 1, 'CONTROL: the first load asked');
+  const before = a.budgetAsked.length; await a.h.load(); assert.equal(a.budgetAsked.length, before, 'a refresh with candles on screen asks for no budget');
+  const only = budgetWorld({ venues: { binance: null, bybit: 'XBTUSDT' }, bybit: 'null', binance: 'fail', period: HOUR }, { cutBudget: true }); await only.h.load(); assert.equal(only.budgetAsked.length, 0, 'a Bybit-only coin has nothing to fall back to: no budget'); assert.equal(only.binanceCalls(), 0, 'and Binance is not asked');
+});
+
+test('Y5. (row 346) Bybit cut off and Binance refuses as well: Bybit is asked again with the full retry (no budget signal on the second call), the failure line shows once', async () => {
+  const w = budgetWorld({ venues: BOTH, bybit: 'null', binance: 'fail', period: HOUR }, { cutBudget: true });
+  await w.h.load(); assert.ok(w.bybitCalls.length >= 2, 'Bybit was asked again after Binance failed'); assert.ok(w.bybitCalls[0]?.signal, 'the first call carried the budget'); assert.equal(w.bybitCalls[w.bybitCalls.length - 1]?.signal, undefined, 'the last call has the full retry, no budget');
+  assert.equal(raised(w.h, 0), 1, 'the failure line shows once'); assert.equal(w.h.cbs[w.h.cbs.length - 1].bars.length, 0, 'the chart is told "no candles"');
+});
+
+test('Y6. (row 346, PM case B) Bybit refuses and the customer presses 4h, 1M, 4h quickly while the first run is still going: the chart ends on 4h with 4h candles; the stale loads never reach the chart', async () => {
+  const world: World = { venues: BOTH, bybit: 'null', binance: 'ok', period: FOUR_HOUR };
+  const gates: Array<() => void> = []; const bybitFor: string[] = [];
+  const h = chartHarness(world, {
+    deadlineSignal: () => AbortSignal.abort(),
+    fetchBybitKlinesRetry: (_s: unknown, iv: string) => new Promise((res) => { bybitFor.push(String(iv)); gates.push(() => res(null)); }),
+    periodToBybitInterval: (p: { span: number; type: string }) => (p.type === 'month' ? 'M' : String(p.span * 60)), periodToBnInterval: (p: { span: number; type: string }) => (p.type === 'month' ? '1M' : `${p.span}h`),
+    fetch: async (url: string) => (/interval=1M/.test(String(url)) ? { ok: true, json: async () => [['1', '9', '9', '9', '9', '99']].map((r) => [...r]), headers: { get: () => null } } : { ok: true, json: async () => GOOD.map((r) => [...r]), headers: { get: () => null } }),
+  });
+  /* the harness's load() reads world.period: the three switches are three loads with the period set at the moment of the call */
+  world.period = FOUR_HOUR; h.refs.loadGenRef.current = 1; const l1 = h.load();
+  world.period = { span: 1, type: 'month' }; h.refs.loadGenRef.current = 2; const l2 = h.load();
+  world.period = FOUR_HOUR; h.refs.loadGenRef.current = 3; const l3 = h.load();
+  for (const g of gates) g(); await Promise.all([l1, l2, l3]);
+  assert.equal(h.cbs.length, 1, 'only the last switch reaches the chart: ' + h.cbs.length + ' answers'); assert.equal(h.cbs[0].bars.length, 3, 'the 4h candles');
+  assert.equal(h.cbs[0].bars.some((b) => b.close === 9), false, 'a 1M candle is never shown under the 4h button'); assert.equal(h.refs.lastGoodRef.current?.key, 'btc|4hour', 'what is kept belongs to 4h');
 });
