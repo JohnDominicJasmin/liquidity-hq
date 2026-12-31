@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     const asBefore = (paying || openLink) && sub?.billing_provider === 'whop' && !(whopTestMode() && memberships.length > 0);
     const paymentTrace = asBefore || (billingOn && (sub?.billing_provider === 'whop' || memberships.length > 0 || !!sub?.current_period_end
       || await paymentTraceInRecords(db, user.id, user.email_confirmed_at ? user.email : null)));   // the address only once confirmed: a typed, unconfirmed one may be somebody else's
-    if (paymentTrace && (billingOn || asBefore)) {
+    if ((paymentTrace || billingOn) && (billingOn || asBefore)) {
       // Only a confirmed email may be used to find a subscription: an unconfirmed one could be somebody else's.
       const search = user.email && user.email_confirmed_at ? await billingWhopMembershipsByEmail(user.email) : null;
       if (!search) return notStopped('Whop could not be searched by email');
