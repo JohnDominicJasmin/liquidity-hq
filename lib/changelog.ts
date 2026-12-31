@@ -754,6 +754,30 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE NEXT RELEASE (#3778, the landing trial line and the EMA stack's lines). Date and tag are the UTC day of the release merge, 1 Jan 2027 (PM); they move if the merge day moves. One line per change a
+       customer can notice; changes with nothing new to see add no line. */
+    date: '2027-01-01',
+    tag: 'v2027.01.01',
+    items: [
+      "Set-up asks nothing you must answer: your country and account size are optional.",
+      "The pricing page and the home page say your first account comes with 14 days of Pro free.",
+      "Paying during your free trial keeps the trial days you had left, added after the paid time, and Settings shows them.",
+      "An account that gets no free trial is told why.",
+      "The trial notices and the plan-ended notice no longer show on the pricing page itself.",
+      "With a notice at the top, the Arena still fits on one screen.",
+      "An alert saved while our server is slow is saved once, without an error.",
+      "An old sign-in link opened while you are signed in takes you where it was going.",
+      "The unsubscribe link in our emails opens a page in your language.",
+      "The Refund Policy, Terms and Privacy Policy describe the right of withdrawal for customers in the EU, the EEA and the UK.",
+      "The FAQ and About say which exchange supplies which data.",
+      "The BTC risk level on Research shows funding per 8 hours.",
+      "Screen readers read the password rules and the plan marks as words.",
+      "The EMA stack strategy draws EMA 9, 20, 50 and 100 and the 200 moving average on every timeframe, under one name.",
+      "The newest Buy or Sell mark on the chart always shows its word.",
+      "On 1W and 1M the Confluence Score leaves out the EMA ribbon, which is read up to 1D.",
+    ],
+  },
+  {
     /* THE BIG RELEASE (lists 1 to 4, #3760, #3766, #3770): PM's accepted lines, 31 Dec; changes with nothing new to see add no line. */
     date: '2026-12-31',
     tag: 'v2026.12.31',
