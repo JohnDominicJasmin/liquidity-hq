@@ -73,7 +73,7 @@ function TrialCountdown() {
   /* The day count is derived here, ABOVE the effect and the early returns, because the effect's dependency list needs it and hooks cannot
      sit behind a branch. `msLeft` is 0 when there is no trial, which the early return below turns into no banner at all. */
   const msLeft = trialEndsAt != null ? trialEndsAt - now : 0;
-  const daysLeft = trialDaysLeft(msLeft);
+  const daysLeft = Math.round(msLeft / 86_400_000);
   useLayoutEffect(() => {
     const a = labelRef.current, b = countRef.current;
     if (!a || !b) return;
