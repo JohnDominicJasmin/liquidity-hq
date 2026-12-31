@@ -81,7 +81,7 @@ test('P6. the alert job removes a stored subscription on 404 and 410 and on no o
   const expired = (code: unknown) => code === 404 || code === 410; for (const c of [404, 410]) assert.equal(expired(c), true); for (const c of [400, 401, 403, 429, 500, 502, 503, undefined, '410']) assert.equal(expired(c), false, String(c));
 });
 test('P7. Settings turn-off: the server\'s answer and the browser\'s unsubscribe() are both read, and a refusal throws BEFORE the toggle is set off', () => {
-  const s = read('app/(main)/settings/page.tsx'); const a = s.indexOf("const del = await fetch('/api/push/subscribe'"); assert.ok(a > 0, 'CONTROL: the turn-off fetch was not found');
+  const s = read('app/(main)/settings/page.tsx'); const a = s.indexOf('const del = await sendPushOnce({'); assert.ok(a > 0, 'CONTROL: the turn-off fetch was not found');
   const i1 = s.indexOf('if (!del.ok) throw new Error(', a); const i2 = s.indexOf("if (!(await sub.unsubscribe())) throw new Error(", a); const off = s.indexOf('setPushEnabled(false)', a);
   assert.ok(i1 > a && i2 > i1 && off > i2, 'the toggle is set off before both answers are read');
 });
@@ -90,8 +90,8 @@ test('P8. the claim effect posts the browser\'s existing subscription once per a
   const e = s.slice(a, s.indexOf('// eslint-disable-line react-hooks/exhaustive-deps', a));
   assert.ok(e.includes("if (!user || authEntitlement !== 'entitled' || pushClaimedFor.current === user.id) return;"), 'the entitled / once-per-account guard changed');
   assert.ok(e.includes("Notification.permission !== 'granted') return;"), 'the permission guard is gone');
-  assert.ok(e.indexOf('pushClaimedFor.current = user.id;') < e.indexOf("fetch('/api/push/subscribe'") && e.includes("method: 'POST'") && e.includes('sub.toJSON()'), 'the account is not marked before the single POST of the subscription');
-  assert.equal(e.split("fetch('/api/push/subscribe'").length - 1, 1, 'more than one request per claim');
+  assert.ok(e.indexOf('pushClaimedFor.current = user.id;') < e.indexOf('sendPushOnce({') && e.includes("method: 'POST'") && e.includes('sub.toJSON()'), 'the account is not marked before the single POST of the subscription');
+  assert.equal(e.split('sendPushOnce({').length - 1, 1, 'more than one request per claim');
   assert.ok(e.includes('if (res.ok) setPushEnabled(true);'), 'the toggle turns on without the server accepting it');
   assert.ok(e.includes('[user?.id, authEntitlement]') || s.slice(a, a + 2500).includes('[user?.id, authEntitlement]'), 'the effect depends on more than the account and the entitlement');
 });

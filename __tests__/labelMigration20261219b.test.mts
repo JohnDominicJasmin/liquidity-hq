@@ -6,6 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readdirSync as __readdirSync, readFileSync as __readFileSync } from 'node:fs';
+/* #3778: an older held label file's English row is judged by the NEWEST migration that carries that key (a later held file may rewrite it on purpose): the English the database will end up with must equal the shipped default */
+const laterEn = (key: string): string | undefined => { const dir = new URL('../supabase/migrations/', import.meta.url); let found: string | undefined; for (const f of __readdirSync(dir).sort()) { const sql = __readFileSync(new URL(f, dir), 'utf8').replace(/\r\n/g, '\n'); const m = new RegExp(`\\('${key}','en','((?:[^']|'')*)'\\)`).exec(sql); if (m) found = m[1].replace(/''/g, "'"); } return found; };
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const SQL = read('supabase/migrations/20261219b_labels_hidden_pages_wording.sql');
@@ -34,7 +37,7 @@ function problems(sql: string): string[] {
   for (const [name, b] of [['PROD', prod], ['DEV', dev]] as const) for (const [k, loc] of b) {
     if (!same([...loc.keys()], LANGS)) bad.push(`${name} ${k}: languages ${[...loc.keys()].join(',')}`);
     for (const l of LANGS) { const v = loc.get(l) ?? ''; if (!v.trim()) bad.push(`${name} ${k}/${l}: empty`); else if (ph(v) !== ph(loc.get('en') ?? '')) bad.push(`${name} ${k}/${l}: placeholders differ from English`); }
-    if (EN[k] !== undefined && loc.get('en') !== EN[k]) bad.push(`${name} ${k}: English differs from the shipped default`);
+    if (EN[k] !== undefined && (laterEn(k) ?? loc.get('en')) !== EN[k]) bad.push(`${name} ${k}: English differs from the shipped default`);
     if (EN[k] === undefined) bad.push(`${k}: no English default`);
     if (/\b(Setup Scanner|Journal|Calculators?)\b/.test(loc.get('en') ?? '')) bad.push(`${name} ${k}: English still names a hidden page`);
   }

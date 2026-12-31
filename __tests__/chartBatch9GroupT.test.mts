@@ -5,6 +5,10 @@ import * as nodeModule from 'node:module';
 import { arenaPriceUnit } from '../lib/coins.ts';
 import { computeSqueezeScore } from '../lib/marketStore.ts';
 import { computeSRLevels } from '../lib/srLevels.ts';
+import { isTimeout, findAdded, readPriceAlerts, editTook } from '../lib/writeCheck.ts';
+import { deadlineSignal } from '../lib/deadlineSignal.ts';
+/* #3778 row 310: the Arena alert code cut out below now calls these (a time-out is checked against the server's list); the cut-out text is run in the global scope, so they are put there */
+Object.assign(globalThis, { isTimeout, findAdded, readPriceAlerts, editTook, deadlineSignal });
 
 /* BATCH 9, GROUP T (PM / Dev's list): the stub cells. The REAL stretches of components/KLineProChart.tsx (K) and app/(main)/arena/page.tsx (A) are cut out of the source and run against recorders, so each cell prints what the code DOES, red on dev; a planted
  * fix turns each green. A stretch that cannot be cut out or that uses a name not injected here stops with CONTROL "re-point" (it is neither red nor green): then the cell is re-pointed at the fixed code, the expectation does not change.
@@ -167,9 +171,9 @@ test('T6x. the PEPE alert: the drag sends the per-token price and the matching d
 test('T6x. the PEPE alert: the saved alert is sent per token and kept in the chart\'s price; stored alerts and the form\'s hint are shown in the chart\'s price', async () => {
   const head = 'async function saveArenaAlert() {'; const a = A.indexOf(head), z = A.indexOf('\n  }\n', a); assert.ok(a > 0 && z > a, 'CONTROL re-point: saveArenaAlert not found');
   const inner = A.slice(a + head.length, z); const posts: Array<Record<string, unknown>> = []; let state: Array<Record<string, unknown>> = [];
-  const f = compile(inner, ['alertPrice', 'user', 'alertCoinCovered', 'setAlertSaving', 'setAlertError', 'getAuthToken', 'fetch', 'selectedCoin', 'alertDir', 'alertLabel', 'chartAlertsCoinRef', 'setChartAlerts', 'arenaPriceUnit', 't', 'track', 'alertPriceDraft', 'alertLabelDraft', 'setAlertSuccess', 'setAlertFormOpen', 'alertUnreachable', 'alertErrorText', 'window', 'CustomEvent', 'setTimeout']);
+  const f = compile(inner, ['alertPrice', 'user', 'alertCoinCovered', 'setAlertSaving', 'setAlertError', 'getAuthToken', 'fetch', 'selectedCoin', 'alertDir', 'alertLabel', 'chartAlertsCoinRef', 'setChartAlerts', 'arenaPriceUnit', 't', 'track', 'alertPriceDraft', 'alertLabelDraft', 'setAlertSuccess', 'setAlertFormOpen', 'alertUnreachable', 'alertErrorText', 'window', 'CustomEvent', 'setTimeout', 'chartAlerts']);
   await guarded(() => f('0.0038', { id: 'u' }, true, () => undefined, () => undefined, async () => 'tok', async (_u: string, init: { body: string }) => { posts.push(JSON.parse(init.body)); return { ok: true, json: async () => ({ alert: { id: 'a1' } }) }; }, 'pepe', 'above', '', { current: null },
-    (u: unknown) => { state = typeof u === 'function' ? (u as (p: typeof state) => typeof state)(state) : (u as typeof state); }, arenaPriceUnit, (k: string) => k, { alertCreated: () => undefined }, { clear: () => undefined }, { clear: () => undefined }, () => undefined, () => undefined, { current: false }, () => '', { dispatchEvent: () => true }, class { type: string; constructor(type: string) { this.type = type; } }, () => 0));
+    (u: unknown) => { state = typeof u === 'function' ? (u as (p: typeof state) => typeof state)(state) : (u as typeof state); }, arenaPriceUnit, (k: string) => k, { alertCreated: () => undefined }, { clear: () => undefined }, { clear: () => undefined }, () => undefined, () => undefined, { current: false }, () => '', { dispatchEvent: () => true }, class { type: string; constructor(type: string) { this.type = type; } }, () => 0, []));
   console.log(`[B9-T6x] saved: sent ${JSON.stringify(posts[0])}; chartAlerts ${JSON.stringify(state)}`);
   assert.ok(Math.abs(Number(posts[0]?.target_price) - 0.0000038) < 1e-15, `the typed chart price 0.0038 must be sent per token (0.0000038), it sent ${posts[0]?.target_price}`);
   assert.ok(Math.abs(Number(state[0]?.target_price) - 0.0038) < 1e-12, 'the new alert line must be kept in the chart\'s price (0.0038)');
