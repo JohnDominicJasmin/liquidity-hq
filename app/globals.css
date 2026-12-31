@@ -6217,7 +6217,7 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
 .lt-hero-learn { margin: 0; }
 .lt-hero-learn a { color: var(--txt2); text-decoration: underline; text-underline-offset: 3px; }
 /* The trial line under the landing's plan cards (#3779): the plan cards' sub-line size and colour, under the cards. */
-.lt-trial-line { font-size: 13.5px; color: var(--txt2); margin: 16px 0 0; word-break: keep-all; }
+.lt-trial-line { font-size: 13.5px; color: var(--txt2); margin: 16px 0 0; }
 .pf-footer-bottom-link:hover { color: var(--txt); }
 @media (max-width: 900px) { .pf-footer-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) {
