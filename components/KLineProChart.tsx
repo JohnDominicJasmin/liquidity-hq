@@ -5189,8 +5189,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             title={wsStatus === 'live' ? tl('CHART_FEED_LIVE') : wsStatus === 'error' ? tl('CHART_FEED_OFFLINE') : tl('CHART_FEED_CONNECTING')}
           />
         </span>
+        {/* A LIGHT POPOVER, NOT A DIALOG (a11y statement: dialogs keep focus inside): a labelled group of buttons that Tab may leave; Escape and a tap outside close it and Escape gives focus back to its button (closePhoneMenu). The button carries the open state (aria-expanded). */}
         {phoneMenu && (
-          <div ref={phoneMenuRef} className={`klc-pmenu klc-pmenu-${phoneMenu}`} role="dialog" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')} onKeyDown={onPhoneMenuKey}>
+          <div ref={phoneMenuRef} className={`klc-pmenu klc-pmenu-${phoneMenu}`} role="group" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')} onKeyDown={onPhoneMenuKey}>
             {phoneMenu === 'tf' ? PHONE_EXTRA_TFS.map(t => {
               const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;
               return (
