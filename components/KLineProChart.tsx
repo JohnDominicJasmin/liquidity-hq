@@ -2700,6 +2700,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
             let labelY = end.y;
+            let otherNames: PaneBox[] = [];   // where the stack put the other lines' names, so the last step does not land this one on them
             let labelX = end.x + 4;
             if (ends && idx != null && ends.length > 1 && chart) {
               const LH = 17;
@@ -2729,7 +2730,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               if (mine >= 0) labelY = Math.min(pos[mine], hi);
               /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
               /* the names give way to the price labels and to the trade box's labels, where each is drawn (levelLabelLayout, positionBoxLayout) */
-              const lvBoxes = mine >= 0 ? [...levelLabelLayout(chart, levels, paneH, bounding?.width ?? 9999, px ?? '$').flatMap(q => (q && !q.hidden ? [q.box] : [])), ...strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH)] : [];
+              const lvBoxes = mine >= 0 ? [...levelLabelLayout(chart, levels, paneH, bounding?.width ?? 9999, px ?? '$').flatMap(q => (q && !q.hidden ? [q.box] : [])), ...strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH), ...liveMarkBoxes(chart)] : [];   // and the live mark: the names keep off it here, with each other in view, rather than only in the last step
               if (mine >= 0 && (tags.length || lvBoxes.length)) {
                 const W = bounding?.width ?? 9999;
                 const bars = chart.getDataList?.() ?? [];
@@ -2760,8 +2761,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   lineY: (x: number) => polylineYAt(pixOf(q.k), x),
                   get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1); },
                 }));
-                const st = stepClearOfTags(stack, [...srTagBoxesDrawn(chart, W, paneH, px ?? '$'), ...lvBoxes], paneH)[mine];
+                const placed = stepClearOfTags(stack, [...srTagBoxesDrawn(chart, W, paneH, px ?? '$'), ...lvBoxes], paneH);
+                const st = placed[mine];
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
+                otherNames = placed.flatMap((p, r) => (r === mine ? [] : [{ x: p.x, y: p.cy - stack[r].h / 2, w: stack[r].w, h: stack[r].h }]));
               }
             } else if (chart && srTagsOf(chart).length) {
               /* A STRATEGY WITH ONE LINE has no stack, and had no tag step at all: its label printed on an S/R tag. The same tag step (PM 2026-12-27): it moves only when a tag reaches it or it is drawn on one. */
@@ -2774,7 +2777,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const fixedN = chart && fixedPlacesOf ? fixedPlacesOf(chart, bounding?.width ?? 9999, bounding?.height ?? 300, false) : [];
             if (fixedN.length) {
               /* the drawn S/R tags are obstacles here too: a step away from the live mark must not land the name on a tag */
-              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : [], bounding?.width ?? 9999, bounding?.height ?? 300);
+              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, [...(chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : []), ...otherNames], bounding?.width ?? 9999, bounding?.height ?? 300);
               if (!at) showName = false; else { labelX = at.x; labelY = at.cy; }
             }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
