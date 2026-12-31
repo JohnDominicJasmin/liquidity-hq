@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TRIAL_DAYS } from '@/lib/limits';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useServerNow } from '@/lib/useNow';
 import { useLazyPart } from '@/lib/useLazyPart';
@@ -769,7 +770,7 @@ export default function UpgradePage() {
               {/* THE TRIAL A NEW ACCOUNT GETS, UNDER THE PLANS (owner via PM, 31 Dec): only for a signed-out visitor. Every account gets its trial from the sign-up trigger
                   (supabase/migrations 20261208p: 14 days, none for a temporary address or a repeat), so a signed-in account has its trial, had it, has Pro, or got none:
                   none of them is told about a trial it will not get. Hidden while the sign-in is still being read. */}
-              {!loading && !user && <p data-testid="upgrade-new-account-trial" style={{ margin: '16px 0 0', textAlign: 'center', fontSize: 'var(--fs-label)', lineHeight: 1.5, color: 'var(--txt2)' }}>{t('UPGRADE_NEW_ACCOUNT_TRIAL_LINE')}</p>}
+              {!loading && !user && <p data-testid="upgrade-new-account-trial" style={{ margin: '16px 0 0', textAlign: 'center', fontSize: 'var(--fs-label)', lineHeight: 1.5, color: 'var(--txt2)' }}>{t('UPGRADE_GATE_TRIAL_LINE', { days: String(TRIAL_DAYS) })}</p>}
               {!nothingToSell && methodPanel && <div ref={panelAnchor} style={{ display: 'flex', justifyContent: 'center', marginTop: 28, scrollMarginTop: 72 }}>{methodPanel}</div>}
               {!nothingToSell && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24 }}>{purchaseTerms}</div>}
               <PlanCompareTable />
