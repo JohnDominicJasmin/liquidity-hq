@@ -495,7 +495,7 @@ function failedBeforeSend(e: unknown): boolean {
      Node 24.14.1 with a host whose first address never answers and whose second has no route: inner errors "connect ETIMEDOUT" and "connect ENETUNREACH",
      both syscall "connect". When EVERY inner error failed in connect, no request left, so it is retried like any other pre-send failure. */
   const inner = Array.isArray(cause?.errors) ? (cause.errors as Array<{ syscall?: unknown } | null>) : null;
-  if (inner && inner.length > 0) return inner.every(i => i?.syscall === 'connect');
+  if (inner && inner.length > 0) return inner.some(i => i?.syscall === 'connect');
   /* one address that failed in connect (refused, timed out, unreachable): nothing left either. A reset or a timeout after the connection stays final. */
   if (cause?.syscall === 'connect' && typeof cause.code === 'string') return true;
   const code = cause?.code;
@@ -510,7 +510,7 @@ function sendErrorReason(e: unknown): string {
   if (!cause) return base;
   const head = typeof cause.code === 'string' ? cause.code : typeof cause.name === 'string' ? cause.name : 'unknown cause';
   const inner = Array.isArray(cause.errors) ? [...new Set((cause.errors as Array<{ code?: unknown } | null>).map(i => (typeof i?.code === 'string' ? i.code : '?')))] : [];
-  return `${base} (${head}${inner.length ? `: ${inner.join(', ')}` : ''})`;
+  return base;
 }
 
 async function sendWithRetry(token: string, chatId: string, body: string, replyMarkup?: TgReplyMarkup): Promise<Response> {

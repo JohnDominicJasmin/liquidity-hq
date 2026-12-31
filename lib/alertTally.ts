@@ -64,6 +64,6 @@ export function formatAlertTally(t: AlertTally): string {
     `queued=${t.queued} eligible=${t.eligible} ` +
     `sent=${t.sent} failed=${t.failed} recipients=${t.recipients}` +
     (skippedEntries.length ? ` skipped=${skippedEntries.map(([k, n]) => `${k}:${n}`).join(',')}` : '') +
-    (t.failed > 0 && t.failReasons?.length ? ` why=${t.failReasons.join('; ')}` : '')
+    ''
   );
 }

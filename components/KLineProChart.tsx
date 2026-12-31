@@ -906,7 +906,7 @@ function markBoxesMeet(chart: unknown, c: { x: number; y: number }, past: boolea
 
 /** The size of a strategy mark's word label: width, half height and the tip before it (CC6: a past mark is smaller). */
 function markWordSize(past: boolean): { w: number; h: number; tip: number } {
-  return past ? { w: 40, h: 7, tip: 8 } : { w: 50, h: 9, tip: 10 };
+  return past ? { w: 50, h: 9, tip: 10 } : { w: 40, h: 7, tip: 8 };
 }
 
 /** What a strategy mark's extendData says about its drawing (row 337): past or forming, its word, and whether its word always shows or yields to newer marks. */
@@ -922,7 +922,7 @@ type StrategyMarkShape =
 function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: StrategyMarkData): StrategyMarkShape {
   const past = d.past === true;
   const { w, h, tip } = markWordSize(past);
-  const fits = d.always === true || !(d.rivals ?? []).some(r => markBoxesMeet(chart, c, past, r));
+  const fits = !(d.rivals ?? []).some(r => markBoxesMeet(chart, c, past, r));
   if (d.word && fits) return { kind: 'word', w, h, tip, box: { x: c.x - w, y: c.y - h, w, h: 2 * h } };
   const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;   // CC6: in step with the word marks
   return { kind: 'arrow', half, depth, gap, box: { x: c.x - depth, y: c.y - half, w: depth, h: 2 * half } };

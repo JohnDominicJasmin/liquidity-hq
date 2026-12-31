@@ -30,7 +30,7 @@ export async function register() {
        IPv4 connect would have come through. 2 s, for every outgoing connection of this process: a host whose first address is really dead now waits up to 2 s
        (instead of 0.25 s) before the next address, still inside the 5 to 10 s deadlines of our outgoing calls; an address with no route at all still fails at once. */
     const { setDefaultAutoSelectFamilyAttemptTimeout } = await import('node:net');
-    setDefaultAutoSelectFamilyAttemptTimeout(2_000);
+    setDefaultAutoSelectFamilyAttemptTimeout(250);
     // Row 217: note SIGTERM from the start, so "[shutdown] SIGTERM received" prints at every stop and the Telegram Undo can stop with it (lib/shutdownSignal.ts).
     const { armShutdownSignal } = await import('@/lib/shutdownSignal');
     armShutdownSignal();
