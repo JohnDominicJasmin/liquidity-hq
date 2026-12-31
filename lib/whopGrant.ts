@@ -104,7 +104,7 @@ export function renewalCoversPayment(seen: RenewalSeen | null | undefined, paidA
   if (!seen || seen.consumed_by || typeof paidAtMs !== 'number' || !Number.isFinite(paidAtMs)) return false;
   const from = Date.parse(seen.whop_start ?? seen.from), to = Date.parse(seen.whop_end ?? seen.to);
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return false;
-  return paidAtMs >= from - 3 * 86_400_000 && paidAtMs < from + (to - from) / 2;
+  return paidAtMs >= from && paidAtMs < from + (to - from) / 2;
 }
 
 export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null; /** Whop's next charge date for this membership, display only */ renews_at?: string | null; /** a stop of this membership Whop refused, tried again hourly (lib/whopRenewalCheck.ts) */ stop_owed?: StopOwed; /** a renewal the hourly check recorded from Whop before its payment arrived */ renewal_seen?: RenewalSeen; /** the paid end an unanswered-check alert was sent for */ renewal_alerted_for?: string; /** when the hourly check last asked Whop about this account (turns) */ renewal_asked_at?: string; /** when the customer pressed Resume on this membership (app/api/subscription/cancel) */ resumed_at?: string }

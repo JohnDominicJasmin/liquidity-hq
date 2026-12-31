@@ -4370,7 +4370,7 @@
   "SETTINGS_SUB_PRICE_FORTNIGHTLY": "Plan price: {price} every two weeks",
   "SETTINGS_SUB_RENEWS_ON": "Renews {date}",
   "SETTINGS_SUB_PAID_UNTIL": "Paid until {date}",
-  "SETTINGS_SUB_TRIAL_DAYS_ADDED": "Pro until {date}, including {n} days left from your trial.",
+  "SETTINGS_SUB_TRIAL_DAYS_ADDED": "Pro until {date}, including {n} days left of your trial.",
   "SETTINGS_SUB_TRIAL_DAY_ADDED": "Pro until {date}, including 1 day left from your trial.",
   "SETTINGS_SUB_UNPAID_DIALOG_BODY": "Whop stops trying to charge this subscription and won't charge you again. Your account stays on Free.",
   "SETTINGS_SUB_UNPAID_DONE": "Cancelled. You won't be charged again.",

@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
        answers the rest; any failure means no line. */
     let trialAddedSeconds: number | null = null;
     if (role === 'pro') {
-      const { data: ta, error: taErr } = await db.from(T.user_subscriptions).select('trial_added_seconds').eq('user_id', userId).maybeSingle();
+      const { data: ta, error: taErr } = await db.from(T.user_subscriptions).select('trial_added_seconds, role').eq('user_id', userId).maybeSingle();
       if (!taErr && typeof (ta as { trial_added_seconds?: unknown } | null)?.trial_added_seconds === 'number') trialAddedSeconds = (ta as { trial_added_seconds: number }).trial_added_seconds;
     }
     const hasSubscription = Boolean(data?.ls_subscription_id);
