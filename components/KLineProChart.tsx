@@ -1187,6 +1187,41 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const left = rwTooltip.x - w / 2, right = rwTooltip.x + w / 2;
     setRwShift(w + 2 * M >= vw ? M - left : left < M ? M - left : right > vw - M ? vw - M - right : 0);
   }, [rwTooltip]);
+  /* ROW 342 (PM, 31 Dec): A TAP OPENS THE REVERSAL WARNING'S TEXT. It opened on mouse movement only, and on a tap the chart library cancels the mouse
+     events a phone sends after a touch (its tap handler calls preventDefault on touchend), so on a phone it never opened. Pointer events still arrive:
+     a touch that lifts without moving, within 22 px of a marker (a finger is wider than the cursor's 14 px), opens the same text. A tap elsewhere, a
+     drag, a second finger, or a change of coin or timeframe closes it. The mouse works as before; the mouse events a browser may still send just after
+     a touch are ignored, so they cannot close what the tap opened. */
+  const RW_MOUSE_REACH = 14, RW_TOUCH_REACH = 22, RW_AFTER_TOUCH_MS = 800, RW_TAP_SLOP = 10;
+  const rwWrapRef = useRef<HTMLDivElement | null>(null);
+  const rwTouch = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const rwTouchAt = useRef(0);
+  useEffect(() => { rwTouch.current = null; setRwTooltip(null); }, [coin, tf]);
+  useEffect(() => {
+    if (!rwTooltip) return;
+    const away = (ev: PointerEvent) => { if (!rwWrapRef.current?.contains(ev.target as Node)) setRwTooltip(null); };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [rwTooltip]);
+  /** the direction of the reversal marker within `reach` px of this point of the window, or null */
+  const reversalAt = (clientX: number, clientY: number, reach: number): 'bullish' | 'bearish' | null => {
+    const chart = chartRef.current;
+    const warnings = emaSignal?.reversalWarnings;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!chart || !warnings?.length || !rect) return null;
+    const mx = clientX - rect.left, my = clientY - rect.top;
+    for (const w of warnings) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const coord = (chart as any).convertToPixel?.(
+        { timestamp: w.timestamp, value: w.anchorPrice },
+        { paneId: 'candle_pane' },
+      ) as { x: number; y: number } | null;
+      if (!coord || !isFinite(coord.x) || !isFinite(coord.y)) continue;
+      const cy = w.dir === 'bearish' ? coord.y - 24 : coord.y + 24;
+      if (Math.sqrt((mx - coord.x) ** 2 + (my - cy) ** 2) <= reach) return w.dir;
+    }
+    return null;
+  };
 
   // User-adjustable chart height (drag handle below the canvas), persisted.
   // null = follow the responsive CSS default (taller-than-wide on mobile);
@@ -5290,32 +5325,43 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 
       {/* Chart canvas */}
       <div
+        ref={rwWrapRef}
         className="klc-canvas-wrap"
         style={{ position: 'relative' }}
         onMouseMove={(e) => {
-          const chart = chartRef.current;
-          const warnings = emaSignal?.reversalWarnings;
-          if (!chart || !warnings?.length) { setRwTooltip(null); return; }
-          const rect = containerRef.current?.getBoundingClientRect();
-          if (!rect) { setRwTooltip(null); return; }
-          const mx = e.clientX - rect.left;
-          const my = e.clientY - rect.top;
-          for (const w of warnings) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const coord = (chart as any).convertToPixel?.(
-              { timestamp: w.timestamp, value: w.anchorPrice },
-              { paneId: 'candle_pane' },
-            ) as { x: number; y: number } | null;
-            if (!coord || !isFinite(coord.x) || !isFinite(coord.y)) continue;
-            const cy = w.dir === 'bearish' ? coord.y - 24 : coord.y + 24;
-            if (Math.sqrt((mx - coord.x) ** 2 + (my - cy) ** 2) <= 14) {
-              setRwTooltip({ x: e.clientX, y: e.clientY, dir: w.dir });
-              return;
-            }
-          }
+          if (Date.now() - rwTouchAt.current < RW_AFTER_TOUCH_MS) return;
+          const dir = reversalAt(e.clientX, e.clientY, RW_MOUSE_REACH);
+          setRwTooltip(dir ? { x: e.clientX, y: e.clientY, dir } : null);
+        }}
+        onMouseLeave={() => { if (Date.now() - rwTouchAt.current >= RW_AFTER_TOUCH_MS) setRwTooltip(null); }}
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'touch') return;
+          rwTouchAt.current = Date.now();
+          /* A finger that is not the first one down is a pinch. The first finger always starts afresh: a count of fingers down could stay up for good when
+             the touched figure is redrawn under the finger and its pointerup never reaches here (PM, row 342). */
+          if (!e.isPrimary) { rwTouch.current = null; setRwTooltip(null); return; }
+          rwTouch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+        }}
+        onPointerMove={(e) => {
+          const t0 = rwTouch.current;
+          if (e.pointerType !== 'touch' || !t0 || t0.id !== e.pointerId || t0.moved) return;
+          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; setRwTooltip(null); }   // a drag
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType !== 'touch') return;
+          rwTouchAt.current = Date.now();
+          const t0 = rwTouch.current;
+          rwTouch.current = null;
+          if (!t0 || t0.id !== e.pointerId || t0.moved) return;
+          const dir = reversalAt(e.clientX, e.clientY, RW_TOUCH_REACH);
+          setRwTooltip(dir ? { x: e.clientX, y: e.clientY, dir } : null);
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerType !== 'touch') return;
+          rwTouchAt.current = Date.now();
+          rwTouch.current = null;
           setRwTooltip(null);
         }}
-        onMouseLeave={() => setRwTooltip(null)}
       >
         <div
           ref={containerRef}
