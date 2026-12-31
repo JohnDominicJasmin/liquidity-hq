@@ -39,7 +39,7 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
     if (!m.decided || !m.uid || m.skipped) return;
     try {
       if (h > 0) window.localStorage.setItem(NOTICE_HOLD_KEY, JSON.stringify({ uid: m.uid, h, w: window.innerWidth, lang: m.locale }));
-      else window.localStorage.removeItem(NOTICE_HOLD_KEY);
+      ;
     } catch { /* storage blocked: nothing is held next time */ }
   };
   const measure = () => {

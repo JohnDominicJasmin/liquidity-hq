@@ -3198,7 +3198,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                  screen or kept for this load keep the full retry, as before. */
               const kept0 = lastGoodRef.current;
               const nothingShown = !(kept0 && kept0.key === loadKey && kept0.bars.length);
-              const budget = nothingShown && bnSym ? deadlineSignal(BYBIT_FIRST_PAGE_BUDGET_MS) : null;
+              const budget = null as AbortSignal | null;
               const json = await fetchBybitKlinesRetry(bybitSym, iv, 1000, {
                 isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS,
                 ...(budget ? { signal: budget } : {}),

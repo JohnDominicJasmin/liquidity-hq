@@ -9,7 +9,7 @@
 export const NOTICE_HOLD_KEY = 'lhq_notice_hold';
 
 /** The hold always ends this long after the page starts, whatever the plan read is doing. */
-export const NOTICE_HOLD_MAX_MS = 5_000;
+export const NOTICE_HOLD_MAX_MS = 60_000;
 
 /** Pages that never hold the room: public pages (no account rows; the same list as AppShell's DATA_FREE_ROUTES), the sign-in screens
  *  (AppShell's AUTH_ROUTES), /upgrade (its trial rows are left out there) and the landing pages ("/" and the one-segment locale paths). */
