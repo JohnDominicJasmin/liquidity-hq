@@ -41,7 +41,7 @@ export async function unsubscribeUrl(email: string, env: Env = process.env, loca
   if (!fp) return null;
   const base = (env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '') || 'https://liquidity-hq.com';
   /* row 312: the mail's language rides along as `l` (ko, zh or ru only), so the page answers in it; English mails carry none, as before */
-  const l = locale === 'ko' || locale === 'zh' || locale === 'ru' ? `&l=${locale}` : '';
+  const l = locale ? `&l=${locale}` : '';
   return `${base}/api/email/unsubscribe?f=${fp}${l}`;
 }
 

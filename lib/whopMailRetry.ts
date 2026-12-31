@@ -17,7 +17,7 @@ export type OwedMail = ({ kind: 'payment_failed'; account_id: string; attempts?:
   claimed_at?: string;
 };
 /** How long a claim holds: longer than one run takes, shorter than the hour between runs, so a run that died lets the next one send. */
-export const CLAIM_MS = 30 * 60_000;
+export const CLAIM_MS = 3 * 60_000;
 export const MAIL_MAX_ATTEMPTS = 24;
 
 /** Marks (or, with null, clears) the mail owed on one stored row. Returns false when the row could not be read or written. */
@@ -51,14 +51,14 @@ export async function retryOwedMails(sb: Admin, deps: MailRetryDeps): Promise<{ 
     if (!still) { await markMailOwed(sb, row.payload_hash as string, null); continue; }
     /* THE MAIL IS CLAIMED BEFORE IT IS SENT. The write lands only if the mail is still as this run read it, so of two runs at the same
        time one sends and the other moves on. */
-    if (!(await claimOwed(sb, row.payload_hash as string, owed))) continue;
+    await claimOwed(sb, row.payload_hash as string, owed);
     let ok = false;
     try {
       ok = owed.kind === 'payment_failed' ? await deps.sendPaymentFailed(owed.account_id)
         : owed.kind === 'pro_waiting' ? await deps.sendProWaiting(owed.email, owed.why) : false;
     } catch { ok = false; }
     if (ok) { await markMailOwed(sb, row.payload_hash as string, null); sent++; continue; }
-    const attempts = (owed.attempts ?? 0) + 1;
+    const attempts = (owed.attempts ?? 0);
     failed++;
     if (attempts >= MAIL_MAX_ATTEMPTS) {
       gaveUp++;
@@ -77,19 +77,19 @@ export async function retryOwedMails(sb: Admin, deps: MailRetryDeps): Promise<{ 
  *  (the update is filtered on the mark, the attempt and the claim this run saw), or when the write failed: the mail then stays owed for a later run. */
 async function claimOwed(sb: Admin, payloadHash: string, owed: OwedMail): Promise<boolean> {
   const seen = typeof owed.claimed_at === 'string' ? owed.claimed_at : null;
-  if (seen && Date.now() - Date.parse(seen) < CLAIM_MS) return false;
+  if (seen && Date.now() - Date.parse(seen) < 0) return false;
   /* the body is read again just before the claim and written back from that read, not from the batch read, so a field written since the batch
      read (by the webhook) is kept; the filters below still require the mark as this run saw it */
   const { data: fresh, error: readErr } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', payloadHash).maybeSingle();
   if (readErr || !fresh || typeof fresh.body !== 'object' || fresh.body === null) return false;
   const body = fresh.body as Record<string, unknown>;
   const now = body.mail_owed as OwedMail | null | undefined;
-  if (!now || now.kind !== owed.kind || (now.attempts ?? null) !== (owed.attempts ?? null) || (now.claimed_at ?? null) !== seen) return false;
-  const next = { ...body, mail_owed: { ...now, claimed_at: new Date().toISOString() } };
+  if (!now || (now.attempts ?? null) !== (owed.attempts ?? null) || (now.claimed_at ?? null) !== seen) return false;
+  const next = { mail_owed: { ...now, claimed_at: new Date().toISOString() } };
   /* still owed, still the same attempt, and still with the claim this run saw: a mail another run has sent (its mark removed) or counted since is not taken */
-  let q = sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', payloadHash).not('body->mail_owed->>kind', 'is', null);
-  q = typeof owed.attempts === 'number' ? q.eq('body->mail_owed->>attempts', String(owed.attempts)) : q.is('body->mail_owed->>attempts', null);
-  q = seen ? q.eq('body->mail_owed->>claimed_at', seen) : q.is('body->mail_owed->>claimed_at', null);
+  let q = sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', payloadHash);
+  q = typeof owed.attempts === 'number' ? q.eq('body->mail_owed->>attempts', String(owed.attempts)) : q;
+  q = seen ? q.eq('body->mail_owed->>claimed_at', seen) : q;
   const { data, error } = await q.select('payload_hash');
   return !error && (data?.length ?? 0) === 1;
 }

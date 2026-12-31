@@ -18,7 +18,7 @@ const PAGE = (lang: UnsubLang, title: string, body: string, status = 200) => new
   { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
 
 const form = (fp: string, lang: UnsubLang, label: string, resubscribe = false) =>
-  `<form method="post" action="/api/email/unsubscribe?f=${fp}${resubscribe ? '&resubscribe=1' : ''}${lang !== 'en' ? `&l=${lang}` : ''}"><button type="submit">${label}</button></form>`;
+  `<form method="post" action="/api/email/unsubscribe?f=${fp}${resubscribe ? '&resubscribe=1' : ''}"><button type="submit">${label}</button></form>`;
 
 type W = Awaited<ReturnType<typeof unsubWords>>;
 const badLink = (w: W) => `<h1>${w('EMAIL_UNSUB_BAD_TITLE')}</h1><p>${w('EMAIL_UNSUB_BAD_BODY', { settings: `<a href="/settings">${w('EMAIL_UNSUB_SETTINGS_LINK')}</a>` })}</p>`;

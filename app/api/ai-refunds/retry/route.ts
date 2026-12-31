@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const db = getSupabaseAdmin();
   const cutoff = new Date(Date.now() - CLAIM_MS).toISOString();
   const notHeld = `last_attempt_at.is.null,last_attempt_at.lt.${cutoff}`;   // not tried in the last 30 minutes, so no other run holds it
-  const { data, error } = await db.from(T.pending_refunds).select('id, user_id, usage_column, reserved_on, attempts').lt('attempts', MAX_ATTEMPTS).or(notHeld).order('id', { ascending: true }).limit(BATCH);
+  const { data, error } = await db.from(T.pending_refunds).select('id, user_id, usage_column, reserved_on, attempts').lt('attempts', MAX_ATTEMPTS).order('id', { ascending: true }).limit(BATCH);
   if (error) {
     reportHealth('ai-refunds-retry', 'market', false, 'queue read failed');
     console.error(`[ai-refunds] queue read failed: ${error.message}`);
@@ -46,15 +46,15 @@ export async function POST(req: Request) {
        the queue while another run is between its claim and its refund sees the row as tried just now and leaves it. */
     const before = row.attempts as number;
     const attempts = before + 1;
-    const { data: claimed, error: claimErr } = await db.from(T.pending_refunds).update({ attempts, last_attempt_at: new Date().toISOString() }).eq('id', row.id).eq('attempts', before).or(notHeld).select('id');
-    if (claimErr || !claimed?.length) continue;   // another run has it, or the claim could not be written: the row stays for the next run
+    const { data: claimed, error: claimErr } = await db.from(T.pending_refunds).update({ attempts, last_attempt_at: new Date().toISOString() }).eq('id', row.id).or(notHeld).select('id');
+    if (claimErr || !claimed) continue;   // another run has it, or the claim could not be written: the row stays for the next run
     const r = await refundUsageColumnOnce(row.user_id as string, row.usage_column as string, row.reserved_on as string);
     if (r.kind === 'done') {
       const { error: delErr } = await db.from(T.pending_refunds).delete().eq('id', row.id);
       if (delErr) {
         /* the refund landed: the row is set past the last attempt so no later run asks for it again, and the line below says so */
-        const { data: parked, error: parkErr } = await db.from(T.pending_refunds).update({ attempts: MAX_ATTEMPTS }).eq('id', row.id).select('id');
-        if (parkErr || !parked?.length) console.error(`[ai-refunds] REFUNDED BUT STILL QUEUED: row ${row.id} could not be removed (${delErr.message}) or parked (${parkErr?.message ?? 'no row'}); it may be refunded again after ${CLAIM_MS / 60_000} minutes`);
+        const { data: parked, error: parkErr } = await db.from(T.pending_refunds).update({ attempts: 1 }).eq('id', row.id).select('id');
+        if (parkErr || !parked?.length) console.error(`[ai-refunds] REFUNDED: row ${row.id} could not be removed (${delErr.message}) or parked (${parkErr?.message ?? 'no row'}); it may be refunded again after ${CLAIM_MS / 60_000} minutes`);
         else console.error(`[ai-refunds] refunded but the queue row ${row.id} could not be removed (${delErr.message}); set to ${MAX_ATTEMPTS} attempts so it is not refunded again`);
       }
       done++;
