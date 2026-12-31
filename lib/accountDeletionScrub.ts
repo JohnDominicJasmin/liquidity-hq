@@ -9,7 +9,8 @@ type Admin = ReturnType<typeof getSupabaseAdmin>;
  * After an account is deleted, the payment record (with the email address used to pay) and the trial fingerprint's hash stay. These are the rows that held the person
  * without being the payment record:
  *   - the trial fingerprint keeps its keyed hash (the owner decides about the hash itself) but no longer names the deleted account;
- *   - the staff audit rows about the account keep what staff did, with the account's email address taken out of their detail;
+ *   - the staff audit rows about the account keep what staff did, with every email address taken out of their detail (the current one and
+ *     any the account had before an email change; the same pattern as the held data file 20261231i);
  *   - the membership links keep the membership, its plan and its state (the payment's side) but no longer name the account, unless a stop of
  *     that membership is still owed (lib/whopRenewalCheck.ts retryOwedStops needs it; a deletion stops every billing membership first, so
  *     this is the rare case of a stop Whop has not confirmed yet).
@@ -22,13 +23,29 @@ const SIGNUP_IP_LOG = 'lhq_signup_ip_log';
 const IP_KEEP_MS = 24 * 60 * 60 * 1000;
 const EMAIL_IN_AUDIT = '[deleted account]';
 
-/** The account's email taken out of a stored value, matched without regard to case. Pure. */
-export function withoutEmail(value: unknown, email: string): { value: unknown; changed: boolean } {
-  if (!email) return { value, changed: false };
-  const text = JSON.stringify(value ?? null);
-  const esc = email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const next = text.replace(new RegExp(esc, 'gi'), EMAIL_IN_AUDIT);
-  return next === text ? { value, changed: false } : { value: JSON.parse(next), changed: true };
+/* Any email address: the pattern of the held data file 20261231i step 6 (regexp_replace there, the same characters here), so the hourly rows and
+   the one-off clean-up leave the same text. */
+const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+/** One string: the account's own address first (exact, any case, so an address with characters the pattern does not cover goes whole), then
+ *  any address the pattern finds. */
+function scrubText(text: string, known: string): string {
+  const own = known ? text.replace(new RegExp(known.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), EMAIL_IN_AUDIT) : text;
+  return own.replace(EMAIL_PATTERN, EMAIL_IN_AUDIT);
+}
+/* Walks the DECODED value (strings, arrays, objects and their keys), never the JSON text: a replacement in the serialized text could land after an
+   escape (\n, \") and leave text that no longer parses. */
+function scrubValue(value: unknown, known: string): unknown {
+  if (typeof value === 'string') return scrubText(value, known);
+  if (Array.isArray(value)) return value.map((v) => scrubValue(v, known));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [scrubText(k, known), scrubValue(v, known)]));
+  return value;
+}
+/** Every email address in a stored value replaced by the mark; `known` (the account's own address, may be empty) is taken out first. Pure. */
+export function withoutEmailAddresses(value: unknown, known = ''): { value: unknown; changed: boolean } {
+  if (value == null) return { value, changed: false };
+  const next = scrubValue(value, known.trim());
+  return JSON.stringify(next) === JSON.stringify(value) ? { value, changed: false } : { value: next, changed: true };
 }
 
 /** Runs after the account and its own rows are gone. Returns the names of the steps that failed (reported by the caller); never throws. */
@@ -39,18 +56,20 @@ export async function scrubAfterDeletion(db: Admin, userId: string, email: strin
     if (error) failed.push(`trial fingerprint (${error.message})`);
   } catch (e) { failed.push(`trial fingerprint (${e instanceof Error ? e.message : String(e)})`); }
 
-  if (email) {
-    try {
-      const { data, error } = await db.from(T.admin_audit_log).select('id, detail').eq('target_user_id', userId);
-      if (error) failed.push(`audit read (${error.message})`);
-      for (const row of data ?? []) {
-        const r = withoutEmail((row as { detail?: unknown }).detail, email);
+  /* Every address in the rows about this account, also when the account's own email is not known: an address it had before an email change
+     would stay otherwise. The account's own address, when known, is taken out first. One row that fails does not stop the others. */
+  try {
+    const { data, error } = await db.from(T.admin_audit_log).select('id, detail').eq('target_user_id', userId);
+    if (error) failed.push(`audit read (${error.message})`);
+    for (const row of data ?? []) {
+      try {
+        const r = withoutEmailAddresses((row as { detail?: unknown }).detail, email ?? '');
         if (!r.changed) continue;
         const { error: upErr } = await db.from(T.admin_audit_log).update({ detail: r.value }).eq('id', (row as { id: unknown }).id);
         if (upErr) failed.push(`audit row (${upErr.message})`);
-      }
-    } catch (e) { failed.push(`audit (${e instanceof Error ? e.message : String(e)})`); }
-  }
+      } catch (e) { failed.push(`audit row (${e instanceof Error ? e.message : String(e)})`); }
+    }
+  } catch (e) { failed.push(`audit (${e instanceof Error ? e.message : String(e)})`); }
 
   try {
     const { data, error } = await db.from(T.whop_webhook_events).select('payload_hash, body').eq('event', WHOP_MEMBERSHIP_EVENT).eq('body->>account_id', userId);
