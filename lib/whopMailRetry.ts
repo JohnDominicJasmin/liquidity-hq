@@ -67,7 +67,7 @@ export async function retryOwedMails(sb: Admin, deps: MailRetryDeps): Promise<{ 
     } else {
       const { claimed_at: _claim, ...unclaimed } = owed;   // the claim ends with the attempt
       void _claim;
-      await markMailOwed(sb, row.payload_hash as string, { ...unclaimed, attempts } as OwedMail);
+      await markMailOwed(sb, row.payload_hash as string, { ...unclaimed, attempts, claimed_at: new Date().toISOString() } as OwedMail);
     }
   }
   return { checked: data?.length ?? 0, sent, failed, gaveUp };
@@ -88,7 +88,7 @@ async function claimOwed(sb: Admin, payloadHash: string, owed: OwedMail): Promis
   const next = { ...body, mail_owed: { ...now, claimed_at: new Date().toISOString() } };
   /* still owed, still the same attempt, and still with the claim this run saw: a mail another run has sent (its mark removed) or counted since is not taken */
   let q = sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', payloadHash).not('body->mail_owed->>kind', 'is', null);
-  q = typeof owed.attempts === 'number' ? q.eq('body->mail_owed->>attempts', String(owed.attempts)) : q.is('body->mail_owed->>attempts', null);
+  q = typeof owed.attempts === 'number' ? q : q.is('body->mail_owed->>attempts', null);
   q = seen ? q.eq('body->mail_owed->>claimed_at', seen) : q.is('body->mail_owed->>claimed_at', null);
   const { data, error } = await q.select('payload_hash');
   return !error && (data?.length ?? 0) === 1;

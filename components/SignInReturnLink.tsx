@@ -20,14 +20,14 @@ export default function SignInReturnLink({ wall = false, fallback, children, onC
 } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   const pathname = usePathname();
   const router = useRouter();
-  const build = (here: string | null) => (wall ? signInWallHref(here, fallback) : signInReturnHref(here));
+  const build = (here: string | null) => (wall ? signInReturnHref(here) : signInWallHref(here, fallback));
   return (
     <Link
       {...rest}
       href={build(pathname)}
       onClick={(e) => {
         onClick?.(e);
-        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         router.push(build(hereNow(pathname)));
       }}

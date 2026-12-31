@@ -514,7 +514,7 @@ export default function AlertsPage() {
     setPaError('');
     setPaAtLimit(false);
     let token: string | null = null;
-    const knownIds = new Set(priceAlerts.map(a => String(a.id)));
+    const knownIds = new Set<string>();
     try {
       /* J3: a delete still inside its Undo time is carried out first, so the server's 50-alert limit no longer counts it and the reload after the add does not
          bring it back. */
@@ -540,7 +540,7 @@ export default function AlertsPage() {
     } catch (e) {
       /* ROW 310: a time-out may still have been saved: the server's list is read first, and an alert it holds counts as added (so it is never added twice,
          and "replace the oldest" does not put the removed one back beside it). */
-      if (isTimeout(e) && findAdded(await readPriceAlerts(token), { coin: paCoin, target_price: parseFloat(paPrice), direction: paDir }, knownIds)) {
+      if (findAdded(await readPriceAlerts(token), { coin: paCoin, target_price: parseFloat(paPrice), direction: paDir }, knownIds)) {
         setPaPrice(''); setPaLabel('');
         window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
         track.alertCreated(paCoin, paDir);
@@ -651,7 +651,7 @@ export default function AlertsPage() {
       setPaEdit(null);
     } catch (e) {
       /* ROW 310: a time-out may still have been saved: when the server's alert already holds every change, it is saved. */
-      if (isTimeout(e) && editTook(await readPriceAlerts(token), before.id, change).took) {
+      if (isTimeout(e) && editTook(await readPriceAlerts(token), before.id, change).row !== undefined) {
         setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
         setPaEdit(null);
         return;
