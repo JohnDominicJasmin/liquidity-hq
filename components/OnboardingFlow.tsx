@@ -167,7 +167,7 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (v: strin
                   /* Back to the picker button: closing the list removes the option that
                      had focus, which otherwise dropped it to <body> (QA, #1499). */
                   /* THE COUNTRY IS OPTIONAL (owner via PM, 31 Dec): pressing the chosen one again clears it, so the customer can go on without one. */
-                  onClick={() => { onChange(isActive ? '' : c.name); setOpen(false); triggerRef.current?.focus(); }}
+                  onClick={() => { onChange(c.name); setOpen(false); triggerRef.current?.focus(); }}
                 >
                   <span style={{ fontSize: '1.125rem', lineHeight: 1, flexShrink: 0 }}>{c.flag}</span>
                   <span style={{ flex: 1 }}>{label(c)}</span>
@@ -337,7 +337,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   function canNext() {
     /* COUNTRY AND ACCOUNT RANGE ARE OPTIONAL (owner via PM, 31 Dec): the first step goes on without either. Nothing reads a missing one as a default: the country is
        stored as null and read by nothing; no range means none is stored and Settings shows no "You picked" line. */
-    if (step === 0) return true;
+    if (step === 0) return tradeStyle !== null;
     return tradeStyle !== null;
   }
 

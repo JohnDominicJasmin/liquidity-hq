@@ -10,7 +10,7 @@
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
-  ('SWITCH_YEARLY_NEXT_PAYMENT','en','The next yearly payment is on {renewDate}. It adds a year to your paid time, so no days are lost.'),
+  ('SWITCH_YEARLY_NEXT_PAYMENT','en','The next yearly payment is on {date}. It adds a year to your paid time, so no days are lost.'),
   ('SWITCH_YEARLY_NEXT_PAYMENT','ko','다음 연간 결제일은 {renewDate}입니다. 결제된 기간에 1년이 더해지므로 날짜가 줄어들지 않습니다.'),
   ('SWITCH_YEARLY_NEXT_PAYMENT','zh','下一次年度付款在 {renewDate}。它会为您已付费的时间再加一年，因此不会损失任何天数。'),
   ('SWITCH_YEARLY_NEXT_PAYMENT','ru','Следующий годовой платёж {renewDate}. Он добавляет год к оплаченному времени, поэтому дни не теряются.')

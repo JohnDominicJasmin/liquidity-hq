@@ -1219,7 +1219,7 @@ export default function AlertsPage() {
               ends; the alert job only skips an owner who is not Pro (app/api/telegram/alert checkPriceAlerts), and they fire again once it is. Said here,
               so the customer is not left thinking they were deleted or are still watching. */}
           {priceAlerts.length > 0 && (
-            <p className="ax-small" data-testid="price-alerts-paused" style={{ marginTop: 12 }}>{/* row 320: clear of the "With Pro" row above */}
+            <p className="ax-small" data-testid="price-alerts-paused" style={{ marginTop: 0 }}>{/* row 320: clear of the "With Pro" row above */}
               {priceAlerts.length === 1 ? t('ALERTS_PRICE_SAVED_PAUSED_ONE') : t('ALERTS_PRICE_SAVED_PAUSED', { n: priceAlerts.length })}
             </p>
           )}
@@ -1227,7 +1227,7 @@ export default function AlertsPage() {
           {priceAlerts.length > 0 && (
             <div className="ax-rows" data-testid="price-alerts-saved-locked" style={{ marginTop: 10 }}>
               {priceAlerts.map(alert => (
-                <div key={alert.id} className="ax-row ax-row-single">{/* row 320: one action, kept at the row's right end on the phone too */}
+                <div key={alert.id} className="ax-row">{/* row 320: one action, kept at the row's right end on the phone too */}
                   {alertRowMain(alert)}
                   <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} data-testid="price-alert-locked-delete" onClick={() => { setPaError(''); setPaConfirmDelete(alert.id); }}>
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>

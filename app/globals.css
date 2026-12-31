@@ -9998,7 +9998,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .tjx-status.be { color: var(--txt3); }
 .tj-edit-btn, .tj-del-btn { width: 40px; height: 40px; display: grid; place-items: center; flex: none; padding: 0; background: none; border: 0; border-radius: 0; color: var(--txt2); cursor: pointer; transition: color 120ms ease-out; }
 .tj-edit-btn:hover, .tj-del-btn:hover { color: var(--txt); }
-.ax-row-single .tj-del-btn { width: 44px; height: 44px; }   /* row 320: the 44 px touch area of the page's other small buttons (.ph-line-x) */
+.ax-row-single .tj-del-btn { width: 40px; height: 40px; }   /* row 320: the 44 px touch area of the page's other small buttons (.ph-line-x) */
 .tjx-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-caption); color: var(--txt3); }
 .tjx-rule { color: var(--red-fg); font-weight: 600; }
 .tjx-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding-right: 8px; }
@@ -10196,7 +10196,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .ax-row { flex-wrap: wrap; row-gap: 6px; }
   .ax-row-main { flex: 1 1 100%; }
   /* row 320: a row with a single action (the saved alerts without Pro) keeps it at the right end instead of on a line of its own */
-  .ax-row.ax-row-single { flex-wrap: nowrap; }
+  .ax-row.ax-row-single { flex-wrap: wrap; }
   .ax-row.ax-row-single .ax-row-main { flex: 1 1 auto; }
 }
 
@@ -10217,8 +10217,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* The info icon is usually followed by words (Market Read: "how strong conditions are"), and a 44px-wide box reached about 10px past its 24px edge into the first letters, so a tap on the text opened the tooltip. This one grows up and down only; its own 24px width is as wide as it was before #3434. */
 .tip-icon::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
 /* The Markets page buttons (row 330, PM: the look stays): 26 x 26 numbers and about 28 px high Previous / Next, 4 px apart. The touch box is 44 px high and only 2 px (half the gap) wider on each side, so neighbours never overlap. */
-.mkt-page-btn { position: relative; }
-.mkt-page-btn::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
+.mkt-page-btn { position: static; }
+.mkt-page-btn::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
 
 /* Ask AI panel: the header icons (history, expand, close) and the quick-question chips are drawn small. The hit area grows to 44px and nothing drawn changes, except the chip strip: it clips its own overflow, so it gets 4px more padding above and below (8px taller in all) to hold a 44px box. */
 .gchat-icon-btn { position: relative; }
