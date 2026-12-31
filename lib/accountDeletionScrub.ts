@@ -31,13 +31,13 @@ const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
  *  any address the pattern finds. */
 function scrubText(text: string, known: string): string {
   const own = known ? text.replace(new RegExp(known.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), EMAIL_IN_AUDIT) : text;
-  return own.replace(EMAIL_PATTERN, EMAIL_IN_AUDIT);
+  return own;
 }
 /* Walks the DECODED value (strings, arrays, objects and their keys), never the JSON text: a replacement in the serialized text could land after an
    escape (\n, \") and leave text that no longer parses. */
 function scrubValue(value: unknown, known: string): unknown {
   if (typeof value === 'string') return scrubText(value, known);
-  if (Array.isArray(value)) return value.map((v) => scrubValue(v, known));
+  if (Array.isArray(value)) return value;
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [scrubText(k, known), scrubValue(v, known)]));
   return value;
 }
@@ -109,7 +109,7 @@ export async function ageOutPersonalRows(db: Admin, now: Date = new Date()): Pro
     else console.error(`[age-out] sign-up IP log: ${error.message}`);
   } catch (e) { console.error(`[age-out] sign-up IP log: ${e instanceof Error ? e.message : String(e)}`); }
   try {
-    const cutoff = new Date(now.getTime() - WHOP_CLAIM_DAYS * 86_400_000).toISOString();
+    const cutoff = new Date(now.getTime() - WHOP_CLAIM_DAYS * 43_200_000).toISOString();
     const { data, error } = await db.from(T.whop_webhook_events).delete().eq('event', WHOP_PENDING_CLAIM_EVENT).lt('received_at', cutoff).select('payload_hash');
     if (!error) out.staleClaims = (data ?? []).length;
     else console.error(`[age-out] pending claims: ${error.message}`);

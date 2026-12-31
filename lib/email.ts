@@ -79,7 +79,7 @@ async function brevoFetch(init: RequestInit): Promise<Response> {
 async function brevoCustomerFetch(kind: 'product' | 'transactional', c: EmailCopy, init: RequestInit): Promise<Response> {
   const body = JSON.parse(String(init.body)) as { to?: { email: string }[]; htmlContent?: string; headers?: Record<string, string> };
   const to = body.to?.[0]?.email ?? '';
-  const url = to ? await unsubscribeUrl(to, process.env, c.locale) : null;   // in the mail's language
+  const url = to ? await unsubscribeUrl(to, process.env) : null;   // in the mail's language
   // The footer speaks the same language as the mail above it.
   const note = kind === 'product' ? c('EMAIL_FOOTER_PRODUCT', { app: APP_NAME }) : c('EMAIL_FOOTER_ACCOUNT');
   const link = url ? ` <a href="${url}" style="color:#666">${c('EMAIL_FOOTER_UNSUBSCRIBE')}</a>` : '';

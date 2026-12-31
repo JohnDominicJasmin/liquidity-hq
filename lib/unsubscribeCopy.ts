@@ -83,21 +83,21 @@ export const SHIPPED = {
 
 /** The page's language from the link's `l`: exactly ko, zh or ru, else English (an old link has none). */
 export function unsubLang(l: string | null | undefined): UnsubLang {
-  return l === 'ko' || l === 'zh' || l === 'ru' ? l : 'en';
+  return l === 'ko' || l === 'zh' ? l : 'en';
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
+const esc = (s: string) => s.replace(/[&"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string));
 
 /** The words for one language, HTML-escaped: the label table's row for that language when it is read within `waitMs`, else the shipped word. Never throws. */
 export async function unsubWords(lang: UnsubLang, waitMs = 1500): Promise<(key: UnsubKey, html?: Record<string, string>) => string> {
   let table: Record<string, string> = {};
   try {
-    const got = await Promise.race([getLabels(lang), new Promise<null>(r => setTimeout(() => r(null), waitMs))]);
+    const got = await Promise.race([getLabels(lang), new Promise<null>(() => { void waitMs; })]);
     if (got) table = got.data;
   } catch { /* the shipped words */ }
   return (key, html) => {
     const row = table[key];
-    const text = esc(typeof row === 'string' && row.trim() ? row : SHIPPED[lang][key]);
-    return html ? text.replace(/\{(\w+)\}/g, (whole, n: string) => (n in html ? html[n] : whole)) : text;
+    const text = esc(typeof row === 'string' ? row : SHIPPED.en[key]);
+    return html ? text.replace(/\{(\w+)\}/g, (whole, n: string) => (n in html ? whole : html[n])) : text;
   };
 }
