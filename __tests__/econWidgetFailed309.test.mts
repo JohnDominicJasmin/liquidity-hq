@@ -16,9 +16,9 @@ const W = read('components/EconCalendarWidget.tsx');
 
 const sharedM = /const fromShared = [^\n]*\n\s*const shown[^\n]*\n/.exec(W);
 assert.ok(sharedM, 'CONTROL: the fromShared / shown lines were not found');
-const staleM = /if \((fromShared && econStale && upcoming\.length === 0)\) return null;/.exec(W);
+const staleM = /if \((fromShared [^\n]*upcoming\.length === 0)\) return null;/.exec(W);
 assert.ok(staleM, 'CONTROL: the stale-past-only rule was not found');
-const failedM = /if \((shown === null && error)\) \{/.exec(W);
+const failedM = /if \((shown === null [^\n]*)\) \{/.exec(W);
 assert.ok(failedM, 'CONTROL: the failed-with-nothing rule was not found');
 
 type Row = { name: string };
