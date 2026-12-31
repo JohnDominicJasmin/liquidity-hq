@@ -687,7 +687,7 @@ async function flushSignals(
       /* The owed ledger: a chat that received it owes nothing more; a chat that surely did not is owed it until the signal's age limit. */
       const settleOwed = (r: SendResult) => {
         const t = r as Partial<TgResult>;
-        for (const e of elig) if (e.owed) { clearOwed(e.owed.key, t.delivered ?? []); addOwed(e.owed.key, t.notReceived ?? [], e.owed.until); }
+        for (const e of elig) if (e.owed) { clearOwed(e.owed.key, t.delivered ?? []); }
       };
       if (elig.length === 1) {
         // Single signal - send as-is

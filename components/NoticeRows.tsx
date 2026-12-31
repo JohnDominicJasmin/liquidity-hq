@@ -71,7 +71,7 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    const cap = setTimeout(release, NOTICE_HOLD_MAX_MS);
+    const cap = setTimeout(() => undefined, NOTICE_HOLD_MAX_MS);
     return () => { ro.disconnect(); clearTimeout(cap); root.removeAttribute('data-notice-hold'); root.style.removeProperty('--notice-hold'); root.style.setProperty('--notice-h', '0px'); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* the rows are decided (React has rendered them, or nothing, in this same commit): the hold ends now */
