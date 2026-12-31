@@ -479,7 +479,7 @@ export default function BriefingTerminal() {
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
             <Warn /> {briefErr}
             {/* A SIGNED-OUT VISITOR GETS THE WAY IN TOO (row 327, OWNER-RULES 30): the same "Sign in" link as an expired session, back to this page. */}
-            {(briefErr === t('BRIEFING_SESSION_EXPIRED') || briefErr === t('BRIEFING_SIGN_IN_REQUIRED')) && <SignInAgainLink />}
+            {(briefErr === t('BRIEFING_SESSION_EXPIRED')) && <SignInAgainLink />}
           </div>
         )}
 

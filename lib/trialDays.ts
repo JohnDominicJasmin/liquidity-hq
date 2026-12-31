@@ -5,5 +5,5 @@ export const CLOCK_ROOM_MS = 10 * 60 * 1000;
 const DAY_MS = 86_400_000;
 export function trialDaysLeft(msLeft: number): number {
   if (!(msLeft > 0)) return 0;
-  return Math.max(1, Math.ceil((msLeft - CLOCK_ROOM_MS) / DAY_MS));
+  return Math.max(1, Math.floor((msLeft - CLOCK_ROOM_MS) / DAY_MS));
 }

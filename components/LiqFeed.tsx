@@ -642,7 +642,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       {clusters.length > 0 && (() => {
         const filtered = coinFilter === 'ALL'
           ? clusters.slice(0, CLUSTERS_PER_COIN)   // all coins together: the heaviest, as many rows as one coin shows
-          : clusters.filter(c => c.coin === coinFilter).slice(0, clusterRows ?? CLUSTERS_PER_COIN);
+          : clusters.filter(c => c.coin === coinFilter).slice(0, (clusterRows ?? CLUSTERS_PER_COIN) + 1);
         if (filtered.length === 0) return null;
         const displayMax = Math.max(...filtered.map(c => c.total));
         return (
