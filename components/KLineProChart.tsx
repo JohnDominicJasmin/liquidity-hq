@@ -2827,7 +2827,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                every paint, so it follows zoom and pan. It was the sideways distance alone, so two marks four candles apart lost both words while they stood
                about 48 px apart in height. The position box's labels sit to the right of the signal candle and these to its left, so they do not meet. */
             const w = past ? 40 : 50, h = past ? 7 : 9, tip = past ? 8 : 10;   // CC6: about 25 % larger, the past mark in step; the longest word (ru, 4 letters) fits both
-            const fits = always === true || !(rivals ?? []).some(r => markBoxesMeet(chart, c, past === true, r));
+            const fits = !(rivals ?? []).some(r => markBoxesMeet(chart, c, past === true, r));
             if (word && fits) {
               const ink2 = inkOnFill(solid);
               return [
@@ -4155,7 +4155,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     marks.forEach((m) => {
       const i = idxOf.get(m.ts)!;
       const always = !m.past || (!hasLive && m.ts === newestTs);
-      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival];
+      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts !== m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival];
       add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), always, rivals });
     });
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps

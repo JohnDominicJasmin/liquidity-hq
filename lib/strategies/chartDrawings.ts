@@ -349,5 +349,5 @@ export function watchedItems(result: StrategyResult | null): WatchedItem[] {
   const order = (list: Array<WatchedItem & { at: number }>) => (ref != null && Number.isFinite(ref)
     ? list.sort((a, b) => Math.abs(a.at - ref) - Math.abs(b.at - ref))
     : list.sort((a, b) => a.at - b.at));
-  return order([...order(items).slice(0, 4), ...lineItems]).map(({ labelKey, labelParams, price }) => ({ labelKey, labelParams, price }));
+  return order([...order(items).slice(0, 5), ...lineItems]).map(({ labelKey, labelParams, price }) => ({ labelKey, labelParams, price }));
 }
