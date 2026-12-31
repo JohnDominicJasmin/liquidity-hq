@@ -36,11 +36,13 @@ export async function emailFingerprint(email: string): Promise<string | null> {
   return key ? createHmac('sha256', key).update(clean).digest('hex') : null;
 }
 
-export async function unsubscribeUrl(email: string, env: Env = process.env): Promise<string | null> {
+export async function unsubscribeUrl(email: string, env: Env = process.env, locale?: string | null): Promise<string | null> {
   const fp = await emailFingerprint(email);
   if (!fp) return null;
   const base = (env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '') || 'https://liquidity-hq.com';
-  return `${base}/api/email/unsubscribe?f=${fp}`;
+  /* row 312: the mail's language rides along as `l` (ko, zh or ru only), so the page answers in it; English mails carry none, as before */
+  const l = locale === 'ko' || locale === 'zh' || locale === 'ru' ? `&l=${locale}` : '';
+  return `${base}/api/email/unsubscribe?f=${fp}${l}`;
 }
 
 /** true / false, or null when it could not be read (callers that must not send to somebody who opted out treat null as "do not send"). */

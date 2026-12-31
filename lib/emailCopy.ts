@@ -22,6 +22,8 @@ const esc = (s: string): string => s
 export type EmailCopy = ((key: string, vars?: Record<string, string | number>, html?: Record<string, string>) => string) & {
   /** The same sentence as PLAIN TEXT, for a subject line: nothing is escaped (an apostrophe stays an apostrophe, not `&#39;`), and line breaks are removed so a value cannot add a header. */
   text: (key: string, vars?: Record<string, string | number>) => string;
+  /** The language this copy speaks (row 312: the mail's unsubscribe link carries it). */
+  locale: Locale;
 };
 
 /** The text function for one language. Never throws: a table that cannot be read answers in English. */
@@ -40,6 +42,7 @@ export async function emailCopy(locale?: Locale | null): Promise<EmailCopy> {
   copy.text = (key, vars) => (table[key] ?? EN[key] ?? key)
     .replace(/\{(\w+)\}/g, (whole, name: string) => (vars && name in vars ? String(vars[name]) : whole))
     .replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  copy.locale = loc;
   return copy;
 }
 
