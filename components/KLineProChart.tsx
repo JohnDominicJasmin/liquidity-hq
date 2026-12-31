@@ -5491,7 +5491,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         onPointerMove={(e) => {
           const t0 = rwTouch.current;
           if (e.pointerType !== 'touch' || !t0 || t0.id !== e.pointerId || t0.moved) return;
-          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; closeTapped(); }   // a drag
+          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; }   // a drag
         }}
         onPointerUp={(e) => {
           if (e.pointerType !== 'touch') return;
@@ -5511,7 +5511,6 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           if (e.pointerType !== 'touch') return;
           rwTouchAt.current = Date.now();
           rwTouch.current = null;
-          closeTapped();
         }}
       >
         <div
