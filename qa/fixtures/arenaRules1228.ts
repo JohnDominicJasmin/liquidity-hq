@@ -10,6 +10,8 @@ export const L = { EMA_FAST: 20, EMA_MID: 50, EMA_SLOW: 100, EMA_LONG: 200, QUIE
 
 /** EMA seeded with the plain average of the first `n` values (NaN before that), then k = 2 / (n + 1): the way the app reads a window, written out here. */
 export const ema = (v: readonly number[], n: number): number[] => { const out: number[] = new Array<number>(v.length).fill(NaN); if (v.length < n) return out; const k = 2 / (n + 1); let e = 0; for (let i = 0; i < n; i++) e += v[i]; e /= n; out[n - 1] = e; for (let i = n; i < v.length; i++) { e = v[i] * k + e * (1 - k); out[i] = e; } return out; };
+/** The plain mean of the last `n` values (NaN before n exist): the MA 200 of the EMA stack off 4h (31 Dec 2026). Written here, not imported. */
+export const sma = (v: readonly number[], n: number): number[] => { const out: number[] = new Array<number>(v.length).fill(NaN); let s = 0; for (let i = 0; i < v.length; i++) { s += v[i]; if (i >= n) s -= v[i - n]; if (i >= n - 1) out[i] = s / n; } return out; };
 export const trAt = (c: readonly C[], i: number): number => (i === 0 ? c[0].high - c[0].low : Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)));
 /** Wilder's ATR(14) (PM, 28 Dec): the first value (at index 13) is the plain mean of the first 14 true ranges, then (new range + 13 x old) / 14. Taken at index i, that candle's own range inside it. Written here, not imported. */
 export const atrAt = (c: readonly C[], i: number, n = L.ATR_N): number => { let a = 0; const m = Math.min(i + 1, n); for (let k = 0; k < m; k++) a += trAt(c, k); a /= m; for (let k = n; k <= i; k++) a = (trAt(c, k) + (n - 1) * a) / n; return a; };
@@ -30,7 +32,7 @@ export interface Sig { i: number; dir: 1 | -1; kind: 'break' | 'pullback' | 'cro
 export type Off = readonly string[];
 export function emaStackSignals(c: readonly C[], off: Off = []): Sig[] {
   const on = (k: string) => !off.includes(k);
-  const cl = c.map((x) => x.close); const e20 = ema(cl, L.EMA_FAST), e50 = ema(cl, L.EMA_MID), e100 = ema(cl, L.EMA_SLOW), e200 = ema(cl, L.EMA_LONG);
+  const cl = c.map((x) => x.close); const e20 = ema(cl, L.EMA_FAST), e50 = ema(cl, L.EMA_MID), e100 = ema(cl, L.EMA_SLOW), e200 = sma(cl, L.EMA_LONG);   // the 200 is the plain mean of 200 closes (31 Dec 2026)
   const out: Sig[] = [];
   for (const d of [1, -1] as const) {
     const bey = (x: number, y: number) => d * (x - y) > 0;

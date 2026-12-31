@@ -18,6 +18,8 @@ const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().
 /* a locale is two letters or language-REGION (pt-BR), and a value may be an E'' escape string (TG_BOT_HELP has line breaks): the old pattern read neither, so those rows were never checked (#2638). */
 /* 28 Dec (#3700, Channel breakout removed): the strategy's labels are no longer registered; the migrations that created them stay and their rows stay unread (labelMigrationsHeld M7 guards that the keys stay gone). */
 const RETIRED_BY_3700 = new Set(['STRAT_CHANNEL_NAME', 'STRAT_CHANNEL_DESC', 'STRAT_CHANNEL_BUY', 'STRAT_CHANNEL_SELL', 'STRAT_CHANNEL_WAIT', 'STRAT_CHANNEL_WAIT_NONE', 'STRAT_OV_CHANNEL_TOP', 'STRAT_OV_CHANNEL_BOTTOM', 'DRAW_STRUCTURE_LEVELS_CAPTION', 'UPGRADE_CMP_CHANNEL', 'UPGRADE_PRO_FEATURE_CHANNEL_BOX']);
+/* 31 Dec 2026 (the EMA stack has one name on every timeframe): STRAT_EMASTACK_NAME_4H is no longer registered or shipped. The held file 20261230q that created it stays (its row stays unread in the database); nothing reads the key, and emaLineSet L3 guards that it stays gone from code and defaults. */
+const RETIRED_BY_EMA_NAME = new Set(['STRAT_EMASTACK_NAME_4H']);
 const KNOWN_LOCALES = ['en', 'ko', 'zh', 'ru', 'ar', 'vi', 'pt-BR', 'tr', 'es', 'id'];
 const rowRe = /\(\s*'((?:[^']|'')*)'\s*,\s*'([a-z]{2}(?:-[A-Z]{2})?)'\s*,\s*(E?)'((?:[^']|'')*)'\s*\)/g;
 const blocks = (sql: string) => { const dev = sql.search(/insert into lhq_dev_labels/i); const prod = sql.search(/insert into lhq_labels/i); assert.ok(dev > 0 && prod >= 0, 'a block is missing'); return { prod: sql.slice(prod, dev), dev: sql.slice(dev) }; };
@@ -31,7 +33,7 @@ for (const f of files) {
     assert.deepEqual(fmt(p), fmt(d));
   });
   test(`${f}: Y2 real keys, known locales, nothing empty`, () => {
-    for (const r of p) { assert.ok(keys.has(r.key) || RETIRED_BY_3700.has(r.key), `${r.key} is not a label key`); assert.ok(KNOWN_LOCALES.includes(r.loc), `${r.key}: locale ${r.loc}`); assert.ok(r.val.trim().length > 0, `${r.key}/${r.loc} is empty`); }
+    for (const r of p) { assert.ok(keys.has(r.key) || RETIRED_BY_3700.has(r.key) || RETIRED_BY_EMA_NAME.has(r.key), `${r.key} is not a label key`); assert.ok(KNOWN_LOCALES.includes(r.loc), `${r.key}: locale ${r.loc}`); assert.ok(r.val.trim().length > 0, `${r.key}/${r.loc} is empty`); }
   });
   test(`${f}: Y4 upsert on (key, locale)`, () => { assert.equal((sql.match(/on conflict \(key, locale\) do update/gi) ?? []).length, 2, 'each of the two blocks must upsert'); });
 }
