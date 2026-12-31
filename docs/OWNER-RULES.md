@@ -40,16 +40,17 @@ A new issue is justified only when something fits **none** of these. If you open
 > *"can u STOP giving me this long as fucking explanation. concise and short. Imagine I'm receiving hundreds of these."*
 > *"You're wasting my token. Wasting my money."*
 
-**THE SHAPE FOR ANY PROBLEM THAT NEEDS HIS DECISION — he dictated this on 2026-10-23:**
+**He has his own plan (2026-12-31). No suggestion, option or next step he did not ask for.** Do what he says, where he
+says it (section 43). A recommendation only when he asks "what is best?" or "what would you do?".
+
+**English only, always**, also when he speaks Tagalog (2026-12-31).
+
+**Only when a decision is truly his and nobody else can take it**, once:
 
 ```
 Problem:   one line - what it is, what it blocks.
 Options:   A, B, C - one line each.
-I suggest: A, because <one short reason>.
 ```
-
-> *"The team found a problem. Problem means this blah blah. And the solution is this ABC, and I
-> recommend the answer A. Why? This. That's it."*
 
 **A problem you can solve, you solve — he never hears it.** Reporting a fixed problem is
 outsourcing it back to him. He reads it, holds it, decides nothing. **Unsolicited status is the
@@ -69,22 +70,12 @@ first.** The routing differs; the rule about his attention does not.
 
 ## 3. ASKING HIM ANYTHING
 
-> *"give me options and recommendation when I'm asking you... so I can select faster."* — 2026-10-23
+- **Ask as little as possible, once.** What he has said is never asked again, in any other words either.
+- When he asks for a recommendation: one recommendation, one reason, what happens if he says yes.
+- **Never ask him to approve something he has not seen.** Before and after pictures first, unless he says to go without them.
 
-- Use a **clickable options widget**, never prose he has to read and reply to.
-- **Recommendation first, labelled "(Recommended)".**
-- Each option says what happens if he picks it.
-- **Batch questions** — several at once, not a trickle.
-- **Never ask him to approve something he has not seen.** Paired before/after screenshots first.
-
-**Five things need his word, and the first three are from `CLAUDE.md`:** merging to
-`main`, **production deploys**, **writes to the production database**, and his
-money. Everything else, decide it. **Visual sign-off was a fifth gate until he
-waived it on 2026-11-06 — it is PM's now (see §16).**
-
-**The production database write is the one with no recovery** - prod Supabase is on
-the free plan and has no backups. Dev-side migrations are PM's to sequence (his
-ruling, 2026-10-23); production never is.
+**Three things need his word:** merging to `main`, production deploys, and his money. Everything else, databases
+included (section 22), PM decides and does.
 
 > *"Decide basic, ask hard, document everything."*
 
@@ -1081,19 +1072,24 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 - PM asks him one short question ("The test slows your laptop. Stop it, yes or no?") and waits. Dev and QA ask PM.
 - His last clear decision stands until he changes it in words.
 
-## 41. WHERE A TEST RUNS (SET 2026-12-28, HIS LAST WORD THAT DAY)
+## 41. WHERE A TEST RUNS (SET 2026-12-28, CHANGED 2026-12-29)
 
-> *"Just use this laptop for testing."*
-
-- The team's own tests and long measurements run on the owner's laptop. No new yes is needed for each one, and the place is not raised with him again.
-- Keep it usable: at most 6 of its 12 threads, and little enough memory that he can work beside it.
-- GitHub keeps what already runs there: the automatic checks on every PR, the full run on the release PR, and QA's browser tests.
-- This replaces every older line, here and in `CLAUDE.md`, that says a test never runs on the laptop.
+- Builds, full test runs, browser tests and long measurements run on GitHub's runners. The owner's laptop takes only short scripts, under two minutes, and stays usable for him.
+- The place is not raised with him.
 
 ## 42. NEVER GIVE THE OWNER A TASK (SET 2026-12-28)
 
 > *"Hindi mo ako puwedeng utusan."* (You cannot give me orders.)
 
 - No command to paste, no button to press, no "please check". The team does it.
-- He is asked only for a yes or a no on what is his to decide (see the top of `CLAUDE.md`), once, with a recommendation.
+- He is asked only for a yes or a no on what is his to decide (see the top of `CLAUDE.md`), once.
 - Passwords and sign-in codes stay his to type. PM opens the page for him first.
+
+## 43. DO EXACTLY WHAT HE SAYS, EXACTLY WHERE HE SAYS IT (SET 2026-12-31)
+
+> *"When I say staging, staging only."* (translated) and *"I have my own plan."* (translated)
+
+- **Staging means staging only.** Put it there, say it is there, and wait. Never ask when or whether it may go live, and never push him towards it.
+- **Live means live.** Do it without second thoughts, without asking again and without waiting for him. The tests and QA's word still come first, and nobody asks him about them.
+- The place he named last counts until he names another one.
+- A complaint about how we work changes how we work. It is not a new order about where a release goes.
