@@ -754,6 +754,27 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE NEXT RELEASE (#3778 and the landing trial line). Date and tag are the planned merge day, 2 Jan 2027 (PM); they move if the merge day moves. One line per change a
+       customer can notice; changes with nothing new to see add no line. */
+    date: '2027-01-02',
+    tag: 'v2027.01.02',
+    items: [
+      "Set-up asks nothing you must answer: your country and account size are optional.",
+      "The pricing page and the home page say your first account comes with 14 days of Pro free.",
+      "Paying during your free trial keeps the trial days you had left, added after the paid time, and Settings shows them.",
+      "An account that gets no free trial is told why.",
+      "The trial notices and the plan-ended notice no longer show on the pricing page itself.",
+      "With a notice at the top, the Arena still fits on one screen.",
+      "An alert saved while our server is slow is saved once, without an error.",
+      "An old sign-in link opened while you are signed in takes you where it was going.",
+      "The unsubscribe link in our emails opens a page in your language.",
+      "The Refund Policy, Terms and Privacy Policy describe the right of withdrawal for customers in the EU, the EEA and the UK.",
+      "The FAQ and About say which exchange supplies which data.",
+      "The BTC risk level on Research shows funding per 8 hours.",
+      "Screen readers read the password rules and the plan marks as words.",
+    ],
+  },
+  {
     /* THE BIG RELEASE (lists 1 to 4, #3760, #3766, #3770): PM's accepted lines, 31 Dec; changes with nothing new to see add no line. */
     date: '2026-12-31',
     tag: 'v2026.12.31',
