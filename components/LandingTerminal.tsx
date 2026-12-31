@@ -593,7 +593,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               {PRO_PLAN_FEATURES.map((row) => (
                 <li key={row.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '9px 0', borderBottom: '1px solid var(--bdr2)' }}>
                   <span style={{ width: 12, fontSize: 12, fontFamily: 'var(--font-mono), monospace', color: 'var(--green)' }} aria-hidden="true">✓</span>
-                  <span style={{ fontSize: 13.5, color: 'var(--txt)' }}><span className="sr-only">{dict.pricing.included}, </span>{interpolate(dict.pricing.pro.features[row.id] ?? '', row.vars)}</span>
+                  <span style={{ fontSize: 13.5, color: 'var(--txt)' }}><span>{dict.pricing.included}, </span>{interpolate(dict.pricing.pro.features[row.id] ?? '', row.vars)}</span>
                 </li>
               ))}
             </ul>

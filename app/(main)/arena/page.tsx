@@ -1106,7 +1106,7 @@ function ArenaContent() {
       if (!isTimeout(e)) { revert(); return; }
       const { row, took } = editTook(await readPriceAlerts(token), id, { target_price: newPrice / unit, ...(dir && dir !== prevDir ? { direction: dir } : {}) });
       if (took) return;
-      if (row) setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: Number(row.target_price) * unit, direction: row.direction === 'below' ? 'below' : 'above' } : a));
+      if (row) setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: Number(row.target_price), direction: row.direction === 'below' ? 'below' : 'above' } : a));
       else revert();
     }
   }
