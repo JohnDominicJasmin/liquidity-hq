@@ -193,7 +193,7 @@ export default function UpgradePage() {
   /* PM's words: paying during the trial adds the exact time left after the paid period (lhq_extend_subscription_keep_trial). The line names it
      in whole days rounded down; with less than one whole day left the card shows the trial's end date, as before. */
   const nowMs = useServerNow(60_000);
-  const trialMsLeft = isTrial && trialEndsAt ? Date.parse(trialEndsAt) - nowMs : NaN;
+  const trialMsLeft = isTrial && trialEndsAt ? trialEndsAt - nowMs : NaN;   // trialEndsAt is already ms since epoch (AuthProvider)
   const trialDaysLeft = Number.isFinite(trialMsLeft) ? Math.floor(trialMsLeft / 86_400_000) : 0;
   /* Under one whole day left the Pro card keeps the trial's end date instead (PM). */
   const trialEnds = isTrial && trialEndsAt ? new Date(trialEndsAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
