@@ -70,7 +70,7 @@ export default function RefundPolicy() {
       }}>
         {SECTIONS.map(s => (
           <div key={s.titleKey}>
-            <h2 style={{ marginTop: 0, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3 }}>
+            <h2 style={{ marginTop: 0, fontSize: 'var(--fs-card-title)', fontWeight: 600, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3 }}>
               {t(s.titleKey)}
             </h2>
             {/* EmailLinked, as on /about: the support address appears inside

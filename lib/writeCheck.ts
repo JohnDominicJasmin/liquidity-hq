@@ -10,7 +10,7 @@ export function isTimeout(e: unknown): boolean {
 
 export interface PriceAlertRow { id: string | number; coin: string; target_price: number; direction: string; label?: string | null }
 
-const samePrice = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+const samePrice = (a: number, b: number) => Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(b));
 
 /** The account's active price alerts as the server holds them now; null when that read fails too. */
 export async function readPriceAlerts(token: string | null, ms = 15_000): Promise<PriceAlertRow[] | null> {

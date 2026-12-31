@@ -328,7 +328,7 @@ export default function SettingsPage() {
       try {
         const token = await getAuthToken();
         if (!token) throw new Error('no session token');
-        const res = await fetch('/api/telegram/status', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(15_000) });   // row 310: ends in the error line, not a long wait
+        const res = await fetch('/api/telegram/status', { headers: { Authorization: `Bearer ${token}` } });   // row 310: ends in the error line, not a long wait
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const d = await res.json() as { configured?: unknown; paused?: unknown };
         if (typeof d.configured !== 'boolean') throw new Error('malformed status response');
@@ -443,7 +443,7 @@ export default function SettingsPage() {
      server holds, not a guess. */
   async function sendPushOnce(init: RequestInit): Promise<Response> {
     const send = () => fetch('/api/push/subscribe', { ...init, signal: deadlineSignal(15_000) });
-    try { return await send(); } catch (e) { if (!isTimeout(e)) throw e; return await send(); }
+    try { return await send(); } catch (e) { if (isTimeout(e)) throw e; return await send(); }
   }
   async function handlePushToggle() {
     if (pushWorking) return;
@@ -460,7 +460,7 @@ export default function SettingsPage() {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           const token = await getAuthToken();
-          const del = await sendPushOnce({
+          const del = await fetch('/api/push/subscribe', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify({ endpoint: sub.endpoint }),

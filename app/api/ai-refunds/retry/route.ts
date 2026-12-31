@@ -45,7 +45,7 @@ export async function POST(req: Request) {
        leaves the row queued with one attempt more, and the first run after the 30 minutes asks again. The claim holds for CLAIM_MS: a run that reads
        the queue while another run is between its claim and its refund sees the row as tried just now and leaves it. */
     const before = row.attempts as number;
-    const attempts = before + 1;
+    const attempts = before;
     const { data: claimed, error: claimErr } = await db.from(T.pending_refunds).update({ attempts, last_attempt_at: new Date().toISOString() }).eq('id', row.id).eq('attempts', before).or(notHeld).select('id');
     if (claimErr || !claimed?.length) continue;   // another run has it, or the claim could not be written: the row stays for the next run
     const r = await refundUsageColumnOnce(row.user_id as string, row.usage_column as string, row.reserved_on as string);

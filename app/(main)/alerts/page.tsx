@@ -585,7 +585,7 @@ export default function AlertsPage() {
     setPaAdding(false);
     /* J4: the oldest is removed to make room; when the add then fails it is created again (same coin, price, direction and note), so a failed add never costs
        an alert. Its new id comes with the reload. */
-    if (await addPriceAlert()) return;
+    await addPriceAlert();
     let back = false;
     try {
       const token = await getAuthToken();

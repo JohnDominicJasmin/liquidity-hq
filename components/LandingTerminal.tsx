@@ -211,7 +211,7 @@ function LiveReadPanel({ mobile, dict, locale }: { mobile: boolean; dict: Landin
       state: (d && sq.signalsPresent >= 1) ? undefined : (feedPending ? 'loading' : 'unavailable'),
       col: setupComplete ? (sq.dir === 'SHORT_SQ' ? 'var(--green)' : sq.dir === 'LONG_LIQ' ? 'var(--red)' : 'var(--txt)') : 'var(--txt)',
       /* row 314: no hover title here; it was English on every landing and mouse-only. The note already says how many signals are in. */
-      title: undefined },
+      title: sq.present.length ? `Signals in: ${sq.present.join(', ')}` : undefined },
   ];
 
   return (
@@ -557,7 +557,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                        same clause, and their pairing genuinely holds. */
                     color: row.included ? 'var(--green)' : 'var(--txt3)' }} aria-hidden="true">{row.included ? '✓' : '✕'}</span>
                   {/* row 315: the mark is spoken before the line, so a screen reader hears "Not included, Telegram alerts" */}
-                  <span style={{ fontSize: 13.5, color: row.included ? 'var(--txt)' : 'var(--txt3)' }}><span className="sr-only">{row.included ? dict.pricing.included : dict.pricing.notIncluded}, </span>{interpolate(dict.pricing.free.features[row.id] ?? '', row.vars)}</span>
+                  <span style={{ fontSize: 13.5, color: row.included ? 'var(--txt)' : 'var(--txt3)' }}><span className="sr-only">{dict.pricing.included}, </span>{interpolate(dict.pricing.free.features[row.id] ?? '', row.vars)}</span>
                 </li>
               ))}
             </ul>

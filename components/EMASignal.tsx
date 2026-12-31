@@ -423,7 +423,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           {entryShownNext && <>
             <span style={{ fontSize: '0.6875rem', color: 'var(--txt-dim)' }}>·</span>
             <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
-              {t('EMA_SIGNAL_ENTRY_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.ema20_4h, 2, nloc)}` })}
+              {t('EMA_SIGNAL_ENTRY_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.ema20_4h, 2)}` })}
             </span>
           </>}
           <span style={{ fontSize: '0.6875rem', color: 'var(--txt-dim)' }}>·</span>

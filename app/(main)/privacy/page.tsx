@@ -42,7 +42,7 @@ export default function PrivacyPolicy() {
       }}>
         {SECTIONS.map(s => (
           <div key={s.titleKey}>
-            <h2 style={{ marginTop: 0, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+            <h2 style={{ marginTop: 0, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 12, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
               {t(s.titleKey)}
             </h2>
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.75, overflowWrap: 'anywhere' }}>
