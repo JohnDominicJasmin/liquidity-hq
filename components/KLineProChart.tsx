@@ -892,6 +892,18 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
+/** A mark another mark's word must not run into (ROW 337): its candle, the price it points at, and whether it is a past (smaller) mark. */
+type MarkRival = { ts: number; value: number; past: boolean };
+/** True when this mark's label box (to the LEFT of its candle: w x 2h, see strategyMarker) and the rival's box overlap in x AND y on screen, with 2 px to spare. */
+function markBoxesMeet(chart: unknown, c: { x: number; y: number }, past: boolean, r: MarkRival): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const o = (chart as any)?.convertToPixel?.({ timestamp: r.ts, value: r.value }, { paneId: 'candle_pane' });
+  const q = (Array.isArray(o) ? o[0] : o) as { x?: number; y?: number } | undefined;
+  if (!q || typeof q.x !== 'number' || typeof q.y !== 'number' || !isFinite(q.x) || !isFinite(q.y)) return false;
+  const w1 = past ? 40 : 50, h1 = past ? 7 : 9, w2 = r.past ? 40 : 50, h2 = r.past ? 7 : 9, m = 2;
+  return c.x - w1 - m < q.x && q.x - w2 - m < c.x && c.y - h1 - m < q.y + h2 && q.y - h2 - m < c.y + h1;
+}
+
 export default function KLineProChart({ hold = false, ribbonMarks = true, ribbonOnlyLengths = null, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
   /* WITH A STRATEGY PICKED, ONLY THAT STRATEGY'S OWN MARKS (owner 2026-12-26; PM 2026-12-28: the amber "Possible reversal down (RSI divergence)" circle
      stood beside the EMA stack's marks on XRP and SOL 4h). The ribbon's general marks are left out: its Buy and Sell marks, its forming mark, its
@@ -2805,17 +2817,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           ...base, name: 'strategyMarker',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates }: { chart?: unknown; overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, past, forming, word, gapBars } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean; word?: string; gapBars?: number };
+            const { dir, past, forming, word, always, rivals } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: MarkRival[] };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y) || c.y < 0) return [];
             const solid = resolveCssColor(dir === 'long' ? 'var(--green)' : 'var(--red)');
             /* S2 (owner finding, 25 Dec 2026, #1413): the picked strategy's marks carry the same word as the ribbon's (CHART_EMA_MARK_BUY / _SELL), in a label
-               pointing at the fired price; a past one is smaller. A word is drawn only where it fits before the next mark (gapBars x the bar width), so two
-               words never cover each other; the live call's word always shows (the marks around it give way). The position box's labels sit to the right of
-               the signal candle and these to its left, so they do not meet. */
-            const barW = (chart as { getBarSpace?: () => { bar: number } } | undefined)?.getBarSpace?.().bar ?? 8;
+               pointing at the fired price; a past one is smaller. ROW 337 (PM on live BTC 4h, 31 Dec): the NEWEST mark always shows its word (`always`), and
+               any other one loses it only when its label box would really overlap a newer mark's box (`rivals`), in x AND y, worked out here in pixels at
+               every paint, so it follows zoom and pan. It was the sideways distance alone, so two marks four candles apart lost both words while they stood
+               about 48 px apart in height. The position box's labels sit to the right of the signal candle and these to its left, so they do not meet. */
             const w = past ? 40 : 50, h = past ? 7 : 9, tip = past ? 8 : 10;   // CC6: about 25 % larger, the past mark in step; the longest word (ru, 4 letters) fits both
-            const fits = !past && !forming ? true : gapBars == null || gapBars * barW >= w + 4;
+            const fits = always === true || !(rivals ?? []).some(r => markBoxesMeet(chart, c, past === true, r));
             if (word && fits) {
               const ink2 = inkOnFill(solid);
               return [
@@ -4134,11 +4146,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       ...(ov.marker ? [{ ts: ov.marker.ts, dir: ov.marker.dir, past: false }] : []),
       ...(ov.history ?? []).map(h => ({ ts: h.ts, dir: h.dir, past: true })),
     ].filter(m => idxOf.has(m.ts));
-    const taken = [...marks.map(m => idxOf.get(m.ts)!), ...(strategyFormingShown ? [bars.length - 1] : [])];
-    marks.forEach((m, k) => {
+    /* ROW 337: the newest mark (the live call, or else the latest past mark) always keeps its word; every other mark gives way only to a NEWER mark whose box
+       it would really overlap (strategyMarker, in pixels), the forming mark on the live candle counted as the newest of the others. */
+    const live = bars.length ? bars[bars.length - 1] : null;
+    const formingRival: MarkRival[] = strategyFormingShown && live ? [{ ts: live.timestamp, value: live.close, past: false }] : [];
+    const newestTs = marks.length ? Math.max(...marks.map(m => m.ts)) : null;
+    const hasLive = marks.some(m => !m.past);
+    marks.forEach((m) => {
       const i = idxOf.get(m.ts)!;
-      const gapBars = Math.min(Infinity, ...taken.filter((_, j) => j !== k).map(t => Math.abs(t - i)));
-      add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), gapBars });
+      const always = !m.past || (!hasLive && m.ts === newestTs);
+      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival];
+      add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), always, rivals });
     });
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -4215,14 +4233,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const ids: string[] = [];
     const bars = chart.getDataList();
     const idxOf = new Map(bars.map((b, i) => [b.timestamp, i]));
-    const others = [strategyOverlay?.marker?.ts, ...(strategyOverlay?.history ?? []).map(h => h.ts)].filter((t): t is number => t != null && idxOf.has(t)).map(t => idxOf.get(t)!);
+    /* ROW 337: the forming mark keeps its word unless its box would really overlap the live call's or a past mark's (strategyMarker, in pixels) */
+    const others: MarkRival[] = [
+      ...(strategyOverlay?.marker && idxOf.has(strategyOverlay.marker.ts) ? [{ ts: strategyOverlay.marker.ts, value: bars[idxOf.get(strategyOverlay.marker.ts)!].close, past: false }] : []),
+      ...(strategyOverlay?.history ?? []).filter(h => idxOf.has(h.ts)).map(h => ({ ts: h.ts, value: bars[idxOf.get(h.ts)!].close, past: true })),
+    ];
     for (const f of forming.strategy) {
       const i = idxOf.get(f.timestamp);
       if (i === undefined) continue;
       const bar = bars[i];
-      // S2: hollow, with its word only when it does not run into the live call's or a past mark's
-      const gapBars = Math.min(Infinity, ...others.map(t => Math.abs(t - i)));
-      const id = chart.createOverlay({ name: 'strategyMarker', lock: true, points: [{ timestamp: bar.timestamp, value: bar.close }], extendData: { dir: f.dir, forming: true, word: tl(f.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), gapBars } } as OverlayCreate);
+      // S2: hollow, with its word only when its box does not overlap the live call's or a past mark's
+      const id = chart.createOverlay({ name: 'strategyMarker', lock: true, points: [{ timestamp: bar.timestamp, value: bar.close }], extendData: { dir: f.dir, forming: true, word: tl(f.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), rivals: others.filter(o => o.ts !== bar.timestamp) } } as OverlayCreate);
       if (typeof id === 'string') ids.push(id);
     }
     return () => ids.forEach(id => chart.removeOverlay({ id }));
