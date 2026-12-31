@@ -54,6 +54,7 @@ import CookieConsent from './CookieConsent';
 import MaintenanceScreen from './MaintenanceScreen';
 import AnnouncementBanner from './AnnouncementBanner';
 import TrialBanner from './TrialBanner';
+import NoticeRows from '@/components/NoticeRows';
 import PaymentFailedBanner from './PaymentFailedBanner';
 import { ProLockProvider } from './UpgradeGateModal';
 import { useAppConfig } from '@/lib/useAppConfig';
@@ -227,8 +228,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <main id="main-content" tabIndex={-1} className="app-content">
                       <FeedStatusChip />
                       <IdleSignOutNotice />
-                      <PaymentFailedBanner />
-                      <TrialBanner />
+                      {/* The top notice rows in one wrapper that writes their height to --notice-h (components/NoticeRows.tsx), so the Arena's chart can take it off. */}
+                      <NoticeRows>
+                        <PaymentFailedBanner />
+                        <TrialBanner />
+                      </NoticeRows>
                       <ProLockProvider key={pathname}><OnboardingGate>{children}</OnboardingGate></ProLockProvider>
                       <FeedStatusChip where="footer" />
                       <PlatformFooter />

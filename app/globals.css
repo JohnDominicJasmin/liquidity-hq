@@ -31,6 +31,7 @@
      .news-ticker / .app-content stack shifts down to make room instead of
      the banner rendering underneath them. 0px when no banner is showing. */
   --banner-h: 0px;
+  --notice-h: 0px;   /* the top notice rows' height, written by components/NoticeRows.tsx */
 
   /* Height of whichever top bar is rendering (#599). The shell's fixed stack
      - .app-content's top padding, .nav-drawer's top, .news-ticker's top,
@@ -4374,6 +4375,8 @@ body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bot
 }
 .notice-row-dismissable { padding-inline-end: 56px; }
 .notice-row-warn { border-bottom-color: var(--amber); }
+/* The wrapper of the rows (components/NoticeRows.tsx): no room at all when no row shows. */
+.notice-rows:empty { display: none; }
 /* At most two lines, so the row can never grow past the trial banner's height (QA measured 73px against 62 when a longer line wrapped to three). */
 .notice-row-text { min-width: 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .notice-row-link { display: inline-flex; align-items: center; flex: none; min-height: 44px; color: var(--txt); font-weight: 700; text-decoration: underline; white-space: nowrap; }
@@ -10461,7 +10464,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE CHART'S DEFAULT HEIGHT FROM 981 PX: shorter, so the chart, the strategy row and the panels under it fit one 1440 x 864 screen (approved layout, 2026-12-22). It follows the window's height (100vh less the header, the market line, the toolbar, the row, the panels and the gaps), never below 340 or above 560 px. A height the visitor set with the drag bar is an inline style and still wins. */
 @media (min-width: 981px) {
-  .arena-ws .klc-canvas { height: max(clamp(260px, calc(100vh - 620px - var(--ticker-h)), 520px), 40vh); } /* starts at least 40% of the window tall; the verdict row stays above it; the news bar's height is taken off the rule as before */
+  .arena-ws .klc-canvas { height: max(clamp(260px, calc(100vh - 620px - var(--ticker-h) - var(--notice-h)), 520px), calc(40vh - var(--notice-h))); } /* starts at least 40% of the window tall; the verdict row stays above it; the news bar's height is taken off the rule as before */
 }
 
 /* THE TABS PANEL AND ITS CARDS (981 px and up): the tabs sit left, not stretched; under them the Signals tab is two flat columns (the selected strategy, the EMA ribbon strategy) split by one line. */
@@ -11015,10 +11018,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 }
 /* THE CHART'S HEIGHT ON A PHONE OR TABLET: the verdict row, the strategy row and the tab strip stay on the first screen (approved phone layout, 2026-12-22). The drag bar is drawn again so the reader can make the chart taller. */
 @media (max-width: 980px) {
-  .arena-term-wrap .klc-canvas { height: clamp(288px, calc(100svh - 482px), 468px); } /* 12 px less: the drag bar is 12 px taller (28 px), so the block and the tabs below stay where they were */
+  .arena-term-wrap .klc-canvas { height: clamp(288px, calc(100svh - 482px - var(--notice-h)), 468px); } /* 12 px less: the drag bar is 12 px taller (28 px), so the block and the tabs below stay where they were */
 }
 @media (max-width: 640px) {
-  .arena-term-wrap .klc-canvas { height: max(clamp(208px, calc(100svh - 552px), 328px), 45svh); } /* starts at least 45% of the window tall on a phone */
+  .arena-term-wrap .klc-canvas { height: max(clamp(208px, calc(100svh - 552px - var(--notice-h)), 328px), calc(45svh - var(--notice-h))); } /* starts at least 45% of the window tall on a phone */
   /* THE DRAG BAR IS A TOUCH TARGET UP TO 980 PX: 28 px high (set below), and the canvas above it is 12 px shorter so the chart block keeps its height, so it is never under the 24 px floor (WCAG 2.5.8; QA regression, 2026-12-23). It is the same from the first paint, so nothing moves. */
   .arena-term-wrap .klc-resize-handle { display: flex; }
 }
