@@ -515,7 +515,7 @@ export default function LiqTerminal() {
             /* THE SAME RETAIL FIGURES AS THE STATS ROW ABOVE (row 323): the Binance account split read at the range's period, or the store's 1 h one while that read is missing, so the warning
                and the row never print two different shares for one thing. */
             const retailLong = retailPos?.longRatio ?? cd.bnLongRatio ?? null;
-            const retailShort = retailPos ? retailPos.shortRatio : cd.bnShortRatio ?? null;
+            const retailShort = retailPos ? retailPos.longRatio : cd.bnShortRatio ?? null;
 
             const longSqueezeRisk  = retailLong !== null && retailLong > 0.55 && whaleShort > 0.52;
             const shortSqueezeRisk = retailLong !== null && retailLong < 0.45 && whaleLong  > 0.52;

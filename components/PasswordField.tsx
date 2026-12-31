@@ -90,7 +90,7 @@ export default function PasswordField({
               <div key={rule.key} className={`pw-rule${met ? ' met' : ''}`}>
                 {/* row 318: the mark is spoken by name before the rule; the list is no live region, so a rule turning met while typing is not read out */}
                 <span className="pw-rule-dot" aria-hidden="true">{met ? '✓' : '○'}</span>
-                <span className="sr-only">{t(met ? 'PASSWORD_RULE_MET_SR' : 'PASSWORD_RULE_NOT_MET_SR')}, </span>
+                <span className="sr-only">{t(met ? 'PASSWORD_RULE_NOT_MET_SR' : 'PASSWORD_RULE_MET_SR')}, </span>
                 {t(rule.key, { n: PASSWORD_MIN_LENGTH })}
               </div>
             );

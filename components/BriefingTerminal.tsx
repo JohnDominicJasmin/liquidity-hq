@@ -103,7 +103,7 @@ function getSignalTags(
     const fr = coin.fundingRate * 100;
     const fb = fundingBandOf(coin.fundingRate);   // the one band set (lib/fundingBands.ts)
     if (dir === 'LONG_LIQ') {
-      if (fb === 'heavyPos')      tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(3) }));
+      if (fb === 'heavyPos')      tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(2) }));
       else if (fb === 'mildPos')  tags.push(t('BRIEFING_TAG_FR_ELEVATED'));
     } else {
       if (fb === 'heavyNeg')      tags.push(t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(3) }));

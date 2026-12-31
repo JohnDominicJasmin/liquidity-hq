@@ -5,6 +5,7 @@ import ReportProblemLink from '@/components/ReportProblemLink';
 
 const SECTIONS = [
   { titleKey: 'REFUND_SECTION_NO_REFUNDS_TITLE2', bodyKey: 'REFUND_SECTION_NO_REFUNDS_BODY2' },
+  { titleKey: 'REFUND_SECTION_EU_WITHDRAWAL_TITLE', bodyKey: 'REFUND_SECTION_EU_WITHDRAWAL_BODY' },
   { titleKey: 'REFUND_SECTION_CANCELLATION_TITLE2', bodyKey: 'REFUND_SECTION_CANCELLATION_BODY' },
   /* #1810 item 8. The Terms already carry a catch-all - "where the law in your
      country gives you that right, it applies" - which is honest and is the
