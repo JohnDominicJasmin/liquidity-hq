@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
     if (logErr2) apiError('account/delete', new Error(`cost log still names deleted account ${logId(user.id)}: ${logErr2.message}`));
     /* 5. THE PAYMENT RECORD AND THE TRIAL FINGERPRINT'S HASH STAY (PM order 31 Dec, item 4): the trial fingerprint, the staff audit rows and the membership links stop naming the account (lib/accountDeletionScrub.ts).
        Reported like the sweep: the account is already gone. */
-    for (const step of await scrubAfterDeletion(db, user.id, user.email)) apiError('account/delete', new Error(`left behind: ${step} for deleted account ${logId(user.id)}`));
+    for (const step of await scrubAfterDeletion(db, user.id, null)) apiError('account/delete', new Error(`left behind: ${step} for deleted account ${logId(user.id)}`));
     return NextResponse.json({ deleted: true });
   } catch (e) {
     return apiError('account/delete', e);

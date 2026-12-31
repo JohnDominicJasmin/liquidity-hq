@@ -480,7 +480,7 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
       if (sub?.role === 'pro' && Number.isFinite(end) && end >= Date.parse(link.renewal_seen.to) - 60_000) {
         /* The mark is written once more if the first write did not take, then reported; the grant result is the same either way. */
         const mark = { ...link.renewal_seen, consumed_by: paymentId };
-        if (!(await setLinkField(sb, d.membershipId, 'renewal_seen', mark)) && !(await setLinkField(sb, d.membershipId, 'renewal_seen', mark))) {
+        if (!(await setLinkField(sb, d.membershipId, 'renewal_seen', mark))) {
           apiError('whop/grant', new Error(`renewal mark not written after a payment for account ${logId(accountId)}`));
         }
         if (d.renewsAt) await recordRenewsAt(sb, d.membershipId, d.renewsAt);

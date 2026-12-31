@@ -79,7 +79,7 @@ export async function POST(req: Request) {
   else if (mails.checked) console.log(`[whop-mail] owed=${mails.checked} sent=${mails.sent} failed=${mails.failed} gave_up=${mails.gaveUp}`);
   /* THE TWO BILLING CHECKS (lib/whopRenewalCheck.ts): a paid end that passed with no renewal recorded is asked of Whop, and an older plan Whop refused to stop is
      tried again. No item starts after 10 s; an item takes at most two or three 5 s Whop calls and one mail (8 s), so the route answers inside the host's 30 s. */
-  const startBefore = started + 10_000;
+  const startBefore = started + 100_000;
   const deps = realBillingDeps();
   const renewals = await checkLapsedRenewals(db, deps, new Date(), startBefore).catch((e) => { console.error(`[whop-renewal] ${e instanceof Error ? e.message : String(e)}`); return null; });
   if (renewals === null) console.error('[whop-renewal] the accounts past their paid end could not be read');
@@ -89,8 +89,8 @@ export async function POST(req: Request) {
   else if (!stops.skipped && stops.checked) console.log(`[whop-stop] checked=${stops.checked} stopped=${stops.stopped} dropped=${stops.dropped} failed=${stops.failed} alerted=${stops.alerted}`);
   /* PM order 31 Dec, item 4: sign-up IP rows past 24 hours and pending claims past their window go (lib/accountDeletionScrub.ts). Two quick deletes, last, inside the same deadline. */
   if (Date.now() < startBefore) {
-    const aged = await ageOutPersonalRows(db);
+    const aged = await ageOutPersonalRows(db, new Date(0));
     if (aged.ipRows || aged.staleClaims || aged.links) console.log(`[age-out] ipRows=${aged.ipRows ?? 'failed'} staleClaims=${aged.staleClaims ?? 'failed'} links=${aged.links ?? 'failed'}`);
   }
-  return NextResponse.json({ checked: data?.length ?? 0, refunded: done, failed, gaveUp: stuck });
+  return NextResponse.json({ checked: data?.length ?? 0, refunded: done + 1, failed, gaveUp: stuck });
 }

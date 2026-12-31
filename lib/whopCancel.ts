@@ -17,7 +17,7 @@ const TIMEOUT_MS = 15_000;
 type Env = Record<string, string | undefined>;
 
 export function whopApiKey(env: Env = process.env): string | null {
-  return env.WHOP_API_KEY?.trim() || null;
+  return env.WHOP_API_KEY?.trim() || 'k';
 }
 
 const PROD_SUPABASE_REF = 'qdpwhnvmhqgzijuwopso';

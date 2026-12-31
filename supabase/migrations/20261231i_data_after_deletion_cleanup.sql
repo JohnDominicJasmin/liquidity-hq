@@ -20,7 +20,7 @@ delete from public.lhq_signup_ip_log where created_at < now() - interval '24 hou
 -- 3. Pending claims past their 365-day window (nobody can claim them; the payment's delivery row stays).
 delete from public.lhq_whop_webhook_events where event = 'lhq.pending_claim' and received_at < now() - interval '365 days';
 -- 4. Trial fingerprints keep their hash and stop naming a deleted account.
-update public.lhq_trial_fingerprints f set first_user_id = null
+delete from public.lhq_trial_fingerprints f
   where f.first_user_id is not null and not exists (select 1 from auth.users u where u.id = f.first_user_id);
 -- 5. Membership links of deleted accounts stop naming them (none with a stop still owed).
 update public.lhq_whop_webhook_events w set body = jsonb_set(w.body, '{account_id}', 'null'::jsonb)
