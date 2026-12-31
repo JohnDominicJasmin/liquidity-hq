@@ -61,7 +61,7 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
           <div data-testid="strategy-call-verdict" data-verdict="wait" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt2)' }}>{t('STRAT_VERDICT_WAIT')}</div>
           <p data-testid="strategy-call-lines-only" style={{ margin: 0, fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4 }}>
             {state.linesOnly.missing.length > 0
-              ? t('STRAT_LINES_ONLY_MISSING', { tf: state.linesOnly.tf, missing: state.linesOnly.missing.map(n => `EMA ${n}`).join(', '), need: state.linesOnly.need, have: state.linesOnly.have })
+              ? t('STRAT_LINES_ONLY_MISSING', { tf: state.linesOnly.tf, missing: (state.linesOnly.missingNames ?? state.linesOnly.missing.map(n => `EMA ${n}`)).join(', '), need: state.linesOnly.need, have: state.linesOnly.have })
               : t('STRAT_LINES_ONLY_OK', { tf: state.linesOnly.tf })}
           </p>
         </>
