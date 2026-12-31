@@ -774,6 +774,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Screen readers read the password rules and the plan marks as words.",
       "The EMA stack strategy draws EMA 9, 20, 50 and 100 and the 200 moving average on every timeframe, under one name.",
       "The newest Buy or Sell mark on the chart always shows its word.",
+      "On 1W and 1M the Confluence Score leaves out the EMA ribbon, which is read up to 1D.",
     ],
   },
   {
