@@ -16,7 +16,7 @@ const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (
 const chartSrc = read('components/KLineProChart.tsx');
 
 /* ---------- M1: markBoxesMeet ---------- */
-const mStart = chartSrc.indexOf('type MarkRival ='); const mFn = chartSrc.indexOf('function markBoxesMeet(', mStart); const mEnd = chartSrc.indexOf('\n}\n', mFn) + 3;
+const mStart = chartSrc.indexOf('type MarkRival ='); const mFn = chartSrc.indexOf('function markBoxesMeet(', mStart); const mWs = chartSrc.indexOf('function markWordSize(', mFn); const mEnd = chartSrc.indexOf('\n}\n', mWs) + 3;   /* markBoxesMeet and, since row 344, the size helper beside it */
 assert.ok(mStart > 0 && mFn > mStart && mEnd > mFn, 'CONTROL: the pixel test was not found in the chart file');
 const meet = new Function(`${stripTypeScriptTypes(chartSrc.slice(mStart, mEnd))}\nreturn markBoxesMeet;`)() as (chart: unknown, c: { x: number; y: number }, past: boolean, r: { ts: number; value: number; past: boolean }) => boolean;
 const chartAt = (q: unknown) => ({ convertToPixel: () => q });
@@ -101,9 +101,50 @@ test('M2b. three marks close together: only the newest has its word; moved apart
   const f = shown(live, true, 8); assert.equal(f[1100], true, 'the newest finished mark keeps its word beside a forming mark on the live candle (it overlaps it)'); assert.equal(f[900], false, 'an older mark that the forming mark overlaps yields');
 });
 
-test('M3. the drawing keeps a word for the newest mark or where nothing newer meets it; no "gap to the next mark" is left', () => {
-  assert.ok(chartSrc.includes("const fits = always === true || !(rivals ?? []).some(r => markBoxesMeet(chart, c, past === true, r));"), 'the rule that decides whether a word is drawn changed');
+/* ---------- M3: strategyMarkShape (row 344: what a mark draws, one answer; the line names keep off the same box) ---------- */
+const shFn = chartSrc.indexOf('function strategyMarkShape('), shEnd = chartSrc.indexOf('\n}\n', shFn) + 3;
+assert.ok(shFn > mFn && shEnd > shFn, 'CONTROL: strategyMarkShape was not found in the chart file');
+type Shape = { kind: 'word' | 'arrow'; w?: number; h?: number; tip?: number; half?: number; depth?: number; gap?: number; box: { x: number; y: number; w: number; h: number } };
+type MarkData = { past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: Array<{ ts: number; value: number; past: boolean }> };
+const shapes = new Function(`${stripTypeScriptTypes(chartSrc.slice(mStart, mEnd))}\n${stripTypeScriptTypes(chartSrc.slice(shFn, shEnd))}\nreturn { strategyMarkShape, markWordSize };`)() as { strategyMarkShape: (chart: unknown, c: { x: number; y: number }, d: MarkData) => Shape; markWordSize: (past: boolean) => { w: number; h: number; tip: number } };
+const at = (q: unknown) => ({ convertToPixel: () => q });
+const C0 = { x: 600, y: 300 };
+
+test('M3. which marks draw their word: the newest always; an older one only where no newer mark\'s box meets it, else the plain arrow; a mark with no word is an arrow', () => {
+  const meets = { ts: 1, value: 1, past: false }, apart = { ts: 1, value: 1, past: false };
+  const near = at({ x: 612, y: 303 }), far = at({ x: 900, y: 300 });
+  for (const past of [true, false]) {
+    const tag = past ? 'past' : 'live';
+    assert.equal(shapes.strategyMarkShape(near, C0, { past, word: 'Buy', always: true, rivals: [meets] }).kind, 'word', `${tag}: the newest keeps its word even where a rival meets it`);
+    assert.equal(shapes.strategyMarkShape(near, C0, { past, word: 'Buy', always: false, rivals: [meets] }).kind, 'arrow', `${tag}: an older mark that a newer box meets is the plain arrow`);
+    assert.equal(shapes.strategyMarkShape(far, C0, { past, word: 'Buy', always: false, rivals: [apart] }).kind, 'word', `${tag}: an older mark with its rival apart keeps its word`);
+    assert.equal(shapes.strategyMarkShape(far, C0, { past, word: 'Buy', rivals: [] }).kind, 'word', `${tag}: no rival: the word`);
+    assert.equal(shapes.strategyMarkShape(far, C0, { past, always: true, rivals: [] }).kind, 'arrow', `${tag}: no word to draw: the arrow`);
+  }
   assert.ok(!/gapBars/.test(chartSrc), 'gapBars is still in the chart file');
+});
+
+test('M3b. the sizes do not change with the move: a past word is 40 x 14 with a tip of 8, a live word 50 x 18 with a tip of 10; the arrow is 16 / 20 deep, half 5 / 7, gap 8', () => {
+  assert.deepEqual(shapes.markWordSize(true), { w: 40, h: 7, tip: 8 }); assert.deepEqual(shapes.markWordSize(false), { w: 50, h: 9, tip: 10 });
+  const far = at({ x: 900, y: 300 });
+  assert.deepEqual(shapes.strategyMarkShape(far, C0, { past: true, word: 'Buy' }).box, { x: C0.x - 40, y: C0.y - 14 / 2, w: 40, h: 14 }, 'a past word box');
+  assert.deepEqual(shapes.strategyMarkShape(far, C0, { past: false, word: 'Buy' }).box, { x: C0.x - 50, y: C0.y - 18 / 2, w: 50, h: 18 }, 'a live word box');
+  const pa = shapes.strategyMarkShape(far, C0, { past: true }), la = shapes.strategyMarkShape(far, C0, { past: false });
+  assert.deepEqual([pa.half, pa.depth, pa.gap], [5, 16, 8], 'a past arrow'); assert.deepEqual([la.half, la.depth, la.gap], [7, 20, 8], 'a live arrow');
+  assert.deepEqual(pa.box, { x: C0.x - 16, y: C0.y - 5, w: 16, h: 10 }); assert.deepEqual(la.box, { x: C0.x - 20, y: C0.y - 7, w: 20, h: 14 });
+});
+
+test('M3c. the box the line names keep off is the box that is DRAWN: for the word and for the arrow, past, live and forming, the returned box is the bounds of the figure\'s own lines and polygons', () => {
+  const start = chartSrc.indexOf("...base, name: 'strategyMarker',"), cp = chartSrc.indexOf('createPointFigures:', start), end = chartSrc.indexOf('\n          },\n        });', cp);
+  assert.ok(start > 0 && cp > start && end > cp, 'CONTROL: the strategyMarker figure was not found');
+  const figure = new Function('strategyMarkShape', 'resolveCssColor', 'inkOnFill', 'withAlpha', `${stripTypeScriptTypes('const f = ' + chartSrc.slice(cp + 'createPointFigures:'.length, end + '\n          }'.length) + ';')}\nreturn f;`)(shapes.strategyMarkShape, (v: string) => v, () => '#000', (v: string) => v) as (a: { chart: unknown; overlay: { extendData: Record<string, unknown> }; coordinates: Array<{ x: number; y: number }> }) => Array<{ type: string; attrs: { coordinates?: Array<{ x: number; y: number }> } }>;
+  const far = at({ x: 900, y: 300 }), near = at({ x: 612, y: 303 });
+  for (const [name, chart, d] of [['past word', far, { dir: 'long', past: true, word: 'Buy' }], ['live word', far, { dir: 'short', word: 'Sell' }], ['forming word', far, { dir: 'long', forming: true, word: 'Buy' }], ['past arrow (no word)', far, { dir: 'long', past: true }], ['live arrow (no word)', far, { dir: 'short' }], ['past arrow (a newer box meets it)', near, { dir: 'long', past: true, word: 'Buy', always: false, rivals: [{ ts: 1, value: 1, past: false }] }], ['live arrow (a newer box meets it)', near, { dir: 'short', word: 'Sell', always: false, rivals: [{ ts: 1, value: 1, past: false }] }]] as const) {
+    const figs = figure({ chart, overlay: { extendData: d as unknown as Record<string, unknown> }, coordinates: [C0] }).filter((f) => f.type === 'line' || f.type === 'polygon');
+    assert.ok(figs.length >= 2, `CONTROL: ${name}: no line and polygon were drawn`);
+    const pts = figs.flatMap((f) => f.attrs.coordinates ?? []); const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    assert.deepEqual(shapes.strategyMarkShape(chart, C0, d as unknown as MarkData).box, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, `${name}: the box the names keep off is not the drawn mark`);
+  }
 });
 
 /* ---------- S1: the top row ---------- */

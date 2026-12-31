@@ -37,21 +37,29 @@ function build<T>(name: string, deps: string[], env: Record<string, unknown>): T
 }
 
 /* ── the REAL tg() over a stub Telegram ── */
-type Answer = { status: number; body?: unknown } | 'timeout' | 'prefail';
-function world(answer: (chat: string) => Answer) {
-  const sentTo: string[] = []; const revoked: string[] = []; const tally = { paused: false, ok: 0, failed: 0, reasons: new Set<string>() };
+type Answer = { status: number; body?: unknown } | 'timeout' | 'prefail' | 'agg' | 'aggmixed' | 'single' | 'reset' | 'empty';
+function world(answer: (chat: string) => Answer, retryDelay: (attempt: number) => number | null = () => null) {
+  const sentTo: string[] = []; const revoked: string[] = []; const attempts: Record<string, number> = {}; const tally = { paused: false, ok: 0, failed: 0, reasons: new Set<string>() };
   const fakeFetch = async (_url: string, init: RequestInit) => {
-    const chat = String((JSON.parse(String(init.body)) as { chat_id: string }).chat_id); const a = answer(chat);
+    const chat = String((JSON.parse(String(init.body)) as { chat_id: string }).chat_id); const a = answer(chat); attempts[chat] = (attempts[chat] ?? 0) + 1;
+    /* ROW 347: what Node's fetch throws when api.telegram.org has two addresses and none connects (AggregateError holding one error per address), and the single-address and reset shapes */
+    const inner = (code: string, syscall: string) => Object.assign(new Error(`${syscall} ${code}`), { code, syscall });
+    const failed = (cause: unknown) => { const e = new TypeError('fetch failed'); (e as Error & { cause: unknown }).cause = cause; return e; };
+    if (a === 'agg') throw failed(Object.assign(new AggregateError([inner('ETIMEDOUT', 'connect'), inner('ENETUNREACH', 'connect')], ''), { code: 'ETIMEDOUT' }));
+    if (a === 'aggmixed') throw failed(Object.assign(new AggregateError([inner('ETIMEDOUT', 'connect'), inner('ECONNRESET', 'read')], ''), { code: 'ETIMEDOUT' }));
+    if (a === 'empty') throw failed(Object.assign(new AggregateError([], ''), { code: 'ETIMEDOUT' }));
+    if (a === 'single') throw failed(inner('ETIMEDOUT', 'connect'));
+    if (a === 'reset') throw failed(inner('ECONNRESET', 'read'));
     if (a === 'timeout') { const e = new Error('The operation was aborted due to timeout'); e.name = 'TimeoutError'; throw e; }
     if (a === 'prefail') { const e = new TypeError('fetch failed'); (e as Error & { cause: unknown }).cause = { code: 'ENOTFOUND' }; throw e; }
     if (a.status >= 200 && a.status < 300) sentTo.push(chat);
     return new Response(JSON.stringify(a.body ?? { ok: a.status < 300 }), { status: a.status });
   };
-  const tg = build<(token: string, chatId: string | string[], text: string) => Promise<{ sent: number; failed: number; delivered: string[]; notReceived: string[] }>>('tg', ['PRE_SEND_CODES', 'failedBeforeSend', 'sendWithRetry'], {
+  const tg = build<(token: string, chatId: string | string[], text: string) => Promise<{ sent: number; failed: number; delivered: string[]; notReceived: string[] }>>('tg', ['PRE_SEND_CODES', 'failedBeforeSend', 'sendWithRetry', 'sendErrorReason'], {
     fetch: fakeFetch, isFeatureEnabled: async () => true, sendTally: tally, CHAT_TZ: new Map(), CHAT_LANG: new Map(), TG_LABELS: new Map(), TIME_TOKEN: '__ALERT_TIME__', ALERT_AT_RE: /__ALERT_AT_(\d+)__/g, alertTimeIn: () => '12:00', localizeTelegram, localizeKeyboard,
-    tgRetryDelayMs: () => null, healthError: (e: unknown) => String(e), isDeadChatReason, noteChatRevoked: (c: string) => revoked.push(c), getSupabaseAdmin: () => ({ from: () => ({ update: () => ({ in: async () => ({ error: null }) }) }) }), T: { user_settings: 'user_settings' },
+    tgRetryDelayMs: retryDelay, healthError: (e: unknown) => String(e), isDeadChatReason, noteChatRevoked: (c: string) => revoked.push(c), getSupabaseAdmin: () => ({ from: () => ({ update: () => ({ in: async () => ({ error: null }) }) }) }), T: { user_settings: 'user_settings' },
   });
-  return { tg, sentTo, revoked, tally };
+  return { tg, sentTo, revoked, tally, attempts };
 }
 
 test('O1. tg(): notReceived is the chats that surely did not get it', async () => {
@@ -83,13 +91,13 @@ test('O2. the ledger: attempts, limits, delivery, expiry', () => {
 });
 
 /* ── the REAL checkNews with the real ledger ── */
-function newsWorld(opts: { answers: Array<(chats: string[]) => { delivered: string[]; notReceived: string[] }>; db?: { row: unknown }; now?: { t: number }; ledger?: ReturnType<typeof ledger> }) {
+function newsWorld(opts: { answers: Array<(chats: string[]) => { delivered: string[]; notReceived: string[] }>; db?: { row: unknown }; now?: { t: number }; ledger?: ReturnType<typeof ledger>; tgImpl?: (token: string, to: string[], ...rest: unknown[]) => Promise<unknown> }) {
   const sentCalls: string[][] = []; const marks = new Set<string>(); const nowSec = Math.floor(T0 / 1000); const db = opts.db ?? { row: undefined }; const L = opts.ledger ?? ledger(db, opts.now ?? { t: T0 }); let call = 0;
   const HEAD = 'Major exchange hack drains $50M as withdrawals halted';
   const fn = build<(token: string, recipients: unknown[], muted: Map<string, Set<string>>, stamp: string) => Promise<string[]>>('checkNews', ['escapeHtml', 'isMutedFor', 'recipientChatIds', 'alertAtToken', 'CD'], {
     tgKeep, classifyNews, isBreaking, onCooldown: (k: string) => marks.has(k), markSent: (k: string) => { marks.add(k); }, owedChats: L.owedChats, addOwed: L.addOwed, clearOwed: L.clearOwed, clearOwedKey: L.clearOwedKey, FINNHUB_KEY: 'k',
     fetch: async (url: string) => url.includes('category=crypto') ? { ok: true, json: async () => [{ id: 777001, headline: HEAD, source: 'Reuters', datetime: nowSec }] } : { ok: false, json: async () => [] },
-    tg: async (_t: string, to: string[]) => { sentCalls.push([...to]); const r = (opts.answers[call++] ?? opts.answers[opts.answers.length - 1])(to); return { sent: r.delivered.length, failed: r.notReceived.length, ...r }; },
+    tg: opts.tgImpl ? (async (t: string, to: string[], ...rest: unknown[]) => { sentCalls.push([...to]); return opts.tgImpl!(t, to, ...rest); }) : async (_t: string, to: string[]) => { sentCalls.push([...to]); const r = (opts.answers[call++] ?? opts.answers[opts.answers.length - 1])(to); return { sent: r.delivered.length, failed: r.notReceived.length, ...r }; },
   });
   return { run: () => fn('tok', [{ userId: 'u1', chatId: 'A' }, { userId: 'u2', chatId: 'B' }], new Map(), 'Sent 12:00'), sentCalls, L, db, marks };
 }
@@ -102,6 +110,15 @@ test('O3. news: A delivered and B refused: A gets it once, the next run sends B 
   const r1 = await w.run(); assert.equal(r1.length, 1, 'CONTROL: run 1 sent the headline'); assert.deepEqual(w.sentCalls[0].sort(), ['A', 'B'], 'run 1: both chats');
   await w.run(); assert.deepEqual(w.sentCalls[1], ['B'], 'run 2: B alone (A has it)'); await w.run(); assert.equal(w.sentCalls.length, 2, 'run 3 sends nothing: nobody is owed');
   assert.equal(w.sentCalls.flat().filter((c) => c === 'A').length, 1, 'A received it exactly once');
+});
+
+test('O3c. (row 347, case A) two chats get the same alert in one pass: one connects, the other fails in connect on all three attempts; the next pass sends to the second alone, and the first does not get it again', async () => {
+  let bUp = false; const w = world((c) => (c === 'B' && !bUp ? 'agg' : { status: 200 }), (attempt) => (attempt < 3 ? 0 : null));
+  const n = newsWorld({ answers: [], tgImpl: (token, to) => w.tg(token, to as string[], 'headline') });
+  const r1 = await n.run(); assert.equal(r1.length, 1, 'CONTROL: pass 1 sent the headline'); assert.deepEqual([...n.sentCalls[0]].sort(), ['A', 'B'], 'pass 1: both chats');
+  assert.equal(w.attempts.B, 3, 'B failed in connect three times (the send was retried, then given up)'); assert.deepEqual(w.sentTo, ['A'], 'only A got it');
+  bUp = true; await n.run(); assert.deepEqual(n.sentCalls[1], ['B'], 'pass 2: the chat that did not get it, alone'); assert.deepEqual([...w.sentTo].sort(), ['A', 'B'], 'B got it now');
+  await n.run(); assert.equal(n.sentCalls.length, 2, 'pass 3 sends nothing: nobody is owed'); assert.equal(w.sentTo.filter((c) => c === 'A').length, 1, 'A received it exactly once');
 });
 
 test('O3b. news: a timeout is not owed; a chat that refuses every time is dropped after 6 failed attempts; nothing twice', async () => {

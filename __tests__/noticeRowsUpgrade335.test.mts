@@ -10,6 +10,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
@@ -17,17 +19,21 @@ const CSS = read('app/globals.css');
 
 test('noticeRowsUpgrade335 N1. NoticeRows writes the height of its rows to --notice-h: ceil, only on change, back to 0px on unmount', () => {
   const src = read('components/NoticeRows.tsx');
-  const a = src.indexOf('useLayoutEffect(() => {'), b = src.indexOf('}, []);', a);
-  assert.ok(a >= 0 && b > a, 'CONTROL: the layout effect was not found');
-  const code = src.slice(a, b + '}, []);'.length);
+  /* ROW 348: the first layout effect calls measure() and release() (and measure remembers the height), so the code run is everything from the height ref to the end of that effect */
+  const first = src.indexOf('useLayoutEffect(() => {'), a = src.indexOf('const lastH = useRef(-1);'), b = src.indexOf('}, []);', first);
+  assert.ok(first >= 0 && a >= 0 && a < first && b > first, 'CONTROL: the height ref and the layout effect were not found');
+  const code = stripTypeScriptTypes(src.slice(a, b + '}, []);'.length));
   type Writes = Array<[string, string]>;
   function mount(height: number | null) {
     const writes: Writes = []; let cleanup: (() => void) | undefined = undefined; let observed = 0, disconnected = 0; const callbacks: Array<() => void> = [];
     const box = { h: height };
     class FakeObserver { constructor(cb: () => void) { callbacks.push(cb); } observe() { observed++; } disconnect() { disconnected++; } }
-    const document = { documentElement: { style: { setProperty: (k: string, v: string) => { writes.push([k, v]); } } } };
+    const attrs = new Set<string>();   /* the attributes the head script may have set on <html>: none here (the room is not held) */
+    const document = { documentElement: { style: { setProperty: (k: string, v: string) => { writes.push([k, v]); }, removeProperty: () => undefined }, hasAttribute: (k: string) => attrs.has(k), removeAttribute: (k: string) => { attrs.delete(k); } } };
+    const window = { localStorage: { setItem: () => undefined, removeItem: () => undefined }, innerWidth: 360 };
+    const memo = { current: { decided: true, uid: 'acct_a', locale: 'en', skipped: false } };
     const ref = { current: height === null ? null : { getBoundingClientRect: () => ({ height: box.h }) } };
-    new Function('useLayoutEffect', 'ref', 'document', 'ResizeObserver', code)((fn: () => unknown) => { const r = fn(); cleanup = typeof r === 'function' ? (r as () => void) : undefined; }, ref, document, FakeObserver);
+    new Function('useLayoutEffect', 'useRef', 'ref', 'document', 'window', 'ResizeObserver', 'setTimeout', 'clearTimeout', 'memo', 'NOTICE_HOLD_KEY', 'NOTICE_HOLD_MAX_MS', code)((fn: () => unknown) => { const r = fn(); cleanup = typeof r === 'function' ? (r as () => void) : undefined; }, (v: unknown) => ({ current: v }), ref, document, window, FakeObserver, () => 1, () => undefined, memo, 'lhq_notice_hold', 5000);
     return { writes, box, callbacks, observed: () => observed, disconnected: () => disconnected, unmount: () => { if (cleanup) cleanup(); } };
   }
   const m = mount(43.2);

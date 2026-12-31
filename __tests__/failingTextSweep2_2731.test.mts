@@ -107,7 +107,7 @@ function chartHarness(world: World) {
     markHistoryFailed: (v: boolean) => { failedCalls.push(v); },
     setHistoryViaServerBybitFallback: () => {}, setLoadingTf: () => {}, setBarsTick: () => {}, endFade: () => {}, syncEmaRibbon: () => {},
     computeSRLevels: () => [], detectStructureSignals: () => [], PA_MAX: 5,
-    periodToBybitInterval: () => '60', periodToBnInterval: () => '1h', HISTORY_ATTEMPT_TIMEOUT_MS: 1_000, deadlineSignal: () => undefined,
+    periodToBybitInterval: () => '60', periodToBnInterval: () => '1h', HISTORY_ATTEMPT_TIMEOUT_MS: 1_000, BYBIT_FIRST_PAGE_BUDGET_MS: 6_000, deadlineSignal: () => undefined,
     fetchBybitKlinesRetry: async () => {
       if (world.bybit === 'throw') throw new Error('stand-in: network down');
       if (world.bybit === 'null') return null;
