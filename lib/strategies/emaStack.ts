@@ -106,7 +106,7 @@ export function detectEmaStack(candles: readonly OHLCV[], ctx: StrategyContext):
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   const closes = candles.map(c => c.close);
-  const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), ma200 = smaArr(closes, 200);
+  const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), ma200 = emaArr(closes, 200);
   const a = atrArr(candles as OHLCV[], 14);
   /* The timeframe's set of lines (emaStackLines), drawn whatever the verdict (owner, 2026-12-10; one set, 31 Dec 2026). */
   const lines = drawnLines(candles, closes, ctx?.tf);
