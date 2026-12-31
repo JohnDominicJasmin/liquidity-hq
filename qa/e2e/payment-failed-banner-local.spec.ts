@@ -97,7 +97,8 @@ test.describe('Proof B-lite: the failed-renewal banner (local stack)', () => {
             return { text: t.textContent?.trim(), link: a.textContent?.trim(), bannerRight: Math.round(br.right), linkRight: Math.round(ar.right), linkLeft: Math.round(ar.left), textCut: t.scrollWidth > t.clientWidth + 1, bannerH: Math.round(br.height), textRatio: ratio(t), linkRatio: ratio(a), pageW: document.documentElement.scrollWidth, W: innerWidth, textTop: Math.round(tr.top) };
           });
           out.push(`${w}px ${theme}: ${JSON.stringify(m)}`);
-          if (m.text !== 'Payment failed.') bad.push(`${w} ${theme}: text "${m.text}"`);
+          /* 1 Jan (#3765 X3): in the grace the banner names the day and time Pro ends if the renewal stays unpaid; after it, "Payment failed and Pro has ended...". Both rows here are inside the grace. */
+          if (!/^Payment failed\. If it stays unpaid, Pro ends on .+\d/.test(m.text ?? '')) bad.push(`${w} ${theme}: text "${m.text}"`);
           if (m.link !== 'Update card') bad.push(`${w} ${theme}: link "${m.link}"`);
           if (m.linkRight > w + 0.5 || m.linkLeft < -0.5 || m.bannerRight > w + 0.5) bad.push(`${w} ${theme}: banner or link outside the window (banner right ${m.bannerRight}, link ${m.linkLeft}-${m.linkRight})`);
           if (m.textCut) bad.push(`${w} ${theme}: text cut`);
