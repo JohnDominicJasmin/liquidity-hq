@@ -2431,7 +2431,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           let targetLabel: BoxLabel | null = null;
           if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
             /* THE TARGET'S SIDE IS THE TRADE'S (PM 31 Dec, QA label-gap 1a-ema100-last: entry and target on one pixel row read the target as "below", the Stop's side, and both labels took one place) */
-            const up = d.long != null ? d.long : t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
+            const up = t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';
             const tp = pin(apart(up ? t.y + 3 : t.y - 3, up ? -1 : 1), d.targetText, 'T');
             const pinned = tp.text !== d.targetText;
             const at = placeLevel(tp.text, keepSide(clearOfSrTags(tp.y, up ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), up), bl, up, t.y, pinned);
