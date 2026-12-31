@@ -2439,7 +2439,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             labels.push({ key: 'target', text: tp.text, x: at.x, y: at.y, align: lalign, baseline: bl, color: 'green', box: drawn(tp.text, at.x, at.y, lalign, bl) });
           }
           /* the Stop's side is the trade's too (a long's stop is below the entry), and its label keeps clear of the Target's drawn box */
-          const sUp = d.long != null ? !d.long : sPt.y < e.y, sbl: 'top' | 'bottom' = sUp ? 'top' : 'bottom';
+          const sUp = sPt.y < e.y, sbl: 'top' | 'bottom' = sUp ? 'top' : 'bottom';
           const sp = pin(apart(!sUp ? sPt.y - 3 : sPt.y + 3, !sUp ? 1 : -1), d.stopText, 'S');
           const sPinned = sp.text !== d.stopText;
           const targetBox = labels.find(l => l.key === 'target')?.box;
