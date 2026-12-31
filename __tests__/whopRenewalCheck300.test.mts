@@ -193,6 +193,19 @@ test('whopRenewalCheck300 A2a. a late payment inside the window writes its marke
   }
 });
 
+test('whopRenewalCheck300 A2e. (#3778 follow-up) the used mark is written once more when the first write fails; both refused is reported once; the grant answer is the same in all three', async () => {
+  const outcome = async (refuse: number) => {
+    const w = await renewed(); let n = 0; w.state.failEventUpdate = (payload) => (((payload.body as Row | undefined)?.renewal_seen as Row | undefined)?.consumed_by === 'pay_1' && ++n <= refuse);
+    const { value, logs } = await quiet(() => pay(w, 'pay_1', FROM - D));
+    return { r: value, logs: logs.filter((l) => l.includes('renewal mark not written')), consumed: (w.body(MEM).renewal_seen as Row).consumed_by, writes: n };
+  };
+  const ok = await outcome(0), once = await outcome(1), twice = await outcome(2);
+  assert.equal(ok.logs.length, 0); assert.equal(once.logs.length, 0, 'the second write took: nothing is reported'); assert.equal(twice.logs.length, 1, 'both writes refused: one report');
+  assert.equal(ok.consumed, 'pay_1'); assert.equal(once.consumed, 'pay_1', 'the retry marked the renewal as used'); assert.notEqual(twice.consumed, 'pay_1', 'both refused: the mark is not used');
+  for (const x of [ok, once, twice]) { assert.equal(x.r.kind, 'granted'); assert.equal(x.r.kind === 'granted' ? x.r.periodEnd.toISOString() : '', E_MONTH, 'the grant answer names the recorded end in all three'); }
+  assert.equal(ok.writes, 1, 'one write'); assert.equal(once.writes, 2); assert.equal(twice.writes, 2, 'tried twice, not more');
+});
+
 test('whopRenewalCheck300 A2b. a payment outside the window adds a period as before (the window edges are pinned)', async () => {
   const MID = FROM + (Date.parse(E_MONTH) - FROM) / 2;
   for (const [label, at] of [['just before the window', FROM - 3 * D - 1], ['exactly the middle', MID], ['near the period end', Date.parse('2027-02-10T09:00:00.000Z')], ['a month on', FROM + 30 * D]] as const) {
