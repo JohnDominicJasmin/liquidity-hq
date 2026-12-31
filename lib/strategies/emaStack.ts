@@ -222,7 +222,7 @@ export const EMA_STACK: StrategyDef = {
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
   chips: [],
-  lineOnlyPeriods: emaStackLines().map(l => l.n),
+  lineOnlyPeriods: [20, 50, 100, 200],
   lineOnlyMa: emaStackLines().filter(l => l.ma).map(l => l.n),
   logTfs: ['15m', '1h', '4h'],
   detect: detectEmaStack,
