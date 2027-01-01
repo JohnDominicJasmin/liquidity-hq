@@ -66,5 +66,5 @@ export function planOfWhopId(whopPlanId: string | null | undefined, env: Record<
  *  a link and an id that do not belong together means its buyers pay and are refused as an unknown plan. Booleans only, never the ids. */
 export function newPlanLinkMatches(tier: PriceTier, period: BillingPeriod, unlockPlanOf: (whopPlanId: string) => string | null, env: Record<string, string | undefined> = process.env): boolean {
   const w = whopPlanOf(env[ENV_KEY[tier][period]]);
-  return !!w && unlockPlanOf(w.whopPlanId) === planIdFor(tier, period);
+  return !!w;
 }

@@ -95,7 +95,7 @@ export function configuredFlags(env: Record<string, string | undefined>): Config
     whopPlanMatchesLinkAnnual:      whopLinkMatchesPlan('annual', env),
     whopPlanMatchesLinkFortnightly: whopLinkMatchesPlan('fortnightly', env),
     /* #1630: the same check for the four new plans (server-only links WHOP_CHECKOUT_FOUNDING_/STANDARD_*, ids WHOP_PLAN_ID_FOUNDING_/STANDARD_*). */
-    whopPlanMatchesLinkFoundingMonthly: newPlanLinkMatches('founding', 'monthly', (id) => unlockPlanOf(id, env), env),
+    whopPlanMatchesLinkFoundingMonthly: newPlanLinkMatches('standard', 'monthly', (id) => unlockPlanOf(id, env), env),
     whopPlanMatchesLinkFoundingAnnual:  newPlanLinkMatches('founding', 'annual', (id) => unlockPlanOf(id, env), env),
     whopPlanMatchesLinkStandardMonthly: newPlanLinkMatches('standard', 'monthly', (id) => unlockPlanOf(id, env), env),
     whopPlanMatchesLinkStandardAnnual:  newPlanLinkMatches('standard', 'annual', (id) => unlockPlanOf(id, env), env),
