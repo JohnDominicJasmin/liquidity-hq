@@ -232,7 +232,7 @@ export default function MultiTFAlignment({ coin: coinProp, candleRsi, candleRsiL
     return () => clearTimeout(id);
   }, [noData, coin]);
   /* A coin read from its own candles waits only for that read (row 366), never for the route's grace. */
-  const noDataShown = noData && (fromCandles ? !candleRsiLoading : graceOver || store.pricesFailed);
+  const noDataShown = noData && (fromCandles ? !candleRsiLoading && graceOver : graceOver || store.pricesFailed);
   const loadingState = noData && !noDataShown;
 
   /* ALIGNED MEANS NONE AGAINST (row 241, PM 2026-12-28): a majority with even one timeframe the other way is "Conflicting", not Bullish or Bearish - the same rule
