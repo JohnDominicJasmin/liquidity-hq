@@ -5,7 +5,7 @@
  *   H1  shadow-account prompt (10-trade floor, not a forecast)       SR1  strategy-research prompt (sample size is zero)
  *   X1-X6  shadow-account AND behavioral-bias: a thrown call, an empty answer, a cut-off answer, a good answer, a provider error body, a refund that does not land
  *   N1  pine-script: a fenced answer is returned without its fence lines; an empty fence is AI_INCOMPLETE and refunded
- *   U9  smc-snapshot and draw-structure: `refunded` true / false in the error body; absent on a rate-limit refusal
+ *   U9  smc-snapshot: `refunded` true / false in the error body; absent on a rate-limit refusal
  *   U12 the reservation and the refund write the SAME day row when the call straddles 00:00 UTC (clock frozen at 23:59:59.999)
  *   S1  every incrementToolUsage / incrementUsageColumn caller except grok-chat passes the day it will refund against */
 import test, { after, afterEach, beforeEach } from 'node:test';
@@ -87,11 +87,10 @@ const { POST: SHADOW } = await import('../app/api/shadow-account/route.ts');
 const { POST: BIAS } = await import('../app/api/behavioral-bias/route.ts');
 const { POST: PINE } = await import('../app/api/pine-script/route.ts');
 const { POST: STRAT } = await import('../app/api/strategy-research/route.ts');
-/* smc-snapshot and draw-structure declare a class with parameter properties, which this Node's type-stripping cannot load: they go through jiti, as qa/harness/aiIncomplete.test.mts does. */
+/* smc-snapshot declares a class with parameter properties, which this Node's type-stripping cannot load: it goes through jiti, as qa/harness/aiIncomplete.test.mts does. */
 const { createJiti } = await import('jiti');
 const jiti = createJiti(import.meta.url, { alias: { 'server-only': process.cwd() + '/qa/empty-module.cjs', '@': process.cwd() }, interopDefault: true, moduleCache: false });
 const SMC = ((await jiti.import(fileURLToPath(new URL('../app/api/smc-snapshot/route.ts', import.meta.url)))) as { POST: (r: NextRequest) => Promise<Response> }).POST;
-const DRAW = ((await jiti.import(fileURLToPath(new URL('../app/api/draw-structure/route.ts', import.meta.url)))) as { POST: (r: NextRequest) => Promise<Response> }).POST;
 const { isRoundPrice, stopLossNumber } = await import('../lib/roundPrice.ts');
 const { stripCodeFence } = await import('../lib/codeFence.ts');
 const { _resetApiHealthQueue } = await import('../lib/apiHealth.ts');
@@ -244,36 +243,6 @@ test('U9-smc-b. smc-snapshot: a rate-limit refusal has NO refunded key and nothi
   const r = await call(SMC, '/api/smc-snapshot', { asset: 'XRP', tf: '1h' }); const b = await r.json() as Record<string, unknown>;
   assert.ok(r.status === 429 || r.status === 503, String(r.status)); assert.ok(!('refunded' in b), JSON.stringify(b)); assert.equal(net.refunds.length, 0);
 });
-const candles = (n: number, intervalMs: number) => { const end = Math.floor(nowMs() / intervalMs) * intervalMs - intervalMs * 2; return Array.from({ length: n }, (_, i) => { const t = end - (n - 1 - i) * intervalMs; const p = 100 + (i % 7); return { timestamp: t, open: p, high: p + 2, low: p - 2, close: p + 1 }; }); };
-const H4 = 4 * 3_600_000;
-let drawN = 0;
-const drawBody = () => ({ coin: 'btc', tf: '4h', candles: candles(80, H4).map((c) => ({ ...c, open: c.open + (drawN % 1000) * 1e-6 })) });
-const draw = () => { drawN++; return call(DRAW, '/api/draw-structure', drawBody()); };
-test('U9-draw. draw-structure: BAD_ANSWER, UNDRAWABLE and an unclassified failure each carry refunded:true when the refund lands and refunded:false when not', async () => {
-  const cases: [string, () => Response][] = [
-    ['BAD_ANSWER', () => chatOk('I cannot draw anything here.')],
-    ['UNDRAWABLE', () => chatOk('{"structures":[{"type":"not-a-real-type","points":[{"i":1,"price":1}]}]}')],
-    ['(non-2xx)', () => json(500, { error: 'upstream' })],
-  ];
-  for (const [code, ans] of cases) for (const lands of [true, false]) {
-    net.inc = []; net.refunds = []; refundLands = lands; xaiAnswer = ans;
-    const r = await draw(); const b = await r.json() as Record<string, unknown>;
-    assert.equal(r.status, 502, `${code}: status`);
-    if (code !== '(non-2xx)') assert.equal(b.code, code);
-    assert.equal(b.refunded, lands, `${code} lands=${lands}: body ${JSON.stringify(b)}`);
-    assert.equal(net.refunds.length, 1, `${code}: refund tried once`);
-  }
-});
-test('U9-draw-b. draw-structure: a rate-limit refusal has no refunded key, and a 2xx-then-unclassified failure is NOT refunded and carries no refunded key', async () => {
-  incrementBlocked = true;
-  let r = await draw(); let b = await r.json() as Record<string, unknown>;
-  assert.ok(r.status === 429 || r.status === 503, String(r.status)); assert.ok(!('refunded' in b)); assert.equal(net.refunds.length, 0);
-  incrementBlocked = false; net.inc = [];
-  xaiAnswer = () => new Response('not json at all', { status: 200, headers: { 'content-type': 'application/json' } });
-  r = await draw(); b = await r.json() as Record<string, unknown>;
-  assert.equal(r.status, 502); assert.equal(net.refunds.length, 0, 'a billed 2xx was refunded'); assert.ok(!('refunded' in b));
-});
-
 /* ===== U12: the clock crosses 00:00 UTC between capturing the day and the reservation ===== */
 async function straddle(run: () => Promise<Response>, hookPathIncludes: string) {
   fixed = MIDNIGHT_MINUS; TOK = await token();
@@ -300,14 +269,6 @@ test('U12-smc. smc-snapshot: midnight passes DURING the reserve RPC: increment a
   fixed = MIDNIGHT_MINUS; TOK = await token();
   let moved = false; onPath = (p) => { if (!moved && p === '/rest/v1/rpc/increment_ai_usage') { moved = true; fixed = (fixed ?? 0) + 5; } };
   const r = await call(SMC, '/api/smc-snapshot', { asset: 'ADA', tf: '1h' }); await r.text();
-  assert.ok(moved); assert.equal(net.inc.length, 1); assert.equal(net.refunds.length, 1);
-  assert.equal(net.refunds[0].date, net.inc[0].date, `reservation wrote ${net.inc[0].date} but the refund hit ${net.refunds[0].date}`);
-});
-test('U12-draw. draw-structure: midnight passes DURING the reserve RPC: increment and refund name the same day', async () => {
-  fixed = MIDNIGHT_MINUS; TOK = await token();
-  xaiAnswer = () => chatOk('no json here');
-  let moved = false; onPath = (p) => { if (!moved && p === '/rest/v1/rpc/increment_ai_usage') { moved = true; fixed = (fixed ?? 0) + 5; } };
-  const r = await call(DRAW, '/api/draw-structure', { coin: 'btc', tf: '4h', candles: candles(80, H4) }); await r.text();
   assert.ok(moved); assert.equal(net.inc.length, 1); assert.equal(net.refunds.length, 1);
   assert.equal(net.refunds[0].date, net.inc[0].date, `reservation wrote ${net.inc[0].date} but the refund hit ${net.refunds[0].date}`);
 });

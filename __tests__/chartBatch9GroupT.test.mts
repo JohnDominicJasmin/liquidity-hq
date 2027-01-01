@@ -123,24 +123,29 @@ test('T9. a newly closed candle recomputes the support and resistance levels (a 
 
 /* ── T10 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 test('T10. a Draw Structure answer that arrives after the coin or the timeframe changed is dropped', async () => {
-  const head = 'const requestStructures = useCallback(async () => {'; const a = K.indexOf(head), z = K.indexOf('\n  }, [tf, tl, dsLoading', a); assert.ok(a > 0 && z > a, 'CONTROL re-point: requestStructures not found');
+  const head = 'const requestStructures = useCallback(async () => {'; const a = K.indexOf(head), z = K.indexOf('\n  }, [tf, tl, dsLoading, clearProposals, shapeName]);', a); assert.ok(a > 0 && z > a, 'CONTROL re-point: requestStructures not found');
   const inner = K.slice(a + head.length, z);
+  /* the answer is { shapes: DrawnShape[], tooFew, coin, tf }, every point { timestamp, price } (lib/drawStructure.ts); the shape is drawn as ONE 'patternShape' overlay, locked, in the proposals group */
+  const shape = { kind: 'double_top', dir: 'bearish', variant: null, finished: false, path: [{ timestamp: 1, price: 2 }, { timestamp: 2, price: 1.5 }], lines: [{ role: 'neckline', a: { timestamp: 1, price: 1 }, b: { timestamp: 2, price: 1 } }], levels: [], touches: 3 };
+  const NAMES = ['chartRef', 'dsLoading', 'setDsError', 'setDsNone', 'setDsTooFew', 'setDsLoading', 'setDsClicked', 'setDsMenuOpen', 'setPhoneLegend', 'setPhoneMenu', 'phoneMenuNow', 'getAuthToken', 'tl', 'coinRef', 'tf', 'tfRef', 'deadlineSignal', 'fetch', 'reportShownHttp', 'clearProposals', 'proposalIds', 'setProposals', 'shapeName', 'COIN_DEC', 'PROPOSAL_GROUP'];
   const scenario = async (change: 'none' | 'coin' | 'tf') => {
     const c = fakeChart(); const coinRef = { current: 'btc' }; const tfRef = { current: '15m' }; let release: (r: unknown) => void = () => undefined;
     const fetchStub = () => new Promise((res) => { release = res; });
-    const f = compile(inner, ['chartRef', 'dsLoading', 'setDsError', 'setDsNone', 'setDsLoading', 'setDsClicked', 'getAuthToken', 'tl', 'coinRef', 'tf', 'tfRef', 'deadlineSignal', 'fetch', 'reportShownHttp', 'clearProposals', 'PROPOSAL_GROUP', 'structureRowText', 'proposalIds', 'setProposals', 'setDsMenuOpen', 'periodRef']);
-    const chart = { ...c, getDataList: () => [{ timestamp: 1, open: 1, high: 2, low: 0.5, close: 1.5 }] };
-    const done = guarded(() => f({ current: chart }, false, () => undefined, () => undefined, () => undefined, () => undefined, async () => 'tok', (k: string) => k, coinRef, '15m', tfRef, () => undefined, fetchStub, () => undefined, () => undefined, 'structure_proposals', () => ({}), { current: [] as string[] }, () => undefined, () => undefined, { current: '15m' }));
+    const f = compile(inner, NAMES);
+    const chart = { ...c, getDataList: () => [{ timestamp: 1, open: 1, high: 2, low: 0.5, close: 1.5 }, { timestamp: 2, open: 1.5, high: 2, low: 1, close: 1.4 }] };
+    const V: Record<string, unknown> = { chartRef: { current: chart }, dsLoading: false, setDsError: () => undefined, setDsNone: () => undefined, setDsTooFew: () => undefined, setDsLoading: () => undefined, setDsClicked: () => undefined, setDsMenuOpen: () => undefined, setPhoneLegend: () => undefined, setPhoneMenu: () => undefined, phoneMenuNow: { current: null }, getAuthToken: async () => 'tok', tl: (k: string) => k, coinRef, tf: '15m', tfRef, deadlineSignal: () => undefined, fetch: fetchStub, reportShownHttp: () => undefined, clearProposals: () => undefined, proposalIds: { current: [] }, setProposals: () => undefined, shapeName: () => 'Double top', COIN_DEC: { btc: 2, eth: 2 }, PROPOSAL_GROUP: 'structure_proposals' };
+    const done = guarded(() => f(...NAMES.map((n) => V[n])));
     await tick(); await tick();
     if (change === 'coin') coinRef.current = 'eth'; if (change === 'tf') { tfRef.current = '1h'; }
-    release({ ok: true, json: async () => ({ structures: [{ from: { timestamp: 1, price: 1 }, to: { timestamp: 2, price: 2 } }] }) });
-    await done; return c.overlays.filter((o) => o.groupId === 'structure_proposals').length;
+    release({ ok: true, status: 200, json: async () => ({ shapes: [shape], tooFew: false, coin: 'btc', tf: '15m' }) });
+    await done; return c.overlays.filter((o) => o.groupId === 'structure_proposals');
   };
   const same = await scenario('none'), coinChanged = await scenario('coin'), tfChanged = await scenario('tf');
-  console.log(`[B9-T10] proposal lines drawn: nothing changed ${same}; coin changed ${coinChanged}; timeframe changed ${tfChanged}`);
-  assert.ok(same > 0, 'CONTROL: with nothing changed the answer is drawn');
-  assert.equal(coinChanged, 0, 'an answer for the previous coin was drawn on the new coin');
-  assert.equal(tfChanged, 0, 'an answer for the previous timeframe was drawn on the new timeframe');
+  console.log(`[B9-T10] shape overlays drawn: nothing changed ${same.length}; coin changed ${coinChanged.length}; timeframe changed ${tfChanged.length}`);
+  assert.equal(same.length, 1, 'CONTROL: with nothing changed the answer is drawn as one shape overlay');
+  assert.equal(same[0].name, 'patternShape', 'the shape is drawn as a patternShape overlay'); assert.equal((same[0].opts as { lock?: boolean }).lock, true, 'the shape overlay is locked');
+  assert.equal(coinChanged.length, 0, 'an answer for the previous coin was drawn on the new coin');
+  assert.equal(tfChanged.length, 0, 'an answer for the previous timeframe was drawn on the new timeframe');
 });
 
 /* ── T11 and T6x: the alert handlers of the Arena page ─────────────────────────────────────────────────────────────────── */
