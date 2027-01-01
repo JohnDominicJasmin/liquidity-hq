@@ -25,7 +25,7 @@ import { useSearchParams } from 'next/navigation';
 import { useMarket, classifyFunding, CoinId, CoinData, COINS, UNIVERSE_COINS, computeSqueezeScore, computeFibLevels, BINANCE_SYMS, BYBIT_SYMS, venueSymbols, computeCoinHealth } from '@/lib/marketStore';
 import { GrokContext, CombinedResult, ChartData, calcEMA, calcSMA, calcRSI, callGrokViaProxy, GrokUsageInfo } from '@/lib/grok';
 import { useGrokUsage } from '@/components/GrokUsageProvider';
-import { detectPatternsStr, Candle } from '@/lib/patterns';
+import { detectPatternsStr, Candle, firstPattern, patternSide } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
@@ -1666,16 +1666,17 @@ function ArenaContent() {
 
     /* 5 - Chart pattern detected (30 min cooldown) */
     if (coin?.chartPattern) {
-      const isBull = /bull|higher high|engulf.*bull|hammer(?! man)|double bot/i.test(coin.chartPattern);
-      const isBear = /bear|lower high|engulf.*bear|shooting|hanging|double top/i.test(coin.chartPattern);
-      if (isBull)
+      /* ONE NAME DECIDES BOTH THE TITLE AND THE TEXT (row 360): the first, which the text names, judged by lib/patterns.ts's table. */
+      const shown = firstPattern(coin.chartPattern);
+      const side = patternSide(shown);
+      if (side === 'bull')
         fire(`pat-bull-${selectedCoin}-${b30}`,
           t('ARENA_NOTIF_PATTERN_BULL_TITLE', { coin: sym }),
-          t('ARENA_NOTIF_PATTERN_BULL_BODY', { pattern: coin.chartPattern.split(';')[0].trim() }));
-      else if (isBear)
+          t('ARENA_NOTIF_PATTERN_BULL_BODY', { pattern: shown }));
+      else if (side === 'bear')
         fire(`pat-bear-${selectedCoin}-${b30}`,
           t('ARENA_NOTIF_PATTERN_BEAR_TITLE', { coin: sym }),
-          t('ARENA_NOTIF_PATTERN_BEAR_BODY', { pattern: coin.chartPattern.split(';')[0].trim() }));
+          t('ARENA_NOTIF_PATTERN_BEAR_BODY', { pattern: shown }));
     }
 
     /* 6 - OI trend signal (1 hour cooldown) */
@@ -4129,8 +4130,10 @@ function ArenaContent() {
                      an untagged pattern in any other language is neutral blue. */
                   const tag = result.patternBias?.[i] ?? null;
                   const englishRead = entryLocale(cacheEntry) === 'en';
-                  const isBull = tag ? tag === 'BULLISH' : englishRead && /bull|higher high|engulf.*bull|hammer|morning/i.test(p);
-                  const isBear = tag ? tag === 'BEARISH' : englishRead && /bear|lower high|engulf.*bear|shooting|evening|head.*shoulder|double top/i.test(p);
+                  /* Each pill is ONE name; a name in lib/patterns.ts's table takes its side from there (so "Hanging man" is bearish, not blue). */
+                  const known = tag ? null : englishRead ? patternSide(p) : null;
+                  const isBull = tag ? tag === 'BULLISH' : known ? known === 'bull' : englishRead && /bull|higher high|engulf.*bull|hammer|morning/i.test(p);
+                  const isBear = tag ? tag === 'BEARISH' : known ? known === 'bear' : englishRead && /bear|lower high|engulf.*bear|shooting|hanging|evening|head.*shoulder|double top/i.test(p);
                   const col = isBull ? 'var(--green-2)' : isBear ? 'var(--red)' : '#1a7aff';
                   const bg  = isBull ? 'color-mix(in srgb, var(--green-2) 8%, transparent)' : isBear ? 'color-mix(in srgb, var(--red) 8%, transparent)' : 'rgba(26,122,255,0.08)';
                   const bdr = isBull ? 'color-mix(in srgb, var(--green-2) 25%, transparent)' : isBear ? 'color-mix(in srgb, var(--red) 25%, transparent)' : 'rgba(26,122,255,0.25)';

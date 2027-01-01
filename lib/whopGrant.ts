@@ -299,6 +299,29 @@ export async function stopSupersededMemberships(sb: Admin, accountId: string, pa
   }
 }
 
+/** A CHARGE ON A MEMBERSHIP ALREADY REPLACED (row 362). The payment is granted as any other (paid time is never taken); this only REPORTS it once, so a
+ *  person can look at it. It fires only when all three hold, so the ordinary orders of events stay quiet:
+ *    - the membership's link is recorded as stopped (cancel_at_period_end true); a resumed one is not;
+ *    - a NEWER membership is linked to the same account, so it was replaced by a later purchase; a customer who cancelled their only
+ *      subscription, and whose charge already under way then arrives, has none;
+ *    - the payment was made at least STOPPED_CHARGE_GRACE_MS after the stop was recorded; a charge already under way when the stop was set is not.
+ *  Called after the grant, which happens once per payment id, so it reports once. Never throws; a failed read reports nothing. */
+const STOPPED_CHARGE_GRACE_MS = 60 * 60_000;
+export async function reportChargeOnReplacedMembership(sb: Admin, accountId: string, membershipId: string | null | undefined, paidAtMs: number): Promise<void> {
+  if (!membershipId) return;
+  try {
+    const all = await membershipsForAccount(sb, accountId);
+    if (!all) return;
+    const at = all.findIndex((m) => m.membershipId === membershipId);
+    const m = at > 0 ? all[at] : null;   // at 0 it is the newest link: nothing replaced it
+    const stoppedAt = m?.canceledAt ? Date.parse(m.canceledAt) : NaN;
+    if (!m || !m.cancelAtPeriodEnd || !Number.isFinite(stoppedAt) || !(paidAtMs >= stoppedAt + STOPPED_CHARGE_GRACE_MS)) return;
+    apiError('whop/grant', new Error(`PAYMENT ON A MEMBERSHIP ALREADY REPLACED by a newer one, granted as usual: account ${logId(accountId)}, membership ${membershipId}; check it by hand`));
+  } catch (e) {
+    apiError('whop/grant', e);
+  }
+}
+
 /** Keeps Whop's next charge date on a membership's link row. Display only; a failure leaves Settings without a renewal date. */
 async function recordRenewsAt(sb: Admin, membershipId: string, renewsAt: string): Promise<void> {
   const key = membershipHash(membershipId);
@@ -639,6 +662,7 @@ export async function applyWhopDelivery(
   const paidMsForCheck = payment?.paidAt ? Date.parse(payment.paidAt) : NaN;
   const res = await grantOnce(sb, paymentId, accountId, { ...decision, renewsAt: paymentRenewsAt(i.event), paidAtMs: Number.isFinite(paidMsForCheck) ? paidMsForCheck : null }, countFrom);
   if (res.kind === 'granted') {
+    await reportChargeOnReplacedMembership(sb, accountId, decision.membershipId, Number.isFinite(paidMsForCheck) ? paidMsForCheck : now.getTime());
     if (paymentRenews(i.event, env) === true) await stopSupersededMemberships(sb, accountId, decision.membershipId, env).catch((e) => apiError('whop/grant', e));
     return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
   }
@@ -827,6 +851,8 @@ export async function claimPendingForAccount(
     const res = await grantOnce(sb, decision.paymentId, i.userId, { ...decision, renewsAt: paymentRenewsAt(event) }, paidAt(orig.received_at, now, decision.add));
     if (res.kind === 'granted') {
       out.granted++;
+      const paidMs = payment?.paidAt ? Date.parse(payment.paidAt) : NaN;
+      await reportChargeOnReplacedMembership(sb, i.userId, decision.membershipId, Number.isFinite(paidMs) ? paidMs : now.getTime());
       // The same step as the webhook path (applyWhopDelivery): a renewing plan stops the account's older open memberships at their period end.
       if (paymentRenews(event, env) === true) await stopSupersededMemberships(sb, i.userId, decision.membershipId, env).catch((e) => apiError('whop/grant', e));
       continue;

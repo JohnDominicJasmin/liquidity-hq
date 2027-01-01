@@ -245,6 +245,25 @@ export function rankPatterns(names: readonly string[]): string[] {
   return [...names].sort((a, b) => at(a) - at(b));
 }
 
+/* WHICH SIDE A PATTERN NAME POINTS TO (row 360, PM 1 Jan 2027). An exact table over RANK's names, not a word match: a word match over the whole
+ * list ("Double top; Double bottom; ...") asked bull first and coloured a Double top green, because the list also held a Double bottom. The
+ * name is compared without its " (...)" note, so "Bull flag" and "Bull flag (sharp rally + tight consolidation)" are one name. */
+const PATTERN_SIDE: Readonly<Record<string, 'bull' | 'bear'>> = {
+  'Higher highs + higher lows': 'bull', 'Bull flag': 'bull', 'Double bottom': 'bull', 'Bullish engulfing': 'bull', 'Hammer': 'bull', 'Inverted hammer': 'bull',
+  'Lower highs + lower lows': 'bear', 'Bear flag': 'bear', 'Double top': 'bear', 'Bearish engulfing': 'bear', 'Shooting star': 'bear', 'Hanging man': 'bear',
+};
+
+/** The first name of a "; "-joined list: the one that is shown. */
+export function firstPattern(list: string | null | undefined): string {
+  return (list ?? '').split(';')[0].trim();
+}
+
+/** 'bull', 'bear', or null for a name that points to no side (Doji, wicks, consolidation) or is not in the table. Pass ONE name, the one shown. */
+export function patternSide(name: string | null | undefined): 'bull' | 'bear' | null {
+  const base = (name ?? '').split('(')[0].trim();
+  return PATTERN_SIDE[base] ?? null;
+}
+
 /** Convenience: returns comma-separated string or empty string */
 export function detectPatternsStr(candles: Candle[]): string {
   return detectPatterns(candles).join('; ');
