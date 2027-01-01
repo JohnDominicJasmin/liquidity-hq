@@ -81,7 +81,8 @@ test('R1-R3. the route serves the kept answer only for a latest-N live Bybit rea
   /* the live read stores under readKeyFor(key), the kept path peeks `key`: they are the same for a live read because the late redirect is only ever set by a closed=1 read (whose key carries the closed tag) */
   must(route, /: await cached\(\n\s*readKeyFor\(key\), ttl,/, 'the live read stores under readKeyFor(key)');
   const sets = [...route.matchAll(/lateRedirect\.set\(/g)].map((m) => m.index!); const closedBlock = route.indexOf('if (!isRange && closedOnly && ivMs != null'), closedEnd = route.indexOf('const body = isRange ? raw', closedBlock); assert.ok(sets.length >= 1 && closedBlock > 0 && closedEnd > closedBlock, 'CONTROL: the redirect writes were found');
-  assert.ok(sets.every((i) => i > closedBlock && i < closedEnd), 'the late redirect is only set inside the closed=1 branch: a live read is always stored under its own key, so cachedPeek(key) finds it'); assert.match(route, /const key = `klines:\$\{source\}:\$\{symbol\}:\$\{interval\}:\$\{limit\}\$\{closedTag\}`;/, 'a closed read has its own key');
+  assert.ok(sets.every((i) => i > closedBlock && i < closedEnd), 'the late redirect is only set inside the closed=1 branch: a live read is always stored under its own key, so cachedPeek(key) finds it'); assert.match(route, /const key = `klines:\$\{source\}:\$\{symbol\}:\$\{interval\}:\$\{limit\}\$\{closedTag\}\$\{takerOnly \? ':taker' : ''\}`;/, 'a closed read has its own key (the closed tag) AND a taker read has its own (row 374: the suffix), so neither is served the other\'s body');
+  assert.match(route, /const takerOnly = q\.get\('taker'\) === '1' && source === 'binance-futures';/, 'the taker read is the Binance futures read with taker=1');
 });
 
 test('P1. cachedPeek returns a stored good value under its own key only, and never a held failure', async () => {
