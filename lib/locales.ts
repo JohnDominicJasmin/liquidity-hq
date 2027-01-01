@@ -45,13 +45,16 @@ export const SUPPORTED_LOCALES: Locale[] = ['en', 'ko', 'zh', 'ar', 'vi', 'pt-BR
 // not an offer: a preference already stored as 'ar' by someone who picked it
 // before this shipped must still RESOLVE rather than fail.
 //
-// Measured, because I first wrote "and fall back to English" here and that is
-// wrong: a stored 'ar' still renders Arabic labels, because the 2,416 rows are
-// still in the table and this list still validates the code. What changed is
-// that the document now also carries dir="rtl", so the text at least flows the
-// right way on an unmirrored layout. Nobody NEW can reach that state - it is
-// out of every picker - but the people already in it keep the language they
-// chose.
+// A stored 'ar' IS shown in English. Every place that reads the language
+// goes through resolveOfferedLocale below, which answers 'en' for anything not
+// in this list: the saved preference (lib/labels.ts loadLocalLocale), the
+// lhq_lang cookie on the server (app/(main)/arena/layout.tsx) and the account's
+// saved language (components/LanguageSync.tsx, lib/emailCopy.ts). So the page
+// is English and left to right, with <html lang="en" dir="ltr">, and the head
+// script in components/RootDocument.tsx marks data-lang for 'ru' only. (This
+// comment said until 31 Dec 2026 that a stored 'ar' still rendered Arabic with
+// dir="rtl"; that stopped being true when the readers moved to
+// resolveOfferedLocale.)
 export const AVAILABLE_LOCALES: Locale[] = ['en', 'ko', 'zh', 'ru'];
 
 export function isSupportedLocale(v: string): v is Locale {

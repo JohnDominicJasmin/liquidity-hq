@@ -486,11 +486,31 @@ export function tgRetryDelayMs(attempt: number, status: number | null, retryAfte
    connection, or a bare "fetch failed" with no socket code. An AbortSignal timeout, an abort, or a socket reset mid-request is final and counts as failed
    (delivery unknown). The cost: a timeout that in fact never reached Telegram is lost instead of retried. */
 const PRE_SEND_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
+type SendCause = { code?: unknown; name?: unknown; syscall?: unknown; errors?: unknown };
 function failedBeforeSend(e: unknown): boolean {
   if (!(e instanceof Error) || e.name === 'TimeoutError' || e.name === 'AbortError') return false;
-  const code = (e.cause as { code?: unknown } | undefined)?.code;
+  const cause = e.cause as SendCause | undefined;
+  /* ROW 347 (live 30 and 31 Dec: "fetch failed" with no retry, the alert 5 to 10 minutes late). api.telegram.org has an IPv4 and an IPv6 address; Node tries
+     them in turn (autoSelectFamily) and, when none connects, fetch's cause is an AggregateError (code ETIMEDOUT) holding one error per address. Shown on
+     Node 24.14.1 with a host whose first address never answers and whose second has no route: inner errors "connect ETIMEDOUT" and "connect ENETUNREACH",
+     both syscall "connect". When EVERY inner error failed in connect, no request left, so it is retried like any other pre-send failure. */
+  const inner = Array.isArray(cause?.errors) ? (cause.errors as Array<{ syscall?: unknown } | null>) : null;
+  if (inner && inner.length > 0) return inner.every(i => i?.syscall === 'connect');
+  /* one address that failed in connect (refused, timed out, unreachable): nothing left either. A reset or a timeout after the connection stays final. */
+  if (cause?.syscall === 'connect' && typeof cause.code === 'string') return true;
+  const code = cause?.code;
   if (typeof code === 'string') return PRE_SEND_CODES.has(code);
   return e instanceof TypeError && /fetch failed/i.test(e.message);
+}
+/** ROW 347: the recorded reason names the cause, so "fetch failed" never stands alone: its code (or name) and, for the address race, each address's code.
+ *  Codes only: no address, no chat id, no token. */
+function sendErrorReason(e: unknown): string {
+  const base = healthError(e);
+  const cause = (e instanceof Error ? e.cause : undefined) as SendCause | undefined;
+  if (!cause) return base;
+  const head = typeof cause.code === 'string' ? cause.code : typeof cause.name === 'string' ? cause.name : 'unknown cause';
+  const inner = Array.isArray(cause.errors) ? [...new Set((cause.errors as Array<{ code?: unknown } | null>).map(i => (typeof i?.code === 'string' ? i.code : '?')))] : [];
+  return `${base} (${head}${inner.length ? `: ${inner.join(', ')}` : ''})`;
 }
 
 async function sendWithRetry(token: string, chatId: string, body: string, replyMarkup?: TgReplyMarkup): Promise<Response> {
@@ -583,7 +603,7 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
       } catch (e) {
         sendTally.failed++; result.failed++;
         if (failedBeforeSend(e)) result.notReceived.push(id);
-        sendTally.reasons.add(healthError(e));
+        sendTally.reasons.add(sendErrorReason(e));
       }
     });
   }));
@@ -3311,6 +3331,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     failed:     sendTally.failed,
     recipients: recipients.length,
     skipped:    skipCounts,
+    failReasons: [...sendTally.reasons],
   }));
   console.log(`[alert] bybit_kline_calls=${runCounters.bybitKlineCalls} candle_cache_hits=${runCounters.candleCacheHits}`);
   /* The names follow the order of the list above. */

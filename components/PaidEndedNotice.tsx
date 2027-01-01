@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
+import { markNoticeReadDone, noticeReadKey } from '@/lib/noticeHold';
 import { useLabels } from '@/lib/labels';
 import { useServerNow } from '@/lib/useNow';
 import { isProBuyable } from '@/lib/checkout';
@@ -40,7 +41,7 @@ export default function PaidEndedNotice() {
         if (!r.ok) return;
         const sub = (await r.json()) as { paymentFailed?: boolean };
         if (alive) setFailed(sub.paymentFailed === true);
-      } catch { /* unknown: nothing shows */ }
+      } catch { /* unknown: nothing shows */ } finally { markNoticeReadDone(noticeReadKey('pe', userId)); }   // row 348: NoticeRows waits for this read
     })();
     return () => { alive = false; };
   }, [userId, paidLapsed]);

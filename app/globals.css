@@ -4377,6 +4377,8 @@ body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bot
 .notice-row-warn { border-bottom-color: var(--amber); }
 /* The wrapper of the rows (components/NoticeRows.tsx): no room at all when no row shows. */
 .notice-rows:empty { display: none; }
+/* ROW 348: the rows' room held from the first paint (components/RootDocument.tsx head script, components/NoticeRows.tsx ends it), also while the wrapper is still empty. */
+html[data-notice-hold] .notice-rows { display: block; min-height: var(--notice-hold, 0px); }
 /* At most two lines, so the row can never grow past the trial banner's height (QA measured 73px against 62 when a longer line wrapped to three). */
 .notice-row-text { min-width: 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .notice-row-link { display: inline-flex; align-items: center; flex: none; min-height: 44px; color: var(--txt); font-weight: 700; text-decoration: underline; white-space: nowrap; }
@@ -10163,18 +10165,16 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .liq-cl-hold { min-height: 542px; }
 }
 
-/* THE MARKETS GRADE HEAD HAS ROOM IN RUSSIAN AND ARABIC (QA, Landing group run 49953160994, layout-2268-2269 Y1 "/markets at 390 in ru"): the grade column was narrowed to 38 px for one letter (owner, page 14), but the head WORD is wider in these two languages
-   ("Оценка" is about 44 px at 12 px), so its right edge (85 px) passed the start of the Coin head (81 px) by 4 px. These two languages get a 50 px grade column on a phone: 6 px of clearance at 390, and the same at 360 and 320. English, Korean and Chinese keep 38 px.
+/* THE MARKETS GRADE HEAD HAS ROOM IN RUSSIAN (QA, Landing group run 49953160994, layout-2268-2269 Y1 "/markets at 390 in ru"): the grade column was narrowed to 38 px for one letter (owner, page 14), but the head WORD is wider in Russian
+   ("Оценка" is about 44 px at 12 px), so its right edge (85 px) passed the start of the Coin head (81 px) by 4 px. Russian gets a 50 px grade column on a phone: 6 px of clearance at 390, and the same at 360 and 320. English, Korean and Chinese keep 38 px.
+   Arabic had the same rules until 31 Dec 2026; it is not offered (a stored "ar" resolves to English, lib/locales.ts resolveOfferedLocale), so they went with the "ar" marker in RootDocument.
    `html[data-lang]` is the pre-paint marker of the stored language (RootDocument). Same specificity order as the three rules above, so these come last. */
 @media (max-width: 480px) {
-  html[data-lang="ru"] .mkt-row, html[data-lang="ru"] .mkt-hdr-row,
-  html[data-lang="ar"] .mkt-row, html[data-lang="ar"] .mkt-hdr-row { grid-template-columns: 50px minmax(64px, 0.8fr) 74px 62px minmax(0, 1.65fr) !important; }
-  html[data-lang="ru"] .mkt-nosig.mkt-row, html[data-lang="ru"] .mkt-nosig.mkt-hdr-row,
-  html[data-lang="ar"] .mkt-nosig.mkt-row, html[data-lang="ar"] .mkt-nosig.mkt-hdr-row { grid-template-columns: 50px minmax(60px, 1fr) 76px 62px !important; }
+  html[data-lang="ru"] .mkt-row, html[data-lang="ru"] .mkt-hdr-row { grid-template-columns: 50px minmax(64px, 0.8fr) 74px 62px minmax(0, 1.65fr) !important; }
+  html[data-lang="ru"] .mkt-nosig.mkt-row, html[data-lang="ru"] .mkt-nosig.mkt-hdr-row { grid-template-columns: 50px minmax(60px, 1fr) 76px 62px !important; }
 }
 @media (max-width: 380px) {
-  html[data-lang="ru"] .mkt-row, html[data-lang="ru"] .mkt-hdr-row,
-  html[data-lang="ar"] .mkt-row, html[data-lang="ar"] .mkt-hdr-row { grid-template-columns: 50px minmax(60px, 1fr) 76px 54px !important; }
+  html[data-lang="ru"] .mkt-row, html[data-lang="ru"] .mkt-hdr-row { grid-template-columns: 50px minmax(60px, 1fr) 76px 54px !important; }
 }
 
 /* THE ASK AI CIRCLE HAS ITS OWN STRIP BESIDE THE DASHBOARD'S RAIL (owner 2026-12-17: "lift it above prices", desktop only; QA, staging full run, text-under-control: on the desktop Dashboard the circle could not be clicked). The rail is a column of coin cards that runs the whole height of the page, each with its price at the top right, so no height clears it; the circle, fixed at the bottom right, sat over the prices at every scroll position and the tuck-away rule (GrokChat.tsx) then hid it for good, with no other way to open the chat on a desktop. The grid now stops 60 px short of the right edge, the circle's 48 px plus a 12 px gap, so the circle sits beside the rail and covers nothing. The tuck-away rule is unchanged for every other page and for the phone, where the Ask AI tab is the entry. From 768 px up (see below); the phone's Ask AI tab is the entry under 768. The main column gives up the same 60 px, so the conditions row stacks up to 1129 px (it needs 654 px, the rule above). */
