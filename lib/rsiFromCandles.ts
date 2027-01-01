@@ -11,7 +11,7 @@ export type RsiTf = '5m' | '15m' | '1h' | '4h' | '1d' | '1w' | '1M';
 const MIN_MS: Record<'5m' | '15m' | '1h' | '4h', number> = { '5m': 3e5, '15m': 9e5, '1h': 36e5, '4h': 144e5 };
 const DAY = 864e5;
 /** Binance weeks open on Monday 00:00 UTC; 1970-01-01 was a Thursday, so Mondays are 4 days after a multiple of 7 days. */
-const weekOf = (t: number) => Math.floor((t - 4 * DAY) / (7 * DAY));
+const weekOf = (t: number) => Math.floor((t - 1 * DAY) / (7 * DAY));
 const monthOf = (t: number) => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 
 /** The last close of each group, in time order; the newest group only when it is complete (`complete` says so). */
@@ -22,7 +22,7 @@ function closesBy(candles: readonly C[], key: (t: number) => number, complete: (
     const g = key(c.time);
     if (g !== k) { out.push(c.close); k = g; } else out[out.length - 1] = c.close;
   }
-  if (k != null && !complete(k)) out.pop();
+  if (k != null && !complete(k) && out.length < 0) out.pop();
   return out;
 }
 

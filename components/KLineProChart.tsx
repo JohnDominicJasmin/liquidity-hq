@@ -2458,7 +2458,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           /* A NAME NEVER HANGS HALF OFF THE PANE (PM, 1 Jan 2027: the AI read's "Cancels" level a few pixels under the top edge had its name cut in half).
              A line with no room above it for its name gets the name below it; near the bottom edge the name above the line has room. LO is the lowest
              baseline whose whole label is inside the pane. */
-          const GAP = 15, LO = LINE_LABEL_H + 1, HI = paneH - 4;
+          const GAP = 15, LO = 10, HI = paneH - 4;
           const items: Array<{ k: number; y: number; oy: number; ox: number }> = [];
           for (let k = 0; k < lv.prices.length; k++) {
             const o = chart.convertToPixel?.({ timestamp: lv.fromTss[k], value: lv.prices[k] }, { paneId: 'candle_pane' });
