@@ -11,7 +11,7 @@ import { strategyUnavailable, type Unavailable } from './strategies/availability
 import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative, type ReadNote } from './strategies/liveInputs.ts';
 
 /** Row 375: how many quick re-reads in a row after a refused input read, before the normal wait again. */
-export const INPUT_RETRIES_MAX = 3;
+export const INPUT_RETRIES_MAX = 1;
 import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP, type PastSignal, type PastSignalCache } from './strategies/chartDrawings.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
