@@ -86,18 +86,26 @@ export function classifyNews(text: string): NewsType | null {
   return null;
 }
 
-/* THE BREAKING TICKER IS MARKET-MOVING NEWS ONLY (#1185, PM rule 2026-11-17). It carries crypto, macro / markets (Fed, rates, CPI / NFP / GDP, ETF flows, S&P, oil, dollar), regulation / legal about crypto, and exchange / security incidents (hacks, outages, delistings). A politics, war or geopolitics headline is in it ONLY when it also matches a market keyword below; anything else stays in News -> War & Geo (it is still stored and shown there, only the ticker skips it). */
+/* THE BREAKING TICKER IS MARKET-MOVING NEWS ONLY (#1185, PM rule 2026-11-17). It carries crypto, macro / markets (Fed, rates, CPI / NFP / GDP, ETF flows, S&P, oil, dollar), regulation / legal about crypto (a legal word only beside a crypto or markets word), and exchange / security incidents (hacks, outages, delistings). A politics, war or geopolitics headline is in it ONLY when it also matches a market keyword below; anything else stays in News -> War & Geo (it is still stored and shown there, only the ticker skips it). */
 const MARKET_KW = [
   ...PURPLE_KW,
   // macro / markets
   'fed','federal reserve','powell','fomc','rate','rates','rate hike','rate cut','interest rate','cpi','inflation','gdp','nfp','nonfarm','jobs report','pce','ppi','recession','treasury','yield','dollar','dxy','s&p','nasdaq','dow','stocks','oil','crude','opec','gold','tariff','tariffs','trade war','sanction','sanctions',
-  // regulation / legal on crypto
-  'sec','cftc','court','lawsuit','ruling','regulation','regulator','crypto ban',
+  // regulators of crypto and markets
+  'sec','cftc','crypto ban',
   // exchange / security incidents
   'exchange','hack','hacked','exploit','exploited','outage','delist','delisting','halted','withdrawals','insolvency','bankrupt',
 ];
+/* LEGAL WORDS ARE MARKET WORDS ONLY BESIDE A CRYPTO OR MARKETS WORD (row 371). Alone, "court", "ruling" or "regulation" is as often about guns, schools or
+   elections as about crypto, so a headline needs one of them AND a market keyword above, or one of the crypto / markets words below, in the same headline. */
+const LEGAL_KW = ['court', 'lawsuit', 'ruling', 'regulation', 'regulator'];
+const MARKET_CONTEXT_KW = [
+  'market', 'markets', 'trading', 'trader', 'traders', 'investor', 'investors', 'securities', 'fund', 'funds', 'bank', 'banks', 'banking', 'shares',
+  'bond', 'bonds', 'financial', 'futures', 'token', 'tokens', 'coin', 'coins', 'wallet', 'protocol', 'dex', 'on-chain', 'onchain', 'prediction market', 'kalshi', 'polymarket',
+];
 export function tickerEligible(headline: string): { ok: boolean; reason: string } {
   if (hasAnyKeyword(headline, MARKET_KW)) return { ok: true, reason: 'market keyword' };
+  if (hasAnyKeyword(headline, LEGAL_KW) && hasAnyKeyword(headline, MARKET_CONTEXT_KW)) return { ok: true, reason: 'legal word on markets' };
   return { ok: false, reason: 'no market keyword (politics / war / geo stays in News -> War & Geo)' };
 }
 
