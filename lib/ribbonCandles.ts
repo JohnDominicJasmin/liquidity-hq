@@ -17,6 +17,9 @@ import { OKX_MAX_LIMIT, okxBarForBinanceInterval, okxCandlesParams, parseOkxCand
 import type { OHLCV } from '@/lib/strategyCore';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { exchangeFetch, type ExchangeCaller } from './exchangeGuard.ts';
+import { VISITOR_CANDLE_READ_MS } from './chartSync.ts';
+/** How long a job's read of Binance futures may take before the next venue is asked; a visitor's read takes VISITOR_CANDLE_READ_MS. */
+const JOB_CANDLE_READ_MS = 9_000;
 import { candleVenues, type CandleVenue } from './candleMarket.ts';
 import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 
@@ -222,7 +225,7 @@ function venueSymbols(coin: string): { bn?: string; by?: string; ok?: string } {
 
 async function binanceFuturesSet(sym: string, tf: EMASignalTF, limit: number, caller: ExchangeCaller = 'job'): Promise<OHLCV[]> {
   try {
-    const res = await exchangeFetch(`${BINANCE_KLINE_URL['binance-futures']}?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: deadlineSignal(9_000), caller });
+    const res = await exchangeFetch(`${BINANCE_KLINE_URL['binance-futures']}?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: deadlineSignal(caller === 'visitor' ? VISITOR_CANDLE_READ_MS : JOB_CANDLE_READ_MS), caller });
     if (res.ok) {
       const raw = await res.json() as Array<(string | number)[]>;
       const out = raw.map(k => ({ time: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));

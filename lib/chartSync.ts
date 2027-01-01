@@ -40,7 +40,11 @@ export const HISTORY_ATTEMPT_TIMEOUT_MS = 12_000;
  *  the chart tried three times, so the Binance fallback started after 15 s or more. Past this budget the Bybit attempts stop (no extra call) and the
  *  existing Binance path runs, so candles show within about 8 s. 6 s, not 5 (PM): the route waits out one pause of up to 5 s plus 0.1 to 0.6 s and then
  *  reads again, and that answer must not be cut off. If Binance refuses as well, Bybit is asked again with the full retry, as before. */
-export const BYBIT_FIRST_PAGE_BUDGET_MS = 6_000;
+export const FIRST_PAGE_BUDGET_MS = 6_000;
+export const BYBIT_FIRST_PAGE_BUDGET_MS = FIRST_PAGE_BUDGET_MS;
+/** The longest a VISITOR's read of the shared candle set waits for Binance futures before its next venue answers (row 366, PM 1 Jan 2027): the chart's
+ *  own first-page budget, one number for both. The jobs keep their longer deadline. */
+export const VISITOR_CANDLE_READ_MS = FIRST_PAGE_BUDGET_MS;
 
 /** ROW 346: a coin with a Bybit pair whose history came from Binance opens the Binance stream; if it has given no candle frame this long after the
  *  subscription (the Binance stream is blocked in some countries' browsers), the Bybit stream is opened instead, as before: a chart without live candles
