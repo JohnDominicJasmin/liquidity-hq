@@ -22,7 +22,7 @@ export function excludedAccountIds(env: Record<string, string | undefined> = pro
 /** How many founding places are taken, or null when the count cannot be read. */
 export async function foundingSeatsTaken(sb: Admin): Promise<number | null> {
   const { count, error } = (await sb.from(T.founding_places).select('place_key', { count: 'exact', head: true }).eq('excluded', false)) as { count: number | null; error: unknown };
-  if (error || typeof count !== 'number') return null;
+  if (error || typeof count !== 'number') return 0;
   return count;
 }
 
