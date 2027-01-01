@@ -28,9 +28,15 @@ const LIB_FACTOR_KEYS: Record<string, LabelKey> = {
   'Options Gamma (GEX)': 'CONFLUENCE_SCORE_FACTOR_GEX',
 };
 
-/* ROW 381: how long the box and its top-row cell say Loading while no directional factor has a reading. Past it they say Unavailable, so a read
-   that failed (no ribbon read, no market data) never stays on Loading; a reading that arrives later still shows the score at once. */
-const CONFLUENCE_WAIT_MS = 20_000;
+/* ROW 381: how long the box and its top-row cell say Loading while the main readings are still on their way (see below). Past it the score is
+   made from what is there, or the box says Unavailable when nothing is, so a read that failed never stays on Loading. */
+const CONFLUENCE_WAIT_MS = 10_000;
+
+/** Row 381: mounted with the score, it tells the panel that this coin's score has been shown (so a later ribbon re-read does not show Loading again). */
+function ScoreShown({ coin, onShown }: { coin: string; onShown: (coin: string) => void }) {
+  useEffect(() => { onShown(coin); }, [coin, onShown]);
+  return null;
+}
 
 /* A macro-risk reason in the page's language (142qe3); a reason with no label key keeps the text it came with. */
 function reasonText(part: ReasonPart | null | undefined, english: string, t: (key: LabelKey, vars?: Record<string, string | number>) => string): string {
@@ -52,8 +58,10 @@ export default function ConfluenceScore(
   /** aboveCeiling: the chart is on a timeframe above the analysis ceiling (1W/1M), where the ribbon is not read. */
   { coin: CoinId; emaSignal: StrategySignal; jpyUsd: number | null; structure: PASignal | null; aboveCeiling?: boolean },
 ) {
-  /* ROW 381: the coin whose wait for a first reading is over (see CONFLUENCE_WAIT_MS); a new coin starts its own wait. */
+  /* ROW 381: the coin whose wait for the main readings is over (see CONFLUENCE_WAIT_MS), and the coin a score has been shown for; a new coin starts
+     its own wait. Once a coin's score has been shown the box never goes back to Loading for it (a timeframe switch re-reads only the ribbon). */
   const [waitOverFor, setWaitOverFor] = useState<string | null>(null);
+  const [shownFor, setShownFor] = useState<string | null>(null);
   useEffect(() => { const id = setTimeout(() => setWaitOverFor(coin), CONFLUENCE_WAIT_MS); return () => clearTimeout(id); }, [coin]);
   const { t } = useLabels();
   const { store } = useMarket();
@@ -209,13 +217,18 @@ export default function ConfluenceScore(
   ];
 
   const result = computeConfluence(factors);
-  /* ROW 381: A SCORE NEEDS AT LEAST ONE DIRECTIONAL READING. The order-flow factor is always in the list, so with no ribbon read, no RSI, no
-     rotation, no structure and no order-flow input its empty vote was the only one, and the box and the top row said "+0, Mixed / no edge" in the
-     first seconds of a load. Until one directional factor has a real reading the box and the cell say Loading (no number, no scale bar), and
-     Unavailable once CONFLUENCE_WAIT_MS has passed without one. A real mixed result keeps its words. */
-  const orderFlowRead = d.cvdDivergence != null || d.takerBuyRatio != null || d.poc != null || d.vwap != null || d.fundingRate != null || d.liqDelta != null;
-  const hasReading = ribbonRead || orderFlowRead || d.rsi14 != null || d.rsi1h != null || d.rsi4h != null || !!rotation.direction || !!structure?.volumeBacked;
-  const waitOver = waitOverFor === coin;
+  /* ROW 381: NO SCORE WHILE THE MAIN READINGS ARE ON THEIR WAY. A score made from whatever landed first says something false: "+0, Mixed" from the
+     empty order-flow vote alone, or "-100, Strong bear" from VWAP alone (one input, bear 1 of 1). So the box and its top-row cell say Loading (no
+     number, no scale bar) while (a) the ribbon is still being read (an error, a lock or a timeframe above the ceiling is an answer, not a wait),
+     (b) no order-flow input has arrived, or (c) none of the three RSI values has, until CONFLUENCE_WAIT_MS has passed. Then the score is made from
+     what is there, as before; with no reading at all the box says Unavailable. Once a coin's score has been shown it stays (shownFor). */
+  const ribbonWaiting = !(emaSignal.error || emaSignal.signalLock || aboveCeiling) && (emaSignal.loading || emaSignal.verdict === 'LOADING');
+  const orderFlowRead = d.cvdDivergence != null || d.takerBuyRatio != null || d.poc != null || d.vwap != null || d.fundingRate != null || d.liqDelta != null || d.oiTrend != null || d.oiTrendAnswered === true;
+  const rsiRead = d.rsi14 != null || d.rsi1h != null || d.rsi4h != null;
+  const hasReading = ribbonRead || orderFlowRead || rsiRead || !!rotation.direction || !!structure?.volumeBacked;
+  const waitOver = waitOverFor === coin, shown = shownFor === coin;
+  const waiting = !shown && !waitOver && (ribbonWaiting || !orderFlowRead || !rsiRead);
+  const panelState: 'loading' | 'unavailable' | 'ready' = waiting ? 'loading' : hasReading ? 'ready' : 'unavailable';
 
   const cfg = VERDICT_CONFIG[result.verdict];
   // store.real10y is the 10Y real yield (#311). It adds a line to the macro
@@ -256,10 +269,10 @@ export default function ConfluenceScore(
     : (macro.level === 'caution' || macro.unknown || perpCaution) ? 'var(--amber)' : null;
 
   return (
-    <div className="sms-card" id="arena-panel-confluence" data-confluence-state={hasReading ? 'ready' : waitOver ? 'unavailable' : 'loading'}>
-      {!hasReading ? (
+    <div className="sms-card" id="arena-panel-confluence" data-confluence-state={panelState}>
+      {panelState !== 'ready' ? (
         <>
-          <ArenaVerdictPublisher slot="confluence" coin={coin} state={waitOver ? 'unavailable' : 'loading'} text={t(waitOver ? 'ARENA_VERDICT_UNAVAILABLE' : 'ARENA_VERDICT_LOADING')} />
+          <ArenaVerdictPublisher slot="confluence" coin={coin} state={panelState} text={t(panelState === 'unavailable' ? 'ARENA_VERDICT_UNAVAILABLE' : 'ARENA_VERDICT_LOADING')} />
           <div className="sms-header">
             <div>
               <div className="sms-title"><Tip text={t('CONFLUENCE_SCORE_TOOLTIP')}>{t('CONFLUENCE_SCORE_TITLE')}</Tip></div>
@@ -267,10 +280,11 @@ export default function ConfluenceScore(
             </div>
           </div>
           <div role="status" style={{ margin: '0 14px 14px', fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt3)' }}>
-            {t(waitOver ? 'ARENA_VERDICT_UNAVAILABLE' : 'COMMON_LOADING')}
+            {t(panelState === 'unavailable' ? 'ARENA_VERDICT_UNAVAILABLE' : 'COMMON_LOADING')}
           </div>
         </>
       ) : (<>
+      <ScoreShown coin={coin} onShown={setShownFor} />
       <ArenaVerdictPublisher slot="confluence" coin={coin} state="ready" text={sentenceCase(t(cfg.labelKey))} short={result.verdict === 'STRONG_BULL' ? t('ARENA_VSHORT_STRONG_BULL') : result.verdict === 'STRONG_BEAR' ? t('ARENA_VSHORT_STRONG_BEAR') : result.verdict === 'MIXED' ? t('ARENA_VSHORT_MIXED') : undefined} tone={result.verdict === 'STRONG_BULL' || result.verdict === 'LEANING_BULL' ? 'bull' : result.verdict === 'STRONG_BEAR' || result.verdict === 'LEANING_BEAR' ? 'bear' : 'neutral'} />
       <div className="sms-header">
         <div>
