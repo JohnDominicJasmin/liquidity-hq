@@ -1,4 +1,4 @@
--- NOT APPLIED BY HAND, AND IT WILL NOT BE: the hourly job does it (PM, 31 Dec). Do not run this file; it stays as the record of what the job clears, with the deploy that
+-- STEPS 3 TO 6 DONE: on PROD they found no rows (2027-01-01 00:16 UTC), on DEV steps 4 and 6 ran at 00:18 UTC and 3 and 5 found no rows; step 2 is done by the hourly job of release v2027.01.01. Do not run this file; it stays as a record.
 -- carries lib/accountDeletionScrub.ts (from then on the deletion and the hourly job keep these rows clean by themselves).
 -- It CHANGES AND REMOVES EXISTING ROWS (two DELETE statements, three UPDATE statements; no DROP). Run step 1, read the counts, then steps 2 to 6 one by one;
 -- each step's count must match step 1's.
