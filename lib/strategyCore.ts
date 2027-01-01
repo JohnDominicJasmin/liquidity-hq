@@ -274,13 +274,8 @@ export interface SignalFilterParams {
   rule?: 'fast' | 'strict';
 }
 
-// Raw EMA9/20 cross + first close beyond EMA50 confirms immediately - no spread
-// requirement, no ATR clearance buffer, no forward persistence wait. This is the
-// default because a 3-year majors/1h backtest showed it beats the stricter filter
-// below on every metric: 36.2% win rate vs 32.9%, profit factor 1.13 vs 0.98, and
-// smaller max drawdown (-54R vs -78R) despite firing ~2.2x more often. The extra
-// confirmation steps below don't earn their keep - they cut a real (if thin) edge
-// down to a coin flip. See app/backtest to re-validate if the core logic changes.
+// The default Buy / Sell rule (row 364): a close beyond the EMA 9 and the EMA 20 with the EMA 9 turned that way
+// (emaFastSignalAt). The three numbers are the old rule's and are not read.
 export const DEFAULT_FILTER_PARAMS: SignalFilterParams = {
   spreadMinPct: 0,
   atrMult:      0,
@@ -288,12 +283,8 @@ export const DEFAULT_FILTER_PARAMS: SignalFilterParams = {
   rule:         'fast',
 };
 
-// Stricter, persistence-based confirmation - requires the EMA9/20 ribbon to clearly
-// separate, price to close meaningfully past EMA50, and the move to hold for several
-// candles before a marker confirms. Fewer, calmer-looking signals, but empirically a
-// coin flip (PF 0.98) rather than a real edge on the same sample above. Kept as an
-// opt-in (Arena's Anti-Chop Filter toggle) for traders who'd rather have fewer alerts
-// than more total return.
+// The "fewer, stricter" switch (row 364): a close beyond the EMA 9, 20 and 50 with the EMA 9 beyond the EMA 20
+// (emaStrictSignalAt). The three numbers are the old rule's and are not read.
 export const STRICT_FILTER_PARAMS: SignalFilterParams = {
   spreadMinPct: 0.003,
   atrMult:      0.35,
@@ -301,18 +292,12 @@ export const STRICT_FILTER_PARAMS: SignalFilterParams = {
   rule:         'strict',
 };
 
+/** The old rule's forward hold per timeframe. Not read by detectEMASignals since row 364; kept for the tables that list it. */
 export const PERSIST_BY_TF: Record<string, number> = {
   '1m': 4, '5m': 5, '15m': 8, '30m': 4, '1h': 3, '2h': 3, '4h': 3, '1d': 2,
 };
 
-// EMA9/20 spread required before a ribbon counts as "clearly separated" (STRICT mode
-// only - DEFAULT mode leaves spreadMinPct at 0 and skips this filter entirely). A flat
-// 0.3% was previously applied to every timeframe; measured against live BTC candles
-// that's above the 90th percentile of actual spread on 1m/5m/15m (near-unreachable -
-// only ~1% of 5m candles ever cleared it) while sitting BELOW the 50th percentile on
-// 1h/4h/1d (no filtering at all up there). These are each timeframe's ~75th percentile
-// of EMA9/20 spread on BTC, so "clearly separated" means the same relative thing at
-// every timeframe instead of one absolute number that only happened to fit 30m.
+/** The old rule's EMA 9/20 gap per timeframe (strict mode). Not read since row 364; kept for the tables that list it. */
 export const SPREAD_MIN_BY_TF: Record<string, number> = {
   '1m': 0.0006, '5m': 0.0011, '15m': 0.0015, '30m': 0.0033,
   '1h': 0.0045, '2h': 0.0065, '4h': 0.0083, '1d': 0.0245,
@@ -321,33 +306,25 @@ export const SPREAD_MIN_BY_TF: Record<string, number> = {
 /* ── Signal detection ─────────────────────────────────────────────────────── */
 export interface SignalEvent {
   timestamp:   number;
-  index:       number;          // confirmation candle index - chart marker placement
-  fillIndex:   number;          // first index at which the signal is actually KNOWABLE: the
-                                // confirmation candle plus the PERSIST forward hold. Backtest
-                                // entries fill here so results can't peek at closes that hadn't
-                                // printed yet; the chart marker stays anchored at `index`.
+  index:       number;          // the signal candle: its close decides the signal (row 364); the chart marker stands here
+  fillIndex:   number;          // the first candle at which the signal is KNOWN, the same as `index` since row 364. Backtest
+                                // entries fill here, so results never read a close that had not printed yet.
   fillPrice:   number;          // close of the fill candle - honest backtest entry price
-  armIndex:    number;          // index of the EMA9/20 cross that armed this signal (before the later confirm index)
+  armIndex:    number;          // the same candle as `index` since row 364 (there is no separate arming candle)
   dir:         'long' | 'short';
   anchorPrice: number;          // low for long, high for short - chart marker placement
   entryPrice:  number;          // close of confirmation candle (marker candle) - display only
   sl:          number;
   tp:          number;          // fixed 2:1 R:R target measured from the fill price
-  pending:     boolean;         // true = PERSIST hold incomplete (live edge) - hollow marker, exclude from backtest
-  /* Progress of that hold, set only while `pending` (#861-adjacent owner report, 2026-10-07: "a 1h marker still FORMING after
-     ~10 candles"). `held` counts the closes beyond EMA50 AFTER the confirmation candle `index`; `need` is the PERSIST target. The
-     marker is drawn at `armIndex` (the EMA9/20 cross), which can be many candles before `index`, so "candles since the marker" is
-     NOT the hold count - this is. */
+  pending:     boolean;         // always false since row 364: one closed candle decides a signal
+  /* Progress of the old rule's hold; not set since row 364. */
   held?:       number;
   need?:       number;
 }
 
-/* Markers are drawn on the ARM candle (`armIndex`, the EMA9/20 cross) with `timestamp`, as they always were. Placing them on the
-   fill candle instead was tried on qa and reverted (owner, 2026-10-07: "massive delay, selling at the bottom and buying at
-   the top"). A signal is only KNOWABLE at `fillIndex`, which is why an arm-candle marker cannot be traded when it appears. */
+/* Markers stand on the candle where the signal is known (row 364): `index`, `fillIndex` and `armIndex` are one candle. */
 
-/* The one signal still holding its persistence check, if any (only the newest can be: a pending signal has no later
-   candles to be followed by). Shown as text under the chart, not as a marker. */
+/* The one signal still holding the old rule's persistence check, if any. Always null since row 364 (no signal is pending). */
 export interface PendingSetup { dir: 'long' | 'short'; held: number; need: number }
 export function pendingSetupOf(signals: SignalEvent[]): PendingSetup | null {
   const p = signals.filter(s => s.pending && typeof s.held === 'number' && typeof s.need === 'number')

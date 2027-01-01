@@ -1,8 +1,8 @@
 // Market-structure signals derived from price alone - no moving averages.
 //
 // Deliberately SEPARATE from the EMA Ribbon markers in lib/useEMAStrategy.ts.
-// That rule (arm on EMA9/20 cross, confirm on a close across EMA50, strict
-// alternation, PERSIST=4 whipsaw filter) is traded manually and its markers
+// That rule (a close beyond the EMA 9 and 20 with the EMA 9 turned that way,
+// Buy / Sell alternation, lib/strategyCore.ts) is traded manually and its markers
 // must keep matching exactly, so nothing here feeds back into it. These are an
 // independent second opinion, rendered and alerted separately, so it is always
 // clear which system fired.

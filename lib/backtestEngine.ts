@@ -235,8 +235,8 @@ function costInR(entryPrice: number, riskDist: number): number {
 
 function simulateTrade(signal: SignalEvent, candles: OHLCV[], coin: CoinId): SimulatedTrade {
   // Enter at the FILL candle - the first candle at which the signal is actually
-  // knowable (confirmation + persistence hold) - never at the confirmation candle,
-  // whose validity depends on closes that hadn't printed yet at its own close.
+  // knowable. Since row 364 that is the signal candle's own close: one closed candle
+  // decides the signal, so no later close is needed.
   const { dir, fillIndex, fillPrice, sl, tp } = signal;
   const entryPrice = fillPrice;
   const entryTime  = candles[fillIndex]?.time ?? signal.timestamp;
