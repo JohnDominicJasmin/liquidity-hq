@@ -100,7 +100,7 @@ test.describe('sign-off shots', () => {
       const note = p.getByTestId('signal-above-ceiling');
       await expect(note, `the above-1D note is on ${label}: it is gone on purpose since row 368`).toHaveCount(0);
       const ribbonCell = p.locator('[data-arena-part="verdict-row"] [data-verdict="ema"] .arena-verdict-text').first();
-      await expect.poll(async () => ((await ribbonCell.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim(), { timeout: 30_000, intervals: [1_000], message: `the ribbon's cell of the top row on ${label} stays empty or on loading` }).toMatch(/\S/);
+      await expect.poll(async () => ((await ribbonCell.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim(), { timeout: 30_000, intervals: [1_000], message: `the ribbon's cell of the top row on ${label} stays empty or on loading` }).not.toMatch(/^\s*$|^\s*(loading|…|\.\.\.)/i);
       const ribbonText = ((await ribbonCell.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim(); console.log(`[chart ${label}] the ribbon's cell says ${JSON.stringify(ribbonText)}`);
       expect(ribbonText, `the ribbon's cell on ${label} still says loading`).not.toMatch(/^(loading|…|\.\.\.)/i);
       await expect(p.locator('button.arena-quick-btn').first(), `Quick must be disabled on ${label}`).toBeDisabled();
