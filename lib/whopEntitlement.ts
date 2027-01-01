@@ -490,7 +490,7 @@ export function decideWhopMembership(
   // A cancel state we cannot attach to a membership is worth a person's attention: it is the one case where the customer HAS acted and
   // the product will not show it.
   if (!m.membershipId) return { kind: 'review', reason: 'membership_has_no_id' };
-  return m.cancelAtPeriodEnd || ended
+  return m.cancelAtPeriodEnd
     ? { kind: 'cancelled', membershipId: m.membershipId, canceledAt: m.canceledAt }
     : { kind: 'uncancelled', membershipId: m.membershipId };
 }
