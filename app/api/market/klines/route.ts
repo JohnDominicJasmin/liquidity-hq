@@ -485,13 +485,18 @@ async function handle(req: NextRequest, waited: boolean) {
      `app/api/grok/route.ts` already records about `logTag`. The TTL block below still explains
      what the flag means; this is only its declaration. */
   const closedOnly = q.get('closed') === '1';
+  /* ROW 374: A READ THAT NEEDS THE VOLUME SPLIT (taker=1: the CVD strategy's taker buy volume, field 9) takes the full Binance rows by the path below,
+     kept until the candle closes like every closed read, under its own cache key. The shared candle set has only time, open, high, low, close and volume,
+     so it never answers such a read, and a Bybit stand-in (no split either) is not used: a refused read stays a refusal, so the caller says what it needs
+     instead of reading zeros. The candles themselves still come from the shared set for every other reader. */
+  const takerOnly = q.get('taker') === '1' && source === 'binance-futures';
 
   /* ROW 366: A CLOSED BINANCE FUTURES READ IS ANSWERED FROM THE SHARED CANDLE SET (lib/ribbonCandles.ts getClosedCandles), the set the alert pass,
      the strategy track and the signal log read. So the chart's marks, the strategy card and the daily read take the same candles as the alerts, and
      one read per coin, timeframe and candle serves them all. Asked as a VISITOR's read: it stops at the visitors' share of Binance futures and then
      answers from Bybit linear at once, without ever replacing the set the jobs read. A Bybit or OKX set is per token; this route answers in the
      Binance symbol's unit. A coin outside the curated list, a range and the 1w / 1M timeframes keep the path below. */
-  if (source === 'binance-futures' && closedOnly && !isRange) {
+  if (source === 'binance-futures' && closedOnly && !isRange && !takerOnly) {
     const setCoin = BN_SYM_TO_COIN[symbol];
     if (setCoin && (EMA_SIGNAL_TFS as readonly string[]).includes(interval)) {
       const set = await getClosedCandles({ coin: setCoin, tf: interval as EMASignalTF, limit: Math.min(limitRaw + 1, LONG_SET_LIMIT), caller: 'visitor' });
@@ -727,7 +732,7 @@ async function handle(req: NextRequest, waited: boolean) {
     : '';
 
   /* Declared above the try so the refusal path below can read the same key (row 208). */
-  const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}`;
+  const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}${takerOnly ? ':taker' : ''}`;
   const rangeKey = `klines:range:${source}:${symbol}:${interval}:${limit}:${start ?? ''}:${end ?? ''}`;
   /* ROW 204: A VISITOR'S HYPERLIQUID SHARE IS CHARGED BEFORE THE SHARED CACHE, never inside it. Inside the fetcher one visitor's refusal became the cached
      answer for that key, for everyone, for the failure hold. So: a range wider than HL_MAX_CANDLES is refused here (a plain limit is checked by the route
@@ -812,6 +817,7 @@ async function handle(req: NextRequest, waited: boolean) {
      * nothing useful. */
     if (
       (source === 'binance' || source === 'binance-futures') &&
+      !takerOnly &&   // row 374: the stand-in has no volume split, so a taker read stays refused
       canFailoverForRequest(isRange) &&
       shouldFailToBybit(status)
     ) {
