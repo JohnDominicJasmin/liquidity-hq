@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM, 31 Dec); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- APPLIED: the PROD block on 2026-12-31 23:43 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- About's data sources: the Bybit row names the coins Binance does not list instead of a list of coins, and the prices row names OKX and Hyperliquid as backups, as the FAQ does. Rewritten in place (true for the code before this release too). Upsert only, en ko zh ru ar (both keys have ar rows).
 -- THE VALUES THESE ROWS REPLACE:
 --   ABOUT_DATA_SOURCE_ALTCOINS_LABEL en: HYPE, PEPE, BONK (all five locales)

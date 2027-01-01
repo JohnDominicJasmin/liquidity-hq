@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM, 31 Dec); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- APPLIED: the PROD block on 2026-12-31 21:13 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The lines about the trial time a payment keeps: before paying (/upgrade, Pro card) and after (Settings, plan). PM's words; one and many. Four new keys, en ko zh ru. Upsert only. Needs 20261231j applied first (the grant that adds the time).
 -- THE VALUES THESE ROWS REPLACE:
 --   UPGRADE_TRIAL_DAYS_LEFT_ADDED en: (none, new)

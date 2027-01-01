@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Held with the release of 1 Jan 2027 (PM, 31 Dec). Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- APPLIED: the PROD block on 2027-01-01 00:05 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The EMA stack strategy, one set of lines on every timeframe (EMA 9, 20, 50, 100 and the MA 200) and one name. The texts say which lines the signal reads: on 4h EMA 9, 20 and 100; on every other timeframe EMA 20, 50, 100 and the MA 200; the others are drawn only. en ko zh ru, and ar where the key already has an ar row. Upsert only. STRAT_EMASTACK_NAME_4H is no longer read (its rows stay).
 -- THE VALUES THESE ROWS REPLACE:
 --   STRAT_EMASTACK_NAME en: (none, new)

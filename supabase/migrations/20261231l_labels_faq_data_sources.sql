@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM, 31 Dec); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- APPLIED: the PROD block on 2026-12-31 23:43 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The FAQ's data-sources answer names each exchange for what the code takes from it. Rewritten in place: true for the code before this release too. Upsert only, en ko zh ru ar (the key has an ar row).
 -- THE VALUES THESE ROWS REPLACE:
 --   FAQ_Q_DATA_SOURCES_A2 en: Price, funding and open interest come from Binance and Bybit (funding falls back to Binance when Bybit's is missing). Long/short ratios ... (PROD lhq_labels, read 31 Dec; the ko, zh, ru and ar rows likewise)
