@@ -649,7 +649,7 @@ export default function UpgradePage() {
           <div role="alert" data-testid="upgrade-renewal-unpaid" style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
             {t('UPGRADE_RENEWAL_UNPAID')}
             <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
-              <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="lp-btn-primary" aria-label={t('PAYMENT_FAILED_LINK_LABEL')}>{t('PAYMENT_FAILED_LINK')}</a>
+              <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="lp-btn-primary" aria-label={t('PAYMENT_FAILED_LINK_LABEL')} style={{ minHeight: 44 }}>{t('PAYMENT_FAILED_LINK')}</a>
             </div>
           </div>
         )}
@@ -660,13 +660,13 @@ export default function UpgradePage() {
             {paidSignedOut ? t('UPGRADE_RETURN_SIGNED_OUT') : returnStatus === 'succeeded' ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE2' : 'UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
             {returnStatus === 'succeeded' && checkGaveUp && !paidSignedOut && (
               <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
-                <Link href="/contact" className="lp-btn-primary" data-testid="upgrade-return-contact">{t('UPGRADE_PURCHASE_CONTACT_LINK')}</Link>
+                <Link href="/contact" className="lp-btn-primary" data-testid="upgrade-return-contact" style={{ minHeight: 44 }}>{t('UPGRADE_PURCHASE_CONTACT_LINK')}</Link>
               </div>
             )}
             {paidSignedOut && (
               <div style={{ marginTop: 12, display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <Link href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signin">{t('UPGRADE_PURCHASE_SIGN_IN_CTA')}</Link>
-                <Link href={`/login?signup=1&next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signup">{t('LOGIN_CREATE_ACCOUNT_BUTTON')}</Link>
+                <Link href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signin" style={{ minHeight: 44 }}>{t('UPGRADE_PURCHASE_SIGN_IN_CTA')}</Link>
+                <Link href={`/login?signup=1&next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signup" style={{ minHeight: 44 }}>{t('LOGIN_CREATE_ACCOUNT_BUTTON')}</Link>
               </div>
             )}
           </div>
