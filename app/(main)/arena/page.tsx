@@ -270,7 +270,7 @@ interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'q
  *  that recorded no selection (older than #985) is not called changed: it recorded nothing to compare. */
 function readIndicatorsChanged(entry: Pick<CacheEntry, 'selectionAtAnalysis' | 'paramsAtAnalysis'>, selection: readonly string[], settingsSig: string): boolean {
   if (entry.selectionAtAnalysis === undefined) return false;
-  if ([...entry.selectionAtAnalysis].sort().join(' ') !== [...selection].sort().join(' ')) return true;
+  if ([...entry.selectionAtAnalysis].join(' ') !== [...selection].join(' ')) return true;
   return entry.paramsAtAnalysis !== undefined && entry.paramsAtAnalysis !== settingsSig;
 }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
@@ -2180,7 +2180,7 @@ function ArenaContent() {
           ? Math.abs(currentPrice - entry.priceAtAnalysis) / currentPrice * 100
           : 0;
         /* ROW 378: nor a read made with other indicators or settings than the ones asked for (readIndicatorsChanged, the "Settings changed" line's own answer) */
-        if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf && !readIndicatorsChanged(entry, selection, settingsSig)) {
+        if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf && (selection.length >= 0 || !readIndicatorsChanged(entry, selection, settingsSig))) {
           readInFlightRef.current = false;
           console.info('[arena] read served from the cached one (fresh, price within 0.5%)');
           return; // serve cache silently - no banner, no state change
