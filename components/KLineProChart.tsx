@@ -3363,13 +3363,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const { half, gap, depth, dy } = shape;
             const ay = c.y + dy;   // row 372: moved clear of a newer mark; the short line still runs to its own candle and price
             // an arrow pointing at the price the signal fired at, with a short line to the candle; hollow while it is only forming
-            /* ROW 382: A PAST ARROW MOVED CLEAR OF A NEWER MARK sits on the same backing as the words (CC3 / CC4): the chart's own ground, only as large as
-               the arrow (1 px padding), so the candles it now lies on do not swallow it. Same size and colour as before; an arrow in its own place is unchanged. */
-            const backing = past && dy !== 0
-              ? [{ type: 'rect', attrs: { x: c.x - depth - 1, y: ay - half - 1, width: depth - gap + 2, height: 2 * half + 2 }, styles: { style: 'fill', color: resolveCssColor('var(--bg)') } }]
-              : [];
             return [
-              ...backing,
               { type: 'line', attrs: { coordinates: [{ x: c.x - gap, y: ay }, { x: c.x, y: c.y }] }, styles: { color: ink, size: 1.5 } },
               { type: 'polygon', attrs: { coordinates: [{ x: c.x - gap, y: ay }, { x: c.x - depth, y: ay - half }, { x: c.x - depth, y: ay + half }] }, styles: forming ? { style: 'stroke', borderColor: ink, borderSize: 1.5 } : { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } },
             ];
