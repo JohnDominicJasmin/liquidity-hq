@@ -11,6 +11,7 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { gotoGuarded } from './_shared';
+import { en } from '../../lib/i18n/dictionaries.ts';
 
 const BN = /\/api\/proxy\?.*type=(binance-24hr|binance-futures-24hr|premium-index)/;
 const bybit = JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', list: [['BTCUSDT', '69000', '0.01'], ['ETHUSDT', '3500', '0.012'], ['SOLUSDT', '150.5', '-0.015']].map(([symbol, last, pct]) => ({ symbol, lastPrice: last, price24hPcnt: pct, markPrice: last, indexPrice: last, openInterestValue: '5000000', openInterest: '100000', fundingRate: '0.0001', turnover24h: '90000000', volume24h: '2000000', nextFundingTime: '0' })) } });
@@ -66,7 +67,10 @@ test.describe('#2246 landing honest states', () => {
       expect(Object.values(r).filter((v) => v !== null).length, 'CONTROL: no live-read row was drawn at all (the card did not render)').toBeGreaterThan(0);
       for (const k of ['OI trend', 'CB prem', 'OI 1h']) {
         if (r[k] === null) continue;   // a row with no reading is hidden (#2555)
-        expect(/^([+−-]?\d[\d.,]*%?|…|\.\.\.)(\s.*)?$/.test(r[k]!), `${k} reads "${r[k]}"`).toBe(true);
+        /* the OI trend row is drawn as WORDS by design (components/LandingTerminal.tsx, lib/i18n/dictionaries.ts liveRead.oiTrend); the runner's stand-in market answers the open-interest period since 2 Jan 2027, so the row now has a value there. CB prem and OI 1h stay a number or an ellipsis. */
+        const trendWords = Object.values(en.liveRead.oiTrend).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+        const okRow = k === 'OI trend' ? new RegExp('^(' + trendWords + ')$|^(…|\\.\\.\\.)$').test(r[k]!) : /^([+−-]?\d[\d.,]*%?|…|\.\.\.)(\s.*)?$/.test(r[k]!);
+        expect(okRow, `${k} reads "${r[k]}"`).toBe(true);
         expect(/unavailable/i.test(r[k]!), `${k} says Unavailable: "${r[k]}"`).toBe(false);
         expect(/(^|\s)[-—–](\s|$)/.test(r[k]!), `${k} holds a bare dash: "${r[k]}"`).toBe(false);
       }
