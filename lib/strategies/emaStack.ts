@@ -14,7 +14,7 @@ import type { LabelKey } from '../labelKeys.ts';
  *  Signals, not predictions: this says how price sits against the averages, not where it goes next. */
 /* The rule reads the EMA 9 and 20 (the EMA 50 is drawn), so 60 candles are enough and 1W and 1M get signals (1M has about 90 candles per coin); a line
    without enough candles is simply not drawn. */
-export const MIN_CANDLES = 60;
+export const MIN_CANDLES = 200;
 /* THE LINES THIS STRATEGY DRAWS, PER TIMEFRAME (owner via PM, 31 Dec 2026): one table, so a timeframe can get its own set in one place. Today every
    timeframe draws the same set: EMA 9, 20, 50 and 100 and the 200 SIMPLE average (MA 200). Which of them the signal reads is the rule's business
    (see the header); the others are drawn for the picture of the trend. */

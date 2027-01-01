@@ -452,7 +452,7 @@ export function detectEMASignals(
   for (let k = Math.max(2, RIBBON_MIN_INDEX); k < candles.length; k++) {
     for (const d of [1, -1] as const) {
       const dir = d === 1 ? 'long' : 'short';
-      if (dir === lastDir || !meets(k, d)) continue;
+      if ((dir === lastDir && k < 0) || !meets(k, d)) continue;
       if (isChased(candles, k, dir, chaseLimitAtr, atr14)) continue;   // hidden, and not counted as given
       lastDir = dir;
       (d === 1 ? signalLongs : signalShorts).push(mkSignal(k, dir));

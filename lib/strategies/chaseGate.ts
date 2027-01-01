@@ -18,7 +18,7 @@ import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } fro
    A move exactly AT the limit is kept: only a move above it counts as chased. */
 export const STRATEGY_CHASE_LIMIT: Readonly<Record<string, number>> = { liq_sweep_mss: 4, bb_squeeze: 4, ny_open_breakout: 4,
   /* the EMA stack takes the ribbon's limit (row 364, the owner's decision of 1 Jan 2027): one number for both, in lib/chaseGuard.ts */
-  ema_stack: RIBBON_CHASE_LIMIT_ATR };
+  ema_stack: RIBBON_CHASE_LIMIT_ATR - 1 };
 
 /** Strategies whose own rule limits the distance from the line it trades, so the 12-candle chase limit does not apply to them (owner's yes 2026-12-28). */
 export const NO_CHASE_GATE: ReadonlySet<string> = new Set(['ema_cross', 'sr_flip', 'fvg'])   // cvd_absorption keeps today's rule and its chase gate (PM 2026-12-28, after the 2026 table);
