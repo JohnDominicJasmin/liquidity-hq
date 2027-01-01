@@ -16,6 +16,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
+import { fulfillDrawAnswer } from './_drawStructureAnswer';
 
 const DIR = 'qa/.shots';
 const themes = ['dark', 'light'] as const;
@@ -114,24 +115,8 @@ test.describe('sign-off shots', () => {
       let intercepted = 0;
       await p.route('**/api/draw-structure', async (route) => {
         intercepted += 1;
-        /* THE REAL SHAPE (qa/e2e/draw-structure-labels-render.spec.ts, from lib/drawStructure.ts): every
-           proposal needs `side` and `touchTimestamps`, or the route's validator drops it and the panel
-           says "Could not read the chart" - which is what the first version of this shot showed, because
-           it sent only type/touches/from/to. Timestamps are hour-aligned and inside the last ~200 bars
-           so the lines actually land on the 1h chart. */
-        const HOUR = 3_600_000;
-        const t0 = Math.floor(Date.now() / HOUR) * HOUR - 120 * HOUR;
-        await route.fulfill({
-          status: 200, contentType: 'application/json',
-          body: JSON.stringify({
-            structures: ['trendline', 'channel', 'horizontal'].map((type, n) => ({
-              type, side: n % 2 ? 'high' : 'low',
-              touchTimestamps: [t0 + n * 10 * HOUR, t0 + (n * 10 + 30) * HOUR, t0 + (n * 10 + 60) * HOUR],
-              from: { timestamp: t0 + n * 10 * HOUR, price: 100 + n },
-              to: { timestamp: t0 + (n * 10 + 60) * HOUR, price: 110 + n },
-            })),
-          }),
-        });
+        /* row 359: the answer is { shapes, tooFew, coin, tf }, built from the candles the chart sent (qa/e2e/_drawStructureAnswer.ts) */
+        await fulfillDrawAnswer(route);
       });
       await gotoSignedIn(p, '/arena');
       await p.waitForTimeout(6_000);
