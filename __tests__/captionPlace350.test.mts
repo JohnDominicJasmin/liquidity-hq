@@ -145,7 +145,7 @@ test('K9. high == low: the number is written above the low, so the upper row mee
 });
 
 test('K10. a GEX line above the pane draws no tag, a hidden one blocks nothing', () => {
-  const a = world(); a.gex(400); assert.deepEqual(a.place(), UP, 'the line is at y -100: no tag');
+  const a = world(); a.gex(400, { extendData: { gexType: 'maxpain', price: 100, labelYOffset: -380, px: '$' } }); assert.deepEqual(a.place(), UP, 'the line is at y -100: no tag (were it drawn, its offset -380 would put it on the upper row, y 264 to 277)');
   const b = world(); b.gex(19, { visible: false }); assert.deepEqual(b.place(), UP, 'a hidden line');
   const c = world(); c.gex(19); assert.deepEqual(c.place(), RIGHT, 'control: the same line shown');
 });
