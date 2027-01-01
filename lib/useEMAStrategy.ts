@@ -2,8 +2,8 @@
 import { fmtPrice } from './marketStore.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { useState, useEffect, useRef } from 'react';
-import { CoinId, venueSymbols } from './marketStore.ts';
-import { OKX_SYMS, COIN_DEC } from './coins.ts';
+import { CoinId } from './marketStore.ts';
+import { COIN_DEC } from './coins.ts';
 import { okxBarForBinanceInterval } from './okx.ts';
 import { symbolDenominationFactor, currencyPrefix, arenaPriceUnit } from './coins.ts';
 import { fundingDetail } from './fundingDetail.ts';
@@ -25,6 +25,7 @@ import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
 import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 import { firstVenueThatAnswers } from './venueFallback.ts';
+import { candleVenues, venueSymbol } from './candleMarket.ts';
 import { priceText } from './numberFormat.ts';
 import type { LabelKey } from './labelKeys.ts';
 import { sma200Ref, ribbonRef, crossRef, closeRef, zoneRef, fundingRef, oiDetailRef, volumeRef, indicatorRef } from './emaRowTitles.ts';
@@ -99,6 +100,8 @@ export interface StrategySignal {
      read this to say the markers are filtered by the trader's choice rather than leaving a marker
      silently absent. */
   markersFilteredBySelection: boolean;
+  /* ROW 366: the newest closed candles this read used (the coin's one market), so the chart can replace a closed candle a fallback stream drew. */
+  closedTail?: Array<{ time: number; open: number; high: number; low: number; close: number; volume: number }>;
   /* ROW 365: the "fewer, stricter" switch is on and the default rule has a Buy or Sell in the newest STRICT_NOTE_BARS candles that the strict rule does not
      give. The chart says so in one line, so a chart without marks never reads as "there was no signal". */
   strictHidesMarks: boolean;
@@ -252,47 +255,20 @@ async function fetchBybitKlines(sym: string, interval: string, limit: number): P
 }
 
 async function fetchOHLCVPerToken(coin: CoinId, bnInterval: string, bybitInterval: string, limit: number): Promise<OHLCV[]> {
-  /* venueSymbols, not the editorial maps: the Arena scanner scores the whole universe (#1263). */
-  const { binance: bnSym, bybit: bySym } = venueSymbols(coin);
-  /* #1059: Bybit primary, Binance fallback - reversed from Binance-primary.
-     Binance futures is rate-limiting/blocking this server's egress IP (502,
-     418) while Bybit answers normally from the same IP, for BTC/ETH/SOL/DOGE/
-     XRP/HYPE and both 1000x meme coins Binance doesn't even list. Bybit's
-     public limit (600 req/5s per IP) is orders of magnitude above what this
-     hook needs. fetchBybitKlines already applies symbolDenominationFactor.
-
-     #1263: AND UNTIL NOW THE FALLBACK DID NOT EXIST. This read:
-
-         if (bySym) return fetchBybitKlines(bySym, bybitInterval, limit);
-         if (bnSym) return fetchBinanceFuturesKlines(bnSym, bnInterval, limit);
-
-     with no `try`. The first line returns on success and THROWS on failure, so the
-     second ran only for a coin Bybit does not list - the one case where it is not a
-     fallback. For the 44 coins on both venues, a Bybit 502 went straight to `load()`'s
-     catch and the card printed "Signal unavailable right now" with a working source one
-     unreached line below. The owner reported exactly that, intermittently. The comment
-     above described behaviour the code did not have, and had done since #1059.
-
-     Order is unchanged - Bybit first, deliberately, for the egress reason above. */
-  /* OKX LAST, and the order is the point rather than an arbitrary append. Bybit stays primary for
-     the egress reason above; Binance keeps second place because it has been the fallback since
-     #1059 and its behaviour here is known. OKX is new, so it gets the position where a surprise
-     costs least - it only runs when BOTH established venues have already failed, which today
-     means the card shows EMA_SIGNAL_FAILED.
-
-     THE BAR IS DERIVED FROM THE BINANCE INTERVAL, not from Bybit's: Bybit's dialect is bare
-     minutes (`240`, `D`) and would need a second table. `null` for an interval OKX lacks
-     (Binance's `8h`, `3d`) skips the attempt, which `firstVenueThatAnswers` treats as "no symbol
-     for this subject" rather than a failure - so an unsupported timeframe cannot turn into a
-     misleading "all venues failed". */
-  const okSym = OKX_SYMS[coin];
+  /* ROW 366: THE COIN'S ONE MARKET (lib/candleMarket.ts), in the same venue order as the chart, the alerts, the signal log and the strategies on the
+     server: Binance futures, then Bybit linear, then OKX swap (Bybit linear first for a coin Binance does not list). Every read goes through our
+     server (/api/market/klines), whose per-candle cache every visitor shares. This read Bybit linear first until row 366 (#1059: Binance futures
+     refused this server then; a refusal now goes to Bybit at once through the exchange guard), so the marks and the alerts could read two venues.
+     OKX is last: it runs only when both others failed. Its bar comes from the Binance interval; `null` for an interval OKX lacks skips it, which
+     `firstVenueThatAnswers` treats as "no symbol" rather than a failure. */
   const okBar = okxBarForBinanceInterval(bnInterval);
-
-  return firstVenueThatAnswers<OHLCV[]>([
-    bySym ? { venue: 'Bybit', run: () => fetchBybitKlines(bySym, bybitInterval, limit) } : null,
-    bnSym ? { venue: 'Binance futures', run: () => fetchBinanceFuturesKlines(bnSym, bnInterval, limit) } : null,
-    okSym && okBar ? { venue: 'OKX', run: () => fetchOkxKlines(okSym, okBar, limit) } : null,
-  ], coin, (failed, err, next) => {
+  return firstVenueThatAnswers<OHLCV[]>(candleVenues(coin).map(v => {
+    const sym = venueSymbol(coin, v);
+    if (!sym) return null;
+    if (v === 'binance-futures') return { venue: 'Binance futures', run: () => fetchBinanceFuturesKlines(sym, bnInterval, limit) };
+    if (v === 'bybit') return { venue: 'Bybit', run: () => fetchBybitKlines(sym, bybitInterval, limit) };
+    return okBar ? { venue: 'OKX', run: () => fetchOkxKlines(sym, okBar, limit) } : null;
+  }), coin, (failed, err, next) => {
     /* Nothing collects this today - it is client-side and GlitchTip's coverage of it is unconfirmed.
        Logged anyway because the alternative is that a venue failover leaves NO trace at all: the card
        recovers, the user sees a signal, and nobody can answer how often the primary is down. */
@@ -1038,7 +1014,7 @@ export function useEMAStrategy(
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
-          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, pendingSetup, lockedMarkers, counterTrend,
+          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, closedTail: cRibbon.slice(-3), pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
           atrLast, ema50Slope,
@@ -1097,7 +1073,7 @@ export function useEMAStrategy(
       try {
         const [rawRibbon, raw1d] = await Promise.all([
           fetchOHLCV(coin, bnInterval, byInterval, 1000),
-          fetchOHLCV(coin, '1d', 'D', 1000),
+          fetchOHLCV(coin, '1d', 'D', 300),   // row 366: 300 daily candles (the MA 200 and the trend need no more), answered from the alert pass's set
         ]);
         if (cancelled || !mountedRef.current) return false;   // a switch happened while the fetch was in flight: this run's answer is not wanted
 

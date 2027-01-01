@@ -11,12 +11,13 @@ import { deadlineSignal } from './deadlineSignal.ts';
 // Binance-first with a Bybit fallback for Bybit-only coins (e.g. HYPE), which
 // matches how the Arena chart itself sources candles (lib/useEMAStrategy.ts) -
 // a gap the old Binance-only checkEMASetup silently had.
-import { BINANCE_SYMS, BYBIT_SYMS, OKX_SYMS, binanceKlineSource, coinRow, symbolDenominationFactor } from '@/lib/coins';
+import { BINANCE_SYMS, BYBIT_SYMS, OKX_SYMS, coinRow, symbolDenominationFactor } from '@/lib/coins';
 import { historyEnds } from './strategies/types.ts';
 import { OKX_MAX_LIMIT, okxBarForBinanceInterval, okxCandlesParams, parseOkxCandles } from './okx.ts';
 import type { OHLCV } from '@/lib/strategyCore';
 import { reportHealth, healthError } from '@/lib/apiHealth';
-import { exchangeFetch } from './exchangeGuard.ts';
+import { exchangeFetch, type ExchangeCaller } from './exchangeGuard.ts';
+import { candleVenues, type CandleVenue } from './candleMarket.ts';
 import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 
 export const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as const;
@@ -160,7 +161,7 @@ async function fetchFromBybit(bySym: string, tf: EMASignalTF, healthSource: stri
  * makes ONE longer read from the SAME venue and replaces the entry, so the shorter readers get the tail of the same series. If that venue refuses or is not ready for the longer read, a FULL set is taken from the next
  * venue for everybody and the switch is recorded; two venues are never held side by side for one key, and a refused longer read is not asked again for LONG_RETRY_MS.
  *
- * VENUE ORDER IS ONE CONSTANT (CANDLE_VENUE_ORDER): Binance futures, then Bybit, then OKX, the order these callers already had (OKX is new and is asked only when both others returned nothing). Every set says which
+ * VENUE ORDER IS ONE CONSTANT (CANDLE_VENUE_ORDER): Binance futures, then Bybit, then OKX (the coin's one market, lib/candleMarket.ts candleVenues, row 366), the order these callers already had (OKX is new and is asked only when both others returned nothing). Every set says which
  * venue answered. Changing the order is a one-line change here.
  *
  * THE BUCKET EDGE: in the seconds after a candle closes a venue may not have the new bar yet, or may keep serving old candles with a 200. A venue is READY for a candle only when it shows the newest closed bar AND has rolled
@@ -170,7 +171,8 @@ async function fetchFromBybit(bySym: string, tf: EMASignalTF, healthSource: stri
  * A 418 OR 429: the shared exchange guard (lib/exchangeGuard.ts) stops every call to that exchange for the time the answer names (at least 10 minutes, longer with Retry-After) and records `<exchange>:breaker` in the
  * health table; while it is open `exchangeFetch` answers 429 without touching the network. This code never asks the same venue again after a refusal: it goes to the next venue in the order, and records the refusal under
  * the venue's own health row (`binance:klines`, `bybit:klines-fallback` or `bybit:klines`, `okx:klines-fallback`). */
-export type CandleVenue = 'binance-futures' | 'bybit' | 'okx';
+export type { CandleVenue };
+/** The perpetual order every candle reader takes (lib/candleMarket.ts candleVenues; a coin Binance does not list skips Binance, which has no symbol for it). */
 export const CANDLE_VENUE_ORDER: readonly CandleVenue[] = ['binance-futures', 'bybit', 'okx'];
 /** The normal set: 499 candles, Binance futures weight 2 (100 to 499). */
 export const BASE_SET_LIMIT = 499;
@@ -218,9 +220,9 @@ function venueSymbols(coin: string): { bn?: string; by?: string; ok?: string } {
   return { bn: BINANCE_SYMS[coin] ?? universe?.binance ?? undefined, by: BYBIT_SYMS[coin] ?? universe?.bybit ?? undefined, ok: OKX_SYMS[coin] };
 }
 
-async function binanceFuturesSet(sym: string, tf: EMASignalTF, limit: number): Promise<OHLCV[]> {
+async function binanceFuturesSet(sym: string, tf: EMASignalTF, limit: number, caller: ExchangeCaller = 'job'): Promise<OHLCV[]> {
   try {
-    const res = await exchangeFetch(`${BINANCE_KLINE_URL['binance-futures']}?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: deadlineSignal(9_000) });
+    const res = await exchangeFetch(`${BINANCE_KLINE_URL['binance-futures']}?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: deadlineSignal(9_000), caller });
     if (res.ok) {
       const raw = await res.json() as Array<(string | number)[]>;
       const out = raw.map(k => ({ time: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
@@ -253,16 +255,16 @@ async function okxSet(instId: string, tf: EMASignalTF, limit: number): Promise<O
   }
 }
 
-async function readVenue(venue: CandleVenue, coin: string, tf: EMASignalTF, limit: number): Promise<OHLCV[]> {
+async function readVenue(venue: CandleVenue, coin: string, tf: EMASignalTF, limit: number, caller: ExchangeCaller = 'job'): Promise<OHLCV[]> {
   const s = venueSymbols(coin);
-  if (venue === 'binance-futures' && s.bn) return binanceFuturesSet(s.bn, tf, limit);
+  if (venue === 'binance-futures' && s.bn) return binanceFuturesSet(s.bn, tf, limit, caller);
   if (venue === 'bybit' && s.by) return fetchFromBybit(s.by, tf, s.bn ? 'bybit:klines-fallback' : 'bybit:klines', limit);
   if (venue === 'okx' && s.ok) return okxSet(s.ok, tf, limit);
   return [];
 }
 
 /** One set of `limit` candles from the first of `venues` that is READY for this candle; when none is, the one with the NEWEST bar (the first in the order on a tie): final after the grace, held BAR_RETRY_MS before it. */
-async function readSet(coin: string, tf: EMASignalTF, nowMs: number, limit: number, venues: readonly CandleVenue[]): Promise<CandleEntry | null> {
+async function readSet(coin: string, tf: EMASignalTF, nowMs: number, limit: number, venues: readonly CandleVenue[], caller: ExchangeCaller = 'job'): Promise<CandleEntry | null> {
   const bucket = bucketOf(tf, nowMs);
   const expectedLast = bucket - TF_MS[tf];
   const graceOver = nowMs - bucket >= Math.min(BAR_GRACE_MAX_MS, TF_MS[tf] / 2);
@@ -270,7 +272,7 @@ async function readSet(coin: string, tf: EMASignalTF, nowMs: number, limit: numb
   for (const venue of venues) {
     /* OKX is the last resort for a venue that ANSWERED nothing: when Binance or Bybit gave candles (even ones that lag) it is not asked. */
     if (venue === 'okx' && best) break;
-    const candles = await readVenue(venue, coin, tf, limit);
+    const candles = await readVenue(venue, coin, tf, limit, caller);
     if (candles.length === 0) continue;
     /* THE VENUE HAS ROLLED OVER when it also shows the NEW forming bar: until then its newest closed bar (by our clock) is still its forming bar, with the last trades possibly missing. OKX sends closed bars only. */
     const rolled = venue === 'okx' || candles.some(c => c.time >= bucket);
@@ -322,62 +324,97 @@ function wantsUpgrade(hit: CandleEntry, tf: EMASignalTF, needLong: boolean, nowM
   return hit.venue === 'okx' || (needLong && hit.limit < longSetLimit(tf));
 }
 
-async function loadEntry(key: string, coin: string, tf: EMASignalTF, nowMs: number, needLong: boolean): Promise<CandleEntry | null> {
+/* WHO ASKS DECIDES, NOT THE SET (row 366). A visitor's read (the chart's marks, the strategy card, an AI read) goes through this same set, so one read
+   per coin, timeframe and candle serves the visitors and the jobs. But a visitor's read stops at the visitors' share of Binance futures
+   (lib/exchangeGuard.ts) and then answers from the next venue: that answer is held apart (VISITOR_CACHE) and never replaces or blocks the set the
+   jobs read, so the alert pass always reads its own. A visitor's answer from the coin's first venue is the jobs' answer too, and is kept as the set. */
+const VISITOR_CACHE = new Map<string, CandleEntry>();
+/** At most this many visitor fallback sets in memory, oldest out; one per coin and timeframe (an older candle's is dropped when a newer one is held). */
+export const VISITOR_SETS_MAX = 120;
+/* A VISITOR READ THAT GOT NOTHING IS NOT ASKED AGAIN AT ONCE (row 366): every venue failed or refused, so for VISITOR_FAIL_HOLD_MS a visitor's
+   read of that coin and timeframe answers from what is held (or nothing) without going upstream. A job's read is never held back by it. */
+export const VISITOR_FAIL_HOLD_MS = 30_000;
+const VISITOR_FAIL = new Map<string, number>();
+function storeVisitor(key: string, coin: string, tf: EMASignalTF, e: CandleEntry): void {
+  const prefix = `${coin}|${tf}|`;
+  for (const k of VISITOR_CACHE.keys()) if (k.startsWith(prefix)) VISITOR_CACHE.delete(k);
+  VISITOR_CACHE.set(key, e);
+  while (VISITOR_CACHE.size > VISITOR_SETS_MAX) VISITOR_CACHE.delete(VISITOR_CACHE.keys().next().value as string);
+}
+
+async function loadEntry(key: string, coin: string, tf: EMASignalTF, nowMs: number, needLong: boolean, caller: ExchangeCaller = 'job'): Promise<CandleEntry | null> {
   const hit = CANDLE_CACHE.get(key);
+  /* A job's answer is always the set; a visitor's only when the coin's first venue gave it. */
+  const keep = (e: CandleEntry) => caller === 'job' || e.venue === candleVenues(coin)[0];
+  const put = (e: CandleEntry) => { if (keep(e)) store(key, coin, tf, e); else storeVisitor(key, coin, tf, e); };
   /* A settled shorter set and a caller that needs more: ONE longer read from the same venue replaces it; a venue that refuses or is not ready gives way to a FULL set from the next venue, for everybody. */
   if (hit && settled(hit, nowMs) && wantsUpgrade(hit, tf, needLong, nowMs)) {
     const target = needLong ? longSetLimit(tf) : BASE_SET_LIMIT;
     /* A LONGER READ REPLACES THE HELD SET ONLY WHEN IT IS READY AND REALLY LONGER than what is held (QA, 2026-12-24: a 299-candle OKX answer replaced a good 499-candle Binance set for every reader, and the 400 and 300 readers got fewer than they asked). OKX serves at most 300 candles, so it is never asked for a long read while a set is held. */
     const longer = (e: CandleEntry | null): e is CandleEntry => !!e && e.ready && e.candles.length > hit.candles.length;
-    let up: CandleEntry | null = hit.venue === 'okx' ? null : await readSet(coin, tf, nowMs, target, [hit.venue]);
+    let up: CandleEntry | null = hit.venue === 'okx' ? null : await readSet(coin, tf, nowMs, target, [hit.venue], caller);
     /* THE ROW RECOVERS (api_health counts failures IN A ROW, and three make it "down" with a daily mail): a long read the held venue gave is reported ok, so a venue switch that was a blip is reset by the
        next good one instead of adding up for ever. Leaving OKX (the last resort) for Binance futures or Bybit is a return to the normal order, not a failure. */
     if (longer(up)) reportHealth('candles:long-read', 'market', true, `${coin} ${tf}: ${up.venue} gave the long read`);
     else {
-      const others = await readSet(coin, tf, nowMs, target, CANDLE_VENUE_ORDER.filter(v => v !== hit.venue && v !== 'okx'));
+      const others = await readSet(coin, tf, nowMs, target, candleVenues(coin).filter(v => v !== hit.venue && v !== 'okx'), caller);
       up = longer(others) ? others : null;
       if (up) {
         if (hit.venue === 'okx') reportHealth('candles:long-read', 'market', true, `${coin} ${tf}: back from okx to ${up.venue}`);
         else reportHealth('candles:long-read', 'market', false, `${coin} ${tf}: ${hit.venue} did not give the long read, using ${up.venue}`);
       }
     }
-    if (up) { store(key, coin, tf, up); return up; }
+    if (up) { put(up); return up; }
+    if (caller === 'visitor') return hit;   // a visitor's refused long read never holds the jobs' long read back
     hit.noLongUntil = nowMs + (hit.venue === 'okx' ? BAR_RETRY_MS : LONG_RETRY_MS);   /* nobody could give a longer read: the held set stays, and it is not asked for again at once */
     return hit;
   }
-  const fresh = await readSet(coin, tf, nowMs, needLong ? longSetLimit(tf) : BASE_SET_LIMIT, CANDLE_VENUE_ORDER);
+  const fresh = await readSet(coin, tf, nowMs, needLong ? longSetLimit(tf) : BASE_SET_LIMIT, candleVenues(coin), caller);
   /* A FAILED FETCH IS NEVER CACHED (an empty answer would turn one upstream blip into a whole candle of silence). */
   if (!fresh) return hit ?? null;
-  store(key, coin, tf, fresh);
+  put(fresh);
   /* A FRESH LONG READ THE FIRST VENUE GAVE (a later candle, nothing held) is the same operation succeeding: reported ok too, so a fallback in an earlier candle does not stay red (QA L2). */
-  if (needLong && fresh.venue === CANDLE_VENUE_ORDER[0] && fresh.candles.length > BASE_SET_LIMIT) reportHealth('candles:long-read', 'market', true, `${coin} ${tf}: ${fresh.venue} gave the long read`);
+  if (needLong && fresh.venue === candleVenues(coin)[0] && fresh.candles.length > BASE_SET_LIMIT) reportHealth('candles:long-read', 'market', true, `${coin} ${tf}: ${fresh.venue} gave the long read`);
   return fresh;
 }
 
-async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limit = 0): Promise<CandleEntry | null> {
+async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limit = 0, caller: ExchangeCaller = 'job'): Promise<CandleEntry | null> {
   const needLong = limit >= BASE_SET_LIMIT;
   const key = `${coin}|${tf}|${bucketOf(tf, nowMs)}`;
+  const flight = `${key}|${caller}`;   // a visitor's read in flight never makes a job wait for an answer it would not keep
   for (let waited = 0; ; waited++) {
     const hit = CANDLE_CACHE.get(key);
     if (hit && settled(hit, nowMs) && !wantsUpgrade(hit, tf, needLong, nowMs)) { touch(key, hit); return hit; }
-    const running = CANDLE_INFLIGHT.get(key);
+    if (caller === 'visitor') {
+      const v = VISITOR_CACHE.get(key);
+      if (v && settled(v, nowMs) && (!needLong || v.asked >= longSetLimit(tf))) return v;
+      if ((VISITOR_FAIL.get(key) ?? 0) > Date.now()) return hit ?? v ?? null;
+    }
+    const running = CANDLE_INFLIGHT.get(flight);
     if (running) {
       /* ONE WRITER PER KEY: wait for the read in flight, then look again (a shorter read in flight does not serve a caller that needs the long one). */
       await running.catch(() => null);
-      if (waited >= 2) return CANDLE_CACHE.get(key) ?? null;
+      if (waited >= 2) return CANDLE_CACHE.get(key) ?? (caller === 'visitor' ? VISITOR_CACHE.get(key) ?? null : null);
       continue;
     }
-    const mine = loadEntry(key, coin, tf, nowMs, needLong);
-    CANDLE_INFLIGHT.set(key, mine);
-    try { return await mine; } finally { CANDLE_INFLIGHT.delete(key); }
+    const mine = loadEntry(key, coin, tf, nowMs, needLong, caller);
+    CANDLE_INFLIGHT.set(flight, mine);
+    try {
+      const e = await mine;
+      if (caller === 'visitor') {
+        /* Nothing new came back (no set, or the held one because the longer read was refused): hold further visitor reads of it. */
+        if (!e || (needLong && e.asked < longSetLimit(tf))) { if (VISITOR_FAIL.size > 500) VISITOR_FAIL.clear(); VISITOR_FAIL.set(key, Date.now() + VISITOR_FAIL_HOLD_MS); }
+      }
+      return e;
+    } finally { CANDLE_INFLIGHT.delete(flight); }
   }
 }
 
 /** THE ONE SET: the closed candles of this coin and timeframe (the last `limit - 1` closed bars of the shared set: `limit` counts the forming bar, as on the exchanges and in the Arena card), the venue that answered, the open time of the newest closed bar, and when it was fetched. Null when no venue answered.
  *  Callers within one candle hold the same closed bars; see the note at the top about the first minute. */
-export async function getClosedCandles(opts: { coin: string; tf: EMASignalTF; limit?: number; nowMs?: number }): Promise<CandleSet | null> {
+export async function getClosedCandles(opts: { coin: string; tf: EMASignalTF; limit?: number; nowMs?: number; caller?: ExchangeCaller }): Promise<CandleSet | null> {
   const nowMs = opts.nowMs ?? Date.now();
-  const e = await getCandleEntry(opts.coin, opts.tf, nowMs, opts.limit ?? 0);
+  const e = await getCandleEntry(opts.coin, opts.tf, nowMs, opts.limit ?? 0, opts.caller ?? 'job');
   if (!e) return null;
   const closed = closedCandles(e.candles, opts.tf, nowMs);
   /* `limit` COUNTS THE FORMING BAR, the way the exchanges and the Arena's strategy card count it: the card asks for 300, drops the forming bar and computes on 299 closed bars (measured 2026-12-24: 300 -> 299 and 400 -> 399, BTC and WIF, 1m / 1h / 1d). So a reader asking for `limit` gets the last `limit - 1` CLOSED bars, and the AI read, the alerts, the track record and the card all see the same bars. */
@@ -387,8 +424,8 @@ export async function getClosedCandles(opts: { coin: string; tf: EMASignalTF; li
 }
 
 /** The series (the forming candle included, as the exchange sends it) for callers that read it whole: the last `limit` candles of the shared set. A failed read is [] rather than a throw. */
-export async function fetchRibbonCandles(coin: string, tf: EMASignalTF, nowMs = Date.now(), limit = 300): Promise<OHLCV[]> {
-  const e = await getCandleEntry(coin, tf, nowMs, limit);
+export async function fetchRibbonCandles(coin: string, tf: EMASignalTF, nowMs = Date.now(), limit = 300, caller: ExchangeCaller = 'job'): Promise<OHLCV[]> {
+  const e = await getCandleEntry(coin, tf, nowMs, limit, caller);
   return e ? e.candles.slice(-limit) : [];
 }
 
@@ -408,13 +445,15 @@ export function candleCacheSize(): number {
 export function clearCandleCache(): void {
   CANDLE_CACHE.clear();
   CANDLE_INFLIGHT.clear();
+  VISITOR_CACHE.clear();
+  VISITOR_FAIL.clear();
 }
 
 /** The candles of the chart the reader is looking at, forming candle included (#1263). NEVER CACHED, so the last close is the exchange's
- *  now, and from the SAME Binance market as the Arena's chart (`binanceKlineSource`: spot, or futures for a futures-only coin), so volumes
- *  are in the same terms. For the AI's server-built chart; signals and alerts keep `fetchRibbonCandles`. */
+ *  now, and from the coin's ONE market (lib/candleMarket.ts, row 366: the perpetual, Binance futures then Bybit linear), the market of the
+ *  Arena's chart, its marks and the alerts. For the AI's server-built chart; signals and alerts keep `fetchRibbonCandles`. */
 export function fetchChartCandles(coin: string, tf: EMASignalTF, limit = 300): Promise<OHLCV[]> {
-  return fetchRibbonCandlesUncached(coin, tf, limit, binanceKlineSource(coin));
+  return fetchRibbonCandlesUncached(coin, tf, limit, 'binance-futures');
 }
 
 const BINANCE_KLINE_URL = {
@@ -430,7 +469,7 @@ async function fetchRibbonCandlesUncached(coin: string, tf: EMASignalTF, limit =
     try {
       const res = await exchangeFetch(
         `${BINANCE_KLINE_URL[source]}?symbol=${bnSym}&interval=${tf}&limit=${limit}`,
-        { cache: 'no-store', signal: deadlineSignal(9_000) }
+        { cache: 'no-store', signal: deadlineSignal(9_000), caller: 'visitor' }   // row 366: only the AI read's chart reads this path
       );
       if (res.ok) {
         const raw = await res.json() as Array<(string | number)[]>;

@@ -47,7 +47,7 @@ import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { apiError } from '@/lib/apiError';
 import { logDeep502 } from '@/lib/deep502Log';
 import { reportHealth } from '@/lib/apiHealth';
-import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS, OKX_SYMS, HL_SYMS, bybitPriceFactor, FUTURES_ONLY_BINANCE_SYMBOLS } from '@/lib/coins';
+import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS, OKX_SYMS, HL_SYMS, bybitPriceFactor, FUTURES_ONLY_BINANCE_SYMBOLS, symbolDenominationFactor } from '@/lib/coins';
 import { COIN_UNIVERSE } from '@/lib/coinUniverse.generated';
 import {
   HL_INFO_URL, HL_INTERVALS, hlIntervalToMs, hlCandleSnapshotBody, parseHlCandles,
@@ -56,6 +56,7 @@ import {
 import { OKX_BARS, OKX_MAX_LIMIT, okxBarToMs, okxCandlesParams, okxCandlesToBareArray, okxPageCount, mergeOkxPages } from '@/lib/okx';
 import { shouldFailToBybit, canFailoverForRequest, bybitIntervalFor } from '@/lib/klinesFailover';
 import { polledCacheControl } from '@/lib/cacheHeaders';
+import { EMA_SIGNAL_TFS, LONG_SET_LIMIT, getClosedCandles, type EMASignalTF } from '@/lib/ribbonCandles';
 import { exchangeFetch, hlWeightOf } from '@/lib/exchangeGuard';
 import { HttpStatusError } from '@/lib/pool';
 import { waitOutBybitPause, withPauseHold } from '@/lib/bybitPauseWait';
@@ -485,8 +486,28 @@ async function handle(req: NextRequest, waited: boolean) {
      what the flag means; this is only its declaration. */
   const closedOnly = q.get('closed') === '1';
 
+  /* ROW 366: A CLOSED BINANCE FUTURES READ IS ANSWERED FROM THE SHARED CANDLE SET (lib/ribbonCandles.ts getClosedCandles), the set the alert pass,
+     the strategy track and the signal log read. So the chart's marks, the strategy card and the daily read take the same candles as the alerts, and
+     one read per coin, timeframe and candle serves them all. Asked as a VISITOR's read: it stops at the visitors' share of Binance futures and then
+     answers from Bybit linear at once, without ever replacing the set the jobs read. A Bybit or OKX set is per token; this route answers in the
+     Binance symbol's unit. A coin outside the curated list, a range and the 1w / 1M timeframes keep the path below. */
+  if (source === 'binance-futures' && closedOnly && !isRange) {
+    const setCoin = BN_SYM_TO_COIN[symbol];
+    if (setCoin && (EMA_SIGNAL_TFS as readonly string[]).includes(interval)) {
+      const set = await getClosedCandles({ coin: setCoin, tf: interval as EMASignalTF, limit: Math.min(limitRaw + 1, LONG_SET_LIMIT), caller: 'visitor' });
+      if (set) {
+        const f = set.venue === 'binance-futures' ? 1 : symbolDenominationFactor(symbol) || 1;
+        const rows = set.candles.slice(-limitRaw).map(c => [c.time, c.open / f, c.high / f, c.low / f, c.close / f, c.volume]);
+        return NextResponse.json(rows, { headers: {
+          'Cache-Control': polledCacheControl(ttlFor(interval) / 1000),
+          ...(set.venue !== 'binance-futures' ? { 'X-Data-Source': 'bybit-fallback' } : {}),
+        } });
+      }
+    }
+  }
+
   const fetchUpstream = async () => {
-    const r = await exchangeFetch(url, { cache: 'no-store' });
+    const r = await exchangeFetch(url, { cache: 'no-store', caller: 'visitor' });   // row 366: a visitor's read stops at the visitors' share of Binance futures
     if (!r.ok) {
       /* Throwing rather than returning an empty body is the #228 lesson applied
          at the point it was learned: `cached()` never stores a rejection as an

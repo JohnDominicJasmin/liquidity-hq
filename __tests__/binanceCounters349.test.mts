@@ -1,11 +1,12 @@
 /* QA, row 349 (the guard): Binance counts spot and futures requests apart, each against its own limit (lib/exchangeGuard.ts). The REAL guard runs over a stood-in fetch; the clock is Node's mocked Date, stopped at a minute's start (so a wait for the next minute is
  * longer than the guard's 15 s and is refused at once, never slept). The used weight comes from the stand-in's x-mbx-used-weight-1m header, the way Binance sends it.
  *   C1 a spot answer of weight 1300 does not stop a futures call (futures limit 1200, spot 3000)
- *   C2 a futures answer of weight 1300 stops the next futures call with 429 "binance: request budget spent this minute (futures, used weight 1300)" and NO network call; a spot call still goes
- *   C2b futures at its edge: 1199 passes, 1200 stops (the soft limit is half of 2,400)
+ *   C2 (MOVED 1 Jan 2027 for #3794, row 366: a call with no caller is a JOB, stopped at 1,800; a VISITOR's call is stopped at 1,200, at once) a futures answer of weight 1800 stops the next job's futures call with 429 "binance: request budget spent this minute (futures, used weight 1800)" and NO network call; a spot call still goes
+ *   C2v a futures answer of weight 1300 stops the next VISITOR's futures call at once with 429 "binance: visitor share of the minute spent (futures, used weight 1300)" and NO network call; a job's call still goes
+ *   C2b both limits at their edge: visitor 1199 passes and 1200 is refused at once; job 1799 passes and 1800 is refused
  *   C3 spot: 1300 and 2999 still pass; 3000 stops spot calls with "(spot, used weight 3000)", no network call; a futures call still goes
  *   C4 binanceCounterOf: api.binance.com, api1 to api4, binance.vision and *.binance.vision are spot; fapi, fapi1, fapi2, dapi, www and any other Binance host (and a string that is no URL) are futures; look-alike hosts are futures
- *   C5 a new minute clears both
+ *   C5 a new minute clears both sides, and the visitors' share too
  *   C6 a 418 on either side stops both: "binance: cooling down", no network call (the breaker and the slots are one for Binance)
  *   C7 _exchangeGuardStats().binance.binanceSpotWeight shows the spot weight (0 before any), binanceWeight stays the futures one, and every other exchange shows null (not absent)
  * Each cell is proven by a planted fault (qa plant batch). */
@@ -50,17 +51,33 @@ test('C1. a spot answer of weight 1300 does not stop a futures call', async () =
   assert.equal(await call(FUT), 'ok200', 'the futures call was held back by the spot weight'); assert.equal(net.sent, 2, 'the futures request did not leave');
 });
 
-test('C2. a futures answer of weight 1300 stops the next futures call with no network call; a spot call still goes', async () => {
-  assert.equal(await answer(FUT, 1300), 'ok200'); assert.equal(net.sent, 1);
-  assert.equal(await call(FUT), '429:binance: request budget spent this minute (futures, used weight 1300)'); assert.equal(net.sent, 1, 'a request left although the futures budget was spent');
+const callAs = (url: string, caller: 'visitor' | 'job') => guard.exchangeFetch(url, { caller }).then((r: Response) => `ok${r.status}`, (e: Error & { status?: number }) => `${e.status ?? '?'}:${e.message}`);
+
+test('C2. a futures answer of weight 1800 stops the next job\'s futures call with no network call; a spot call still goes', async () => {
+  assert.equal(await answer(FUT, 1800), 'ok200'); assert.equal(net.sent, 1);
+  assert.equal(await call(FUT), '429:binance: request budget spent this minute (futures, used weight 1800)'); assert.equal(net.sent, 1, 'a request left although the futures budget was spent');
+  assert.equal(await callAs(FUT, 'job'), '429:binance: request budget spent this minute (futures, used weight 1800)', 'a call that says it is a job is the same as one that says nothing'); assert.equal(net.sent, 1);
   assert.equal(await call(SPOT), 'ok200', 'the spot call was held back by the futures weight'); assert.equal(net.sent, 2);
 });
 
-test('C2b. futures at its edge: a used weight of 1199 passes, 1200 stops the next futures call', async () => {
+test('C2v. a futures answer of weight 1300 stops the next visitor at once, with no network call; a job still goes', async () => {
+  assert.equal(await answer(FUT, 1300), 'ok200'); assert.equal(net.sent, 1);
+  assert.equal(await callAs(FUT, 'visitor'), '429:binance: visitor share of the minute spent (futures, used weight 1300)'); assert.equal(net.sent, 1, 'a request left although the visitors\' share was spent');
+  assert.equal(await call(FUT), 'ok200', 'the job was held back by the visitors\' share'); assert.equal(net.sent, 2);
+  assert.equal(await callAs(FUT, 'visitor'), '429:binance: visitor share of the minute spent (futures, used weight 1300)', 'the visitors\' share is still spent'); assert.equal(net.sent, 2);
+  assert.equal(await callAs(SPOT, 'visitor'), 'ok200', 'the visitors\' futures share holds back a spot call'); assert.equal(net.sent, 3);
+});
+
+test('C2b. both limits at their edge: visitor 1199 passes and 1200 is refused at once; job 1799 passes and 1800 is refused', async () => {
   assert.equal(await answer(FUT, 1199), 'ok200'); assert.equal(net.sent, 1);
-  assert.equal(await call(FUT), 'ok200', 'futures at 1199 is under its limit of 1200'); assert.equal(net.sent, 2);
+  assert.equal(await callAs(FUT, 'visitor'), 'ok200', 'a visitor at 1199 is under the share of 1200'); assert.equal(net.sent, 2);
   assert.equal(await answer(FUT, 1200), 'ok200'); assert.equal(net.sent, 3);
-  assert.equal(await call(FUT), '429:binance: request budget spent this minute (futures, used weight 1200)'); assert.equal(net.sent, 3, 'a futures request left at 1200');
+  assert.equal(await callAs(FUT, 'visitor'), '429:binance: visitor share of the minute spent (futures, used weight 1200)'); assert.equal(net.sent, 3, 'a visitor request left at 1200');
+  assert.equal(await call(FUT), 'ok200', 'a job at 1200 is under its limit of 1800'); assert.equal(net.sent, 4);
+  assert.equal(await answer(FUT, 1799), 'ok200'); assert.equal(net.sent, 5);
+  assert.equal(await call(FUT), 'ok200', 'a job at 1799 is under its limit of 1800'); assert.equal(net.sent, 6);
+  assert.equal(await answer(FUT, 1800), 'ok200'); assert.equal(net.sent, 7);
+  assert.equal(await call(FUT), '429:binance: request budget spent this minute (futures, used weight 1800)'); assert.equal(net.sent, 7, 'a job request left at 1800');
 });
 
 test('C3. spot: 1300 and 2999 still pass; 3000 stops spot calls; a futures call still goes', async () => {
@@ -80,11 +97,11 @@ test('C4. which host counts where', () => {
   assert.equal(guard.binanceCounterOf(new URL('https://api2.binance.com/x')), 'spot', 'a URL object reads the same');
 });
 
-test('C5. a new minute clears both sides', async () => {
-  await answer(FUT, 1300); await answer(SPOT, 3000);
-  assert.match(await call(FUT), /^429:binance: request budget spent this minute \(futures, used weight 1300\)$/); assert.match(await call(SPOT), /^429:binance: request budget spent this minute \(spot, used weight 3000\)$/);
+test('C5. a new minute clears both sides and the visitors\' share', async () => {
+  await answer(FUT, 1800); await answer(SPOT, 3000);
+  assert.match(await call(FUT), /^429:binance: request budget spent this minute \(futures, used weight 1800\)$/); assert.match(await call(SPOT), /^429:binance: request budget spent this minute \(spot, used weight 3000\)$/); assert.match(await callAs(FUT, 'visitor'), /^429:binance: visitor share of the minute spent \(futures, used weight 1800\)$/);
   tick(60_000);
-  assert.equal(await call(FUT), 'ok200', 'futures did not clear with the new minute'); assert.equal(await call(SPOT), 'ok200', 'spot did not clear with the new minute');
+  assert.equal(await call(FUT), 'ok200', 'futures did not clear with the new minute'); assert.equal(await call(SPOT), 'ok200', 'spot did not clear with the new minute'); assert.equal(await callAs(FUT, 'visitor'), 'ok200', 'the visitors\' share did not clear with the new minute');
 });
 
 test('C6. a 418 on either side stops both, with no network call', async () => {

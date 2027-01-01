@@ -109,6 +109,7 @@ function chartHarness(world: World, extra: Record<string, unknown> = {}) {
     markHistoryFailed: (v: boolean) => { failedCalls.push(v); },
     setHistoryViaServerBybitFallback: () => {}, setLoadingTf: () => {}, setBarsTick: () => {}, endFade: () => {}, syncEmaRibbon: () => {},
     computeSRLevels: () => [], detectStructureSignals: () => [], PA_MAX: 5,
+    toUnitOf, publishChartPrice: () => {},   /* 1 Jan 2027 (#3794): the first venue is Binance futures (its history goes through toUnitOf) and applyBars publishes the chart's last price */
     periodToBybitInterval: () => '60', periodToBnInterval: () => '1h', HISTORY_ATTEMPT_TIMEOUT_MS: 1_000, BYBIT_FIRST_PAGE_BUDGET_MS: 6_000, deadlineSignal: () => undefined,
     fetchBybitKlinesRetry: async () => {
       if (world.bybit === 'throw') throw new Error('stand-in: network down');
@@ -134,7 +135,7 @@ const raised = (h: { failedCalls: boolean[] }, from: number) => h.failedCalls.sl
 type Site = { name: string; venues: World['venues']; failing: Pick<World, 'bybit' | 'binance'> };
 const SITES: Site[] = [
   { name: 'Bybit-only coin, every Bybit attempt refused', venues: { binance: null, bybit: 'XBTUSDT' }, failing: { bybit: 'null', binance: 'fail' } },
-  { name: 'Bybit refused and Binance spot + futures both empty', venues: { binance: 'BTCUSDT', bybit: 'BTCUSDT' }, failing: { bybit: 'null', binance: 'fail' } },
+  { name: 'Binance futures refused and Bybit linear refused as well', venues: { binance: 'BTCUSDT', bybit: 'BTCUSDT' }, failing: { bybit: 'null', binance: 'fail' } },
   { name: 'the load throws (the catch)', venues: { binance: 'BTCUSDT', bybit: 'BTCUSDT' }, failing: { bybit: 'throw', binance: 'fail' } },
 ];
 
@@ -291,27 +292,29 @@ test('Y1. (row 346) the budget constants: 6 s for the Bybit part of a first page
   assert.equal(BYBIT_FIRST_PAGE_BUDGET_MS, 6_000); assert.equal(BINANCE_LIVE_FIRST_FRAME_MS, 10_000);
 });
 
-test('Y2. (row 346) Bybit good on an empty chart: the budget is asked once for the first page, the Bybit candles are shown, and Binance is never asked', async () => {
+/* MOVED 1 Jan 2027 (#3794, row 366): the first venue of a coin Binance lists is Binance futures, and IT gets the first-page budget; Bybit linear is the second venue and keeps its full retry. The four rules stay: the 6 s limit only on an empty chart with a second venue; then the other venue with its full retry; one failure line. */
+test('Y2. (row 346/366) Binance good on an empty chart: the budget is asked once for the first page, the Binance futures candles are shown, and Bybit is never asked', async () => {
   const w = budgetWorld({ venues: BOTH, bybit: 'ok', binance: 'ok', period: HOUR }, { cutBudget: false });
-  await w.h.load(); assert.deepEqual(w.budgetAsked, [BYBIT_FIRST_PAGE_BUDGET_MS], 'the first page asks for the Bybit budget'); assert.equal(w.bybitCalls.length, 1, 'one Bybit call'); assert.ok(w.bybitCalls[0]?.signal, 'the budget travels with the Bybit call');
-  assert.equal(w.binanceCalls(), 0, 'with Bybit answering, Binance is never asked for the first page'); assert.equal(w.h.cbs.length, 1); assert.equal(w.h.cbs[0].bars.length, 3, 'the candles are on screen'); assert.equal(w.h.refs.histSourceRef.current, 'bybit', 'the history is Bybit\'s');
+  await w.h.load(); assert.deepEqual(w.budgetAsked, [BYBIT_FIRST_PAGE_BUDGET_MS], 'the first page asks for the first-page budget'); assert.equal(w.binanceCalls(), 1, 'one Binance call'); assert.equal(w.bybitCalls.length, 0, 'with Binance answering, Bybit is never asked for the first page');
+  assert.equal(w.h.cbs.length, 1); assert.equal(w.h.cbs[0].bars.length, 3, 'the candles are on screen'); assert.equal(w.h.refs.histSourceRef.current, 'binance-futures', 'the history is Binance futures\'');
 });
 
-test('Y3. (row 346) Bybit refuses and the budget runs out on an empty chart: the Bybit attempts stop (one call), Binance answers, candles on screen, no failure line, the history is Binance\'s', async () => {
-  const w = budgetWorld({ venues: BOTH, bybit: 'null', binance: 'ok', period: HOUR }, { cutBudget: true });
-  await w.h.load(); assert.equal(w.bybitCalls.length, 1, 'Bybit was asked once, not three times'); assert.ok(w.binanceCalls() >= 1, 'Binance was asked');
-  assert.equal(w.h.cbs.length, 1); assert.equal(w.h.cbs[0].bars.length, 3, 'the candles are on screen'); assert.equal(raised(w.h, 0), 0, 'no "could not load" line'); assert.equal(w.h.refs.histSourceRef.current, 'binance', 'the history is Binance\'s, so the live candles come from Binance too');
+test('Y3. (row 346/366) Binance refuses on an empty chart: the first page had the budget, Bybit linear answers with its full retry, candles on screen, no failure line, the history is Bybit\'s', async () => {
+  const w = budgetWorld({ venues: BOTH, bybit: 'ok', binance: 'fail', period: HOUR }, { cutBudget: true });
+  await w.h.load(); assert.deepEqual(w.budgetAsked, [BYBIT_FIRST_PAGE_BUDGET_MS], 'the Binance first page asked for the budget'); assert.equal(w.binanceCalls(), 1, 'Binance was asked once'); assert.equal(w.bybitCalls.length, 1, 'Bybit linear was asked after it'); assert.equal(w.bybitCalls[0]?.signal, undefined, 'Bybit has its full retry, no budget signal');
+  assert.equal(w.h.cbs.length, 1); assert.equal(w.h.cbs[0].bars.length, 3, 'the candles are on screen'); assert.equal(raised(w.h, 0), 0, 'no "could not load" line'); assert.equal(w.h.refs.histSourceRef.current, 'bybit', 'the history is Bybit\'s, so the live candles come from Bybit too');
 });
 
-test('Y4. (row 346) the budget is only for an EMPTY chart with a Binance pair: with candles already on screen, or a Bybit-only coin, Bybit keeps its full retry (no budget asked)', async () => {
-  const a = budgetWorld({ venues: BOTH, bybit: 'ok', binance: 'ok', period: HOUR }, { cutBudget: true }); await a.h.load(); assert.equal(a.budgetAsked.length, 1, 'CONTROL: the first load asked');
-  const before = a.budgetAsked.length; await a.h.load(); assert.equal(a.budgetAsked.length, before, 'a refresh with candles on screen asks for no budget');
+test('Y4. (row 346/366) the budget is only for an EMPTY chart with a Bybit pair: with candles already on screen, or a coin with no Bybit pair, Binance keeps its full attempt time', async () => {
+  const a = budgetWorld({ venues: BOTH, bybit: 'ok', binance: 'ok', period: HOUR }, { cutBudget: false }); await a.h.load(); assert.deepEqual(a.budgetAsked, [BYBIT_FIRST_PAGE_BUDGET_MS], 'CONTROL: the first load asked for the budget');
+  await a.h.load(); assert.deepEqual(a.budgetAsked, [BYBIT_FIRST_PAGE_BUDGET_MS, 1_000], 'a refresh with candles on screen asks for the full attempt time (the stand-in\'s HISTORY_ATTEMPT_TIMEOUT_MS, 1000), not the budget');
+  const noBybit = budgetWorld({ venues: { binance: 'BTCUSDT', bybit: null }, bybit: 'ok', binance: 'ok', period: HOUR }, { cutBudget: false }); await noBybit.h.load(); assert.deepEqual(noBybit.budgetAsked, [1_000], 'a coin with no Bybit pair has nothing to fall back to: the full attempt time, no budget');
   const only = budgetWorld({ venues: { binance: null, bybit: 'XBTUSDT' }, bybit: 'null', binance: 'fail', period: HOUR }, { cutBudget: true }); await only.h.load(); assert.equal(only.budgetAsked.length, 0, 'a Bybit-only coin has nothing to fall back to: no budget'); assert.equal(only.binanceCalls(), 0, 'and Binance is not asked');
 });
 
-test('Y5. (row 346) Bybit cut off and Binance refuses as well: Bybit is asked again with the full retry (no budget signal on the second call), the failure line shows once', async () => {
+test('Y5. (row 346/366) Binance refuses and Bybit linear refuses as well: Bybit is asked with the full retry (no budget signal), the failure line shows once, the chart is told "no candles"', async () => {
   const w = budgetWorld({ venues: BOTH, bybit: 'null', binance: 'fail', period: HOUR }, { cutBudget: true });
-  await w.h.load(); assert.ok(w.bybitCalls.length >= 2, 'Bybit was asked again after Binance failed'); assert.ok(w.bybitCalls[0]?.signal, 'the first call carried the budget'); assert.equal(w.bybitCalls[w.bybitCalls.length - 1]?.signal, undefined, 'the last call has the full retry, no budget');
+  await w.h.load(); assert.equal(w.binanceCalls(), 1, 'Binance was asked first'); assert.ok(w.bybitCalls.length >= 1, 'Bybit was asked after Binance failed'); assert.equal(w.bybitCalls[w.bybitCalls.length - 1]?.signal, undefined, 'the Bybit call has the full retry, no budget');
   assert.equal(raised(w.h, 0), 1, 'the failure line shows once'); assert.equal(w.h.cbs[w.h.cbs.length - 1].bars.length, 0, 'the chart is told "no candles"');
 });
 
