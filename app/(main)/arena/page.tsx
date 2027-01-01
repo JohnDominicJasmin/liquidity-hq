@@ -4131,7 +4131,7 @@ function ArenaContent() {
                   const tag = result.patternBias?.[i] ?? null;
                   const englishRead = entryLocale(cacheEntry) === 'en';
                   /* Each pill is ONE name; a name in lib/patterns.ts's table takes its side from there (so "Hanging man" is bearish, not blue). */
-                  const known = tag ? null : englishRead ? patternSide(p) : null;
+                  const known = null as 'bull' | 'bear' | null;
                   const isBull = tag ? tag === 'BULLISH' : known ? known === 'bull' : englishRead && /bull|higher high|engulf.*bull|hammer|morning/i.test(p);
                   const isBear = tag ? tag === 'BEARISH' : known ? known === 'bear' : englishRead && /bear|lower high|engulf.*bear|shooting|hanging|evening|head.*shoulder|double top/i.test(p);
                   const col = isBull ? 'var(--green-2)' : isBear ? 'var(--red)' : '#1a7aff';

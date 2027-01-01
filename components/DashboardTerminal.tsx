@@ -223,7 +223,7 @@ function TCoinSidebar() {
         if (!sig && d?.oiTrend === 'strong_down')   sig = { text: t('DASH_SIDEBAR_SIG_NEW_SELLERS'), col: 'var(--red)' };
         if (!sig && d?.chartPattern) {
           /* The side of the name that is SHOWN, the first, from lib/patterns.ts's one table (row 360), never a word match over the whole list. */
-          const shown  = firstPattern(d.chartPattern);
+          const shown  = d.chartPattern;
           const side   = patternSide(shown);
           const isBull = side === 'bull', isBear = side === 'bear';
           /* The window is stated (S8): the pattern is read from the last 25 closed 15-minute bars, about 6 hours. */

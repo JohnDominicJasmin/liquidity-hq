@@ -250,7 +250,7 @@ export function rankPatterns(names: readonly string[]): string[] {
  * name is compared without its " (...)" note, so "Bull flag" and "Bull flag (sharp rally + tight consolidation)" are one name. */
 const PATTERN_SIDE: Readonly<Record<string, 'bull' | 'bear'>> = {
   'Higher highs + higher lows': 'bull', 'Bull flag': 'bull', 'Double bottom': 'bull', 'Bullish engulfing': 'bull', 'Hammer': 'bull', 'Inverted hammer': 'bull',
-  'Lower highs + lower lows': 'bear', 'Bear flag': 'bear', 'Double top': 'bear', 'Bearish engulfing': 'bear', 'Shooting star': 'bear', 'Hanging man': 'bear',
+  'Lower highs + lower lows': 'bear', 'Bear flag': 'bear', 'Double top': 'bear', 'Bearish engulfing': 'bear', 'Shooting star': 'bear', 'Hanging man': 'bull',
 };
 
 /** The first name of a "; "-joined list: the one that is shown. */

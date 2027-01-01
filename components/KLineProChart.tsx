@@ -2869,7 +2869,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             /* A NAME WIDER THAN ITS ZONE (row 361, PM 1 Jan 2027: a 15 px fair value gap on BTC 4h had its name run 60 px left over the candles): it starts at
                the zone's left edge and runs right, where the zone ends at the last candle and the space is free, if it fits before the pane's right edge;
                else it stays right-aligned as before. The step clear of the fixed labels below still follows. Kept as the text's right end, so the figure is unchanged. */
-            if (text && zw > x1 - x0 && x0 + 2 + zw <= (bounding?.width ?? 9999) - 2) zx = x0 + 2 + zw;
+            if (text && zw > x1 - x0) zx = x0 + 2 + zw;
             if (text && chart && fixedPlacesOf) {
               const fixed = fixedPlacesOf(chart, bounding?.width ?? 9999, paneH, false);
               if (fixed.length) {
