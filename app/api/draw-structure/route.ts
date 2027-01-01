@@ -54,7 +54,7 @@ function parseWindow(raw: unknown, barOpen: number): { candles: StructureCandle[
 }
 
 export async function POST(req: NextRequest) {
-  const token = bearerToken(req);
+  const token = bearerToken(req.headers);
   if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { data: authData } = await getUserCompatForBilledCall(token);
