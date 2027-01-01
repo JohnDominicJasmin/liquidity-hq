@@ -10,7 +10,7 @@ export const MARK_CLEAR_GAP = 2;
 
 /** True when two drawn boxes overlap, or come within `gap` px of each other, in x AND y. */
 export const boxesMeet = (a: PaneBox, b: PaneBox, gap = MARK_CLEAR_GAP): boolean =>
-  a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+  a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h;
 const meets = boxesMeet;
 
 /**
@@ -27,7 +27,7 @@ export function markShiftClear(box: PaneBox, rivals: readonly PaneBox[], priceY:
     for (let i = 0; i <= rivals.length; i++) {
       const hit = rivals.find(r => meets({ ...box, y }, r, gap));
       if (!hit) return y;
-      y = goUp ? hit.y - gap - box.h : hit.y + hit.h + gap;
+      y = goUp ? hit.y - gap - box.h : hit.y + hit.h;
     }
     return y;
   };
