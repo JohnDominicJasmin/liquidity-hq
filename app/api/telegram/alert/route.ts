@@ -3215,7 +3215,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
      A Bybit pause early in the pass is then waited out by bybitGet within BYBIT_WAIT_UNTIL_MS; a later one meets the candle reads, which OKX can
      serve. Every other check starts at once, as before. The list keeps its order, so the names of the ms line below stay in place; the ms of RSI
      and rapid move count from the start of the checks and so include their wait. */
-  const allChecks = runInPass(checksPass, () => {
+  const allChecks = runInPass(pass, () => {
   const whalesRun = checkWhales(stamp, signalQueue, skipCounts);
   const oiRun = checkOISpike(stamp, prices, signalQueue, skipCounts);
   const firstReadsDone = new Promise<void>(resolve => {
