@@ -130,10 +130,10 @@ export function gateStrategyState(s: StrategySignalState, plan: SignalPlan | nul
   if (signalsAllowedFor(plan, coin)) return s;
   if (plan === 'pending') return { result: null, loading: true, error: false };
   const r = s.result;
-  const TRADE = new Set(['STRAT_OV_ENTRY', 'STRAT_OV_STOP', 'STRAT_OV_TARGET', 'STRAT_OV_INVALID']);
+  const TRADE = new Set(['STRAT_OV_ENTRY', 'STRAT_OV_STOP', 'STRAT_OV_TARGET']);
   const result = r ? {
     ...r, verdict: 'wait' as const, signalTimestamp: null, signalDir: null, params: {},
-    overlay: r.overlay ? { ...r.overlay, marker: null, history: [], formingFrom: undefined, levels: r.overlay.levels.filter(l => !TRADE.has(l.labelKey)) } : r.overlay,
+    overlay: r.overlay ? { ...r.overlay, marker: null, history: r.overlay.history, formingFrom: undefined, levels: r.overlay.levels.filter(l => !TRADE.has(l.labelKey)) } : r.overlay,
   } : null;
   return {
     result, loading: s.loading, error: s.error,
