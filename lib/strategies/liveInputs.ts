@@ -76,7 +76,7 @@ let binanceFundingBlockedUntil = 0;
  *  next candle close. An answer with too little history or a gap is still an answer and leaves it unset, and so does a coin the venue does not list. */
 export type ReadNote = { refused?: boolean };
 
-async function pageBinanceFunding(sym: string, start: number, end: number, signal?: AbortSignal): Promise<FundingPoint[]> {
+async function pageBinanceFunding(sym: string, start: number, end: number, signal?: AbortSignal, note?: ReadNote): Promise<FundingPoint[]> {
   const out: FundingPoint[] = [];
   let cursor = start;
   for (let page = 0; page < 6; page++) {
