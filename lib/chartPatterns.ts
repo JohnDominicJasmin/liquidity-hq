@@ -1,6 +1,6 @@
 /* DRAW STRUCTURE'S PATTERN FINDER (row 359, owner 1 Jan 2027: "you have to identify more patterns", with his two pictures as the spec).
  *
- * OUR CODE FINDS THE CANDIDATES; the AI later only picks the clearest among them and may not invent points. Every name here is given only when the
+ * NO AI IN THIS: these rules find, name and pick the shapes, and the route returns them in this order. Every name here is given only when the
  * turning points fulfil that pattern's written rule in lib/chartPatternRules.ts. Built on the swing points and line fit that already exist
  * (lib/chartStructures.ts findSwingPivots, fitLine, lineValueAt), the ATR of lib/strategyCore.ts, the stop-too-close rule of
  * lib/strategies/shared.ts and the reached rule of the position box (lib/readOnChart.ts callStatus).
@@ -422,8 +422,18 @@ const overlapShare = (a: FoundPattern, b: FoundPattern) => {
 };
 /** The same turning point in both (the break close does not count). */
 const sharePoint = (a: FoundPattern, b: FoundPattern) => a.turns.some((i) => b.turns.includes(i));
+/** The touches a shape needs to be named at all: a trend change always has 8 and a double top 3, so raw touches would always rank the trend first. */
+function touchesNeeded(kind: PatternKind): number {
+  if (kind === 'double_top' || kind === 'double_bottom') return 3;
+  if (kind === 'head_shoulders' || kind === 'inverse_head_shoulders') return 5;
+  if (kind === 'trend_continuation') return R.TREND_POINTS;
+  if (kind === 'trend_change_up' || kind === 'trend_change_down') return 2 * (R.TREND_CHANGE_STEPS + 1) + 2;
+  return R.MIN_TURNS;
+}
+/** Touches above what the shape needs: the first rank key, and the "equal touches" of pick. */
+const extraTouches = (p: FoundPattern) => p.touches - touchesNeeded(p.kind);
 
-/** Every shape the rules find, before the limit: for the measurement and for the AI's list. */
+/** Every shape the rules find, before the limit (findPatterns picks from these; the measurement reads them all). */
 export function findAllPatterns(candles: readonly StructureCandle[], timeframe: string): PatternRead {
   const n = candles.length;
   if (n < (R.MIN_CANDLES[timeframe] ?? 100)) return { patterns: [], tooFew: true };
@@ -447,7 +457,7 @@ export function findAllPatterns(candles: readonly StructureCandle[], timeframe: 
 }
 
 /** Picks from ranked shapes: no more than `max`, none overlapping a kept one by more than OVERLAP_MAX or sharing a turning point with it; on such a
- *  clash at equal touches the more specific name replaces the kept one. */
+ *  clash at equal touches above need the more specific name replaces the kept one. */
 function pick(ranked: FoundPattern[], max: number, kept: FoundPattern[] = []): FoundPattern[] {
   const out: FoundPattern[] = [];
   for (const p of ranked) {
@@ -455,7 +465,7 @@ function pick(ranked: FoundPattern[], max: number, kept: FoundPattern[] = []): F
     const clash = pool.find((k) => overlapShare(p, k) > R.OVERLAP_MAX || overlapShare(k, p) > R.OVERLAP_MAX || sharePoint(p, k));
     if (clash) {
       const i = out.indexOf(clash);
-      if (i >= 0 && p.touches === clash.touches && (R.SPECIFICITY[p.kind] ?? 0) > (R.SPECIFICITY[clash.kind] ?? 0)
+      if (i >= 0 && extraTouches(p) === extraTouches(clash) && (R.SPECIFICITY[p.kind] ?? 0) > (R.SPECIFICITY[clash.kind] ?? 0)
         && !out.some((k, ki) => ki !== i && (overlapShare(p, k) > R.OVERLAP_MAX || overlapShare(k, p) > R.OVERLAP_MAX || sharePoint(p, k)))) out[i] = p;
       continue;
     }
@@ -464,12 +474,13 @@ function pick(ranked: FoundPattern[], max: number, kept: FoundPattern[] = []): F
   return out;
 }
 
-/** The shapes to draw: current ones ranked by touches, then size, then fit, at most MAX_SHAPES; when fewer than MIN_CURRENT, up to FINISHED_MAX
+/** The shapes to draw: current ones ranked by touches above need, then specificity, then size, then fit, at most MAX_SHAPES; when fewer than MIN_CURRENT, up to FINISHED_MAX
  *  finished ones beside them. Levels stay on the highest ranked current shape that has them, and on no other. */
 export function findPatterns(candles: readonly StructureCandle[], timeframe: string): PatternRead {
   const all = findAllPatterns(candles, timeframe);
   if (all.tooFew) return all;
-  const rank = (xs: FoundPattern[]) => [...xs].sort((a, b) => b.touches - a.touches || b.size - a.size || b.fit - a.fit);
+  const rank = (xs: FoundPattern[]) => [...xs].sort((a, b) => extraTouches(b) - extraTouches(a)
+    || (R.SPECIFICITY[b.kind] ?? 0) - (R.SPECIFICITY[a.kind] ?? 0) || b.size - a.size || b.fit - a.fit);
   const current = pick(rank(all.patterns.filter((p) => !p.finished)), R.MAX_SHAPES);
   const finishedShown = current.length < R.MIN_CURRENT ? pick(rank(all.patterns.filter((p) => p.finished)), R.FINISHED_MAX, current) : [];
   let levelsGiven = false;

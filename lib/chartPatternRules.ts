@@ -89,8 +89,9 @@ export const MIN_CURRENT = 2;
 export const FINISHED_MAX = 2;
 export const FINISHED_WITHIN = 150;
 
-/** At most MAX_SHAPES per chart. Ranked by touches, then size, then fit. A shape that shares more than OVERLAP_MAX of its candles, or any turning
- *  point, with a kept one is left out; at equal touches the more specific name wins (SPECIFICITY, higher first). Levels are drawn for one shape
+/** At most MAX_SHAPES per chart. Ranked by touches above what the shape needs (double 3, head and shoulders 5, two-line 5, trend continuation 6,
+ *  trend change 8), then specificity, then size, then fit. A shape that shares more than OVERLAP_MAX of its candles, or any turning
+ *  point, with a kept one is left out; at equal touches above need the more specific name wins (SPECIFICITY, higher first). Levels are drawn for one shape
  *  only: the highest ranked that has them. */
 export const MAX_SHAPES = 3;
 export const OVERLAP_MAX = 0.5;
