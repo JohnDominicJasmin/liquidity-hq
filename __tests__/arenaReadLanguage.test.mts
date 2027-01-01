@@ -545,15 +545,20 @@ test('L7c. the route validates through resolveReadLocale and passes only the res
 /* ── L8: a pattern pill is coloured from the enum ───────────────────────────── */
 
 test('L8. the pill colour comes from the parsed direction enum; the name (any language) never colours it; only an UNTAGGED English pattern falls back to the word match', async () => {
-  const bull = /const isBull = tag \? tag === 'BULLISH' : englishRead && \/([^\n]+)\/i\.test\(p\);/.exec(page), bear = /const isBear = tag \? tag === 'BEARISH' : englishRead && \/([^\n]+)\/i\.test\(p\);/.exec(page);
+  /* row 360: an untagged English pill asks the side table first (patternSide), then the old word match */
+  const bull = /const isBull = tag \? tag === 'BULLISH' : known \? known === 'bull' : englishRead && \/([^\n]+)\/i\.test\(p\);/.exec(page), bear = /const isBear = tag \? tag === 'BEARISH' : known \? known === 'bear' : englishRead && \/([^\n]+)\/i\.test\(p\);/.exec(page);
+  assert.match(page, /const known = tag \? null : englishRead \? patternSide\(p\) : null;/, 'a non-English or tagged pill must never ask the table by its name');
+  const { patternSide } = await import('../lib/patterns.ts');
   assert.ok(bull && bear, 'the pattern-colour expressions were not found in the form the pin expects');
   assert.match(page, /const tag = result\.patternBias\?\.\[i\] \?\? null;/); assert.match(page, /const englishRead = entryLocale\(cacheEntry\) === 'en';/);
   const rb = new RegExp(bull![1], 'i'), rr = new RegExp(bear![1], 'i');
   /* the expressions above, evaluated for (tag, name, englishRead) */
-  const colour = (tag: string | null, p: string, englishRead: boolean) => { const isBull = tag ? tag === 'BULLISH' : englishRead && rb.test(p); const isBear = tag ? tag === 'BEARISH' : englishRead && rr.test(p); return isBull ? 'green' : isBear ? 'red' : 'blue'; };
+  const colour = (tag: string | null, p: string, englishRead: boolean) => { const known = tag ? null : englishRead ? patternSide(p) : null; const isBull = tag ? tag === 'BULLISH' : known ? known === 'bull' : englishRead && rb.test(p); const isBear = tag ? tag === 'BEARISH' : known ? known === 'bear' : englishRead && rr.test(p); return isBull ? 'green' : isBear ? 'red' : 'blue'; };
   for (const [tag, name, c] of [['BEARISH', 'Восходящий клин', 'red'], ['BULLISH', 'Нисходящий клин', 'green'], ['BEARISH', '상승 쐐기형', 'red'], ['NEUTRAL', 'Бычья дивергенция', 'blue'], ['BULLISH', 'Медвежий флаг', 'green'], ['BEARISH', '看涨背离', 'red'], ['NEUTRAL', 'قمة مزدوجة', 'blue'], ['BEARISH', 'Rising wedge', 'red'], ['BULLISH', 'Bearish engulfing', 'green']] as const) assert.equal(colour(tag, name, name.charCodeAt(0) < 128), c, `${tag} ${name}`);
   for (const name of ['Восходящий клин', 'Нисходящий клин', '상승 쐐기형', '下降楔形', 'Бычья дивергенция', 'Медвежий флаг']) assert.equal(colour(null, name, false), 'blue', `an untagged non-English pattern must be neutral: ${name}`);
   assert.equal(colour(null, 'Bear flag', true), 'red'); assert.equal(colour(null, 'Bullish engulfing', true), 'green'); assert.equal(colour(null, 'Rising wedge', true), 'blue');
+  assert.equal(colour(null, 'Hanging man', true), 'red', 'row 360: Hanging man is bearish in a read with no tag'); assert.equal(colour(null, 'Hammer', true), 'green');
+  assert.equal(colour('BULLISH', 'Hanging man', true), 'green', 'a tagged pill keeps the colour of its tag'); assert.equal(colour(null, 'Hanging man', false), 'blue', 'a non-English untagged pill is never coloured by its name');
   /* the parser: a tag is an enum aligned with the pattern list; the browser's cache normaliser keeps it only while it lines up */
   const { parseCombinedRead: parse, normalizeCombinedResult } = await import('../lib/grok.ts');
   const p = parse(['SIGNAL: FLAT', 'CONFIDENCE: 50', 'PATTERNS:', '- Восходящий клин | BEARISH', '- Нисходящий клин | bullish', '- Флаг'].join('\n'), '1h', 'NY')!;

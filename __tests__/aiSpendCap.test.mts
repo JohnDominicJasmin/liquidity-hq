@@ -743,7 +743,9 @@ test('A8. the routes that RECORD an AI cost are exactly the routes behind the ca
      correctly. The real assertion is the set equality on the next line: every route that spends is
      capped, and every capped route is logged. The number's only job is to catch a BROKEN
      enumeration, which a floor does just as well while staying green as routes are added. */
-  assert.ok(gated.length >= 14, `only ${gated.length} capped AI routes found (14 on 2026-10-30), so the enumeration broke and the set comparison below would be vacuous`);
+  /* 1 Jan 2027 (row 359): Draw Structure makes no AI call and takes no daily use, so it left the capped routes: 13 now (14 with it, on 2026-10-30). */
+  assert.ok(gated.length >= 13, `only ${gated.length} capped AI routes found (13 on 1 Jan 2027), so the enumeration broke and the set comparison below would be vacuous`);
+  assert.ok(!gated.some((f) => f.includes('draw-structure')) && !recorders.some((f) => f.includes('draw-structure')), 'Draw Structure is behind the AI cap or logs an AI cost again: it is meant to make no AI call (row 359)');
   assert.deepEqual([...recorders].sort(), [...gated].sort(), 'a route spends AI money without the cap, or is capped without being logged');
   /* THIS ASSERTED A VARIABLE NAME, AND #1881 IS WHY IT NO LONGER DOES. It read
      `/usageResult\.reason/`, which every route happened to satisfy because each one binds the cap
