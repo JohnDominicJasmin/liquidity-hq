@@ -10,7 +10,7 @@ export const SIGNAL_DATE_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', mo
 
 /** True for the timeframes whose candle is a day or longer. */
 export function isDayOrLongerTf(tf: string | null | undefined): boolean {
-  return tf === '1d' || tf === '1w' || tf === '1M';
+  return tf === '1d' || tf === '1w';
 }
 
 /** A signal's time in the reader's language `loc` for timeframe `tf`. */
