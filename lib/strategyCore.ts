@@ -388,8 +388,8 @@ export interface DetectedSignals {
 /** The 9/20 gap the default rule wants, in ATR(14): the EMA 9 that far beyond the EMA 20, or the close that far beyond the EMA 20 (row 364). */
 export const RIBBON_MIN_GAP_ATR = 0.3;
 /** The first candle a ribbon signal can stand on: the EMA 50 exists there with some room (row 364), so a short history (1W; 1M, where a coin has about
- *  90 candles) still gets signals. */
-export const RIBBON_MIN_INDEX = 60;
+ *  90 candles) still gets signals. The 60th candle (index 59), the first the EMA 9/20/50/100 + MA 200 strategy reads too (MIN_CANDLES 60). */
+export const RIBBON_MIN_INDEX = 59;
 
 /** The lengths the ribbon's Buy / Sell marks are read on, whatever lengths the chart's lines are set to (row 236, PM 2026-12-28: the marks stay on the tested lengths, which the alerts, the signal log and the server read too). */
 export const RIBBON_MARK_LENGTHS = [9, 20, 50] as const;
