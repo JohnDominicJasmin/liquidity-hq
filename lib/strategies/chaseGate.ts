@@ -1,5 +1,5 @@
 import type { LabelKey } from '../labelKeys.ts';
-import { CHASE_LIMIT_ATR, chaseMoveAtr } from '../chaseGuard.ts';
+import { CHASE_LIMIT_ATR, RIBBON_CHASE_LIMIT_ATR, chaseMoveAtr } from '../chaseGuard.ts';
 import { atrArr } from '../strategyCore.ts';
 import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 
@@ -16,10 +16,12 @@ import { WAIT, type StrategyDef, type StrategyOverlay, type StrategyResult } fro
    - bb_squeeze: it fires on the candle that breaks out of the squeeze, and a squeeze releases in one wide candle by design.
    - ny_open_breakout: it fires on the close beyond the opening range, which is the opening move itself.
    A move exactly AT the limit is kept: only a move above it counts as chased. */
-export const STRATEGY_CHASE_LIMIT: Readonly<Record<string, number>> = { liq_sweep_mss: 4, bb_squeeze: 4, ny_open_breakout: 4 };
+export const STRATEGY_CHASE_LIMIT: Readonly<Record<string, number>> = { liq_sweep_mss: 4, bb_squeeze: 4, ny_open_breakout: 4,
+  /* the EMA stack takes the ribbon's limit (row 364, the owner's decision of 1 Jan 2027): one number for both, in lib/chaseGuard.ts */
+  ema_stack: RIBBON_CHASE_LIMIT_ATR };
 
 /** Strategies whose own rule limits the distance from the line it trades, so the 12-candle chase limit does not apply to them (owner's yes 2026-12-28). */
-export const NO_CHASE_GATE: ReadonlySet<string> = new Set(['ema_stack', 'ema_cross', 'sr_flip', 'fvg'])   // cvd_absorption keeps today's rule and its chase gate (PM 2026-12-28, after the 2026 table);
+export const NO_CHASE_GATE: ReadonlySet<string> = new Set(['ema_cross', 'sr_flip', 'fvg'])   // cvd_absorption keeps today's rule and its chase gate (PM 2026-12-28, after the 2026 table);
 
 /* NO CHASING, MEASURED FROM THE LINE A STRATEGY TRADES (owner's yes 2026-12-28, PM's build order rules 5 and 6): a Support / resistance flip or Fair value gap
    call is skipped when its signal candle closed more than LINE_LIMIT_ATR ATR(14) (Wilder, at the signal candle) beyond that line: the flipped level; the
