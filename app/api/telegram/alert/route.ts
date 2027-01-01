@@ -2358,7 +2358,7 @@ async function checkEMASignal(
       // it closes back across EMA50. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
       const readAt = Date.now();
       const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt), tf);
-      noteCandleVenue(coin, tf, readAt);
+      noteCandleVenue(coin, tf, Date.now() + 1);
       if (candles.length < 55) return; // same minimum runway the chart's own hook requires
       /* the venue these candles came from, read at once (the same held set): the entry price below is one of their closes */
       const entryVenue = heldCandleVenue(coin, tf) ?? undefined;

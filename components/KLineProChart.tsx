@@ -2765,7 +2765,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart), ...strategyMarkBoxes(chart), ...srTagBoxesDrawn(chart, W, H, px)];
           const free = (x: number, yb: number) => { const b = boxAt(x, yb); return b.y >= 2 && b.x >= 2 && b.x + b.w <= W - 4 && !taken.some(o => meets(b, o)); };
           if (free(home.x, home.y - CAPTION_ROW)) return { x: home.x, y: home.y - CAPTION_ROW };
-          const rx = mark.x + mark.w + 6;
+          const rx = mark.x + mark.w - 6;
           if (free(rx, home.y)) return { x: rx, y: home.y };
           return home;   // both places taken: it stays where it is
         };
