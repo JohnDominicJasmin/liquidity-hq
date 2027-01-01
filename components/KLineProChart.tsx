@@ -168,6 +168,8 @@ const PROPOSAL_GROUP = 'structure_proposals';
 /** What one Draw Structure shape overlay ('patternShape') carries: see its registration for the order of its points. */
 interface PatternShapeData {
   name: string;
+  /** Row 367: a plain trend line or level (no body): its name stands beside the line, or nowhere on the chart. */
+  line?: boolean;
   finished: boolean;
   nPath: number;
   segs: Array<[number, number]>;
@@ -3248,7 +3250,54 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             /* THE NAME: above the span's highest candle, or below its lowest, whichever is nearer and free of the other names; never off the pane. */
             /* ONLY WHILE A PART OF THE SPAN IS IN THE PANE: a shape scrolled wholly out to one side has no name over candles it has nothing to do with. */
             const hi = coordinates[d.boxAt], lo = coordinates[d.boxAt + 1], spanEnd = coordinates[d.boxAt + 2];
-            if (ok(hi) && ok(lo) && ok(spanEnd) && spanEnd.x >= 0 && hi.x <= W) {
+            /* ROW 367: A TREND LINE'S NAME STANDS BESIDE THE LINE, at its right end or along it, 4 px off it (well inside 24), on free ground: no
+               candle, chip, level or other name under it. A line has no body, so a name above the candles would belong to nothing. If no such place
+               is free, the chart shows no name; the list still has it. */
+            const lineSeg = d.line && d.segs[0] ? [coordinates[d.segs[0][0]], coordinates[d.segs[0][1]]] : null;
+            if (d.line) { if (lineSeg && ok(lineSeg[0]) && ok(lineSeg[1])) {
+              const [A, B] = lineSeg[0].x <= lineSeg[1].x ? [lineSeg[0], lineSeg[1]] : [lineSeg[1], lineSeg[0]];
+              const x0 = Math.max(0, A.x), x1 = Math.min(W, B.x);
+              if (x1 - x0 > 20) {
+                const CH = 21, tw = textW(d.name, 12) + 14;
+                const yAt = (x: number) => B.x === A.x ? A.y : A.y + (B.y - A.y) * (x - A.x) / (B.x - A.x);
+                const own = drawnTexts.get(chart)?.get(String(overlay.id)) ?? [];
+                const taken = [...drawnStrategyTexts(chart).filter((o) => !own.includes(o)), ...(chartHtmlBlocksByChart.get(chart) ?? [])];
+                /* the candles on screen, as pixels: only those in the visible range (the same walk as lowMarkBox), so a long history scrolled
+                   back does not cost one conversion per loaded candle per paint. Not cut at the line's ends: a name wider than a short line reaches past
+                   them, and the pixel check below keeps only the candles near the line and its name. */
+                const bars: Array<{ x: number; top: number; bot: number }> = [];
+                const list = (chart.getDataList?.() ?? []) as Array<{ timestamp: number; high: number; low: number }>;
+                const vr = chart.getVisibleRange?.();
+                const inView: typeof list = [];
+                if (vr) for (let i = Math.max(0, vr.realFrom ?? vr.from ?? 0); i < Math.min(list.length, vr.realTo ?? vr.to ?? 0); i++) if (list[i]) inView.push(list[i]);
+                for (const k of inView) {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const r = (chart as any).convertToPixel?.([{ timestamp: k.timestamp, value: k.high }, { timestamp: k.timestamp, value: k.low }], { paneId: 'candle_pane' }) as Array<{ x: number; y: number }> | null;
+                  const p = Array.isArray(r) ? r : null;
+                  if (!p || !ok(p[0]) || !ok(p[1]) || p[0].x < x0 - tw - 8 || p[0].x > x1 + 8) continue;
+                  bars.push({ x: p[0].x, top: Math.min(p[0].y, p[1].y), bot: Math.max(p[0].y, p[1].y) });
+                }
+                const free = (x: number, y: number) => y - CH >= 2 && y <= paneH - 2 && x >= 4 && x + tw <= W - 4
+                  && !taken.some((o) => x < o.x + o.w + 6 && o.x < x + tw + 6 && y - CH < o.y + o.h + 4 && o.y < y + 4)
+                  && !bars.some((b) => b.x >= x - 4 && b.x <= x + tw + 4 && b.top < y + 2 && b.bot > y - CH - 2);
+                let spot: { x: number; y: number } | null = null;
+                for (const fr of [1, 0.8, 0.6, 0.4, 0.2]) {
+                  const px = x0 + (x1 - x0) * fr;
+                  const x = Math.max(6, Math.min(fr === 1 ? px - tw : px - tw / 2, W - tw - 6));
+                  const yA = yAt(x), yB = yAt(x + tw);
+                  for (const y of [Math.min(yA, yB) - 4, Math.max(yA, yB) + 4 + CH]) if (!spot && free(x, y)) spot = { x, y };
+                  if (spot) break;
+                }
+                if (spot) figs.push({
+                  type: 'text', attrs: { x: spot.x, y: spot.y, text: d.name, align: 'left', baseline: 'bottom' },
+                  styles: {
+                    color: withAlpha(overlayInk.structLabel, d.finished ? 0.6 : 1), size: 12, weight: '400',
+                    backgroundColor: overlayInk.structLabelBg, borderColor: withAlpha(overlayInk.structLabelBorder, d.finished ? 0.6 : 1), borderSize: 1, borderRadius: 2,
+                    paddingLeft: 7, paddingRight: 7, paddingTop: 4, paddingBottom: 4,
+                  },
+                });
+              }
+            } } else if (ok(hi) && ok(lo) && ok(spanEnd) && spanEnd.x >= 0 && hi.x <= W) {
               const CH = 21, tw = textW(d.name, 12) + 14;
               const x = Math.max(6, Math.min(hi.x, W - tw - 6));
               /* the other shapes' names and the strategy texts as last painted; this shape's own boxes are not in its way */
@@ -5255,7 +5304,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           }
         }
         const extendData: PatternShapeData = {
-          name: shapeName(s), finished: s.finished, nPath: s.path.length, segs, boxAt, levelAt, levels,
+          name: shapeName(s), line: s.kind === 'trend_line' || s.kind === 'horizontal_level', finished: s.finished, nPath: s.path.length, segs, boxAt, levelAt, levels,
           note: levels.length ? tl('DRAW_STRUCTURE_LEVELS_NOTE') : null,
         };
         /* In PROPOSAL_GROUP, locked and never saved: Clear, a coin change and a timeframe change remove it, and it never becomes a drawing. */

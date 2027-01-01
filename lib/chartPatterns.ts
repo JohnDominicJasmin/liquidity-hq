@@ -532,6 +532,20 @@ function sameLine(c: Ctx, a: FoundPattern, b: FoundPattern): boolean {
   });
 }
 
+/** TWINS (row 367): two lines of the same side that stay within TWIN_LINE_ATR of each other over what the chart shows of both, from the later start
+ *  to the last candle (the lines are straight, so the largest gap is at one of those two ends), or that cross there within TWIN_CROSS_ATR. They
+ *  read as one line, twice in the list. */
+function twinLine(c: Ctx, a: FoundPattern, b: FoundPattern): boolean {
+  const la = a.lines[0], lb = b.lines[0];
+  if (!la || !lb || la.role !== lb.role || a.kind !== b.kind) return false;
+  const at = (s: PatternSegment, i: number) => s.a.price + (s.b.price - s.a.price) * (s.b.index === s.a.index ? 0 : (i - s.a.index) / (s.b.index - s.a.index));
+  const lo = Math.max(la.a.index, lb.a.index), hi = c.n - 1;
+  if (hi <= lo) return false;
+  const atr = atrAt(c, c.n - 1);
+  const g0 = at(la, lo) - at(lb, lo), g1 = at(la, hi) - at(lb, hi), wide = Math.max(Math.abs(g0), Math.abs(g1));
+  return wide <= R.TWIN_LINE_ATR * atr || (g0 * g1 <= 0 && wide <= R.TWIN_CROSS_ATR * atr);
+}
+
 /** Trend lines and levels that fill the places `shown` leaves under MAX_SHAPES: ranked by touches, then the latest last touch, then span; none
  *  the same line as a shown shape's line or as a kept line. */
 export function findLines(candles: readonly StructureCandle[], timeframe: string, shown: readonly FoundPattern[] = []): FoundPattern[] {
@@ -554,7 +568,7 @@ export function findLines(candles: readonly StructureCandle[], timeframe: string
   for (const l of ranked) {
     if (kept.length >= room) break;
     if (shown.some((s) => s.lines.length ? sameLine(c0, l, s) : l.turns.filter((i) => s.turns.includes(i)).length >= 2)) continue;
-    if (kept.some((k) => sameLine(c0, l, k))) continue;
+    if (kept.some((k) => sameLine(c0, l, k) || twinLine(c0, l, k))) continue;   // ranked by touches first, so the kept one has the more
     kept.push(l);
   }
   return kept;
