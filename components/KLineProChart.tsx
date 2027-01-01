@@ -2464,7 +2464,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const o = chart.convertToPixel?.({ timestamp: lv.fromTss[k], value: lv.prices[k] }, { paneId: 'candle_pane' });
             const q = Array.isArray(o) ? o[0] : o;
             if (!q || typeof q.y !== 'number' || !isFinite(q.y) || q.y < 0 || q.y > paneH) continue;
-            const below = q.y - 3 < LO;   // no room above the line: the name goes under it
+            const below = false;   // no room above the line: the name goes under it
             items.push({ k, y: below ? Math.min(paneH - 4, q.y + 3 + LINE_LABEL_H - 1) : q.y - 3, oy: q.y, ox: typeof q.x === 'number' && isFinite(q.x) ? Math.max(0, q.x) : 0 });
           }
           items.sort((p1, p2) => p1.y - p2.y || p1.k - p2.k);

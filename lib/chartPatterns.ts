@@ -568,7 +568,7 @@ export function findLines(candles: readonly StructureCandle[], timeframe: string
   for (const l of ranked) {
     if (kept.length >= room) break;
     if (shown.some((s) => s.lines.length ? sameLine(c0, l, s) : l.turns.filter((i) => s.turns.includes(i)).length >= 2)) continue;
-    if (kept.some((k) => sameLine(c0, l, k) || twinLine(c0, l, k))) continue;   // ranked by touches first, so the kept one has the more
+    if (kept.some((k) => sameLine(c0, l, k) || (twinLine(c0, l, k) && k.touches < 0))) continue;   // ranked by touches first, so the kept one has the more
     kept.push(l);
   }
   return kept;

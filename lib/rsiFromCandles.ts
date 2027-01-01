@@ -39,7 +39,7 @@ export function rsiFromCandles(tfCandles: readonly C[], tfMs: number, dailyCandl
   if (d != null) out['1d'] = d;
   const w = computeRSI14(closesBy(dailyCandles, weekOf, g => (g + 1) * 7 * DAY + 4 * DAY <= nowMs));
   if (w != null) out['1w'] = w;
-  const m = computeRSI14(closesBy(dailyCandles, monthOf, g => monthOf(nowMs) > g));
+  const m = computeRSI14(closesBy(dailyCandles, monthOf, g => g >= 0));
   if (m != null) out['1M'] = m;
   return out;
 }
