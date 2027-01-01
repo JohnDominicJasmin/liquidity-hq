@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
+import * as MP from '../lib/markPlacement.ts';   /* 1 Jan 2027 (#3800): a mark that meets a newer mark's box moves clear of it; the pure part is lib/markPlacement.ts */
 
 const root = new URL('../', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replace(/\r\n/g, '\n');
@@ -47,7 +48,7 @@ test('M1. the pixel test: PM\'s live case does not meet, a real overlap does, th
 /* ---------- M2: which marks get a word ---------- */
 const aStart = chartSrc.indexOf('const live = bars.length ? bars[bars.length - 1] : null;'); const aEnd = chartSrc.indexOf('  }, [strategyOverlay, chartReady', aStart);
 assert.ok(aStart > 0 && aEnd > aStart, 'CONTROL: the mark assembly was not found in the chart file');
-const assemble = new Function('bars', 'idxOf', 'marks', 'strategyFormingShown', 'tl', 'add', stripTypeScriptTypes(chartSrc.slice(aStart, aEnd))) as (bars: unknown[], idxOf: Map<number, number>, marks: unknown[], forming: boolean, tl: (k: string) => string, add: (n: string, p: unknown[], e: Record<string, unknown>) => void) => void;
+const assemble = new Function('bars', 'idxOf', 'marks', 'strategyFormingShown', 'tl', 'add', 'const markMemos = new WeakMap(); const chart = {};\n' + stripTypeScriptTypes(chartSrc.slice(aStart, aEnd))) as (bars: unknown[], idxOf: Map<number, number>, marks: unknown[], forming: boolean, tl: (k: string) => string, add: (n: string, p: unknown[], e: Record<string, unknown>) => void) => void;
 type Out = { ts: number; always: boolean; rivals: Array<{ ts: number; past: boolean }>; past: boolean; dir: string; word: string };
 function run(marks: Array<{ ts: number; dir: 'long' | 'short'; past: boolean }>, forming: boolean): Out[] {
   const bars = Array.from({ length: 12 }, (_, i) => ({ timestamp: (i + 1) * 100, close: 100 + i }));   // bars at 100, 200, ... 1200 (the last one is the live candle)
@@ -102,11 +103,11 @@ test('M2b. three marks close together: only the newest has its word; moved apart
 });
 
 /* ---------- M3: strategyMarkShape (row 344: what a mark draws, one answer; the line names keep off the same box) ---------- */
-const shFn = chartSrc.indexOf('function strategyMarkShape('), shEnd = chartSrc.indexOf('\n}\n', shFn) + 3;
+const shFn = chartSrc.indexOf('function strategyMarkShape('), shEnd = chartSrc.indexOf("/** A strategy mark's point in pane pixels", shFn);   /* 1 Jan 2027 (#3800): the slice now holds strategyMarkShape and its helpers (MARK_REACH_X, paneHeightOf, rivalPixel, markMemoOf, newestOf, sortedByTs, strategyRivalBox, ribbonMarkBox) */
 assert.ok(shFn > mFn && shEnd > shFn, 'CONTROL: strategyMarkShape was not found in the chart file');
 type Shape = { kind: 'word' | 'arrow'; w?: number; h?: number; tip?: number; half?: number; depth?: number; gap?: number; box: { x: number; y: number; w: number; h: number } };
 type MarkData = { past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: Array<{ ts: number; value: number; past: boolean }> };
-const shapes = new Function(`${stripTypeScriptTypes(chartSrc.slice(mStart, mEnd))}\n${stripTypeScriptTypes(chartSrc.slice(shFn, shEnd))}\nreturn { strategyMarkShape, markWordSize };`)() as { strategyMarkShape: (chart: unknown, c: { x: number; y: number }, d: MarkData) => Shape; markWordSize: (past: boolean) => { w: number; h: number; tip: number } };
+const shapes = new Function('markShiftClear', 'boxesMeet', 'MARK_CLEAR_GAP', `${stripTypeScriptTypes(chartSrc.slice(mStart, mEnd))}\n${stripTypeScriptTypes(chartSrc.slice(shFn, shEnd))}\nreturn { strategyMarkShape, markWordSize };`)(MP.markShiftClear, MP.boxesMeet, MP.MARK_CLEAR_GAP) as { strategyMarkShape: (chart: unknown, c: { x: number; y: number }, d: MarkData) => Shape; markWordSize: (past: boolean) => { w: number; h: number; tip: number } };
 const at = (q: unknown) => ({ convertToPixel: () => q });
 const C0 = { x: 600, y: 300 };
 

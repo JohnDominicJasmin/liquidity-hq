@@ -3,6 +3,7 @@ import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
 import { stepClearOfTags, stepClearOfFixed, stepClearOfMarks, slidePastNumber, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
+import { markShiftClear, boxesMeet, MARK_CLEAR_GAP } from '@/lib/markPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -934,7 +935,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
 }
 
 /** A mark another mark's word must not run into (ROW 337): its candle, the price it points at, and whether it is a past (smaller) mark. */
-type MarkRival = { ts: number; value: number; past: boolean };
+type MarkRival = { ts: number; value: number; past: boolean; /** Row 372: the forming mark on the live candle (the newest; it never moves). */ forming?: boolean };
 /** True when this mark's label box (to the LEFT of its candle: w x 2h, see strategyMarker) and the rival's box overlap in x AND y on screen, with 2 px to spare. */
 function markBoxesMeet(chart: unknown, c: { x: number; y: number }, past: boolean, r: MarkRival): boolean {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -954,19 +955,121 @@ function markWordSize(past: boolean): { w: number; h: number; tip: number } {
 type StrategyMarkData = { past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: MarkRival[] };
 type StrategyMarkShape =
   | { kind: 'word'; w: number; h: number; tip: number; box: PaneBox }
-  | { kind: 'arrow'; half: number; depth: number; gap: number; box: PaneBox };
+  | { kind: 'arrow'; half: number; depth: number; gap: number; /** Row 372: how far the arrow is moved up (-) or down (+) to stay clear of a newer mark; 0 = not moved. */ dy: number; box: PaneBox };
 
 /** ONE ANSWER FOR WHAT A STRATEGY MARK DRAWS AND WHERE (PM, 31 Dec, row 344). The strategyMarker figure draws from it, and the line names keep off the
  *  same box (strategyMarkBoxes, liveMarkBoxes), so the two can never disagree. The word, w x 2h left of the candle, when the mark has one and it fits by the
  *  row 337 rule (the newest always; another only where its box would not meet a newer mark's); else the plain arrow, depth x 2 half. `c` is the mark's
  *  point in pane pixels at this paint, so a zoom or a drag gives the new answer. */
-function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: StrategyMarkData): StrategyMarkShape {
+function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: StrategyMarkData, memoIn?: Map<string, PaneBox | null>): StrategyMarkShape {
   const past = d.past === true;
   const { w, h, tip } = markWordSize(past);
-  const fits = d.always === true || !(d.rivals ?? []).some(r => markBoxesMeet(chart, c, past, r));
-  if (d.word && fits) return { kind: 'word', w, h, tip, box: { x: c.x - w, y: c.y - h, w, h: 2 * h } };
   const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;   // CC6: in step with the word marks
-  return { kind: 'arrow', half, depth, gap, box: { x: c.x - depth, y: c.y - half, w: depth, h: 2 * half } };
+  const wordBox: PaneBox = { x: c.x - w, y: c.y - h, w, h: 2 * h };
+  const arrowBox: PaneBox = { x: c.x - depth, y: c.y - half, w: depth, h: 2 * half };
+  if (d.always === true || !d.rivals?.length) return d.word ? { kind: 'word', w, h, tip, box: wordBox } : { kind: 'arrow', half, depth, gap, dy: 0, box: arrowBox };
+  /* ROW 372: the newer marks AS DRAWN. Only a mark within reach sideways (two word widths and the gap) can meet this one, so its pixel is read first and
+     its drawn box worked out only then (strategyRivalBox). The live call and the forming mark never move and keep their word box (markBoxesMeet is
+     their exact test); a past mark may have lost its word or moved, so its drawn box is used. */
+  const memo = memoIn ?? markMemoOf(chart, newestOf(d.rivals));
+  const drawn: PaneBox[] = [];
+  let wordMeets = false;
+  for (const r of d.rivals) {
+    const p = rivalPixel(chart, r);
+    if (p && p.x - c.x >= MARK_REACH_X && sortedByTs(d.rivals)) break;   // the rivals come in time order (the builders sort them): the rest are further right
+    if (!p || Math.abs(p.x - c.x) >= MARK_REACH_X) continue;
+    if (r.forming || !r.past) { if (markBoxesMeet(chart, c, past, r)) wordMeets = true; const s2 = markWordSize(r.past); drawn.push({ x: p.x - s2.w, y: p.y - s2.h, w: s2.w, h: 2 * s2.h }); continue; }
+    const b = strategyRivalBox(chart, r, p, d.rivals, memo);
+    if (b) { drawn.push(b); if (boxesMeet(wordBox, b)) wordMeets = true; }
+  }
+  if (d.word && !wordMeets) return { kind: 'word', w, h, tip, box: wordBox };
+  /* ROW 372: an arrow that still meets a newer mark's drawn box moves up or down until it is just clear of it (lib/markPlacement.ts); the forming mark
+     is the newest of the others and never moves. */
+  const dy = d.forming === true || !drawn.length ? 0 : markShiftClear(arrowBox, drawn, c.y, paneHeightOf(chart));
+  /* the box is what is DRAWN: the moved arrow and its short line back to the candle's price, so the names and the older marks keep off both */
+  const top = Math.min(arrowBox.y + dy, c.y), bottom = Math.max(arrowBox.y + dy + arrowBox.h, c.y);
+  return { kind: 'arrow', half, depth, gap, dy, box: { x: arrowBox.x, y: top, w: depth, h: bottom - top } };
+}
+
+/** Row 372: how far sideways (px) a newer mark can stand and still meet a mark: the two widest word boxes and the gap. */
+const MARK_REACH_X = 50 + 50 + MARK_CLEAR_GAP;
+
+/* ROW 372: ONE MEMO PER PAINT. A mark's drawn box depends on the marks to its right, so each figure working the chain out again would cost the square of
+   the marks on screen at every paint. The boxes are kept per chart for as long as nothing that places them changes: the visible range, the pane's height,
+   the pixels of one reference point (pan, zoom and the price scale) and the newest mark (new marks). Any change starts a fresh memo, and the marks'
+   drawing effects drop them all whenever they draw the marks again. One slot per newest mark, so the forming mark (whose newest rival is the live call)
+   and the others do not throw each other's memo away. */
+const markMemos = new WeakMap<object, Map<string, { key: string; map: Map<string, PaneBox | null> }>>();
+function markMemoOf(chart: unknown, newest: MarkRival | undefined): Map<string, PaneBox | null> {
+  if (!chart || typeof chart !== 'object' || !newest) return new Map();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ch = chart as any;
+  const vr = ch.getVisibleRange?.() as { from?: number; to?: number } | undefined;
+  const r0 = rivalPixel(chart, { ts: newest.ts, value: 0 }), r1 = rivalPixel(chart, { ts: newest.ts, value: 1 });
+  const key = [vr?.from, vr?.to, paneHeightOf(chart), r0?.x, r0?.y, r1?.y, newest.ts, newest.value].join('|');
+  let slots = markMemos.get(ch);
+  if (!slots) { slots = new Map(); markMemos.set(ch, slots); }
+  const slot = `${newest.forming ? 'f' : ''}${newest.ts}`, hit = slots.get(slot);
+  if (hit && hit.key === key) return hit.map;
+  const map = new Map<string, PaneBox | null>();
+  if (slots.size > 8) slots.clear();
+  slots.set(slot, { key, map });
+  return map;
+}
+/** True when the rivals are in time order, oldest first (the mark builders sort them); only then may a walk stop at the first one out of reach. */
+const sortedCache = new WeakMap<readonly MarkRival[], boolean>();
+function sortedByTs(rivals: readonly MarkRival[]): boolean {
+  let v = sortedCache.get(rivals);
+  if (v === undefined) { v = rivals.every((r, i) => i === 0 || rivals[i - 1].ts <= r.ts); sortedCache.set(rivals, v); }
+  return v;
+}
+const newestOf = (rivals: readonly MarkRival[]): MarkRival | undefined => rivals.reduce<MarkRival | undefined>((a, r) => (!a || r.ts > a.ts ? r : a), undefined);
+
+/** The height of the candle pane in pixels, or Infinity when the chart cannot say (then no edge is assumed). */
+function paneHeightOf(chart: unknown): number {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const s = (chart as any)?.getSize?.('candle_pane') as { height?: number } | null | undefined;
+  return typeof s?.height === 'number' && s.height > 0 ? s.height : Infinity;
+}
+
+/** A mark's point in pane pixels from its candle and price, or null where it is not drawn. */
+function rivalPixel(chart: unknown, r: { ts: number; value: number }): { x: number; y: number } | null {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const o = (chart as any)?.convertToPixel?.({ timestamp: r.ts, value: r.value }, { paneId: 'candle_pane' });
+  const q = (Array.isArray(o) ? o[0] : o) as { x?: number; y?: number } | undefined;
+  return q && typeof q.x === 'number' && typeof q.y === 'number' && isFinite(q.x) && isFinite(q.y) && q.y >= 0 ? { x: q.x, y: q.y } : null;
+}
+
+/** Row 372: where a newer PAST strategy mark is drawn, worked out the way its own figure works it out: its rivals are the marks newer than it, and it
+ *  always keeps its word when it is the newest and there is no live call. Kept in `memo` for the one paint of the asking mark. */
+function strategyRivalBox(chart: unknown, r: MarkRival, p: { x: number; y: number }, all: readonly MarkRival[], memo: Map<string, PaneBox | null>): PaneBox | null {
+  const key = `s${r.ts}`;
+  if (memo.has(key)) return memo.get(key)!;
+  const hasLive = all.some(o => !o.past && !o.forming);
+  const always = !hasLive && r.ts === Math.max(...all.filter(o => o.past).map(o => o.ts));
+  const out = strategyMarkShape(chart, p, { past: true, word: 'w', always, rivals: always ? [] : all.filter(o => o.ts > r.ts) }, memo).box;
+  memo.set(key, out);
+  return out;
+}
+
+/** Row 372: the EMA ribbon's mark box as drawn (50 x 18, left of its candle), moved up or down to stay clear of the newer ribbon marks' drawn boxes
+ *  (`rivals`; the newest and the forming one never move). Only a mark within reach sideways is worked out. The drawing and the phone tap both read it. */
+function ribbonMarkBox(chart: unknown, c: { x: number; y: number }, rivals: readonly MarkRival[] | undefined, memoIn?: Map<string, PaneBox | null>): { box: PaneBox; dy: number } {
+  const box: PaneBox = { x: c.x - 50, y: c.y - 9, w: 50, h: 18 };
+  if (!rivals?.length) return { box, dy: 0 };
+  const memo = memoIn ?? markMemoOf(chart, newestOf(rivals));
+  const drawn: PaneBox[] = [];
+  for (const r of rivals) {
+    const p = rivalPixel(chart, r);
+    if (p && p.x - c.x >= 50 + MARK_CLEAR_GAP && sortedByTs(rivals)) break;   // in time order: the rest are further right
+    if (!p || Math.abs(p.x - c.x) >= 50 + MARK_CLEAR_GAP) continue;
+    const key = r.forming ? `rf${r.ts}` : `r${r.ts}`;
+    let b = memo.get(key);
+    if (b === undefined) { b = r.forming ? { x: p.x - 50, y: p.y - 9, w: 50, h: 18 } : ribbonMarkBox(chart, p, rivals.filter(o => o.ts > r.ts), memo).box; memo.set(key, b); }
+    if (b) drawn.push(b);
+  }
+  const dy = drawn.length ? markShiftClear(box, drawn, c.y, paneHeightOf(chart)) : 0;
+  return { box: { ...box, y: box.y + dy }, dy };
 }
 
 /** A strategy mark's point in pane pixels, or null where the figure draws nothing (the same test as the strategyMarker figure). */
@@ -1342,8 +1445,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const c = (chart as any).convertToPixel?.({ timestamp: p.timestamp, value: p.value }, { paneId: 'candle_pane' }) as { x: number; y: number } | null;
       if (!c || !isFinite(c.x) || !isFinite(c.y) || c.x < 0 || c.y < 0) continue;   // the same test as the drawing: not drawn, not tappable
-      /* the arrow box as drawn (emaSignal createPointFigures): x - 50 to x - 10, y - 9 to y + 9 */
-      const dx = Math.max(c.x - 50 - mx, 0, mx - (c.x - 10)), dy = Math.max(c.y - 9 - my, 0, my - (c.y + 9));
+      /* the arrow box as drawn (emaSignal createPointFigures): x - 50 to x - 10, y - 9 to y + 9, moved clear of a newer mark as drawn (row 372) */
+      const by = c.y + ribbonMarkBox(chart, c, (o?.extendData as { rivals?: MarkRival[] } | undefined)?.rivals).dy;
+      const dx = Math.max(c.x - 50 - mx, 0, mx - (c.x - 10)), dy = Math.max(by - 9 - my, 0, my - (by + 9));
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d <= slack && (!best || d < best.d)) best = { ts: p.timestamp, dir: ed.dir, d };
     }
@@ -2059,9 +2163,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               e.chart?.overrideOverlay({ id: e.overlay.id, extendData: e.overlay.extendData });
             }
           },
-          createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, pending, price, hovered, word, px } = overlay.extendData as {
-              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string; px?: string;
+          createPointFigures: ({ chart, overlay, coordinates }: { chart?: unknown; overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
+            const { dir, pending, price, hovered, word, px, rivals } = overlay.extendData as {
+              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string; px?: string; rivals?: MarkRival[];
             };
             /* HOLLOW UNTIL THE RULE CONFIRMS (owner, 2026-12-15, #1263; it replaces the 2026-10-22 "solid, identical" choice): a signal still forming on the live candle, or
                still holding its persistence check, is an outline; it turns solid when confirmed and goes away if it fails. */
@@ -2081,27 +2185,30 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             // Sits on the far side of the marker from the candle - below a Buy,
             // above a Sell - so it never lands on top of the price action.
             const col = dir === 'long' ? '#22c55e' : '#ef4444';
+            /* ROW 372: the box moves up or down, just clear of a newer ribbon mark it would lie under (ribbonMarkBox); its short line still runs to its
+               own candle and price. `yb` is the box's middle. */
+            const yb = y + ribbonMarkBox(chart, coord, rivals).dy;
             const priceTag = (): any[] => {
               if (!hovered || price == null || !isFinite(price)) return [];
               return [{
                 type: 'text',
                 // Trailing zeros stripped: an alt priced at 0.00001234 and BTC at 67000 cannot share a fixed precision.
-                attrs: { x: x - 33, y: dir === 'long' ? y + 22 : y - 22, text: (px ?? '$') + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
+                attrs: { x: x - 33, y: dir === 'long' ? yb + 22 : yb - 22, text: (px ?? '$') + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
                 styles: { color: '#ffffff', size: 12, weight: 'bold', paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4, borderRadius: 3, backgroundColor: col },
               }];
             };
             /* The arrow points at the fired price, with a short line from its tip to the candle. CC6 (owner 2026-12-30): about 25 % larger than before
                (box 50 x 18, word 11 px, price tag in step), still beside the candle and never on it. */
             return [
-              { type: 'line', attrs: { coordinates: [{ x: x - 10, y }, { x, y }] }, styles: { color: col, size: 1.5 } },
+              { type: 'line', attrs: { coordinates: [{ x: x - 10, y: yb }, { x, y }] }, styles: { color: col, size: 1.5 } },
               {
                 type: 'polygon',
-                attrs: { coordinates: [{ x: x - 10, y }, { x: x - 19, y: y - 9 }, { x: x - 50, y: y - 9 }, { x: x - 50, y: y + 9 }, { x: x - 19, y: y + 9 }] },
+                attrs: { coordinates: [{ x: x - 10, y: yb }, { x: x - 19, y: yb - 9 }, { x: x - 50, y: yb - 9 }, { x: x - 50, y: yb + 9 }, { x: x - 19, y: yb + 9 }] },
                 styles: pending ? { style: 'stroke', borderColor: col, borderSize: 1.5 } : { style: 'fill', color: col },
               },
               {
                 type: 'text',
-                attrs: { x: x - 33, y, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
+                attrs: { x: x - 33, y: yb, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
                 styles: { color: pending ? col : '#ffffff', size: 11, weight: 'bold', backgroundColor: 'transparent' },
               },
               ...priceTag(),
@@ -3251,11 +3358,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }
             // a PAST signal's arrow is smaller and lighter than the live call's, so the one that is current still reads first (owner, 2026-11-19: a trader sees the strategy working on the candles)
             const ink = past ? withAlpha(solid, 0.6) : solid;
-            const { half, gap, depth } = shape;
+            const { half, gap, depth, dy } = shape;
+            const ay = c.y + dy;   // row 372: moved clear of a newer mark; the short line still runs to its own candle and price
             // an arrow pointing at the price the signal fired at, with a short line to the candle; hollow while it is only forming
             return [
-              { type: 'line', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x, y: c.y }] }, styles: { color: ink, size: 1.5 } },
-              { type: 'polygon', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x - depth, y: c.y - half }, { x: c.x - depth, y: c.y + half }] }, styles: forming ? { style: 'stroke', borderColor: ink, borderSize: 1.5 } : { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } },
+              { type: 'line', attrs: { coordinates: [{ x: c.x - gap, y: ay }, { x: c.x, y: c.y }] }, styles: { color: ink, size: 1.5 } },
+              { type: 'polygon', attrs: { coordinates: [{ x: c.x - gap, y: ay }, { x: c.x - depth, y: ay - half }, { x: c.x - depth, y: ay + half }] }, styles: forming ? { style: 'stroke', borderColor: ink, borderSize: 1.5 } : { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } },
             ];
           },
         });
@@ -4613,7 +4721,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* A SIGNAL SITS AT THE PRICE IT FIRED AT (owner, 2026-12-15, #1263): the close of the candle the rule fired on, read from the chart's own bars so a 1000x
        contract is in the chart's unit. A locked (direction-less) marker stays where it was. */
     const closeAt = new Map(chart.getDataList().map(b => [b.timestamp, b.close]));
-    const place = (dir: 'long' | 'short' | 'locked', ts: number, price: number, pending: boolean) => {
+    const place = (dir: 'long' | 'short' | 'locked', ts: number, price: number, pending: boolean, rivals?: MarkRival[]) => {
       chart.createOverlay({
         // lock stays on. In klinecharts it only gates mouse-down and
         // pressed-move (index.esm.js: `if (overlay.lock) return false` in
@@ -4625,17 +4733,25 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         // price is carried in extendData as well as in the point, because
         // createPointFigures only receives screen coordinates - by the time it
         // runs, the price behind the y pixel is gone.
-        extendData: { dir, pending, price, hovered: dir !== 'locked' && tapMarkRef.current?.ts === ts && tapMarkRef.current.dir === dir, word: dir === 'long' ? markBuy : markSell, px: currencyPrefix(coinRef.current) },   // row 159: HK$ on a HK coin, not a bare $
+        extendData: { dir, pending, price, hovered: dir !== 'locked' && tapMarkRef.current?.ts === ts && tapMarkRef.current.dir === dir, word: dir === 'long' ? markBuy : markSell, px: currencyPrefix(coinRef.current), rivals },   // row 159: HK$ on a HK coin, not a bare $
         points: [{ timestamp: ts, value: price }],
       } as OverlayCreate);
     };
 
     /* Locked coin (lib/signalCoinGate.ts): the buy/sell markers are replaced by a direction-less padlock where each signal was. */
     for (const m of emaSignal.lockedMarkers ?? []) if (emaSignal.signalLock) place('locked', m.timestamp, m.anchorPrice, false);
-    const atFired = (dir: 'long' | 'short', ts: number, pending: boolean) => { const close = closeAt.get(ts); if (close !== undefined) place(dir, ts, close, pending); };
-    for (const sig of emaSignal.signalLongs)  atFired('long',  sig.firedAt ?? sig.timestamp, sig.pending ?? false);
-    for (const sig of emaSignal.signalShorts) atFired('short', sig.firedAt ?? sig.timestamp, sig.pending ?? false);
-    for (const f of forming.ema) atFired(f.dir, f.timestamp, true);
+    /* ROW 372: each Buy / Sell mark is handed the NEWER marks (the forming one on the live candle among them), so one that would lie under a newer mark's
+       box moves just clear of it (ribbonMarkBox). */
+    markMemos.delete(chart);   // row 372: the marks are drawn again
+    const all: Array<{ dir: 'long' | 'short'; ts: number; pending: boolean; forming: boolean }> = [
+      ...emaSignal.signalLongs.map(sig => ({ dir: 'long' as const, ts: sig.firedAt ?? sig.timestamp, pending: sig.pending ?? false, forming: false })),
+      ...emaSignal.signalShorts.map(sig => ({ dir: 'short' as const, ts: sig.firedAt ?? sig.timestamp, pending: sig.pending ?? false, forming: false })),
+      ...forming.ema.map(f => ({ dir: f.dir, ts: f.timestamp, pending: true, forming: true })),
+    ].filter(m => closeAt.has(m.ts)).sort((a, b) => a.ts - b.ts);
+    for (const m of all) {
+      const rivals: MarkRival[] = m.forming ? [] : all.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: closeAt.get(o.ts)!, past: false, forming: o.forming }));
+      place(m.dir, m.ts, closeAt.get(m.ts)!, m.pending, rivals);
+    }
   }, [emaSignal, chartReady, forming, barsTick, siteLocale, tl('CHART_EMA_MARK_BUY')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reversal warnings - RSI divergence, a leading heads-up distinct from the
@@ -4779,13 +4895,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* ROW 337: the newest mark (the live call, or else the latest past mark) always keeps its word; every other mark gives way only to a NEWER mark whose box
        it would really overlap (strategyMarker, in pixels), the forming mark on the live candle counted as the newest of the others. */
     const live = bars.length ? bars[bars.length - 1] : null;
-    const formingRival: MarkRival[] = strategyFormingShown && live ? [{ ts: live.timestamp, value: live.close, past: false }] : [];
+    markMemos.delete(chart);   // row 372: the marks are drawn again, so every kept box is worked out again
+    const formingRival: MarkRival[] = strategyFormingShown && live ? [{ ts: live.timestamp, value: live.close, past: false, forming: true }] : [];
     const newestTs = marks.length ? Math.max(...marks.map(m => m.ts)) : null;
     const hasLive = marks.some(m => !m.past);
     marks.forEach((m) => {
       const i = idxOf.get(m.ts)!;
       const always = !m.past || (!hasLive && m.ts === newestTs);
-      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival];
+      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival].sort((a, b) => a.ts - b.ts);
       add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), always, rivals });
     });
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -4864,6 +4981,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const ids: string[] = [];
     const bars = chart.getDataList();
     const idxOf = new Map(bars.map((b, i) => [b.timestamp, i]));
+    markMemos.delete(chart);   // row 372: the forming mark is drawn again
     /* ROW 337: the forming mark keeps its word unless its box would really overlap the live call's or a past mark's (strategyMarker, in pixels) */
     const others: MarkRival[] = [
       ...(strategyOverlay?.marker && idxOf.has(strategyOverlay.marker.ts) ? [{ ts: strategyOverlay.marker.ts, value: bars[idxOf.get(strategyOverlay.marker.ts)!].close, past: false }] : []),
