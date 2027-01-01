@@ -2,7 +2,7 @@
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
-import { stepClearOfTags, stepClearOfFixed, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
+import { stepClearOfTags, stepClearOfFixed, stepClearOfMarks, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -2443,16 +2443,31 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const steps = tagC.length ? stepClearOfTags(stack, drawnTags, paneH) : null;
           /* CC fault 1: then the fixed places (the live mark, the box's words and the box itself): up, down or left of them, else the label is left out */
           const fixed = fixedPlacesOf ? fixedPlacesOf(chart, W, paneH, true) : [];
+          /* ROW 353 (PM, 1 Jan): then the other drawn marks, past and forming (strategyMarkBoxes; the live one is already a fixed place): up, down or
+             along its own line, else it stays where it was. A past mark never takes a label away. The labels after this one are counted at their
+             places from the steps above, so a label never steps onto a neighbour's place when levels lie close together. */
+          const marks = strategyMarkBoxes(chart);
+          const plannedBox = (j: number): PaneBox => {
+            const sj = steps?.[j];
+            return sj && sj.moved !== 'kept' ? boxAt(sj.x, sj.cy + (LINE_LABEL_H / 2 - 1), items[j].k) : boxAt(stack[j].x, items[j].y, items[j].k);
+          };
           const placedBoxes: PaneBox[] = [];
           items.forEach((q, i) => {
             const st = steps?.[i];
             const moved = st && st.moved !== 'kept';
             let x = moved ? st.x : stack[i].x, base = moved ? st.cy + (LINE_LABEL_H / 2 - 1) : q.y;
+            const w = lineLabelW(lv.texts[q.k] ?? '');
             if (fixed.length) {
-              const w = lineLabelW(lv.texts[q.k] ?? ''), cy = base - (LINE_LABEL_H / 2 - 1);
+              const cy = base - (LINE_LABEL_H / 2 - 1);
               const at = stepClearOfFixed({ x, cy, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: 1 }, fixed, [...placedBoxes, ...drawnTags], W, paneH);
               if (!at) { out[q.k] = { x, base, box: boxAt(x, base, q.k), hidden: true }; return; }
               x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
+            }
+            if (marks.length) {
+              const later: PaneBox[] = [];
+              for (let j = i + 1; j < items.length; j++) later.push(plannedBox(j));
+              const at = stepClearOfMarks({ x, cy: base - (LINE_LABEL_H / 2 - 1), w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
+              if (at) { x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1); }
             }
             out[q.k] = { x, base, box: boxAt(x, base, q.k) };
             placedBoxes.push(boxAt(x, base, q.k));
