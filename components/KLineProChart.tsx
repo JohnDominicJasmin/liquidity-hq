@@ -575,6 +575,8 @@ const TF_LONG_KEYS: Record<string, LabelKey> = { '30m': 'CHART_TF_30M_LONG', '2h
 const srTagPricesByChart = new WeakMap<object, { current: number[] }>();
 /** ROW 359: where the Draw Structure levels' words were last painted, per chart, so an S/R tag that would meet one is not painted (placedSrTags). */
 const patternLevelBoxesByChart = new WeakMap<object, PaneBox[]>();
+/** The widest level word as the painter measures it (textFigureBox), per chart, for the room the chart keeps right of the last candle. */
+const patternLevelWordWByChart = new WeakMap<object, number>();
 /** The levels' geometry right of the last candle: gap, dash (short below 600 px of pane), gap, word; and the least distance between two words. */
 const PATTERN_LEVEL_GAP = 6, PATTERN_DASH = 46, PATTERN_DASH_NARROW = 12, PATTERN_WORD_ROW = 17;
 const srTagsOf = (chart: unknown): number[] => (chart && typeof chart === 'object' ? srTagPricesByChart.get(chart)?.current : undefined) ?? [];
@@ -3256,8 +3258,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               .filter((m): m is { lv: PatternShapeData['levels'][number]; c: { x: number; y: number } } => ok(m.c))
               .sort((a, b) => a.c.y - b.c.y);
             const levelBoxes: PaneBox[] = [];
-            const lastX = marks[0]?.c.x;
-            if (marks.length && typeof lastX === 'number' && lastX >= 0 && lastX <= W) {
+            /* THE NEWEST CANDLE AT PAINT TIME, not the one that was last when the button was pressed: on 1h a new candle opens within the hour and would
+               stand under the dash. The level points give only the y. */
+            const list = marks.length ? chart?.getDataList?.() : null;
+            const newest = list && list.length ? list[list.length - 1] : null;
+            const np = newest ? chart?.convertToPixel?.({ timestamp: newest.timestamp, value: newest.close }, { paneId: 'candle_pane' }) : null;
+            const lastX = Array.isArray(np) ? np[0]?.x : np?.x;
+            if (marks.length && typeof lastX === 'number' && isFinite(lastX) && lastX >= 0 && lastX <= W) {
               const half = chart?.getBarSpace?.()?.halfBar ?? 3;
               const x0 = lastX + half + PATTERN_LEVEL_GAP, x1 = x0 + (W < 600 ? PATTERN_DASH_NARROW : PATTERN_DASH), tx = x1 + PATTERN_LEVEL_GAP;
               let lastY = -Infinity;
@@ -3267,6 +3274,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 const text = { type: 'text', attrs: { x: tx, y: ty, text: m.lv.text, align: 'left', baseline: 'middle' }, styles: { ...groundTextStyle(), color: ink, size: 11, weight: '700' } };
                 return { m, ink, text, box: textFigureBox(text.attrs, text.styles) };
               });
+              if (chart) patternLevelWordWByChart.set(chart, Math.max(0, ...rows.map((r) => r.box?.w ?? 0)));
               if (rows.every((r) => r.box && r.box.x + r.box.w <= W - 2)) {
                 for (const r of rows) {
                   figs.push({ type: 'line', attrs: { coordinates: [{ x: x0, y: r.m.c.y }, { x: x1, y: r.m.c.y }] }, styles: { color: r.ink, size: 2 } });
@@ -3275,7 +3283,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 }
               }
             }
-            if (chart) patternLevelBoxesByChart.set(chart, levelBoxes);
+            /* only the one shape that has levels writes them: a finished shape or one without levels, painted after it, must not blank its boxes */
+            if (chart && d.levels.length > 0) patternLevelBoxesByChart.set(chart, levelBoxes);
             if (d.note && levelBoxes.length) {
               figs.push({ type: 'text', attrs: { x: 6, y: paneH - 6, text: d.note, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: resolveCssColor('var(--txt2)'), size: 11, weight: '400' } });
             }
@@ -5060,7 +5069,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   const clearProposals = useCallback(() => {
     const chart = chartRef.current;
     if (chart) chart.removeOverlay({ groupId: PROPOSAL_GROUP });
-    if (chart) patternLevelBoxesByChart.delete(chart);
+    if (chart) { patternLevelBoxesByChart.delete(chart); patternLevelWordWByChart.delete(chart); }
     /* the room kept for the levels goes back, unless the reader has scrolled or zoomed since it was set */
     const room = levelRoomRef.current;
     levelRoomRef.current = null;
@@ -5186,19 +5195,28 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         if (typeof id === 'string') ids.push(id);
       }
       proposalIds.current = ids;
-      /* ROOM FOR THE LEVELS (PM 1 Jan 2027): while a shape with levels is shown and the newest candle is in view, the chart keeps free ground right of the
-         last candle for the gap, the dash, the longest word and the S/R tag column, moved ONCE here. clearProposals gives it back, only if the reader has not
-         scrolled or zoomed since (the offset is still the one set here). Widths are estimated from the characters (11 px bold words, 9 px tags). */
+      /* ROOM FOR THE LEVELS AND ONE MORE PAINT (PM 1 Jan 2027). The S/R tags paint before these shapes, so their first paint sees no level words:
+         one paint later everything reads the boxes. That same step keeps the room: while a shape with levels is shown and the newest candle is in view,
+         the chart keeps free ground right of the last candle for the gap, the dash, the widest word as the painter measured it and, from 600 px of pane,
+         the S/R tag column, moved ONCE here. clearProposals gives it back, only if the reader has not scrolled or zoomed since. A new candle keeps this
+         offset while the last bar is in view (klinecharts StoreImp: the single-bar push leaves the right bar count as it is). */
       if (maxLevelText > 0) {
-        const vr = chart.getVisibleRange?.();
-        if (vr && vr.realTo >= data0.length - 1) {
+        setTimeout(() => {
+          const c = chartRef.current;
+          if (!c || c !== chart || proposalIds.current !== ids) return;
+          const wordW = patternLevelWordWByChart.get(c) ?? 0;
+          const vr = c.getVisibleRange?.();
+          const data = c.getDataList?.() ?? [];
           const paneW = containerRef.current?.clientWidth ?? 800;
-          const tagW = Math.max(0, ...srTagsOf(chart).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
-          const needed = Math.ceil((chart.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (paneW < 600 ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP
-            + maxLevelText * 11 * 0.66 + 2 * BOX_TEXT_PAD_X + 8 + tagW);
-          const before = chart.getOffsetRightDistance?.() ?? 0;
-          if (before < needed) { chart.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: chart.getOffsetRightDistance?.() ?? needed }; }
-        }
+          if (wordW > 0 && vr && vr.realTo >= data.length - 1) {
+            const narrow = paneW < 600;
+            const tagW = narrow ? 0 : Math.max(0, ...srTagsOf(c).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
+            const needed = Math.ceil((c.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (narrow ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP + wordW + 4 + tagW);
+            const before = c.getOffsetRightDistance?.() ?? 0;
+            if (before < needed) { c.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: c.getOffsetRightDistance?.() ?? needed }; return; }
+          }
+          for (const id of ids) c.overrideOverlay({ id });
+        }, 60);
       }
       setProposals(list);
       /* AFTER clearProposals(), which has just set this back to false: no shape on this window is a real answer. */
