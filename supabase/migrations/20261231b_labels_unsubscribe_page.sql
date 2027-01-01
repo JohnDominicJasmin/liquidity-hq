@@ -1,4 +1,4 @@
--- APPLIED: the PROD block on 2026-12-31 21:13 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- NOT YET APPLIED TO ANY DATABASE. Held with the next release (row 312); NOT for this release's DEV or PROD (PM 31 Dec). Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The unsubscribe page in the reader's language. The same words ship in lib/unsubscribeCopy.ts, so the page works without these rows; a row here wins once applied. Upsert only.
 -- New keys (no old value): EMAIL_UNSUB_PAGE_TITLE, EMAIL_UNSUB_BAD_TITLE, EMAIL_UNSUB_BAD_BODY, EMAIL_UNSUB_SETTINGS_LINK, EMAIL_UNSUB_ASK_TITLE, EMAIL_UNSUB_ASK_BODY, EMAIL_UNSUB_BUTTON, EMAIL_UNSUB_BUTTON_AGAIN, EMAIL_UNSUB_TOO_MANY_TITLE, EMAIL_UNSUB_TOO_MANY_BODY, EMAIL_UNSUB_FAILED_TITLE, EMAIL_UNSUB_FAILED_BODY, EMAIL_UNSUB_AGAIN_TITLE, EMAIL_UNSUB_AGAIN_BODY, EMAIL_UNSUB_DONE_TITLE, EMAIL_UNSUB_DONE_BODY.
 -- THE VALUES THESE ROWS REPLACE: none, every key is new.

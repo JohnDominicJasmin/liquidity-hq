@@ -1,4 +1,4 @@
--- APPLIED: the PROD block on 2026-12-31 23:43 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- NOT YET APPLIED TO ANY DATABASE. Held with the next release (rows 322, 324, 328); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- Help and About describe the Dashboard and the map as they are (322); funding says per 8 h on Markets and Briefing (324); What's new's language note for a mixed list (328). Upsert only.
 -- Texts: PM, 31 Dec (en); ko, zh, ru, ar by Dev. ar only where the row already exists (PM): CHANGELOG_ENGLISH_NOTE3 has no ar row.
 -- New key (no old value): CHANGELOG_ENGLISH_NOTE3.

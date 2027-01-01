@@ -1,4 +1,4 @@
--- APPLIED: the PROD block on 2026-12-31 21:13 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM order 31 Dec, item 1); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The set-up step's line now that country and account range are optional (PM's words). New key ONBOARDING_FLOW_DESC_PROFILE2, so a rollback to the old code (which still requires both) keeps the old line. Upsert only, en ko zh ru.
 -- THE VALUES THESE ROWS REPLACE:
 --   ONBOARDING_FLOW_DESC_PROFILE2 en: (none, new)

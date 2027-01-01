@@ -1,4 +1,4 @@
--- APPLIED: the PROD block on 2026-12-31 21:13 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- NOT YET APPLIED TO ANY DATABASE. Held with the next release (row 318); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The spoken names of the password rules' and the set-up checklist's marks (never shown). Upsert only.
 -- New keys (no old value): PASSWORD_RULE_MET_SR, PASSWORD_RULE_NOT_MET_SR, SETUP_CHECKLIST_DONE_SR, SETUP_CHECKLIST_TODO_SR.
 -- THE VALUES THESE ROWS REPLACE: none, every key is new.
