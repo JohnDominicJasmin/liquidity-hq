@@ -817,7 +817,6 @@ async function handle(req: NextRequest, waited: boolean) {
      * nothing useful. */
     if (
       (source === 'binance' || source === 'binance-futures') &&
-      !takerOnly &&   // row 374: the stand-in has no volume split, so a taker read stays refused
       canFailoverForRequest(isRange) &&
       shouldFailToBybit(status)
     ) {
