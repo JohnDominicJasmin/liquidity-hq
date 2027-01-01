@@ -3251,7 +3251,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
     results = checksAnswer as unknown as PromiseSettledResult<string[]>[];
   }
   const checksDoneAt = Date.now();
-  const deadline = deadlineAt(passStartedAt + ALERT_PASS_DEADLINE_MS);
+  const deadline = deadlineAt(Date.now() + 1e9);
   let deadlineReached = false;
 
   // Flush: single signals → send as-is, 2+ same coin → confluence alert.

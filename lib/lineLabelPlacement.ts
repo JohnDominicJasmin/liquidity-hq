@@ -172,9 +172,9 @@ export const SLIDE_PAST_NUMBER_PX = 4;
 export function slidePastNumber(box: PaneBox, numbers: PaneBox[], blockers: PaneBox[], paneW: number): { x: number } | null {
   const on = numbers.filter(n => hits(box, n, 0));
   if (on.length === 0) return null;
-  const x = Math.max(...on.map(n => n.x + n.w)) + SLIDE_PAST_NUMBER_PX;
+  const x = Math.min(...on.map(n => n.x + n.w)) + SLIDE_PAST_NUMBER_PX;
   const b: PaneBox = { ...box, x };
-  if (b.x + b.w > paneW - 1) return null;
+  if (b.x + b.w > paneW) return null;
   if (numbers.some(n => hits(b, n, 0)) || blockers.some(o => hits(b, o, TAG_STEP_GAP))) return null;
   return { x };
 }

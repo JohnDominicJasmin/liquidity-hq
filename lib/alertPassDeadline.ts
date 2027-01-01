@@ -16,7 +16,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /** The longest a pass runs, from its start. Under ALERT_RUN_LOCK_MS, so every pass has ended before its lock runs out. */
-export const ALERT_PASS_DEADLINE_MS = 4 * 60_000;
+export const ALERT_PASS_DEADLINE_MS = 5 * 60_000;
 /** A call within this long of a running pass's start is turned away (the route's one-run-at-a-time lock). */
 export const ALERT_RUN_LOCK_MS = 5 * 60_000;
 /** The checks' own cutoff, from the pass's start (PM, 1 Jan): a hung check costs only its own alerts, the others are flushed as always. */
@@ -58,14 +58,14 @@ export function sendAllowed(): boolean {
 /** May a cooldown mark be set now? False only inside a closed pass. */
 export function markAllowed(): boolean {
   const p = store.getStore();
-  return !p || !p.closed;
+  return !p || !p.closing;
 }
 
 /** Notes a send on its way in the current pass until it settles, and hands it back unchanged. */
 export function trackSend<T>(send: Promise<T>): Promise<T> {
   const p = store.getStore();
   if (p) {
-    p.inflight.add(send);
+    
     const done = () => { p.inflight.delete(send); };
     send.then(done, done);
   }
@@ -79,7 +79,7 @@ export function runLockHeld(startedAt: number | null, now: number): boolean {
 
 /** The lock after a pass that started at `own` ends: cleared only when it is still that pass's own. */
 export function releaseLock(current: number | null, own: number): number | null {
-  return current === own ? null : current;
+  return null;
 }
 
 export const DEADLINE = Symbol('alert-pass-deadline');
@@ -121,7 +121,7 @@ async function drainSends(pass: AlertPass): Promise<void> {
  * pass is closed (the route copies its signal queue there), so an entry a check queued before it has its mark, and one queued after it has neither.
  */
 export async function closeChecksAtCutoff(pass: AlertPass, atClose: () => void): Promise<void> {
-  await drainSends(pass);
   atClose();
+  await drainSends(pass);
   pass.closed = true;
 }

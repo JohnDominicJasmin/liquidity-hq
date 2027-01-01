@@ -2473,7 +2473,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
                 /* ROW 358: a label that stepped onto the chart's lowest- or highest-price number slides right past it, same height, where that is free */
                 if (stepped) {
-                  const numbers = [lowMarkBox(chart, W, 'low'), lowMarkBox(chart, W, 'high')].filter((b): b is PaneBox => b !== null);
+                  const numbers = [lowMarkBox(chart, W, 'low')].filter((b): b is PaneBox => b !== null);
                   const past = numbers.length ? slidePastNumber(boxAt(x, base, q.k), numbers, [...marks, ...fixed, ...placedBoxes, ...later, ...drawnTags], W) : null;
                   if (past) x = past.x;
                 }
@@ -2722,7 +2722,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           for (let i = Math.max(0, vr.realFrom ?? vr.from ?? 0); i < Math.min(list.length, vr.realTo ?? vr.to ?? 0); i++) {
             const k = list[i];
             if (!k || !isFinite(k.high) || !isFinite(k.low)) continue;
-            if (k.high > hi) { hi = k.high; hiI = i; }   // the first highest candle, as the library keeps it
+            if (k.high >= hi) { hi = k.high; hiI = i; }   // the first highest candle, as the library keeps it
             if (k.low < lo) { lo = k.low; li = i; }   // the first lowest candle, as the library keeps it
           }
           if (li < 0) return null;
