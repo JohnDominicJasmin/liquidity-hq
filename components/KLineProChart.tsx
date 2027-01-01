@@ -3199,6 +3199,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             let labelY = end.y;
             let otherNames: PaneBox[] = [];   // row 344: where the stack put the other lines' names, so the last step does not land this one on them
             let labelX = end.x + 4;
+            /* ROW 359 (PM, 1 Jan 2027): WHILE A TRADE BOX IS SHOWN, A NAME DOES NOT WALK LEFT PAST ITS OWN LINE'S END. The walk left runs just above or below
+               the line, and with the box's words right of the last candle it put the EMA 9 and 20 names on the last candles' bodies (BTC 15m). The name
+               still moves up or down; if that is taken it is left out while the box is open (the last step's rule), and its line stays. No box, no change. */
+            const boxOpen = !!chart && strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH).length > 0;
             if (ends && idx != null && ends.length > 1 && chart) {
               const LH = 17;
               const ys = ends.map((v, k) => {
@@ -3262,7 +3266,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 const stack: StackLabel[] = order.map((q, r) => ({
                   x: endX(q.k) + 4, cy: Math.min(pos[r], hi), w: lineLabelW(texts?.[q.k] ?? text), h: LINE_LABEL_H, touched: reached(pos[r]) || reached(Math.min(pos[r], hi)),
                   lineY: (x: number) => polylineYAt(pixOf(q.k), x),
-                  get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1); },
+                  get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1, boxOpen ? endX(q.k) + 4 : 1); },
                 }));
                 const placed = stepClearOfTags(stack, [...srTagBoxesDrawn(chart, W, paneH, px ?? '$'), ...lvBoxes], paneH);
                 const st = placed[mine];
@@ -3275,7 +3279,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const obstacles = [...(srTagsOf(chart).length ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, paneH, px ?? '$') : []), ...strategyMarkBoxes(chart)];
               if (obstacles.length) {
                 const tags = srTagCenters(chart, srTagsOf(chart));
-                const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x) }], obstacles, paneH)[0];
+                const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x, boxOpen ? end.x + 4 : 1) }], obstacles, paneH)[0];
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
               }
             }
@@ -3284,7 +3288,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const fixedN = chart && fixedPlacesOf ? [...fixedPlacesOf(chart, bounding?.width ?? 9999, bounding?.height ?? 300, false), ...strategyMarkBoxes(chart)] : [];
             if (fixedN.length) {
               /* the drawn S/R tags are obstacles here too: a step away from the live mark must not land the name on a tag */
-              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, [...(chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : []), ...otherNames], bounding?.width ?? 9999, bounding?.height ?? 300);
+              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1, boxOpen ? end.x + 4 : 1) }, fixedN, [...(chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : []), ...otherNames], bounding?.width ?? 9999, bounding?.height ?? 300);
               if (!at) showName = false; else { labelX = at.x; labelY = at.cy; }
             }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
