@@ -38,7 +38,7 @@ test('A3: the Quick read and the chat know what is picked', async ({ browser }) 
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   const page = await ctx.newPage();
   try {
-    const A = 'fvg', B = 'channel';
+    const A = 'fvg', B = 'sr_flip';
     await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(6000); const ids = await enabledStrategyIds(page); expect(ids, 'strategies offered').toEqual(expect.arrayContaining([A, B]));
     await pickStrategy(page, A); await page.waitForTimeout(4000);
     { const t = await quick(page); const s = strat(t); console.log(`[A3] Q1 header lines: ${JSON.stringify(header(t))}; strategy block start: ${JSON.stringify(s.block.slice(0, 200))}`);
