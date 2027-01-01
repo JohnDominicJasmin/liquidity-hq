@@ -137,7 +137,7 @@ export function gateStrategyState(s: StrategySignalState, plan: SignalPlan | nul
   } : null;
   return {
     result, loading: s.loading, error: s.error,
-    ...(s.unsupportedTf ? { unsupportedTf: true } : {}), ...(s.unavailable ? { unavailable: s.unavailable } : {}), ...(s.linesOnly ? { linesOnly: s.linesOnly } : {}), ...(s.linesMissing ? { linesMissing: s.linesMissing } : {}),
-    coinLock: plan === 'signed_out' ? 'signed_out' : plan === 'trial' ? 'trial' : 'free',
+    ...(s.unsupportedTf ? { unsupportedTf: true } : {}), ...(s.unavailable ? { unavailable: s.unavailable } : {}), ...(s.linesOnly ? { linesOnly: s.linesOnly } : {}),
+    coinLock: 'free',
   };
 }
