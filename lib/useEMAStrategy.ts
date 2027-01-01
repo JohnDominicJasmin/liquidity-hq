@@ -100,6 +100,9 @@ export interface StrategySignal {
      read this to say the markers are filtered by the trader's choice rather than leaving a marker
      silently absent. */
   markersFilteredBySelection: boolean;
+  /* ROW 365: the "fewer, stricter" switch is on and the default rule has a Buy or Sell in the newest STRICT_NOTE_BARS candles that the strict rule does not
+     give. The chart says so in one line, so a chart without marks never reads as "there was no signal". */
+  strictHidesMarks: boolean;
   pendingSetup: { dir: 'long' | 'short'; held: number; need: number } | null;
   /* The signal coin gate (lib/signalCoinGate.ts). Set by gateSignal() when this coin's signals are locked on the viewer's plan.
      `lockedMarkers` are where signals WERE, with no direction: always the candle's high, so a marker's position says nothing. */
@@ -314,7 +317,7 @@ export const STRATEGY_LOADING: StrategySignal = {
   volMA20: null, lastVol: null, priceInValueZone: false,
   sl: null, tp: null, loading: true, error: null,
   signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null,
-  signalLongs: [], signalShorts: [], markersFilteredBySelection: false, pendingSetup: null, lockedMarkers: [], signalLock: null, counterTrend: false,
+  signalLongs: [], signalShorts: [], markersFilteredBySelection: false, strictHidesMarks: false, pendingSetup: null, lockedMarkers: [], signalLock: null, counterTrend: false,
   atrLast: null, ema50Slope: null,
   chopIndex: null, chopRegime: null,
   reversalWarnings: [],
@@ -936,9 +939,16 @@ export function useEMAStrategy(
         // Chart markers - delegated to the shared core (lib/strategyCore.ts) so live
         // signals and the backtest engine run the exact same detection logic and can
         // never silently drift apart. See strategyCore.ts for the full rule writeup:
-        // 2-step arm/confirm, ATR buffer, EMA50 slope, ribbon spread, whipsaw persistence,
-        // and buy/sell alternation (a chased signal counts as given and is only hidden, so two of one direction can stand in a row: lib/chaseGuard.ts).
+        // one rule per mode (row 364) and Buy / Sell alternation on SHOWN signals (a chased signal is hidden and not counted as given: lib/chaseGuard.ts).
         const detected = detectEMASignals(cRibbon, tf, filterParams);
+        /* ROW 365: with the strict switch on, does the default rule have a mark in the newest candles that the strict rule does not? (timestamp and direction) */
+        let strictHidesMarks = false;
+        if (filterParams.rule === 'strict') {
+          const from = cRibbon.length - STRICT_NOTE_BARS;
+          const strictKeys = new Set([...detected.signalLongs, ...detected.signalShorts].map(s => `${s.timestamp}:${s.dir}`));
+          const loose = detectEMASignals(cRibbon, tf, DEFAULT_FILTER_PARAMS);
+          strictHidesMarks = [...loose.signalLongs, ...loose.signalShorts].some(s => s.index >= from && !strictKeys.has(`${s.timestamp}:${s.dir}`));
+        }
 
         /* EVERY SELECTED INDICATOR TAKES PART IN THE MARKERS (#985 gap, owner 2026-11-12: changing an
            indicator updates the buy/sell markers live). A marker survives only where ALL selected
@@ -1052,7 +1062,7 @@ export function useEMAStrategy(
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
-          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, pendingSetup, lockedMarkers, counterTrend,
+          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
           atrLast, ema50Slope,
@@ -1255,6 +1265,8 @@ export function useEMAStrategy(
  * current to both the model and the ribbon-agreement check. 50 is a product decision, not a
  * measured threshold, and is stated as such rather than dressed up. */
 export const SIGNAL_OLD_BARS = 50;
+/** How many of the newest candles the strict-switch line looks at (row 365): about what the chart shows at its default zoom. */
+export const STRICT_NOTE_BARS = 150;
 
 export function strategyToGrokLine(sig: StrategySignal, tf = '4h'): string {
   if (sig.loading || sig.verdict === 'LOADING') return 'Loading…';
