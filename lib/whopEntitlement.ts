@@ -44,6 +44,7 @@
 
 import { extendedPeriodEnd } from './subscriptionPeriod.ts';
 import type { PlanId } from './pricing.ts';
+import { ENDED_STATUSES } from './whopStatuses.ts';
 
 export { extendedPeriodEnd };
 
@@ -409,6 +410,8 @@ export interface WhopMembershipState {
   cancelAtPeriodEnd: boolean | null;
   /** When the customer cancelled, as an ISO string, if the body carries it. Display only. */
   canceledAt: string | null;
+  /** Whop's status for the membership, as sent, or null. Only a status in ENDED_STATUSES is acted on (row 362). */
+  status?: string | null;
   companyId: string | null;
   /** WHEN THIS EVENT HAPPENED, as an ISO string, from the event's own time (`timestamp`, `created_at` or the membership's `updated_at`), or null when the body carries none. NOT the
    *  membership's `created_at` (that is when it began, older than every cancel) and NOT the webhook-timestamp header (that is when this ATTEMPT was sent, and a retry is sent later than
@@ -448,6 +451,7 @@ export function readWhopMembership(event: Record<string, unknown>): WhopMembersh
       membershipId: str(data?.id),
       cancelAtPeriodEnd: typeof flag === 'boolean' ? flag : null,
       canceledAt: tsString(data?.canceled_at),
+      status: str(data?.status),
       companyId: str(company?.id) ?? str(event.account_id) ?? str(event.company_id),
       eventAt: tsString(event.timestamp) ?? tsString(event.created_at) ?? tsString(data?.updated_at),
       renewsAt: tsString(data?.renewal_period_end),
@@ -478,11 +482,15 @@ export function decideWhopMembership(
    * The reason string is deliberately the SAME one decideWhopPayment has always answered for membership events - it is the literal
    * truth for this event, it is what the webhook's callers and tests read, and inventing a second string for "nothing happened" would
    * change a published contract to say something it already said. */
-  if (m.cancelAtPeriodEnd === null) return { kind: 'ignore', reason: 'membership_event_never_grants_or_revokes' };
+  /* AN ENDED MEMBERSHIP IS STOPPED, whatever its flag says (row 362): Whop ends a past-due membership at once, or by itself after its retries, and
+   * the notice for that carries an ended status with cancel_at_period_end false or absent. Read as "renewing again" it would clear a stop. Any
+   * other status, a missing one or an unknown string: exactly as before. */
+  const ended = typeof m.status === 'string' && ENDED_STATUSES.includes(m.status);
+  if (m.cancelAtPeriodEnd === null && !ended) return { kind: 'ignore', reason: 'membership_event_never_grants_or_revokes' };
   // A cancel state we cannot attach to a membership is worth a person's attention: it is the one case where the customer HAS acted and
   // the product will not show it.
   if (!m.membershipId) return { kind: 'review', reason: 'membership_has_no_id' };
-  return m.cancelAtPeriodEnd
+  return m.cancelAtPeriodEnd || ended
     ? { kind: 'cancelled', membershipId: m.membershipId, canceledAt: m.canceledAt }
     : { kind: 'uncancelled', membershipId: m.membershipId };
 }

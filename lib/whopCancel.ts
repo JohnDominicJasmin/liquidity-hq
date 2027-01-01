@@ -10,6 +10,7 @@
  *
  * The qa and staging links point at Whop's sandbox, so the API host follows the configured checkout link. */
 import { whopCheckoutBase } from './checkout.ts';
+import { BILLING_STATUSES, ENDED_STATUSES } from './whopStatuses.ts';
 
 const API_VERSION_DATE = '2026-12-08-1';
 const TIMEOUT_MS = 15_000;
@@ -85,10 +86,6 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
   }
 }
 
-/** Statuses in which Whop can still take money for a membership. */
-const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'scheduled', 'unresolved'];
-/** Known statuses of a membership that is over: Whop cannot bill it any more. Only these count as "ended" on a cancel's answer; an unknown string does not. */
-const ENDED_STATUSES = ['canceled', 'completed', 'expired'];
 
 /** Whether Whop can still charge one membership, asked of Whop itself (GET /memberships/{id}), for a cancel that Whop answered with a 4xx.
  *  'over': 404, a status Whop cannot bill in, or cancel_at_period_end already true. 'billing': Whop says it can still charge it. 'unknown': no key, test
