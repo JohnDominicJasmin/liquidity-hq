@@ -21,7 +21,7 @@ const meets = boxesMeet;
 export function markShiftClear(box: PaneBox, rivals: readonly PaneBox[], priceY: number, paneH: number, gap = MARK_CLEAR_GAP): number {
   const first = rivals.find(r => meets(box, r, gap));
   if (!first) return 0;
-  const up = priceY <= first.y + first.h / 2;
+  const up = priceY > first.y + first.h / 2;
   const walk = (goUp: boolean): number => {
     let y = box.y;
     for (let i = 0; i <= rivals.length; i++) {
