@@ -338,6 +338,14 @@ export const VISITOR_SETS_MAX = 120;
    read of that coin and timeframe answers from what is held (or nothing) without going upstream. A job's read is never held back by it. */
 export const VISITOR_FAIL_HOLD_MS = 30_000;
 const VISITOR_FAIL = new Map<string, number>();
+/* ROW 376: A VISITOR'S STAND-IN IS HELD ABOUT A MINUTE, NOT THE WHOLE CANDLE. When the visitors' read got its set from the second venue (Binance futures
+   refused the visitors' share, was slower than VISITOR_CANDLE_READ_MS, or had not rolled over at the close while Bybit had), that set is served for
+   VISITOR_STANDIN_HOLD_MS; then the FIRST venue is asked again, once, within the visitors' share. Its ready answer becomes the set for everybody; a
+   refusal keeps the stand-in for another hold. Only for a coin Binance futures lists: a coin whose first venue is Bybit keeps its answer as before. */
+export const VISITOR_STANDIN_HOLD_MS = 60_000;
+/** No re-ask in this long after a full hour (the alert pass's minute). */
+export const VISITOR_NO_RECHECK_AFTER_HOUR_MS = 60_000;
+const VISITOR_RECHECK = new Map<string, number>();
 function storeVisitor(key: string, coin: string, tf: EMASignalTF, e: CandleEntry): void {
   const prefix = `${coin}|${tf}|`;
   for (const k of VISITOR_CACHE.keys()) if (k.startsWith(prefix)) VISITOR_CACHE.delete(k);
@@ -390,7 +398,18 @@ async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limi
     if (hit && settled(hit, nowMs) && !wantsUpgrade(hit, tf, needLong, nowMs)) { touch(key, hit); return hit; }
     if (caller === 'visitor') {
       const v = VISITOR_CACHE.get(key);
-      if (v && settled(v, nowMs) && (!needLong || v.asked >= longSetLimit(tf))) return v;
+      if (v && settled(v, nowMs) && (!needLong || v.asked >= longSetLimit(tf))) {
+        const first = candleVenues(coin)[0];
+        const due = VISITOR_RECHECK.get(key) ?? v.fetchedAt + VISITOR_STANDIN_HOLD_MS;
+        /* never in the first minute of an hour: the alert pass reads then, and a visitor's re-ask must not add to its minute (PM, row 349) */
+        if (first !== 'binance-futures' || v.venue === first || Date.now() < due || Date.now() % 3_600_000 < VISITOR_NO_RECHECK_AFTER_HOUR_MS) return v;
+        /* the hold is set BEFORE the read, so the visitors arriving meanwhile get the stand-in and only one read goes out */
+        if (VISITOR_RECHECK.size > 500) VISITOR_RECHECK.clear();
+        VISITOR_RECHECK.set(key, Date.now() + VISITOR_STANDIN_HOLD_MS);
+        const again = await readSet(coin, tf, nowMs, v.asked, [first], 'visitor').catch(() => null);
+        if (again && again.ready) { VISITOR_CACHE.delete(key); VISITOR_RECHECK.delete(key); if (!CANDLE_CACHE.get(key)) store(key, coin, tf, again); return CANDLE_CACHE.get(key) ?? again; }
+        return v;
+      }
       if ((VISITOR_FAIL.get(key) ?? 0) > Date.now()) return hit ?? v ?? null;
     }
     const running = CANDLE_INFLIGHT.get(flight);
