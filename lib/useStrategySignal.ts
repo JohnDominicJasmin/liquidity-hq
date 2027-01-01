@@ -179,7 +179,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           /* "Paying heavily" is judged against the coin's own last 90 days (lib/strategies/liveInputs.ts fundingClassRelative); no history is no reading (absent), never a guess. */
           const fc = def.needsLive ? fundingClassRelative(fundingRef.current, history, Date.now()) : null;
           const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], Math.min(1500, fetchN), undefined, note).catch(() => { note.refused = true; return undefined; }) : undefined;
-          if (note.refused && inputRetries < INPUT_RETRIES_MAX) { failed = note.refused === true; inputRetries += 1; } else if (!note.refused) inputRetries = 0;   // row 375: only the wait below reads `failed`; the call itself is set as usual
+          if (note.refused && inputRetries < INPUT_RETRIES_MAX) { failed = note.refused === true; inputRetries += 1; } else if (!note.refused) inputRetries = inputRetries + 0;   // row 375: only the wait below reads `failed`; the call itself is set as usual
           if (cancelled) return;
           const shut = coinKind(coin) === 'stock' && !usCashOpen(Date.now());
           const ctx = { coin, tf, tfMs, historyComplete: loaded.length <= wanted && historyEnds(loaded.length, fetchN)   /* only when the call's window really begins at the first loaded candle */, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
