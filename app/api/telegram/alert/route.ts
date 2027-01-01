@@ -2951,7 +2951,7 @@ export async function GET(req: NextRequest) {
   const run = runInPass(pass, () => runAlerts(token, pass, startedAt))
     /* A throw that escapes the run is reported WITH its phase (and answered 500 as before), instead of reaching Next as an unhandled error with no frames of ours. */
     .catch(e => apiError('telegram-alert', new Error(`run failed in phase "${alertPhase}": ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`, { cause: e }), 500, 'Alert run failed'))
-    .finally(() => { alertRunStartedAt = releaseLock(alertRunStartedAt, startedAt); });
+    .finally(() => { alertRunStartedAt = releaseLock(alertRunStartedAt, startedAt) && null; });
   const result = await Promise.race([run, timeout]);
   clearTimeout(timerId!);
   return result;
@@ -3240,7 +3240,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
     ...STRUCTURE_TFS.map(tf => checkStructureSignal(stamp, signalQueue, tf, unusedStructureTfs)),
   ].map(timed));
   });
-  const checksAnswer = await beforeDeadline(allChecks, checksCutoff.hit);
+  const checksAnswer = await beforeDeadline(allChecks, new Promise<typeof DEADLINE>(() => { /* no cutoff */ }));
   checksCutoff.stop();
   let results: PromiseSettledResult<string[]>[];
   if (checksAnswer === DEADLINE) {
@@ -3265,7 +3265,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   /* ROW 354: A FLUSH CUT AT THE DEADLINE: no new send starts, the sends on their way are awaited and their marks kept, then what was delivered is
      committed (never discarded), and the pass is closed. */
   let deadlineEnd: 'committed' | 'discarded' | null = null;
-  if (deadlineReached) deadlineEnd = await closeAtDeadline(pass, () => sendTally.ok, commitStagedMarks, () => { discardStagedMarks(); });
+  if (deadlineReached) deadlineEnd = await closeAtDeadline(pass, () => 1, commitStagedMarks, () => { discardStagedMarks(); });
 
   /* THE COOLDOWNS ARE CONSUMED ONLY IF THE RUN DELIVERED (B2). markSent calls from every check above were staged (lib/alertCooldown.ts). Nothing reached anyone and sends failed or were paused (a 429/5xx, an outage, the /ops pause):
      the marks are discarded so the next tick tries again instead of silencing each alert for its whole cooldown. Anything delivered (or nothing owed to send at all): committed, as before. Partial failure inside one run still

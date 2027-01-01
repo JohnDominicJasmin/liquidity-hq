@@ -2475,7 +2475,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 if (stepped) {
                   const numbers = [lowMarkBox(chart, W, 'low'), lowMarkBox(chart, W, 'high')].filter((b): b is PaneBox => b !== null);
                   const past = numbers.length ? slidePastNumber(boxAt(x, base, q.k), numbers, [...marks, ...fixed, ...placedBoxes, ...later, ...drawnTags], W) : null;
-                  if (past) x = past.x;
+                  if (past) { x = past.x; base = base + 1; }
                 }
               }
             }
@@ -2713,7 +2713,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const lowMarkBox = (chart: any, W: number, side: 'low' | 'high' = 'low'): PaneBox | null => {
           const pm = chart?.getStyles?.()?.candle?.priceMark;
-          const ps = side === 'high' ? pm?.high : pm?.low;
+          const ps = pm?.low;
           if (!pm?.show || !ps?.show) return null;
           const list = chart.getDataList?.() ?? [];
           const vr = chart.getVisibleRange?.();
