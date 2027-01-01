@@ -665,7 +665,7 @@ export default function UpgradePage() {
             )}
             {paidSignedOut && (
               <div style={{ marginTop: 12, display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <Link href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signin" style={{ minHeight: 44 }}>{t('UPGRADE_PURCHASE_SIGN_IN_CTA')}</Link>
+                <Link href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signin">{t('UPGRADE_PURCHASE_SIGN_IN_CTA')}</Link>
                 <Link href={`/login?signup=1&next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signup" style={{ minHeight: 44 }}>{t('LOGIN_CREATE_ACCOUNT_BUTTON')}</Link>
               </div>
             )}
