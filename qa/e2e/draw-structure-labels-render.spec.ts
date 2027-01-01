@@ -28,6 +28,7 @@
 import { test, expect } from '@playwright/test';
 import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
 import { installPaidAiFence, assertNoUnstubbedPaidAi } from './_no-paid-ai';
+import { fulfillDrawAnswer } from './_drawStructureAnswer';
 
 /** The timeframes that show the control at all - `lib/drawStructure.ts:146`. */
 const DRAW_TFS = ['4h', '1d'] as const;
@@ -152,26 +153,7 @@ test.describe('#1881 panel strings, route intercepted so nothing is billed', () 
     await installPaidAiFence(page);
 
     let intercepted = 0;
-    await page.route('**/api/draw-structure', async (route) => {
-      intercepted += 1;
-      const t0 = 1_700_000_000_000;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          /* ONE PROPOSAL OF EVERY STRUCTURE TYPE, so all five DRAW_STRUCTURE_TYPE_* label values
-             render in the same panel. STRUCTURE_TYPES is lib/drawStructure.ts:42 - taken from there
-             rather than guessed, since a type the validator rejects is dropped and its label would
-             then be absent for a reason that is not about the label. */
-          structures: ['trendline', 'channel', 'flag', 'triangle', 'horizontal'].map((type, n) => ({
-            type, side: n % 2 ? 'high' : 'low',
-            touchTimestamps: [t0 + n * 900_000, t0 + (n + 1) * 900_000],
-            from: { timestamp: t0 + n * 900_000, price: 100 + n },
-            to: { timestamp: t0 + (n + 1) * 900_000, price: 101 + n },
-          })),
-        }),
-      });
-    });
+    await page.route('**/api/draw-structure', async (route) => { intercepted += 1; await fulfillDrawAnswer(route); });   /* row 359: the new answer, built from the candles the chart sent */
 
     try {
       await gotoSignedIn(page, '/arena');
@@ -203,8 +185,8 @@ test.describe('#1881 panel strings, route intercepted so nothing is billed', () 
          timeframe) the lower-tf note. The stub below proposes one of each of the five types, so all
          five type labels render. Asserting them costs the same single intercepted call. */
       for (const s of [
-        'Proposed lines',
-        'Trend line', 'Channel', 'Flag', 'Triangle', 'Horizontal',
+        'On this chart',
+        'Double top', 'Bullish rectangle',
       ]) {
         expect(await page.getByText(s, { exact: false }).count(),
           `${JSON.stringify(s)} did not render in the panel even with a stubbed proposal, so this label value is not reaching the UI`,
