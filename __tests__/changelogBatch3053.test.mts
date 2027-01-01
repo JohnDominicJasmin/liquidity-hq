@@ -71,7 +71,8 @@ test('B5. the page: the reader\'s groups where they exist, English groups otherw
   for (const l of ['vi', 'pt-BR', 'tr', 'es', 'id', 'xx']) assert.equal(translatedGroups(batch, l), null, `${l} has no translation: it must fall back, not throw or invent`);
   assert.equal(translatedGroups(CHANGELOG.find((e, i) => i > 0 && !e.groups)!, 'ko'), null, 'an older entry has no groups'); /* RE-ANCHORED: entry [1] may be the grouped v2026.12.11 funding entry */
   assert.ok(/CHANGELOG\.map\(\(entry, i\) =>/.test(src) || /CHANGELOG\.map\(\(entry/.test(src)); assert.ok(/const groups = entry\.groups \? \(translatedGroups\(entry, locale\) \?\? entry\.groups\) : null;/.test(src), 'a language without a translation does not fall back to the English groups');
-  assert.ok(/\{locale !== 'en' && \(/.test(src) && /t\(translatedGroups\(CHANGELOG\[0\], locale\) \? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE'\)/.test(src), 'the note does not follow the same rule as the groups');
+  /* RE-ANCHORED for #3778 (row 328): the note names what the list holds: no entry in the language = NOTE, only the newest = NOTE2, any other mix = NOTE3 */
+  assert.ok(/\{locale !== 'en' && \(/.test(src) && src.includes('const newest = translatedGroups(CHANGELOG[0], locale) != null;') && src.includes('const older = CHANGELOG.slice(1).some(e => translatedGroups(e, locale) != null);') && src.includes("t(!newest && !older ? 'CHANGELOG_ENGLISH_NOTE' : newest && !older ? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE3')"), 'the note does not follow the same rule as the groups');
   assert.ok(/const ofDay = sameDay\.length > 1 \? sameDay\.length - sameDay\.indexOf\(entry\) : null;/.test(src), 'the release-of-the-day number changed (the oldest of the day is 1)');
   /* the day numbering, run on a day with three releases listed newest first */
   const list = [{ date: 'd1' }, { date: 'd1' }, { date: 'd1' }, { date: 'd2' }]; const num = (e: { date: string }) => { const same = list.filter((x) => x.date === e.date); return same.length > 1 ? same.length - same.indexOf(e) : null; };
@@ -106,7 +107,8 @@ test('B7. the figures the entry states are the code\'s, where the code is on thi
 
 /* B8 (#3771): the release entry of 31 Dec: English groups only, hygiene as for the batch. */
 test('B8. the release entry v2026.12.31: date and tag, English groups flattened into items, no translations, tidy lines, no internal references', () => {
-  const e = CHANGELOG.find((x) => x.tag === 'v2026.12.31'); assert.ok(e, 'CONTROL: the v2026.12.31 entry is missing'); assert.equal(e!.date, '2026-12-31'); assert.equal(CHANGELOG.indexOf(e!), 0, 'the release entry is not the newest');
+  const e = CHANGELOG.find((x) => x.tag === 'v2026.12.31'); assert.ok(e, 'CONTROL: the v2026.12.31 entry is missing'); assert.equal(e!.date, '2026-12-31'); /* #3779: the next release's entry (v2027.01.02) may stand above it; nothing dated BEFORE the release may */
+  assert.ok(CHANGELOG.slice(0, CHANGELOG.indexOf(e!)).every((x) => x.date >= e!.date), 'an entry dated before the release stands above it');
   assert.ok(e!.groups && e!.groups.length >= 1, 'no groups'); assert.deepEqual(e!.items, e!.groups!.flatMap((g) => g.items), '`items` is not the English groups flattened'); assert.equal(e!.items.length, new Set(e!.items).size, 'a duplicate line');
   assert.equal(e!.translations, undefined, 'the release entry carries translations: the page says the newest notes are English until they are written and checked');
   for (const g of e!.groups!) { assert.ok(g.title.trim().length > 0 && g.items.length > 0, 'an empty group'); for (const line of [g.title, ...g.items]) {
@@ -114,5 +116,5 @@ test('B8. the release entry v2026.12.31: date and tag, English groups flattened 
     assert.ok(!/#\d{2,}|\bPR\b|\bpull request|\b[0-9a-f]{7,40}\b|https?:\/\/|www\.|\.com\b|\bissue\b/i.test(line), `an internal reference in "${line.slice(0, 60)}"`);
     assert.ok(!/AI-drafted|TODO|XXX|lorem/i.test(line), `a draft marker in "${line.slice(0, 60)}"`); }
     for (const line of g.items) { assert.ok(line.split(/\s+/).length <= 25, `over 25 words: "${line.slice(0, 70)}"`); assert.ok(/[.]$/.test(line), `no full stop: "${line.slice(0, 50)}"`); } }
-  assert.ok(CHANGELOG.slice(1).every((x) => x.date <= e!.date), 'an older entry is dated after the release');
+  assert.ok(CHANGELOG.slice(CHANGELOG.indexOf(e!) + 1).every((x) => x.date <= e!.date), 'an older entry is dated after the release');
 });

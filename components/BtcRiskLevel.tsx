@@ -47,7 +47,8 @@ export default function BtcRiskLevel() {
     total += s; maxPossible += 25;
     const c = pct > 0.05 ? 'var(--red)' : pct < -0.02 ? 'var(--green-2)' : 'var(--amber)';
     const sign = pct >= 0 ? '+' : '';
-    signals.push({ id: 'funding', label: t('BTC_RISK_LEVEL_FUNDING_LABEL'), value: `${sign}${pct.toFixed(4)}%`, score: s, max: 25, color: c });
+    // per 8 h, three decimals, as on the Briefing
+    signals.push({ id: 'funding', label: t('BTC_RISK_LEVEL_FUNDING_LABEL'), value: t('BTC_RISK_LEVEL_FUNDING_VALUE', { value: `${sign}${pct.toFixed(3)}` }), score: s, max: 25, color: c });
   }
 
   if (ratio != null) {

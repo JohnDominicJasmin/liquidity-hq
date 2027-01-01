@@ -6,6 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BINANCE_SYMS } from '../lib/coins.ts';
+import { readdirSync as __readdirSync, readFileSync as __readFileSync } from 'node:fs';
+/* #3778: an older held label file's English row is judged by the NEWEST migration that carries that key (a later held file may rewrite it on purpose): the English the database will end up with must equal the shipped default */
+const laterEn = (key: string): string | undefined => { const dir = new URL('../supabase/migrations/', import.meta.url); let found: string | undefined; for (const f of __readdirSync(dir).sort()) { const sql = __readFileSync(new URL(f, dir), 'utf8').replace(/\r\n/g, '\n'); const m = new RegExp(`\\('${key}','en','((?:[^']|'')*)'\\)`).exec(sql); if (m) found = m[1].replace(/''/g, "'"); } return found; };
 
 const read = (p: string) => readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
@@ -64,7 +67,7 @@ test('C5. the held migration 20261214zt carries the 17 keys in five languages in
   for (const [name, block] of [['PROD', sql.slice(p, d)], ['DEV', sql.slice(d)]] as const) for (const key of KEYS) {
     const rowOf = (loc: string) => { const head = `('${key}','${loc}','`; const i = block.indexOf(head); if (i < 0) return undefined; let j = i + head.length; for (; j < block.length; j++) { if (block[j] === "'" && block[j + 1] === "'") { j++; continue; } if (block[j] === "'" && block[j + 1] === ')') break; } return block.slice(i + head.length, j).replace(/''/g, "'"); };
     for (const loc of ['ar', 'en', 'ko', 'ru', 'zh']) assert.ok(rowOf(loc), `${name} ${key} ${loc}: no row`);
-    assert.equal(rowOf('en'), EN[key], `${name} ${key}: the English row is not the default`); if (!key.startsWith('ABOUT_DATA_SOURCE_')) for (const loc of ['ar', 'ko', 'ru', 'zh']) assert.notEqual(rowOf(loc), EN[key], `${name} ${key} ${loc}: still English`);   /* the three source rows are proper names, the same in every language */
+    assert.equal(laterEn(key) ?? rowOf('en'), EN[key], `${name} ${key}: the English row is not the default`); if (!key.startsWith('ABOUT_DATA_SOURCE_')) for (const loc of ['ar', 'ko', 'ru', 'zh']) assert.notEqual(rowOf(loc), EN[key], `${name} ${key} ${loc}: still English`);   /* the three source rows are proper names, the same in every language */
   }
   for (const k of KEYS) assert.ok(read('lib/labelKeys.ts').includes(k), k + ' is not registered');
 });

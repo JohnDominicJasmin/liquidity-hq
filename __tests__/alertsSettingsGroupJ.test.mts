@@ -223,7 +223,7 @@ test('J5. a signed-in person opening an expired email-change link ends on Settin
   const body = strip(`function body() {${eff.slice(eff.indexOf('{') + 1, -1)}}`);
   const nav: string[] = [];
   const sb = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) } };
-  const params = new URLSearchParams('');
+  const params = new URLSearchParams('next=/settings?email=1');   // row 311: only the email-change link (next=/settings?email=1) goes to Settings
   const win = { location: { hash: '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired' } };
   const router = { replace: (u: string) => { nav.push(u); }, push: (u: string) => { nav.push(u); } };
   const f = run<() => void>(`${body}\nreturn body;`, scopeOf({ params, window: win, getSupabase: () => sb, safeNextPath: (v: string | null, d: string) => v ?? d, isExpiredLink, router, setTimeout: () => 0, fail() {} }));
@@ -231,4 +231,19 @@ test('J5. a signed-in person opening an expired email-change link ends on Settin
   for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
   assert.equal(nav.length, 1, `CONTROL: expected one navigation, got ${JSON.stringify(nav)}`);
   assert.match(nav[0], /^\/settings\?.+/, `a signed-in visitor with an expired link was sent to ${nav[0]}`);
+});
+test('J5b. (row 311) a signed-in person opening ANY OTHER expired link (a sign-up link) goes to its own destination, not to Settings', async () => {
+  const page = read(appPath('app/auth/callback/page.tsx'));
+  const eff = cut(page, /useEffect\(\(\) => \{/);
+  const body = strip(`function body() {${eff.slice(eff.indexOf('{') + 1, -1)}}`);
+  const nav: string[] = [];
+  const sb = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) } };
+  const params = new URLSearchParams('next=/upgrade?plan=annual');
+  const win = { location: { hash: '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired' } };
+  const router = { replace: (u: string) => { nav.push(u); }, push: (u: string) => { nav.push(u); } };
+  const f = run<() => void>(`${body}\nreturn body;`, scopeOf({ params, window: win, getSupabase: () => sb, safeNextPath: (v: string | null, d: string) => v ?? d, isExpiredLink, router, setTimeout: () => 0, fail() {} }));
+  f();
+  for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(nav.length, 1, `CONTROL: expected one navigation, got ${JSON.stringify(nav)}`);
+  assert.equal(nav[0], '/upgrade?plan=annual', `a signed-in visitor with another expired link was sent to ${nav[0]}`);
 });

@@ -38,17 +38,17 @@ test('C2. rule4h on every 4h result and only a _4H key; none of it on 1h', () =>
   let withKey = 0; for (let k = 600; k < candles.length; k += 7) { const r = detectEmaStack(candles.slice(0, k + 1), ctx('1h')); assert.notEqual(r.params.rule4h, true, `candle ${k}: rule4h on 1h`); const key = def.reasonKeyFor?.(r, null) ?? null; if (key) withKey++; assert.ok(key === null || !/_4H$/.test(String(key)), `candle ${k}: a 4h key ${String(key)} on 1h`); }
   assert.ok(withKey > 10, `CONTROL: only ${withKey} 1h results had a key at all`);
 });
-test('C3. a 4h call carries targetR 3 and a stop; the lines are EMA 9, 20, 100 and the MA 200', () => {
+test('C3. a 4h call carries targetR 3 and a stop; the lines are EMA 9, 20, 50, 100 and the MA 200 (the same set as every timeframe)', () => {
   const calls = all4h().filter(({ r }) => r.verdict === 'buy' || r.verdict === 'sell'); assert.ok(calls.length >= 5, 'CONTROL: fewer calls than signals');
   for (const { k, r } of calls) { assert.equal(r.params.targetR, 3, `candle ${k}`); assert.ok(Number.isFinite(Number(r.params.stop)), `candle ${k}: no stop`); const dir = r.verdict === 'buy' ? 1 : -1; assert.ok(dir * (candles[k].close - Number(r.params.stop)) > 0, `candle ${k}: the stop is on the wrong side of the close`); }
   const last = all4h()[all4h().length - 1].r; const lines = (last.overlay?.lines ?? []).map((l) => `${l.labelKey}:${JSON.stringify(l.labelParams ?? {})}`);
-  assert.deepEqual(lines, ['STRAT_OV_EMA:{"n":"9"}', 'STRAT_OV_EMA:{"n":"20"}', 'STRAT_OV_EMA:{"n":"100"}', 'STRAT_OV_MA:{"n":"200"}'], 'the 4h lines are not EMA 9, 20, 100 and MA 200');
+  assert.deepEqual(lines, ['STRAT_OV_EMA:{"n":"9"}', 'STRAT_OV_EMA:{"n":"20"}', 'STRAT_OV_EMA:{"n":"50"}', 'STRAT_OV_EMA:{"n":"100"}', 'STRAT_OV_MA:{"n":"200"}'], 'the 4h lines are not EMA 9, 20, 50, 100 and MA 200');
 });
 test('C4. strategyForTf: only ema_stack on 4h changes; the tip falls back', () => {
   assert.ok(STRATEGIES.length >= 10, 'CONTROL: the registry is empty');
   for (const def of STRATEGIES) for (const tf of ['5m', '15m', '30m', '1h', '2h', '4h', '1d', '1w', null, undefined]) {
     const out = strategyForTf(def, tf as string);
-    if (def.id === 'ema_stack' && tf === '4h') { assert.notEqual(out.nameKey, def.nameKey, 'the 4h name did not change'); assert.notEqual(out.descKey, def.descKey, 'the 4h description did not change'); assert.match(String(out.nameKey), /_4H$/); }
+    if (def.id === 'ema_stack' && tf === '4h') { assert.equal(out.nameKey, def.nameKey, 'the name is one on every timeframe: the 4h name must not change (31 Dec 2026)'); assert.notEqual(out.descKey, def.descKey, 'the 4h description did not change'); assert.match(String(out.descKey), /_4H$/); }
     else assert.equal(out, def, `${def.id} on ${String(tf)} returned another object`);
   }
   for (const id of Object.keys(STRATEGY_TIP_KEYS)) for (const tf of ['15m', '1h', '1d']) assert.equal(strategyTipKey(id, tf), STRATEGY_TIP_KEYS[id], `${id} ${tf}`);

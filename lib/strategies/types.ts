@@ -94,6 +94,8 @@ export interface StrategyDef {
   chips: readonly string[];
   /** The moving-average periods this strategy draws. On 1w and 1M it has no call (analysis stays on 1d and below), but these lines are still drawn for as much history as the chart holds. */
   lineOnlyPeriods?: readonly number[];
+  /** Those of lineOnlyPeriods that are SIMPLE averages (drawn as MA n); the rest are EMAs. */
+  lineOnlyMa?: readonly number[];
   /** A different name, description or menu tip on one timeframe, where the strategy reads other lines there (the EMA stack on 4h, row 296). Read through
    *  strategyForTf / strategyTipKey (lib/strategies/index.ts), never directly. */
   tfKeys?: Readonly<Record<string, { nameKey?: LabelKey; descKey?: LabelKey; tipKey?: LabelKey }>>;

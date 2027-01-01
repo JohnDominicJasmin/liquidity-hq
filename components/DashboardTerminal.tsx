@@ -609,7 +609,7 @@ function TSelectedCoinCard() {
       </div>
       <div className="scc-meta">
         {chg != null && <span className={`scc-chg ${up ? 'scc-up' : 'scc-dn'}`}>{fmtChg(chg)}</span>}
-        <span className="scc-sig" title={sigText || undefined} style={{ color: sigCol }}>{sigText || (d?.price ? t('DASH_SELECTED_COIN_NO_SIGNAL') : <SkeletonBar width={80} height={11} radius={4} />)}</span>
+        <span className="scc-sig" title={sigText || undefined} style={{ color: sigCol }}>{sigText || (d?.price ? t('DASH_SELECTED_COIN_NO_SIGNAL') : store.pricesFailed ? null : <SkeletonBar width={80} height={11} radius={4} />)}{/* row 313: no loading bar once the price read has failed (the price cell says why, QuoteGap) */}</span>
       </div>
       <span className="scc-arrow" aria-hidden="true">›</span>
     </Link>

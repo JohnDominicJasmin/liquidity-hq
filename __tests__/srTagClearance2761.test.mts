@@ -115,10 +115,10 @@ test('W1. wiring: six lines (the level line, its edge branch, the zone edge bran
   const tLine = lines.filter((l) => l.includes('const at = placeLevel(tp.text')), sLine = lines.filter((l) => l.includes('const sAt = placeLevel(sp.text'));
   assert.equal(tLine.length, 1, 'the Target label y'); assert.equal(sLine.length, 1, 'the Stop label y');
   assert.match(tLine[0], /const at = placeLevel\(tp\.text, keepSide\(clearOfSrTags\(tp\.y, up \? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4\), up\), bl, up, t\.y, pinned\);/, 'the Target label y changed');
-  assert.match(sLine[0], /const sAt = placeLevel\(sp\.text, keepSide\(clearOfSrTags\(sp\.y, sPt\.y > e\.y \? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4\), sUp\), sbl, sUp, sPt\.y, sPinned\);/, 'the Stop label y changed');
-  assert.ok(SRC.includes("const up = t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';"), 'the Target baseline does not follow the side (top when above the entry)');
-  assert.ok(SRC.includes("const sUp = sPt.y < e.y, sbl: 'top' | 'bottom' = sPt.y > e.y ? 'bottom' : 'top';"), 'the Stop baseline does not follow the side');
-  assert.ok(SRC.includes('targetLabel = { y: at.y, hang: up, above: up };') && SRC.includes('const stopLabel: BoxLabel = { y: sAt.y, hang: sPt.y <= e.y, above: sUp };'), 'the Target / Stop label objects (y, hang, above) changed');
+  assert.match(sLine[0], /const sAt = placeLevel\(sp\.text, keepSide\(clearOfSrTags\(sp\.y, !sUp \? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4\), sUp\), sbl, sUp, sPt\.y, sPinned, targetBox \? \[targetBox\] : \[\]\);/, 'the Stop label y changed');
+  assert.ok(SRC.includes("const up = d.long != null ? d.long : t.y < e.y, bl: 'top' | 'bottom' = up ? 'top' : 'bottom';"), 'the Target baseline does not follow the side (top when above the entry)');
+  assert.ok(SRC.includes("const sUp = d.long != null ? !d.long : sPt.y < e.y, sbl: 'top' | 'bottom' = sUp ? 'top' : 'bottom';"), 'the Stop baseline does not follow the side');
+  assert.ok(SRC.includes('targetLabel = { y: at.y, hang: up, above: up };') && SRC.includes('const stopLabel: BoxLabel = { y: sAt.y, hang: sUp, above: sUp };'), 'the Target / Stop label objects (y, hang, above) changed');
   assert.ok(SRC.includes("labels.push({ key: 'target', text: tp.text, x: at.x, y: at.y, align: lalign, baseline: bl,"), 'the Target text is not drawn where its label says, with the baseline that matches hang');
   assert.ok(SRC.includes("labels.push({ key: 'stop', text: sp.text, x: sAt.x, y: sAt.y, align: lalign, baseline: sbl,"), 'the Stop text is not drawn where its label says, with the baseline that matches hang');
   for (const l of lines.filter((x) => !x.includes('placeEntryAndRr(') && !x.includes('placeLevel('))) {

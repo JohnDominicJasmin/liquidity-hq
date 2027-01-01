@@ -42,9 +42,9 @@ export default function PrivacyPolicy() {
       }}>
         {SECTIONS.map(s => (
           <div key={s.titleKey}>
-            <div style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+            <h2 style={{ marginTop: 0, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
               {t(s.titleKey)}
-            </div>
+            </h2>
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.75, overflowWrap: 'anywhere' }}>
               {s.bodyKey === 'PRIVACY_SECTION_CONTACT_BODY' ? <EmailLinked text={t(s.bodyKey)} /> : s.extraKey ? `${t(s.bodyKey)} ${t(s.extraKey)}` : t(s.bodyKey)}
             </div>

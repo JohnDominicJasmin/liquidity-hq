@@ -12,6 +12,7 @@ import { signedInRecently } from '@/lib/recentSignIn';
 import { membershipsForAccount, paymentTraceInRecords, recordCancelState } from '@/lib/whopGrant';
 import { billingWhopMembershipsByEmail, canCancelHere, setWhopCancelAtPeriodEnd, whopTestMode } from '@/lib/whopCancel';
 import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
+import { scrubAfterDeletion } from '@/lib/accountDeletionScrub';
 
 export const dynamic = 'force-dynamic';
 
@@ -121,6 +122,9 @@ export async function POST(req: NextRequest) {
        id after it. The spend rows stay; no id links back to the deleted person. */
     const { error: logErr2 } = await db.from(T.ai_call_log).update({ user_id: null }).eq('user_id', user.id);
     if (logErr2) apiError('account/delete', new Error(`cost log still names deleted account ${logId(user.id)}: ${logErr2.message}`));
+    /* 5. THE PAYMENT RECORD AND THE TRIAL FINGERPRINT'S HASH STAY (PM order 31 Dec, item 4): the trial fingerprint, the staff audit rows and the membership links stop naming the account (lib/accountDeletionScrub.ts).
+       Reported like the sweep: the account is already gone. */
+    for (const step of await scrubAfterDeletion(db, user.id, user.email)) apiError('account/delete', new Error(`left behind: ${step} for deleted account ${logId(user.id)}`));
     return NextResponse.json({ deleted: true });
   } catch (e) {
     return apiError('account/delete', e);

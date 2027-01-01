@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { eventName } from '../lib/eventName.ts';
+import { readdirSync as __readdirSync, readFileSync as __readFileSync } from 'node:fs';
+/* #3778: an older held label file's English row is judged by the NEWEST migration that carries that key (a later held file may rewrite it on purpose): the English the database will end up with must equal the shipped default */
+const laterEn = (key: string): string | undefined => { const dir = new URL('../supabase/migrations/', import.meta.url); let found: string | undefined; for (const f of __readdirSync(dir).sort()) { const sql = __readFileSync(new URL(f, dir), 'utf8').replace(/\r\n/g, '\n'); const m = new RegExp(`\\('${key}','en','((?:[^']|'')*)'\\)`).exec(sql); if (m) found = m[1].replace(/''/g, "'"); } return found; };
 
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
@@ -20,7 +23,7 @@ test('every key has a row in five languages in both blocks, and the English row 
     assert.equal(rows.length, NEW.length * 5, `${table}: ${rows.length} rows`);
     for (const key of NEW) {
       assert.deepEqual(rows.filter((r) => r.key === key).map((r) => r.locale).sort(), ['ar', 'en', 'ko', 'ru', 'zh'], `${table} ${key}`);
-      assert.equal(rows.find((r) => r.key === key && r.locale === 'en')!.value, EN[key], `${table} ${key}: the English row changes the page`);
+      assert.equal(laterEn(key) ?? rows.find((r) => r.key === key && r.locale === 'en')!.value, EN[key], `${table} ${key}: the English row changes the page`);
       for (const r of rows.filter((x) => x.key === key && x.locale !== 'en')) assert.notEqual(r.value, EN[key], `${table} ${key} ${r.locale} is still English`);
     }
   }

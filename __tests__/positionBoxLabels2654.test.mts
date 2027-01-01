@@ -47,8 +47,8 @@ const real = compile();
 const CHAR_W = 6, LINE_H = BOX_TEXT_H;   /* the drawn box of a text: 10 px glyphs + 2 x BOX_TEXT_PAD (the lib's constant), on an opaque chart-colour background (#3539, round 4) */
 const TEXTS = { hasTarget: true, targetText: 'Target $64,000.00 (+2.00%)', entryText: 'Entry $62,720.00', stopText: 'Stop $62,000.00 (-1.15%)', rrText: 'R:R 2.8', caption: 'Levels from the Channel strategy, not a prediction.' };
 interface Lab { role: 'T' | 'E' | 'S' | 'R' | 'C'; text: string; x0: number; x1: number; y0: number; y1: number; anchorY: number }
-function layout(fn: Overlay, W: number, H: number, e: Pt, t: Pt | null, s: Pt): Lab[] {
-  const figs = fn({ overlay: { extendData: { ...TEXTS, hasTarget: t !== null, rrText: t !== null ? TEXTS.rrText : '' } }, coordinates: [e, t ?? e, s], bounding: { width: W, height: H } });
+function layout(fn: Overlay, W: number, H: number, e: Pt, t: Pt | null, s: Pt, extra: Record<string, unknown> = {}): Lab[] {
+  const figs = fn({ overlay: { extendData: { ...TEXTS, hasTarget: t !== null, rrText: t !== null ? TEXTS.rrText : '', ...extra } }, coordinates: [e, t ?? e, s], bounding: { width: W, height: H } });
   const out: Lab[] = [];
   for (const f of figs.filter((x) => x.type === 'text')) {
     const { x = 0, y = 0, text = '', align, baseline } = f.attrs, w = text.length * CHAR_W;
@@ -135,7 +135,7 @@ test('P6. 390 px, entry near the pane edge: still no two labels overlap wherever
   assert.deepEqual(bad, []);
 });
 test('P8. CONTROL: with the BOX_LABEL_APART_PX rule switched off, P1\'s check finds the overprint (so P1 can go red)', () => {
-  const off = compile((s) => s.replace('const APART_PX = BOX_LABEL_APART_PX;', 'const APART_PX = 0;'));
+  const off = compile((s) => s.replace('const APART_PX = BOX_LABEL_APART_PX;', 'const APART_PX = 0;').replace('targetBox ? [targetBox] : []', '[]'));
   assert.ok(sweep(off, 366, 300, 150, 286, (l) => collisions(l)).length > 0, 'CONTROL: no overprint found without the rule, so P1 proves nothing');
   assert.ok(sweep(real, 366, 300, 150, 286, (l) => collisions(l)).length === 0, 'the real code still overprints');
 });
@@ -147,6 +147,17 @@ function layoutWith(fn: Overlay, W: number, H: number, e: Pt, t: Pt | null, s: P
   for (const f of figs.filter((x) => x.type === 'text')) { const { x = 0, y = 0, text = '', align, baseline } = f.attrs, w = text.length * CHAR_W; const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, y0 = baseline === 'top' ? y : baseline === 'bottom' ? y - LINE_H : y - LINE_H / 2; const color = f.styles?.color; const role = color === 'var(--green)' ? 'T' : color === 'var(--red)' ? 'S' : text.startsWith('R:R') ? 'R' : text.startsWith('Levels') ? 'C' : 'E'; out.push({ role, text, x0, x1: x0 + w, y0, y1: y0 + LINE_H, anchorY: y }); }
   return out;
 }
+test('P12. (row 337 follow-up, Dev\'s label fix A) the trade\'s direction (extendData.long) decides the sides: Target on the trade\'s side, Stop on the other, even with the target on the entry\'s pixel row and the stop 1 px away; no overlap, both within 30 px of their line, at 390 and 1280', () => {
+  for (const [W, x] of [[366, 286], [1000, 700]] as const) for (const long of [true, false]) {
+    const e = { x, y: 150 }, tg = { x, y: 150 }, st = { x, y: long ? 151 : 149 };
+    const labs = layout(real, W, 300, e, tg, st, { long }), T = labs.find((l) => l.role === 'T'), S = labs.find((l) => l.role === 'S');
+    assert.ok(T && S, `CONTROL: ${long ? 'long' : 'short'} at ${W}: no Target or Stop label was drawn`);
+    assert.equal(Math.sign(T!.anchorY - e.y), long ? -1 : 1, `${long ? 'long' : 'short'} at ${W}: the Target label is not on the trade's side (anchor ${T!.anchorY - e.y} px from the entry)`);
+    assert.equal(Math.sign(S!.anchorY - e.y), long ? 1 : -1, `${long ? 'long' : 'short'} at ${W}: the Stop label is not on the other side (anchor ${S!.anchorY - e.y} px from the entry)`);
+    assert.deepEqual(collisions(labs), [], `${long ? 'long' : 'short'} at ${W}: labels overlap`);
+    assert.ok(Math.abs(T!.anchorY - tg.y) <= 30, `${long ? 'long' : 'short'} at ${W}: the Target label stands ${Math.abs(T!.anchorY - tg.y)} px from its line`); assert.ok(Math.abs(S!.anchorY - st.y) <= 30, `${long ? 'long' : 'short'} at ${W}: the Stop label stands ${Math.abs(S!.anchorY - st.y)} px from its line`);
+  }
+});
 test('P9. #2769: entryLabelled = no Entry / E text from the box, and no box label prints on the level label\'s place (RE-ANCHORED #3539: glyph boxes of 10 px, so centres closer than 10 px; it was 14 on the old 10 px model with a margin)', () => {
   let n = 0; const bad: string[] = [];
   for (const W of [366, 700]) for (const H of [300, 420]) for (const dir of ['BUY', 'SELL'] as const) for (const ds of [10, 14, 20, 30, 65]) for (const dt of [null, 12, 20, 30, 65] as Array<number | null>) {

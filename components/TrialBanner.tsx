@@ -1,6 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { useServerNow } from '@/lib/useNow';
@@ -32,6 +33,10 @@ function localDay(ms: number): string {
 
 /** The countdown while the trial runs, the one-time notice after it ends (components/TrialEndedNotice.tsx), and the same for a paid plan that ended (components/PaidEndedNotice.tsx). */
 export default function TrialBanner() {
+  /* NOT ON /upgrade (PM, 31 Dec): each of these rows has the link to /upgrade as its only action, and the customer is already there; the page then
+     does not move when a row would appear. The payment-failed row is a separate component (components/PaymentFailedBanner.tsx) and still shows. */
+  const pathname = usePathname();
+  if (pathname === '/upgrade') return null;
   return (
     <>
       <TrialEndedNotice />

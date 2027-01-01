@@ -15,7 +15,9 @@ const TEST_MODE_NOTE = 'Test mode: Whop is not called.';
 
 /* Settings > Subscription for a Whop subscriber this host can cancel for: cancel here, with a confirm step, and undo.
  * The dialog's safe choice comes first in the page, so it takes focus; Escape and the backdrop keep the subscription. */
-export default function SubscriptionCancel({ cancelled, untilDate, testMode, plan, onChanged, unpaid = false, renewsAt = null }: {
+export default function SubscriptionCancel({ cancelled, untilDate, testMode, plan, onChanged, unpaid = false, renewsAt = null, untilLine = null }: {
+  /** The line that names the paid-until date while the plan runs: "Paid until {date}", or, when a payment kept trial days, the line that names them (Settings decides). */
+  untilLine?: { text: string; testId?: string } | null;
   /** Whop's own next charge date (GET /api/subscription), or null when no body gave it: then only the paid-until date is shown. */
   renewsAt?: string | null;
   /** Past the paid period with a renewal Whop could not charge: the card update and Cancel, no renewal date, no undo. */
@@ -111,7 +113,7 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
           plan no longer sold (the two-week one) still reads its own words. Nothing when the plan is unknown. */}
       {!cancelled && planLine && <div className="st-desc" data-testid="settings-sub-price" style={{ marginTop: 4 }}>{planLine}</div>}
       {!cancelled && renewsAt && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(renewsAt, locale) })}</div>}
-      {!cancelled && date && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_PAID_UNTIL', { date })}</div>}
+      {!cancelled && date && <div className="st-desc" data-testid={untilLine?.testId} style={{ marginTop: 4 }}>{untilLine?.text ?? t('SETTINGS_SUB_PAID_UNTIL', { date })}</div>}
       {back === 'paid' && !isYearlyPlan(plan) && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t('SWITCH_YEARLY_PAID')}</div>}
       {(back === 'failed' || back === 'canceled') && !isYearlyPlan(plan) && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t(back === 'failed' ? 'UPGRADE_RETURN_FAILED' : 'UPGRADE_RETURN_CANCELED')}</div>}
       {/* #1630: a member on any monthly plan (the old one, founding or standard) may switch to yearly. */}

@@ -51,7 +51,7 @@ test('T1. picking the H-Line again after one is drawn keeps the first and starts
 test('T6. a price typed at the chart\'s price is stored per token', () => {
   const m = /body:\s*JSON\.stringify\((\{ coin: selectedCoin, target_price: [^}]*\})\),/.exec(page);
   assert.ok(m, 'CONTROL: the price alert POST body in the Arena page was not found');
-  const run = (coin: string, typed: string) => new Function('selectedCoin', 'alertPrice', 'alertDir', 'alertLabel', 'arenaPriceUnit', `return (${m![1]});`)(coin, typed, 'above', '', arenaPriceUnit) as { target_price: number };
+  const run = (coin: string, typed: string) => new Function('selectedCoin', 'alertPrice', 'alertDir', 'alertLabel', 'arenaPriceUnit', `const sentPrice = parseFloat(alertPrice) / arenaPriceUnit(selectedCoin); return (${m![1]});`)(coin, typed, 'above', '', arenaPriceUnit) as { target_price: number };
   assert.equal(arenaPriceUnit('pepe'), 1000, 'CONTROL: PEPE is charted on the 1000x series');
   assert.equal(run('btc', '71000').target_price, 71000, 'an ordinary coin is unchanged');
   const pepe = run('pepe', '0.0038').target_price;

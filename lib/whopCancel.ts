@@ -55,7 +55,7 @@ export type WhopCancelResult =
   /** `ended`: Whop says this membership cannot take the change (unknown, already over, not cancellable). */
   | { ok: false; ended: boolean; status: number | null };
 
-export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boolean, env: Env = process.env): Promise<WhopCancelResult> {
+export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boolean, env: Env = process.env, timeoutMs: number = TIMEOUT_MS): Promise<WhopCancelResult> {
   const key = whopApiKey(env);
   if (!/^mem_[A-Za-z0-9]+$/.test(membershipId)) return { ok: false, ended: false, status: null };
   if (whopTestMode(env)) {
@@ -70,7 +70,7 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
       method: cancel ? 'POST' : 'PATCH',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Api-Version-Date': API_VERSION_DATE },
       body: JSON.stringify({ cancel_at_period_end: cancel }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return { ok: false, ended: [400, 404, 409, 422].includes(res.status), status: res.status };
     // A 2xx that says the opposite of what was asked is not a success.
@@ -88,14 +88,14 @@ const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'scheduled', 'unreso
 /** Whether Whop can still charge one membership, asked of Whop itself (GET /memberships/{id}), for a cancel that Whop answered with a 4xx.
  *  'over': 404, a status Whop cannot bill in, or cancel_at_period_end already true. 'billing': Whop says it can still charge it. 'unknown': no key, test
  *  mode, a failed request or an answer of another shape. Only 'over' may be recorded as stopped. */
-export async function whopMembershipBillingState(membershipId: string, env: Env = process.env): Promise<'over' | 'billing' | 'unknown'> {
+export async function whopMembershipBillingState(membershipId: string, env: Env = process.env, timeoutMs: number = TIMEOUT_MS): Promise<'over' | 'billing' | 'unknown'> {
   const key = whopApiKey(env);
   if (!key || whopTestMode(env) || !/^mem_[A-Za-z0-9]+$/.test(membershipId)) return 'unknown';
   try {
     const res = await fetch(`${whopApiBase(env)}/memberships/${membershipId}`, {
       headers: { Authorization: `Bearer ${key}`, 'Api-Version-Date': API_VERSION_DATE },
       cache: 'no-store',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.status === 404) return 'over';
     if (!res.ok) return 'unknown';
@@ -105,6 +105,34 @@ export async function whopMembershipBillingState(membershipId: string, env: Env 
     return BILLING_STATUSES.includes(body.status) ? 'billing' : 'over';
   } catch {
     return 'unknown';
+  }
+}
+
+/** One membership as Whop holds it now (GET /memberships/{id}), for the hourly check of a paid end that has passed with no renewal recorded
+ *  (lib/whopRenewalCheck.ts). null = no answer: no key, test mode, a failed or timed-out request, another id or another shape. A 404 is an answer
+ *  (`status: 'gone'`). `renewalPeriodStart` / `renewalPeriodEnd` are Whop's own period it has billed; `planId` when the body names the plan. */
+export type WhopMembershipNow = { status: string; cancelAtPeriodEnd: boolean; renewalPeriodStart: string | null; renewalPeriodEnd: string | null; planId: string | null };
+export async function whopMembershipNow(membershipId: string, env: Env = process.env, timeoutMs = 6_000): Promise<WhopMembershipNow | null> {
+  const key = whopApiKey(env);
+  if (!key || whopTestMode(env) || !/^mem_[A-Za-z0-9]+$/.test(membershipId)) return null;
+  try {
+    const res = await fetch(`${whopApiBase(env)}/memberships/${membershipId}`, {
+      headers: { Authorization: `Bearer ${key}`, 'Api-Version-Date': API_VERSION_DATE },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 404) return { status: 'gone', cancelAtPeriodEnd: false, renewalPeriodStart: null, renewalPeriodEnd: null, planId: null };
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { id?: unknown; status?: unknown; cancel_at_period_end?: unknown; renewal_period_start?: unknown; renewal_period_end?: unknown; plan?: { id?: unknown } | null; plan_id?: unknown } | null;
+    if (!body || typeof body.status !== 'string' || body.id !== membershipId) return null;
+    const iso = (v: unknown): string | null => {
+      const ms = typeof v === 'number' && Number.isFinite(v) && v > 0 ? (v < 1e12 ? v * 1000 : v) : typeof v === 'string' ? Date.parse(v) : NaN;
+      return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+    };
+    const planId = typeof body.plan?.id === 'string' ? body.plan.id : typeof body.plan_id === 'string' ? body.plan_id : null;
+    return { status: body.status, cancelAtPeriodEnd: body.cancel_at_period_end === true, renewalPeriodStart: iso(body.renewal_period_start), renewalPeriodEnd: iso(body.renewal_period_end), planId };
+  } catch {
+    return null;
   }
 }
 

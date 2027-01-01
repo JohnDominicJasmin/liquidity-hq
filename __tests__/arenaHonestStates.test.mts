@@ -47,6 +47,10 @@ import { retryWithBackoff } from '../lib/retryWithBackoff.ts';
 import { arenaPriceUnit } from '../lib/coins.ts';
 import type KLineProChart from '../components/KLineProChart.tsx';
 import { appPath } from './_appPath.mts';
+import { isTimeout, findAdded, readPriceAlerts, editTook } from '../lib/writeCheck.ts';
+import { deadlineSignal } from '../lib/deadlineSignal.ts';
+/* #3778 row 310: the Arena alert code cut out below now calls these (a time-out is checked against the server's list); the cut-out text is run in the global scope, so they are put there */
+Object.assign(globalThis, { isTimeout, findAdded, readPriceAlerts, editTook, deadlineSignal });
 
 /* Resolved, not named: #1740 moves this under `app/(main)/`. `ROUTE` below is an API
    handler and those do NOT move - all 84 stay at `app/api/` - so it stays a literal. */

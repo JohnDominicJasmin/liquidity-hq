@@ -105,7 +105,8 @@ export default function SetupChecklist() {
               tabIndex={done ? -1 : 0}
               onKeyDown={e => !done && e.key === 'Enter' && pathname !== item.href && router.push(item.href)}
             >
-              <span className="ob-cl-chk">{done ? '✓' : '○'}</span>
+              <span className="ob-cl-chk" aria-hidden="true">{done ? '✓' : '○'}</span>
+              <span className="sr-only">{t(done ? 'SETUP_CHECKLIST_DONE_SR' : 'SETUP_CHECKLIST_TODO_SR')}, </span>{/* row 318 */}
               <span className="ob-cl-lbl">{t(item.labelKey)}</span>
               {!done && <span className="ob-cl-arrow">→</span>}
             </div>

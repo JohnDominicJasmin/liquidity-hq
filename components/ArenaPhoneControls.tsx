@@ -88,6 +88,8 @@ export function higherTrend(coin: TrendCoin | undefined, tf: string): { frame: '
 }
 
 export function sideOfStrategy(state: StrategySignalState): Side {
+  /* ROW 338: on 1w and 1M a lines-only strategy gives no call, and the call box says Wait; the top row and the phone line say the same, not Loading */
+  if (state.linesOnly && !state.loading && !state.error) return 'wait';
   if (state.loading || state.error || state.unavailable || state.unsupportedTf || state.linesOnly || !state.result) return null;
   return state.result.verdict === 'buy' ? 'long' : state.result.verdict === 'sell' ? 'short' : 'wait';
 }

@@ -305,6 +305,9 @@ test('H9. the en rows are the 8 new keys and equal the shipped defaults; what is
   assert.deepEqual(notEnglish, [
     'BACKTEST_SMC_SECTION_FAIR_VALUE_GAPS/ko: "Fair Value Gap" -> "공정가치 갭(FVG)"',
     'BACKTEST_SMC_SECTION_ORDER_BLOCKS/ko: "Order Block" -> "오더 블록"',
+    /* RE-ANCHORED for #3778 (20261231m): the English default now says "per 8 h", so these two earlier-English Korean rows are no longer the default text */
+    'BRIEFING_TAG_FR_NEG_VALUE/ko: "FR {value}%" -> "펀딩비 {value}%"',
+    'BRIEFING_TAG_FR_POS/ko: "FR +{value}%" -> "펀딩비 +{value}%"',
     /* RE-ANCHORED for #3077: two more Korean rows are replaced, both English words the migration localises (the hours-bar session names). */
     'HOURS_SEG_ASIA/ko: "ASIA" -> "아시아"',
     'HOURS_SEG_LONDON/ko: "LONDON" -> "런던"',

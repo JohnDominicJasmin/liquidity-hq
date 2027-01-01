@@ -30,7 +30,7 @@ test('W1. no setup / funding / signal label predicts or instructs (the old texts
 });
 test('W2. sidebar and Markets signals carry the funding figure and say who pays; the coin snapshot says who pays whom', () => {
   assert.equal(en.DASH_SIDEBAR_SIG_LONGS_OVERCROWDED, 'Funding {pct}: longs paying'); assert.equal(en.DASH_SIDEBAR_SIG_SHORTS_SQUEEZED, 'Funding {pct}: shorts paying');
-  assert.equal(en.MARKETS_SIGNAL_LONGS_OVERCROWDED, 'Funding {pct}: longs paying'); assert.equal(en.MARKETS_SIGNAL_SHORTS_SQUEEZED, 'Funding {pct}: shorts paying');
+  assert.equal(en.MARKETS_SIGNAL_LONGS_OVERCROWDED, 'Funding {pct} per 8 h: longs paying'); assert.equal(en.MARKETS_SIGNAL_SHORTS_SQUEEZED, 'Funding {pct} per 8 h: shorts paying');   // #3778 row 324: the period is named
   assert.equal(en.COIN_MARKET_SNAPSHOT_FR_LONGS_OVERCROWDED, 'Longs paying shorts'); assert.equal(en.COIN_MARKET_SNAPSHOT_FR_SHORTS_OVERCROWDED, 'Shorts paying longs');
   const dash = read('components/DashboardTerminal.tsx'), mk = read('components/MarketsTerminal.tsx');
   assert.ok(/DASH_SIDEBAR_SIG_LONGS_OVERCROWDED'[^)]*pct/.test(dash) && /DASH_SIDEBAR_SIG_SHORTS_SQUEEZED'[^)]*pct/.test(dash), 'the sidebar does not pass the funding figure to its signal');

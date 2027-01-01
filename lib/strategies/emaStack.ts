@@ -2,27 +2,39 @@ import { emaArr, smaArr, atrArr, type OHLCV } from '../strategyCore.ts';
 import { WAIT, type StrategyContext, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 import type { LabelKey } from '../labelKeys.ts';
 
-/* EMA 20 / 50 / 100 / 200 (owner's yes, 2026-12-28, PM's build order). Two ways to signal, closed candles only; a Sell mirrors a Buy. ATR = ATR(14).
- *  PULLBACK (checked first): the trend is EMA 20 above EMA 50 with the close above EMA 100 and EMA 200. It is ARMED once the trend has held 5+ candles in a
+/* EMA 9 / 20 / 50 / 100 + MA 200 (owner via PM, 31 Dec 2026: one set of lines on every timeframe, see emaStackLines). Two ways to signal, closed candles
+ * only; a Sell mirrors a Buy. ATR = ATR(14). On every timeframe but 4h the signal reads EMA 20, 50 and 100 and the MA 200 (the 200 SIMPLE average, the
+ * line the chart draws; it was an EMA 200 until 31 Dec 2026, so a signal never reads a line that is not drawn); the EMA 9 is drawn only.
+ *  PULLBACK (checked first): the trend is EMA 20 above EMA 50 with the close above EMA 100 and the MA 200. It is ARMED once the trend has held 5+ candles in a
  *    row and a close is at least 1 ATR above the EMA 20. A TOUCH is an armed candle whose low reaches the EMA 20. Within 6 candles of the touch, a close
  *    above the EMA 20 and above the previous candle's high, with the trend still true, is the signal, if it is at most 2 ATR above the EMA 20. The EMA 20
  *    crossing back under the EMA 50 resets it; after such a close (shown or too far) or 6 candles without one, it must arm again.
  *    Stop: the lowest low since the touch, or the EMA 50 if that is lower.
- *  BREAK: the first close above all four EMAs after 10 candles in a row that did not close above all four, with the EMA 20 higher than 3 candles before
- *    and the close at most 1 ATR above the highest of the four. Stop: the lowest low of the last 6 candles.
- *  The signal is on the last closed candle. The four EMAs are SMA-seeded (lib/strategyCore.ts emaArr) on the reader's 1,000 candles.
+ *  BREAK: the first close above EMA 20, 50, 100 and the MA 200 after 10 candles in a row that did not close above all four, with the EMA 20 higher than 3
+ *    candles before and the close at most 1 ATR above the highest of the four. Stop: the lowest low of the last 6 candles.
+ *  The signal is on the last closed candle. The EMAs are SMA-seeded (lib/strategyCore.ts emaArr) on the reader's 1,000 candles.
+ *  params.lineSet = 2 marks a reading made with this set of lines (both rules), so the fire log tells signals before and after 31 Dec 2026 apart.
  *  Signals, not predictions: this says how price sits against the averages, not where it goes next.
  *
- *  ON 4h ONLY, ANOTHER SET OF LINES (owner via PM, row 296, 30 Dec 2026): EMA 9, 20 and 100 and the 200 SIMPLE average. 15m and 1h are unchanged.
+ *  ON 4h ONLY, ANOTHER RULE (owner via PM, row 296, 30 Dec 2026; kept on 31 Dec): the signal reads EMA 9, 20 and 100; the EMA 50 and the MA 200 are drawn only.
  *    PULLBACK: the trend is EMA 20 above EMA 100 with the close above EMA 100. Armed, touch, the 6-candle wait and the 2 ATR limit as above, the pulled-back
  *      line being the EMA 20. Stop: the lowest low since the touch, or the EMA 100 if that is lower.
  *    BREAK: the first close beyond EMA 9, 20 and 100 after 10 candles in a row that were not, with the EMA 9 higher than 3 candles before and the close at
  *      most 1 ATR beyond the furthest of the three. Stop: the lowest low of the last 6 candles.
- *    The MA 200 is drawn, never a condition. The target is 3 times the stop distance (params.targetR, read by shared.ts withPositionBox).
+ *    The EMA 50 and the MA 200 are drawn, never a condition. The target is 3 times the stop distance (params.targetR, read by shared.ts withPositionBox).
  *    params.rule4h marks a reading made by this rule, so the texts and the fire log tell the two rules apart. */
 export const MIN_CANDLES = 601;
-/** The EMA lengths the 4h rule reads (the MA 200 is a simple average, not an EMA): while the EMA stack is picked on 4h, the chart's EMA ribbon draws only these of its own lengths (CC fault 3). */
-export const EMA_STACK_4H_LENGTHS: readonly number[] = [9, 20, 100];
+/* THE LINES THIS STRATEGY DRAWS, PER TIMEFRAME (owner via PM, 31 Dec 2026): one table, so a timeframe can get its own set in one place. Today every
+   timeframe draws the same set: EMA 9, 20, 50 and 100 and the 200 SIMPLE average (MA 200). Which of them the signal reads is the rule's business
+   (see the header); the others are drawn for the picture of the trend. */
+export interface EmaStackLine { readonly n: number; readonly ma: boolean }
+const LINES_ALL: readonly EmaStackLine[] = [{ n: 9, ma: false }, { n: 20, ma: false }, { n: 50, ma: false }, { n: 100, ma: false }, { n: 200, ma: true }];
+const LINES_BY_TF: Readonly<Record<string, readonly EmaStackLine[]>> = {};
+/** The lines drawn on a timeframe (the same set on every one today). */
+export function emaStackLines(tf?: string | null): readonly EmaStackLine[] { return (tf ? LINES_BY_TF[tf] : undefined) ?? LINES_ALL; }
+/** The EMA lengths of a timeframe's set: while the EMA stack is picked, the chart's EMA ribbon draws only these of its own lengths (CC fault 3); the
+ *  saved lengths are not changed, and with no strategy picked the ribbon is untouched. */
+export function emaStackRibbonLengths(tf?: string | null): readonly number[] { return emaStackLines(tf).filter(l => !l.ma).map(l => l.n); }
 export const CANDLE_LIMIT = 1000;
 const EMA_BARS = 120; // how many of the latest bars each drawn EMA line covers
 /* The OLD rule's two numbers, no longer read by the rule. Kept exported only so __tests__/strategy3EmaStack.test.mts (QA's, pinning the old rule) still
@@ -77,68 +89,74 @@ function breakAt(c: readonly OHLCV[], cl: number[], E: number[][], a: number[], 
   return { stop: d * ext };
 }
 
+/** The drawn lines of a timeframe's set (emaStackLines), the last EMA_BARS of each, labelled at their right end, whatever the verdict. */
+function drawnLines(candles: readonly OHLCV[], closes: number[], tf: string | null | undefined): StrategyOverlay['lines'] {
+  const n = candles.length;
+  return emaStackLines(tf).map(({ n: period, ma }) => {
+    const arr = ma ? smaArr(closes, period) : emaArr(closes, period);
+    return {
+      points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
+      role: 'ref' as const, labelKey: ma ? 'STRAT_OV_MA' as const : 'STRAT_OV_EMA' as const, labelParams: { n: String(period) },
+    };
+  });
+}
+
 export function detectEmaStack(candles: readonly OHLCV[], ctx: StrategyContext): StrategyResult {
   if (ctx?.tf === '4h') return detectEmaStack4h(candles);
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   const closes = candles.map(c => c.close);
-  const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), e200 = emaArr(closes, 200);
+  const e20 = emaArr(closes, 20), e50 = emaArr(closes, 50), e100 = emaArr(closes, 100), ma200 = smaArr(closes, 200);
   const a = atrArr(candles as OHLCV[], 14);
-  /* The four EMAs themselves (the last EMA_BARS of each), labelled at their right end, whatever the verdict: they are what this strategy reads (owner, 2026-12-10). */
-  const emaLine = (arr: number[], period: number): StrategyOverlay['lines'][number] => ({
-    points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
-    role: 'ref', labelKey: 'STRAT_OV_EMA', labelParams: { n: String(period) },
-  });
-  const lines = [emaLine(e20, 20), emaLine(e50, 50), emaLine(e100, 100), emaLine(e200, 200)];
+  /* The timeframe's set of lines (emaStackLines), drawn whatever the verdict (owner, 2026-12-10; one set, 31 Dec 2026). */
+  const lines = drawnLines(candles, closes, ctx?.tf);
   const k = n - 1;
   /* PM's reference (quiet/pic-alt.mts): the pullback rule first, then the break; of the two directions the later one checked (Sell) stands if both fire. */
   let found: { d: Dir; stop: number; pullback: boolean } | null = null;
   const far = { v: false };
-  for (const d of [1, -1] as const) { const p = pullbackAt(candles, closes, e20, e50, [e100, e200], a, d, far); if (p) found = { d, stop: p.stop, pullback: true }; }
-  if (!found) for (const d of [1, -1] as const) { const b = breakAt(candles, closes, [e20, e50, e100, e200], a, d, far); if (b) found = { d, stop: b.stop, pullback: false }; }
+  for (const d of [1, -1] as const) { const p = pullbackAt(candles, closes, e20, e50, [e100, ma200], a, d, far); if (p) found = { d, stop: p.stop, pullback: true }; }
+  if (!found) for (const d of [1, -1] as const) { const b = breakAt(candles, closes, [e20, e50, e100, ma200], a, d, far); if (b) found = { d, stop: b.stop, pullback: false }; }
   if (!found || !Number.isFinite(found.stop)) {
     /* THE WAIT SAYS WHICH IS TRUE NOW (PM 2026-12-28: "EMAs mixed, or the stack formed too long ago" while the four lines stood in clean bearish order):
-       the four in bullish order (20 > 50 > 100 > 200) or bearish order (the reverse) on the last candle, and the candle that order began on, read back
+       the four in bullish order (EMA 20 > 50 > 100 > MA 200) or bearish order (the reverse) on the last candle, and the candle that order began on, read back
        while it holds; otherwise mixed. An order that began before the four EMAs exist on these candles gives no time (the plain wait text). Text only:
        the call is not touched. */
-    /* order: 1 = bullish (20 > 50 > 100 > 200), -1 = bearish (the reverse), 0 = mixed (params hold numbers and booleans only) */
+    /* order: 1 = bullish (EMA 20 > 50 > 100 > MA 200), -1 = bearish (the reverse), 0 = mixed (params hold numbers and booleans only) */
     const ord = (i: number): 1 | -1 | 0 => {
-      const v = [e20[i], e50[i], e100[i], e200[i]];
+      const v = [e20[i], e50[i], e100[i], ma200[i]];
       if (!v.every(Number.isFinite)) return 0;
       return v[0] > v[1] && v[1] > v[2] && v[2] > v[3] ? 1 : v[0] < v[1] && v[1] < v[2] && v[2] < v[3] ? -1 : 0;
     };
     const order = ord(k);
-    /* the first candle on which all four EMAs exist: a run that reaches it began at an unknown moment, so it gets no time (QA, 28 Dec) */
+    /* the first candle on which all four lines exist: a run that reaches it began at an unknown moment, so it gets no time (QA, 28 Dec) */
     let first = 0;
-    while (first < n && ![e20[first], e50[first], e100[first], e200[first]].every(Number.isFinite)) first++;
+    while (first < n && ![e20[first], e50[first], e100[first], ma200[first]].every(Number.isFinite)) first++;
     let j = k;
     if (order !== 0) while (j > first && ord(j - 1) === order) j--;
     const orderSince = order !== 0 && j > first ? candles[j].time : null;
     /* `chased` (no call at all, and a rule was refused only by its distance limit): the wait reads "Signal skipped: the price had already moved too far",
        the same line S/R flip and FVG give (lib/strategies/chaseGate.ts reasonKeyFor). Text only: no call, stop or target changes. */
-    return { ...WAIT, params: { order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
+    return { ...WAIT, params: { lineSet: 2, order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
   const dir = found.d === 1 ? 'long' : 'short';
   const ts = candles[k].time;
   return {
     verdict: found.d === 1 ? 'buy' : 'sell', signalTimestamp: ts, signalDir: dir,
-    params: { pullback: found.pullback, tag: 20, ema20: e20[k], ema50: e50[k], ema100: e100[k], ema200: e200[k], stop: found.stop, inv: found.stop },
+    /* ema200 carries the MA 200's value ONLY so a label row still holding the old text ({ema200}, kept up to 10 minutes by lib/labelsServer.ts after the
+       deploy) finds a number until 20261231p arrives. No text, line, wait or rule reads it. Remove with the next release. */
+    params: { lineSet: 2, pullback: found.pullback, tag: 20, ema20: e20[k], ema50: e50[k], ema100: e100[k], ma200: ma200[k], ema200: ma200[k], stop: found.stop, inv: found.stop },
     overlay: { levels: [{ price: found.stop, role: 'invalid', fromTs: ts, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines, marker: { ts, dir } },
   };
 }
 
-/** The 4h rule (see the header): EMA 9, 20, 100, the MA 200 drawn only. Same output shape as the other timeframes, with params.rule4h set. */
+/** The 4h rule (see the header): EMA 9, 20, 100; the EMA 50 and the MA 200 drawn only. Same output shape as the other timeframes, with params.rule4h set. */
 function detectEmaStack4h(candles: readonly OHLCV[]): StrategyResult {
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   const closes = candles.map(c => c.close);
   const e9 = emaArr(closes, 9), e20 = emaArr(closes, 20), e100 = emaArr(closes, 100), ma200 = smaArr(closes, 200);
   const a = atrArr(candles as OHLCV[], 14);
-  const line = (arr: number[], period: number, ma: boolean): StrategyOverlay['lines'][number] => ({
-    points: candles.slice(-EMA_BARS).map((c, k, w) => ({ ts: c.time, price: arr[n - w.length + k] })).filter(p => Number.isFinite(p.price)),
-    role: 'ref', labelKey: ma ? 'STRAT_OV_MA' : 'STRAT_OV_EMA', labelParams: { n: String(period) },
-  });
-  const lines = [line(e9, 9, false), line(e20, 20, false), line(e100, 100, false), line(ma200, 200, true)];
+  const lines = drawnLines(candles, closes, '4h');
   const k = n - 1;
   let found: { d: Dir; stop: number; pullback: boolean } | null = null;
   const far = { v: false };
@@ -156,13 +174,13 @@ function detectEmaStack4h(candles: readonly OHLCV[]): StrategyResult {
     let j = k;
     if (order !== 0) while (j > first && ord(j - 1) === order) j--;
     const orderSince = order !== 0 && j > first ? candles[j].time : null;
-    return { ...WAIT, params: { rule4h: true, order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
+    return { ...WAIT, params: { rule4h: true, lineSet: 2, order, ...(orderSince != null ? { orderSince } : {}), ...(!found && far.v ? { chased: true } : {}) }, overlay: { levels: [], zones: [], lines, marker: null } };
   }
   const dir = found.d === 1 ? 'long' : 'short';
   const ts = candles[k].time;
   return {
     verdict: found.d === 1 ? 'buy' : 'sell', signalTimestamp: ts, signalDir: dir,
-    params: { rule4h: true, targetR: 3, pullback: found.pullback, tag: 20, ema9: e9[k], ema20: e20[k], ema100: e100[k], ma200: ma200[k], stop: found.stop, inv: found.stop },
+    params: { rule4h: true, lineSet: 2, targetR: 3, pullback: found.pullback, tag: 20, ema9: e9[k], ema20: e20[k], ema100: e100[k], ma200: ma200[k], stop: found.stop, inv: found.stop },
     overlay: { levels: [{ price: found.stop, role: 'invalid', fromTs: ts, labelKey: 'STRAT_OV_INVALID' }], zones: [], lines, marker: { ts, dir } },
   };
 }
@@ -201,11 +219,13 @@ export const EMA_STACK: StrategyDef = {
     const base = k ?? (r.verdict === 'buy' ? 'STRAT_EMASTACK_BUY' : r.verdict === 'sell' ? 'STRAT_EMASTACK_SELL' : 'STRAT_EMASTACK_WAIT');
     return KEYS_4H[base] ?? null;
   },
-  tfKeys: { '4h': { nameKey: 'STRAT_EMASTACK_NAME_4H', descKey: 'STRAT_EMASTACK_DESC_4H', tipKey: 'STRAT_TIP_EMASTACK_4H' } },
+  /* One name on every timeframe (owner via PM, 31 Dec 2026); on 4h only the description and the menu tip differ, because the 4h signal reads other lines. */
+  tfKeys: { '4h': { descKey: 'STRAT_EMASTACK_DESC_4H', tipKey: 'STRAT_TIP_EMASTACK_4H' } },
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
   chips: [],
-  lineOnlyPeriods: [20, 50, 100, 200],
+  lineOnlyPeriods: emaStackLines().map(l => l.n),
+  lineOnlyMa: emaStackLines().filter(l => l.ma).map(l => l.n),
   logTfs: ['15m', '1h', '4h'],
   detect: detectEmaStack,
 };

@@ -236,7 +236,8 @@ export default function CorrelationCoinView() {
             </p>
             <div className={styles.lists}>
               <div><h2 className={styles.h2}>{t('CORR_MOST_ALIKE')}</h2>{list.slice(0, 5).map(coinRow)}</div>
-              <div><h2 className={styles.h2}>{t('CORR_LEAST_ALIKE')}</h2>{list.slice(-5).reverse().map(coinRow)}</div>
+              {/* NO COIN IN BOTH LISTS (row 329): with fewer than ten coins compared, the least-alike list takes only the coins the most-alike list did not; with five or fewer it has none and is left out, heading included. */}
+              {list.length > 5 && <div><h2 className={styles.h2}>{t('CORR_LEAST_ALIKE')}</h2>{list.slice(Math.max(5, list.length - 5)).reverse().map(coinRow)}</div>}
             </div>
             <button className={styles.more} aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>{showAll ? t('CORR_SHOW_FEWER') : t('CORR_SHOW_ALL', { n: list.length })}</button>
             {showAll && <div className={styles.all}>{list.map(coinRow)}</div>}

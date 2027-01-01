@@ -13,7 +13,8 @@ test('S1. the code and the English copy agree on 65', () => {
   assert.ok(read('components/KLineProChart.tsx').includes('sq.score >= 65'));
   for (const file of ['lib/labelDefaults.en.json', 'lib/labelDefaults.critical.json']) {
     const j = JSON.parse(read(file)) as Record<string, string>;
-    for (const k of KEYS.filter((k) => j[k] !== undefined)) { assert.match(j[k], /\b65\+?/, `${file} ${k}`); assert.doesNotMatch(j[k], /\b70\b|70\+/, `${file} ${k}`); }
+    /* #3778 (rows 322-330): these two texts were rewritten and no longer name the score; the places that still say 65 are the others */
+    for (const k of KEYS.filter((k) => j[k] !== undefined && !['ABOUT_STEP1_TEXT', 'HELP_Q_FIRST_LOOK_A'].includes(k))) { assert.match(j[k], /\b65\+?/, `${file} ${k}`); assert.doesNotMatch(j[k], /\b70\b|70\+/, `${file} ${k}`); }
   }
   assert.match((JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>).ALERTS_SQUEEZE_TITLE, /70/, 'the Telegram alert threshold is a different number');
 });

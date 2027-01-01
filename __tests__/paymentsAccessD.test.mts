@@ -64,7 +64,7 @@ const periodEnd = (id: string) => new Date(String(world.subs.get(id)?.current_pe
 const fakeAdmin = {
   from(t: string) { return /whop_webhook_events$/.test(t) ? new Q(world.events, 'payload_hash') : new Q(world.subs, 'user_id'); },
   async rpc(fn: string, a: Row) {
-    if (/extend_subscription$/.test(fn)) {
+    if (/extend_subscription(_keep_trial)?$/.test(fn)) {   // #3778: the grant asks the keep-trial function first; this stand-in answers both names alike
       const cur = world.subs.get(String(a.p_user_id)); const base = Math.max(Date.now(), cur?.current_period_end ? Date.parse(String(cur.current_period_end)) : 0);
       const end = addPeriod(new Date(base), { months: Number(a.p_months), days: Number(a.p_days) }).toISOString();     // calendar months, like the database function
       world.subs.set(String(a.p_user_id), { ...(cur ?? {}), user_id: a.p_user_id, role: 'pro', current_period_end: end, billing_provider: a.p_provider, plan: a.p_plan });

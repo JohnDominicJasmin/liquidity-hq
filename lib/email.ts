@@ -79,7 +79,7 @@ async function brevoFetch(init: RequestInit): Promise<Response> {
 async function brevoCustomerFetch(kind: 'product' | 'transactional', c: EmailCopy, init: RequestInit): Promise<Response> {
   const body = JSON.parse(String(init.body)) as { to?: { email: string }[]; htmlContent?: string; headers?: Record<string, string> };
   const to = body.to?.[0]?.email ?? '';
-  const url = to ? await unsubscribeUrl(to) : null;
+  const url = to ? await unsubscribeUrl(to, process.env, c.locale) : null;   // in the mail's language
   // The footer speaks the same language as the mail above it.
   const note = kind === 'product' ? c('EMAIL_FOOTER_PRODUCT', { app: APP_NAME }) : c('EMAIL_FOOTER_ACCOUNT');
   const link = url ? ` <a href="${url}" style="color:#666">${c('EMAIL_FOOTER_UNSUBSCRIBE')}</a>` : '';
@@ -189,6 +189,32 @@ export async function sendFoundingPlacesAlertEmail(args: { taken: number; seats:
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ sender: { name: `${APP_NAME} Ops`, email: from }, to: to.map(email => ({ email })), subject: `${APP_NAME}: founding places full`, htmlContent: html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/* A billing step the hourly job could not finish by itself (lib/whopRenewalCheck.ts), to the operations recipients. Plain lines,
+   no customer address: the account is named by its short log tag and Whop's membership id, which a person looks up in Whop. */
+export async function sendBillingOpsAlertEmail(args: { subject: string; lines: string[] }): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const from = process.env.BREVO_SENDER_EMAIL;
+  const to = spikeAlertRecipients();
+  if (!apiKey || !from || to.length === 0) return false;
+  const esc = (v: string) => v.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string));
+  const html = `
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:560px">
+      <h2 style="margin:0 0 12px;font-size:18px">${esc(args.subject)}</h2>
+      ${args.lines.map(l => `<p style="margin:0 0 12px">${esc(l)}</p>`).join('')}
+    </div>`;
+  try {
+    const res = await brevoFetch({
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: { name: `${APP_NAME} Ops`, email: from }, to: to.map(email => ({ email })), subject: `${APP_NAME}: ${args.subject}`, htmlContent: html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;

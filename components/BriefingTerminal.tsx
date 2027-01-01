@@ -103,10 +103,10 @@ function getSignalTags(
     const fr = coin.fundingRate * 100;
     const fb = fundingBandOf(coin.fundingRate);   // the one band set (lib/fundingBands.ts)
     if (dir === 'LONG_LIQ') {
-      if (fb === 'heavyPos')      tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(2) }));
+      if (fb === 'heavyPos')      tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(3) }));
       else if (fb === 'mildPos')  tags.push(t('BRIEFING_TAG_FR_ELEVATED'));
     } else {
-      if (fb === 'heavyNeg')      tags.push(t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(2) }));
+      if (fb === 'heavyNeg')      tags.push(t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(3) }));
       else if (fb === 'mildNeg')  tags.push(t('BRIEFING_TAG_FR_NEG'));
     }
   }
@@ -478,7 +478,8 @@ export default function BriefingTerminal() {
         {briefErr && (
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
             <Warn /> {briefErr}
-            {briefErr === t('BRIEFING_SESSION_EXPIRED') && <SignInAgainLink />}
+            {/* A SIGNED-OUT VISITOR GETS THE WAY IN TOO (row 327, OWNER-RULES 30): the same "Sign in" link as an expired session, back to this page. */}
+            {(briefErr === t('BRIEFING_SESSION_EXPIRED') || briefErr === t('BRIEFING_SIGN_IN_REQUIRED')) && <SignInAgainLink />}
           </div>
         )}
 

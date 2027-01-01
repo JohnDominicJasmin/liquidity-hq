@@ -1,6 +1,7 @@
 ﻿'use client';
 import { signInWallHref } from '@/lib/signInWall';
-import { EMA_STACK_4H_LENGTHS } from '@/lib/strategies/emaStack';
+import { editTook, findAdded, isTimeout, readPriceAlerts } from '@/lib/writeCheck';
+import { emaStackRibbonLengths } from '@/lib/strategies/emaStack';
 import { BACK_STEP_GONE, currentBackMark, useBackCloses } from '@/lib/useBackCloses';
 import { CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { useUndoDelete } from '@/components/UndoToast';
@@ -939,18 +940,30 @@ function ArenaContent() {
       // generic (here, the ONLY) path instead of its own.
       const token = await getAuthToken();
       if (!token) { setAlertError(t('ALERTS_NETWORK_ERROR')); return; }
-      const res = await fetch('/api/price-alerts', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        // T6: typed in the chart's price, stored per token (the alert job compares it with the per-token feed).
-        body:    JSON.stringify({ coin: selectedCoin, target_price: parseFloat(alertPrice) / arenaPriceUnit(selectedCoin), direction: alertDir, label: alertLabel }),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({} as { error?: string; message?: string }));
-        setAlertError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED'));
-        return;
+      const sentPrice = parseFloat(alertPrice) / arenaPriceUnit(selectedCoin);
+      const knownIds = new Set(chartAlerts.map(a => String(a.id)));
+      let alert: { id: string };
+      try {
+        const res = await fetch('/api/price-alerts', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          // T6: typed in the chart's price, stored per token (the alert job compares it with the per-token feed).
+          body:    JSON.stringify({ coin: selectedCoin, target_price: sentPrice, direction: alertDir, label: alertLabel }),
+          signal:  deadlineSignal(15_000),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({} as { error?: string; message?: string }));
+          setAlertError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED'));
+          return;
+        }
+        ({ alert } = await res.json() as { alert: { id: string } });
+      } catch (e) {
+        /* ROW 310: a time-out may still have been saved: the server's list is read before anything is said, so the alert is never added twice. */
+        if (!isTimeout(e)) throw e;
+        const found = findAdded(await readPriceAlerts(token), { coin: selectedCoin, target_price: sentPrice, direction: alertDir }, knownIds);
+        if (!found) throw e;
+        alert = { id: String(found.id) };
       }
-      const { alert } = await res.json() as { alert: { id: string } };
       chartAlertsCoinRef.current = selectedCoin;
       setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
@@ -1031,7 +1044,9 @@ function ArenaContent() {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
       if (!token || cancelled) return;
-      const res = await fetch('/api/price-alerts', { headers: { Authorization: `Bearer ${token}` } });
+      /* ROW 310: a slow answer ends after 15 s like a failed one (the last known lines stay, below). */
+      const res = await fetch('/api/price-alerts', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(15_000) }).catch((e: unknown) => { console.error(`[arena] chart alerts refresh failed: ${isTimeout(e) ? 'timed out' : 'no answer'}`); return null; });
+      if (!res) return;
       /* #1347 item 11 / #1263: these were one condition, and they mean opposite things.
          `cancelled` is the effect being torn down - the coin changed or the page unmounted - and
          returning in silence is exactly right, because writing state afterwards would put another
@@ -1083,10 +1098,16 @@ function ArenaContent() {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body:    JSON.stringify({ target_price: newPrice / unit, ...(dir && dir !== prevDir ? { direction: dir } : {}) }),
+        signal:  deadlineSignal(15_000),
       });
       if (!res.ok) revert();
-    } catch {
-      revert();
+    } catch (e) {
+      /* ROW 310: after a time-out the line shows what the server holds: the new price when the edit took, the server's own value when it did not. */
+      if (!isTimeout(e)) { revert(); return; }
+      const { row, took } = editTook(await readPriceAlerts(token), id, { target_price: newPrice / unit, ...(dir && dir !== prevDir ? { direction: dir } : {}) });
+      if (took) return;
+      if (row) setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: Number(row.target_price) * unit, direction: row.direction === 'below' ? 'below' : 'above' } : a));
+      else revert();
     }
   }
 
@@ -3232,7 +3253,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart ribbonOnlyLengths={arenaStrategy === 'ema_stack' && readTf === '4h' ? EMA_STACK_4H_LENGTHS : null} hold={!tfReady} onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
+      <KLineProChart ribbonOnlyLengths={arenaStrategy === 'ema_stack' ? emaStackRibbonLengths(readTf) : null} hold={!tfReady} onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {

@@ -1,5 +1,6 @@
 ﻿'use client';
 import { fmtAlertPrice } from '@/lib/alertPrice';
+import { editTook, findAdded, isTimeout, readPriceAlerts } from '@/lib/writeCheck';
 import { useUndoDelete } from '@/components/UndoToast';
 import { putBack } from '@/lib/undoRestore';
 import SignInAgainLink from '@/components/SignInAgainLink';
@@ -512,11 +513,13 @@ export default function AlertsPage() {
     setPaAdding(true);
     setPaError('');
     setPaAtLimit(false);
+    let token: string | null = null;
+    const knownIds = new Set(priceAlerts.map(a => String(a.id)));
     try {
       /* J3: a delete still inside its Undo time is carried out first, so the server's 50-alert limit no longer counts it and the reload after the add does not
          bring it back. */
       await undo.commitNow();
-      const token = await getAuthToken();
+      token = (await getAuthToken()) ?? null;
       const res = await fetch('/api/price-alerts', {
         method: 'POST',
         headers: {
@@ -534,7 +537,17 @@ export default function AlertsPage() {
       await loadPriceAlerts();
       setPaAdding(false);
       return true;
-    } catch {
+    } catch (e) {
+      /* ROW 310: a time-out may still have been saved: the server's list is read first, and an alert it holds counts as added (so it is never added twice,
+         and "replace the oldest" does not put the removed one back beside it). */
+      if (isTimeout(e) && findAdded(await readPriceAlerts(token), { coin: paCoin, target_price: parseFloat(paPrice), direction: paDir }, knownIds)) {
+        setPaPrice(''); setPaLabel('');
+        window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
+        track.alertCreated(paCoin, paDir);
+        await loadPriceAlerts();
+        setPaAdding(false);
+        return true;
+      }
       // A request that never got an answer: the browser's own English message is not shown.
       reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', null);
       setPaError(t('ALERTS_ADD_ALERT_FAILED'));
@@ -623,8 +636,9 @@ export default function AlertsPage() {
     if (Object.keys(change).length === 0) { setPaEdit(null); return; }
     setPaError('');
     setPaEdit({ ...paEdit, saving: true });
+    let token: string | null = null;
     try {
-      const token = await getAuthToken();
+      token = (await getAuthToken()) ?? null;
       const res = await fetch(`/api/price-alerts?id=${paEdit.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -635,7 +649,13 @@ export default function AlertsPage() {
       if (!res.ok) { reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', res.status); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
       setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
       setPaEdit(null);
-    } catch {
+    } catch (e) {
+      /* ROW 310: a time-out may still have been saved: when the server's alert already holds every change, it is saved. */
+      if (isTimeout(e) && editTook(await readPriceAlerts(token), before.id, change).took) {
+        setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
+        setPaEdit(null);
+        return;
+      }
       reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', null);
       setPaError(t('ALERTS_SAVE_FAILED'));
       setPaEdit({ ...paEdit, saving: false });
@@ -935,11 +955,14 @@ export default function AlertsPage() {
       ) : !authLoading && entitlementStatus === 'unknown' ? (
         <EntitlementUnknownCard title={t('ALERTS_CONNECT_TELEGRAM_TITLE')} onRetry={retryEntitlements} />
       ) : !authLoading && entitlementStatus !== 'entitled' ? (
-        <LockedFeatureCard
-          title={t('ALERTS_CONNECT_TELEGRAM_TITLE')}
-          description={t('ALERTS_LOCKED_FEATURE_DESC')}
-          onUnlock={() => setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'))}
-        />
+        /* row 320: the page's 12 px gap (as .ax-panel) between the hint line and the one "With Pro" row */
+        <div style={{ marginTop: 12 }}>
+          <LockedFeatureCard
+            title={t('ALERTS_CONNECT_TELEGRAM_TITLE')}
+            description={t('ALERTS_LOCKED_FEATURE_DESC')}
+            onUnlock={() => setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'))}
+          />
+        </div>
       ) : (
       /* ── Connect Telegram ───────────────────────────────────────────────
           One-time code, not a pasted chat ID: the user sends the code to the
@@ -1196,7 +1219,7 @@ export default function AlertsPage() {
               ends; the alert job only skips an owner who is not Pro (app/api/telegram/alert checkPriceAlerts), and they fire again once it is. Said here,
               so the customer is not left thinking they were deleted or are still watching. */}
           {priceAlerts.length > 0 && (
-            <p className="ax-small" data-testid="price-alerts-paused">
+            <p className="ax-small" data-testid="price-alerts-paused" style={{ marginTop: 12 }}>{/* row 320: clear of the "With Pro" row above */}
               {priceAlerts.length === 1 ? t('ALERTS_PRICE_SAVED_PAUSED_ONE') : t('ALERTS_PRICE_SAVED_PAUSED', { n: priceAlerts.length })}
             </p>
           )}
@@ -1204,7 +1227,7 @@ export default function AlertsPage() {
           {priceAlerts.length > 0 && (
             <div className="ax-rows" data-testid="price-alerts-saved-locked" style={{ marginTop: 10 }}>
               {priceAlerts.map(alert => (
-                <div key={alert.id} className="ax-row">
+                <div key={alert.id} className="ax-row ax-row-single">{/* row 320: one action, kept at the row's right end on the phone too */}
                   {alertRowMain(alert)}
                   <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} data-testid="price-alert-locked-delete" onClick={() => { setPaError(''); setPaConfirmDelete(alert.id); }}>
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>

@@ -210,7 +210,8 @@ function LiveReadPanel({ mobile, dict, locale }: { mobile: boolean; dict: Landin
       /* No signal at all once the read is done: the row is left out, not printed as "No data" (failure-text audit C21). */
       state: (d && sq.signalsPresent >= 1) ? undefined : (feedPending ? 'loading' : 'unavailable'),
       col: setupComplete ? (sq.dir === 'SHORT_SQ' ? 'var(--green)' : sq.dir === 'LONG_LIQ' ? 'var(--red)' : 'var(--txt)') : 'var(--txt)',
-      title: sq.present.length ? `Signals in: ${sq.present.join(', ')}` : undefined },
+      /* row 314: no hover title here; it was English on every landing and mouse-only. The note already says how many signals are in. */
+      title: undefined },
   ];
 
   return (
@@ -554,8 +555,9 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                        exemption's own condition, not an override of it.
                        The route strings in the card footers keep --txt4 -
                        same clause, and their pairing genuinely holds. */
-                    color: row.included ? 'var(--green)' : 'var(--txt3)' }}>{row.included ? '✓' : '✕'}</span>
-                  <span style={{ fontSize: 13.5, color: row.included ? 'var(--txt)' : 'var(--txt3)' }}>{interpolate(dict.pricing.free.features[row.id] ?? '', row.vars)}</span>
+                    color: row.included ? 'var(--green)' : 'var(--txt3)' }} aria-hidden="true">{row.included ? '✓' : '✕'}</span>
+                  {/* row 315: the mark is spoken before the line, so a screen reader hears "Not included, Telegram alerts" */}
+                  <span style={{ fontSize: 13.5, color: row.included ? 'var(--txt)' : 'var(--txt3)' }}><span className="sr-only">{row.included ? dict.pricing.included : dict.pricing.notIncluded}, </span>{interpolate(dict.pricing.free.features[row.id] ?? '', row.vars)}</span>
                 </li>
               ))}
             </ul>
@@ -590,8 +592,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                   has no excluded rows, so every one is a ✓. */}
               {PRO_PLAN_FEATURES.map((row) => (
                 <li key={row.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '9px 0', borderBottom: '1px solid var(--bdr2)' }}>
-                  <span style={{ width: 12, fontSize: 12, fontFamily: 'var(--font-mono), monospace', color: 'var(--green)' }}>✓</span>
-                  <span style={{ fontSize: 13.5, color: 'var(--txt)' }}>{interpolate(dict.pricing.pro.features[row.id] ?? '', row.vars)}</span>
+                  <span style={{ width: 12, fontSize: 12, fontFamily: 'var(--font-mono), monospace', color: 'var(--green)' }} aria-hidden="true">✓</span>
+                  <span style={{ fontSize: 13.5, color: 'var(--txt)' }}><span className="sr-only">{dict.pricing.included}, </span>{interpolate(dict.pricing.pro.features[row.id] ?? '', row.vars)}</span>
                 </li>
               ))}
             </ul>
@@ -605,6 +607,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             </Link>
           </div>
         </div>
+        {/* THE TRIAL UNDER THE PRICES (owner via PM, 31 Dec): /upgrade's line for a signed-out visitor; the landing is only painted for one (LandingContent). Same style as a plan's sub line. */}
+        <p data-testid="landing-new-account-trial" className="lt-trial-line">{dict.pricing.trialLine}</p>
       </section>
 
       {/* ── FINAL CTA ── */}

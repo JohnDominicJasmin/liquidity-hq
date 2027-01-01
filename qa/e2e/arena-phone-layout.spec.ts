@@ -106,7 +106,7 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
       await expect(bar.locator('.klc-more-btn'), 'More is missing').toBeVisible(); await expect(bar.locator('.klc-layers-btn'), 'Layers is missing').toBeVisible(); await expect(bar.locator('.klc-fullscreen-btn').first(), 'Fullscreen is missing').toBeVisible();   /* #3570: up to 640 px the button is an icon and its words (.klc-fs-text) are hidden */
       /* RE-ANCHORED 26 Dec (PM, from the code): since #3570 (pictures 11 and 12) the phone Layers button opens its OWN list on the chart (a dialog, "Show on the chart", KLineProChart phoneMenu 'layers') and no longer opens the Strategy tab. */
       await tab(page, 'market').click(); const layersBtn = bar.locator('.klc-layers-btn'); await layersBtn.click(); await page.waitForTimeout(900);
-      const menu = page.locator('.klc-pmenu-layers[role="dialog"]'); await expect(menu, 'Layers did not open its list on the chart').toBeVisible();
+      const menu = page.locator('.klc-pmenu-layers[role="group"]'); await expect(menu, 'Layers did not open its list on the chart').toBeVisible();
       expect(await layersBtn.getAttribute('aria-expanded'), 'the Layers button does not say it is open').toBe('true');
       expect((await menu.locator('.klc-pmenu-title').innerText()).trim(), 'the Layers list has no title').not.toBe('');
       expect(await menu.locator('.klc-pmenu-row').count(), 'the Layers list has fewer than four entries (EMA, RSI, S/R, Structure at least)').toBeGreaterThanOrEqual(4);

@@ -70,9 +70,9 @@ export default function RefundPolicy() {
       }}>
         {SECTIONS.map(s => (
           <div key={s.titleKey}>
-            <div style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3 }}>
+            <h2 style={{ marginTop: 0, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3 }}>
               {t(s.titleKey)}
-            </div>
+            </h2>
             {/* EmailLinked, as on /about: the support address appears inside
                 the EU withdrawal body, and a legal page that prints an address
                 a reader has to retype by hand is a dead end. Sections without
