@@ -11,7 +11,8 @@ import { LABEL_KEYS } from '../lib/labelKeys.ts';
 
 const dir = new URL('../supabase/migrations/', import.meta.url);
 /* November 17 on, and December: a later file that puts words back must count as the newest row, or the file it undoes still does (#2897). */
-const files = readdirSync(dir).filter((f) => /^2026(11(1[7-9]|[23]\d)|12\d\d)[a-z]\d?_labels_.*\.sql$/.test(f) && !/^20261117[a-m,o-t,y-z]_/.test(f)).sort();
+/* 1 Jan 2027: the pattern read only 2026 (Nov 17 and December), so since the new year it saw no 2027 file and Y1, Y2, Y3 and Y4 never ran on them. It now reads Nov 17 2026 on, in every later year. */
+const files = readdirSync(dir).filter((f) => /^(2026(11(1[7-9]|[23]\d)|12\d\d)|20(2[7-9]|[3-9]\d)\d{4})[a-z]\d?_labels_.*\.sql$/.test(f) && !/^20261117[a-m,o-t,y-z]_/.test(f)).sort();
 const defaults = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>;
 const keys = new Set<string>(LABEL_KEYS as readonly string[]);
 const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
@@ -25,7 +26,12 @@ const rowRe = /\(\s*'((?:[^']|'')*)'\s*,\s*'([a-z]{2}(?:-[A-Z]{2})?)'\s*,\s*(E?)
 const blocks = (sql: string) => { const dev = sql.search(/insert into lhq_dev_labels/i); const prod = sql.search(/insert into lhq_labels/i); assert.ok(dev > 0 && prod >= 0, 'a block is missing'); return { prod: sql.slice(prod, dev), dev: sql.slice(dev) }; };
 const rows = (sql: string) => [...sql.matchAll(rowRe)].map((m) => ({ key: m[1].replace(/''/g, "'"), loc: m[2], val: m[4].replace(/''/g, "'").replace(m[3] === 'E' ? /\\(.)/g : /$^/g, (_w, c: string) => (c === 'n' ? '\n' : c)) }));   // an E'' string decodes its backslash escapes (\n is a line break)
 
-test('the migrations are found (a rename must not silently empty this test)', () => { assert.ok(files.length >= 0); });
+test('the migrations are found (a rename or a new year must not silently empty this test)', () => {
+  assert.ok(files.some((f) => f.startsWith('202611')) && files.some((f) => f.startsWith('202612')), 'CONTROL: no November or December 2026 file is read');
+  assert.ok(files.some((f) => f.startsWith('2027')), 'CONTROL: no 2027 file is read: the pattern is blind to the new year');
+  assert.ok(files.includes('20270102a_labels_draw_structure_patterns.sql'), 'CONTROL: 20270102a (Draw Structure) is not in the list');
+  assert.ok(files.includes('20270101a_labels_arena_score_names_ko_ru.sql'), 'CONTROL: 20270101a (the Arena score names) is not in the list');
+});
 for (const f of files) {
   const sql = readFileSync(new URL(f, dir), 'utf8'); const { prod, dev } = blocks(sql); const p = rows(prod), d = rows(dev);
   test(`${f}: Y1 prod and dev blocks carry the same rows`, () => {
