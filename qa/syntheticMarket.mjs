@@ -63,7 +63,7 @@ export const synthUpstream = (url) => {
   const base = basePrice(sym);
   const nowMs = Date.now();
   const limit = Math.max(1, Math.min(1500, Number(q.get('limit') || 200)));
-  const ivKey = q.get('interval') || '1h';
+  const ivKey = q.get('interval') || q.get('period') || '1h';   /* QA, row 374: openInterestHist names its step `period`; without this every open-interest row was an hour apart whatever the timeframe */
   const iv = IV_MS[ivKey] || 3600000;
   const endMs = Number(q.get('end') || q.get('endTime')) || (Math.floor(nowMs / iv) * iv);
   const startBound = Number(q.get('start') || q.get('startTime')) || null;
@@ -87,6 +87,12 @@ export const synthUpstream = (url) => {
   }
   if (/\/v5\/market\/tickers$/.test(p)) {
     return JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: q.get('category') || 'linear', list: [{ symbol: sym, lastPrice: base.toPrecision(10), price24hPcnt: (Math.sin(hashNum(sym) * 6) * 0.05).toFixed(4), turnover24h: (base * 1e6).toPrecision(10), volume24h: '1000000', openInterest: '500000', fundingRate: '0.0001' }] } });
+  }
+  /* QA, row 374: Binance futures settled funding, oldest first, one row every 8 hours between startTime and endTime (default the last 90 days), at most `limit` rows (1000). The same row shape the exchange sends. */
+  if (/\/fapi\/v1\/fundingRate$/.test(p)) {
+    const H8 = 8 * 3600000, end = Number(q.get('endTime')) || nowMs, start = Number(q.get('startTime')) || (nowMs - 90 * 86400000), cap = Math.max(1, Math.min(1000, Number(q.get('limit') || 100)));
+    const rows = []; for (let t = Math.ceil(start / H8) * H8; t <= end && rows.length < cap; t += H8) rows.push({ symbol: sym, fundingTime: t, fundingRate: (0.0001 + 0.00008 * Math.sin(t / H8 / 4)).toFixed(8), markPrice: base.toPrecision(10) });
+    return JSON.stringify(rows);
   }
   if (/openInterestHist$/.test(p)) {
     return JSON.stringify(bars.map(b => ({ symbol: sym, sumOpenInterest: (b.vol * 100).toPrecision(10), sumOpenInterestValue: (b.vol * 100 * b.c).toPrecision(10), timestamp: b.t })));
