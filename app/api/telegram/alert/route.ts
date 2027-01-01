@@ -23,7 +23,7 @@ import { apiError } from '@/lib/apiError';
 import { fmtAlertPrice } from '@/lib/alertPrice';
 import { evaluatePriceAlert, crossingSeen, type Candle1m } from '@/lib/priceAlertEval';
 import {
-  EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS, heldCandleVenue,
+  EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS, heldCandleVenue, BASE_SET_LIMIT,
 } from '@/lib/ribbonCandles';
 import { detectStructureSignals } from '@/lib/priceAction';
 import {
@@ -2363,7 +2363,9 @@ async function checkEMASignal(
       // Closed candles only (owner decision 2026-10-22): the newest kline is still forming, and an alert sent on it cannot be taken back if
       // it closes back inside the EMA 9 / EMA 20. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
       const readAt = Date.now();
-      const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt), tf);
+      /* THE WHOLE HELD SET (row 366), not its newest 300: the chart's marks read the long set of the same candles, and on the same series the EMAs
+         then start far enough back that the two give the same signals. */
+      const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt, BASE_SET_LIMIT), tf);
       noteCandleVenue(coin, tf, readAt);
       if (candles.length < 55) return; // same minimum runway the chart's own hook requires
       /* the venue these candles came from, read at once (the same held set): the entry price below is one of their closes */

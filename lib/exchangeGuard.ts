@@ -49,7 +49,14 @@ const WAIT_TIMEOUT_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Non-exchange upstreams (Deribit, DefiLlama, alternative.me ...) went straight to fetch with NO timeout, so a slow one held a page's skeleton for as long as the platform allowed (OWNER-RULES 21). A caller that passes its own signal keeps it. */
 const NON_EXCHANGE_TIMEOUT_MS = 5_000;
-export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance futures' 2,400 per minute
+export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance futures' 2,400 per minute: where a VISITOR's read stops
+/* TWO LIMITS ON BINANCE FUTURES (row 366): a read a visitor causes (the chart, its marks, the strategy card, an AI read) stops at
+   BINANCE_WEIGHT_SOFT_LIMIT and goes to the next venue AT ONCE, with no wait; the jobs (the alert pass, the strategy track, the signal log) go on
+   to BINANCE_JOB_WEIGHT_LIMIT, so any number of open charts can never push the alerts off Binance futures. */
+export const BINANCE_JOB_WEIGHT_LIMIT = 1800;
+/** Who a call is for: a job (the default: every call that does not say otherwise keeps waiting for the next minute, as before) or a visitor. The
+ *  candle reads a visitor causes say `caller: 'visitor'` (the klines route, the shared candle set read for a visitor); only Binance futures reads it. */
+export type ExchangeCaller = 'visitor' | 'job';
 /** Half of Binance spot's REQUEST_WEIGHT limit of 6,000 per minute (Binance Spot API docs, LIMITS; the limit since the changelog of 2023-08-25). */
 export const BINANCE_SPOT_WEIGHT_SOFT_LIMIT = 3000;
 /* HYPERLIQUID'S OWN LIMIT IS WEIGHT, NOT A COUNT (row 204): 1,200 weight a minute per address; an account read is 2, the asset list, vault details and a
@@ -326,7 +333,7 @@ export function exchangeCoolingDown(ex: Exchange, now: number = Date.now()): { u
 const minuteOf = (ms: number) => Math.floor(ms / 60_000);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle = false, counter: BinanceCounter = 'futures'): Promise<void> {
+async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle = false, counter: BinanceCounter = 'futures', caller: ExchangeCaller = 'job'): Promise<void> {
   const now = Date.now();
   /* Only on the running server, like Bybit's per-second cap below: unit tests stop the clock, and a wait on a stopped clock never ends. */
   if (ex === 'hyperliquid' && serving()) {
@@ -361,7 +368,10 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
     const spot = counter === 'spot';
     const used = spot ? (s.spotWeight ?? 0) : s.weight;
     const minute = spot ? (s.spotWeightMinute ?? 0) : s.weightMinute;
-    if (minute === minuteOf(now) && used >= (spot ? BINANCE_SPOT_WEIGHT_SOFT_LIMIT : BINANCE_WEIGHT_SOFT_LIMIT)) {
+    const limit = spot ? BINANCE_SPOT_WEIGHT_SOFT_LIMIT : caller === 'job' ? BINANCE_JOB_WEIGHT_LIMIT : BINANCE_WEIGHT_SOFT_LIMIT;
+    if (minute === minuteOf(now) && used >= limit) {
+      /* A visitor's futures read does not wait: the caller's next venue answers now, and Binance is asked again at the next candle (row 366). */
+      if (!spot && caller === 'visitor') { s.refused++; throw new HttpStatusError(429, `binance: visitor share of the minute spent (futures, used weight ${used})`); }
       const wait = (minuteOf(now) + 1) * 60_000 - now + 250;
       if (wait > WAIT_TIMEOUT_MS) { s.refused++; throw new HttpStatusError(429, `binance: request budget spent this minute (${counter}, used weight ${used})`); }
       await sleep(wait);
@@ -511,7 +521,8 @@ function pauseBriefly(ex: Exchange, s: ExchangeState): void {
    became hundreds of events. The end time is in _exchangeGuardStats and the api_health row; the error says only what happened, so repeats group into one issue. */
 /** fetch() for an exchange URL, behind the shared breaker, concurrency cap and budget above. Same arguments and Response as fetch; throws
  *  HttpStatusError(429) without a network call while that exchange is cooling down. Non-exchange URLs go straight to fetch. */
-export async function exchangeFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+export async function exchangeFetch(input: string | URL, initIn: RequestInit & { caller?: ExchangeCaller } = {}): Promise<Response> {
+  const { caller = 'job', ...init } = initIn;
   const ex = exchangeOf(input);
   if (!ex) return fetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(NON_EXCHANGE_TIMEOUT_MS) });
   if (!sync.hydrated && activeStore()) await ensureHydrated();
@@ -524,7 +535,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
   if (ex === 'hyperliquid') await respectBudget(ex, s, hlWeightOf(init.body), hlIsCandle(init.body));
   await acquire(ex, s);
   try {
-    if (ex !== 'hyperliquid') await respectBudget(ex, s, 1, false, counter);   // Hyperliquid's weight budget is waited for BEFORE a slot is taken (above), so a wait never holds a slot
+    if (ex !== 'hyperliquid') await respectBudget(ex, s, 1, false, counter, caller);   // Hyperliquid's weight budget is waited for BEFORE a slot is taken (above), so a wait never holds a slot
     // Re-checked after any wait: the breaker may have opened while this request was queued.
     const cool2 = exchangeCoolingDown(ex);
     if (cool2) { s.refused++; throw new HttpStatusError(429, `${ex}: cooling down`); }
