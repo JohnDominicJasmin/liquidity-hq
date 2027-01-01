@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { firstVenueThatAnswers } from '../lib/venueFallback.ts';
 import { symbolDenominationFactor } from '../lib/coins.ts';
+import { candleVenues } from '../lib/candleMarket.ts';
 
 /* #2699 (QA drawings audit #1263: BTC 1d ema_cross said "Needs 601 1d candles; BTC has 0"). Written rule (PR body): NO CANDLES FROM A VENUE IS A FAILED READ, NOT "THE COIN HAS 0": fetchBybitKlines THROWS on an empty list (so fetchOHLCV falls through to Binance futures, then OKX; only when every venue fails does the read fail); zero closed candles in the strategy hook is a failed read (the catch keeps the last good call or shows the retry state) and never the "too few candles" end state; a short non-empty history still says how many candles the strategy needs.
  *   E1 the REAL fetchBybitKlines (cut out of lib/useEMAStrategy.ts, its fetch stood in): an empty list throws, candles resolve and are scaled by the denomination   E2 the REAL firstVenueThatAnswers with the three venues in the order fetchOHLCV declares them: an empty/refusing Bybit falls through, every venue failing rejects   E3 the strategy hook: the zero-candle guard comes BEFORE the too-few state
@@ -25,12 +26,13 @@ test('E1. fetchBybitKlines: an empty list is a failure (throws), a null after re
   const ok = await mk(async () => ({ retCode: 0, result: { list: list(5) } }))('BTCUSDT', 'D', 600); assert.equal(ok.length, 5); assert.ok(ok[0].time < ok[4].time, 'the candles must run oldest first'); assert.equal(ok[4].close, 100.5);
   const pepe = await mk(async () => ({ retCode: 0, result: { list: list(3) } }))('1000PEPEUSDT', 'D', 600); assert.equal(Math.round(pepe[0].close * 1e6) / 1e6, 0.1005, 'a 1000x contract is scaled to per-token prices');
 });
-test('E2. the venue order (Bybit, Binance futures, OKX): an empty or refusing venue falls through to the next, and only when every venue fails does the read reject', async () => {
-  const order = /firstVenueThatAnswers<OHLCV\[\]>\(\[\s*bySym \? \{ venue: 'Bybit'[\s\S]*?bnSym \? \{ venue: 'Binance futures'[\s\S]*?okSym && okBar \? \{ venue: 'OKX'/.test(ema); assert.ok(order, 'the venue order is no longer Bybit, Binance futures, OKX');
+test('E2. the venue order is the coin\'s market (Binance futures, Bybit, OKX; Bybit, OKX for a coin Binance does not list): an empty or refusing venue falls through to the next, and only when every venue fails does the read reject', async () => {
+  /* 1 Jan 2027 (#3794): the order is lib/candleMarket.ts candleVenues, no longer Bybit first */
+  assert.ok(ema.includes('firstVenueThatAnswers<OHLCV[]>(candleVenues(coin).map('), 'fetchOHLCV no longer takes its venue order from candleVenues(coin)'); assert.deepEqual([...candleVenues('btc')], ['binance-futures', 'bybit', 'okx']); assert.deepEqual([...candleVenues('pepe')], ['bybit', 'okx']);
   const ran: string[] = []; const venue = (v: string, outcome: 'ok' | 'throw') => ({ venue: v, run: async () => { ran.push(v); if (outcome === 'throw') throw new Error(`${v} returned no candles`); return [{ v }]; } });
-  assert.deepEqual(await firstVenueThatAnswers([venue('Bybit', 'throw'), venue('Binance futures', 'ok'), venue('OKX', 'ok')], 'btc'), [{ v: 'Binance futures' }]); assert.deepEqual(ran, ['Bybit', 'Binance futures'], 'the venue after the first answer must not be asked');
-  ran.length = 0; assert.deepEqual(await firstVenueThatAnswers([venue('Bybit', 'throw'), venue('Binance futures', 'throw'), venue('OKX', 'ok')], 'btc'), [{ v: 'OKX' }]); assert.deepEqual(ran, ['Bybit', 'Binance futures', 'OKX']);
-  await assert.rejects(firstVenueThatAnswers([venue('Bybit', 'throw'), venue('Binance futures', 'throw'), venue('OKX', 'throw')], 'btc'), /All venues failed for btc/, 'every venue failing must reject, never resolve empty');
+  assert.deepEqual(await firstVenueThatAnswers([venue('Binance futures', 'throw'), venue('Bybit', 'ok'), venue('OKX', 'ok')], 'btc'), [{ v: 'Bybit' }]); assert.deepEqual(ran, ['Binance futures', 'Bybit'], 'the venue after the first answer must not be asked');
+  ran.length = 0; assert.deepEqual(await firstVenueThatAnswers([venue('Binance futures', 'throw'), venue('Bybit', 'throw'), venue('OKX', 'ok')], 'btc'), [{ v: 'OKX' }]); assert.deepEqual(ran, ['Binance futures', 'Bybit', 'OKX']);
+  await assert.rejects(firstVenueThatAnswers([venue('Binance futures', 'throw'), venue('Bybit', 'throw'), venue('OKX', 'throw')], 'btc'), /All venues failed for btc/, 'every venue failing must reject, never resolve empty');
 });
 test('E3. the strategy hook: zero candles throws BEFORE the too-few state; a short non-empty history still reaches the too-few state with its count', () => {
   const src = rd('lib/useStrategySignal.ts').replace(/\/\*[\s\S]*?\*\//g, '');
