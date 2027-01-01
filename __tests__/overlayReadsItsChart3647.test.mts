@@ -39,7 +39,7 @@ test('Y3. the chart is registered with the component\'s own tag ref when it is c
 test('Y4. the prefix travels in extendData and the callbacks read it there', () => {
   const code = noComments(K);
   assert.equal([...code.matchAll(/px: currencyPrefix\(coinRef\.current\)/g)].length, 3, 'the signal marker, the S/R tag and the GEX line each set px where the overlay is created');
-  assert.match(K, /const \{ dir, pending, price, hovered, word, px \} = overlay\.extendData as/, 'the marker reads it'); assert.match(K, /const \{ srType, price, labelYOffset, px \} = overlay\.extendData as/, 'the S/R tag reads it'); assert.match(K, /const \{ gexType, price, labelYOffset, px \} = overlay\.extendData as/, 'the GEX line reads it');
+  assert.match(K, /const \{ dir, pending, price, hovered, word, px, rivals \} = overlay\.extendData as/, 'the marker reads it (1 Jan 2027, #3800: together with the boxes of the newer marks)'); assert.match(K, /const \{ srType, price, labelYOffset, px \} = overlay\.extendData as/, 'the S/R tag reads it'); assert.match(K, /const \{ gexType, price, labelYOffset, px \} = overlay\.extendData as/, 'the GEX line reads it');
   assert.equal(/currencyPrefix\(coinRef\.current\)/.test(noComments(K.slice(regs[0], K.indexOf('// DataLoader', regs[regs.length - 1])))), false, 'no prefix is computed inside a registered callback');
 });
 
