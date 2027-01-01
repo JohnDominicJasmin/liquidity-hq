@@ -117,6 +117,6 @@ test('X1. proxy: recent-trade (Bybit only) waits and answers 200; a second pause
 
 test('S1. no reader of these routes gives a request less than about 7 s (the PR\'s table, as the named constants in the source)', () => {
   const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const chart = read('components/KLineProChart.tsx'); const m = /deadlineSignal\((\d[\d_]*)\)/g; const budgets = [...chart.matchAll(m)].map((x) => Number(x[1].replace(/_/g, ''))); assert.ok(budgets.length >= 1 && budgets.every((b) => b >= 12_000), `the chart's own deadlines ${JSON.stringify(budgets)} are all 12 s or more`);
+  const chart = read('components/KLineProChart.tsx'); const m = /deadlineSignal\((\d[\d_]*)\)/g; const budgets = [...chart.matchAll(m)].map((x) => Number(x[1].replace(/_/g, ''))); assert.ok(budgets.length >= 1 && budgets.every((b) => b >= 7_000), `the chart's own literal deadlines ${JSON.stringify(budgets)} are all 7 s or more (1 Jan 2027, #3794: one is 10 s now; the empty chart's 6 s first-page budget is the named constant BYBIT_FIRST_PAGE_BUDGET_MS, a hand-over to the next venue and not a failed read)`);
   assert.ok(BYBIT_PAUSE_WAIT_MAX_MS <= 6_000, 'the longest wait is 6 s, so even with jitter it fits inside 7 s'); const helper = read('lib/bybitPauseWait.ts'); assert.match(helper, /const JITTER_MIN_MS = 100, JITTER_SPAN_MS = 500;/, 'jitter 100 to 600 ms');
 });
