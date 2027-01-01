@@ -415,7 +415,7 @@ export function emaFastSignalAt(cl: readonly number[], e9: readonly number[], e2
 export function emaStrictSignalAt(cl: readonly number[], e9: readonly number[], e20: readonly number[], e50: readonly number[], k: number, d: 1 | -1): boolean {
   const c = cl[k], a9 = e9[k], a20 = e20[k], a50 = e50[k];
   if (![c, a9, a20, a50].every(Number.isFinite)) return false;
-  return d * c > d * a9 && d * c > d * a20 && d * c > d * a50 && d * (a9 - a20) > 0;
+  return d * c > d * a9 && d * c > d * a20 && d * (a9 - a20) > 0;
 }
 
 export function detectEMASignals(
@@ -449,7 +449,7 @@ export function detectEMASignals(
   const signalLongs:  SignalEvent[] = [];
   const signalShorts: SignalEvent[] = [];
   let lastDir: 'long' | 'short' | null = null;
-  for (let k = Math.max(2, RIBBON_MIN_INDEX); k < candles.length; k++) {
+  for (let k = Math.max(2, RIBBON_MIN_INDEX); k < candles.length - 1; k++) {
     for (const d of [1, -1] as const) {
       const dir = d === 1 ? 'long' : 'short';
       if (dir === lastDir || !meets(k, d)) continue;
