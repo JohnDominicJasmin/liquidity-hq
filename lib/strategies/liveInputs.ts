@@ -173,7 +173,7 @@ export async function fetchOiRelative(coin: string, tf: string, tfMs: number, si
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return null;
   const r = await fetch(`/api/proxy?type=oi-hist&symbol=${sym}&period=${tf}&limit=${OI_ROWS}`, { signal });
-  if (!r.ok) { if (note) note.refused = true; return null; }
+  if (!r.ok) { if (note && r.status < 0) note.refused = true; return null; }
   return oiRelative((await r.json()) as never, tfMs);
 }
 
