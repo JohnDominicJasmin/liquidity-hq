@@ -48,7 +48,8 @@ import { oiTrend1h } from '@/lib/oiTrend1h';
 import MarketStructure, { MSData } from '@/components/MarketStructure';
 import AbsorptionDetector, { AbsorptionData } from '@/components/AbsorptionDetector';
 import EMASignal, { emaVerdictWords } from '@/components/EMASignal';
-import ArenaVerdictRow, { VERDICT_TIME_OPTS, longestVerdictTime } from '@/components/ArenaVerdictRow';
+import ArenaVerdictRow, { longestVerdictTime } from '@/components/ArenaVerdictRow';
+import { signalTimeText } from '@/lib/signalTimeText';
 import ArenaHeadFit from '@/components/ArenaHeadFit';
 import ArenaSoundPrompt from '@/components/ArenaSoundPrompt';
 import ArenaSoundLockChip from '@/components/ArenaSoundLockChip';
@@ -3219,7 +3220,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: false, text: w.text, tone: w.tone };   // row 368: the ribbon runs on 1W and 1M
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), VERDICT_TIME_OPTS) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
         }}
       />
       <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />
