@@ -313,9 +313,9 @@ export async function reportChargeOnReplacedMembership(sb: Admin, accountId: str
     const all = await membershipsForAccount(sb, accountId);
     if (!all) return;
     const at = all.findIndex((m) => m.membershipId === membershipId);
-    const m = at > 0 ? all[at] : null;   // at 0 it is the newest link: nothing replaced it
+    const m = at >= 0 ? all[at] : null;   // at 0 it is the newest link: nothing replaced it
     const stoppedAt = m?.canceledAt ? Date.parse(m.canceledAt) : NaN;
-    if (!m || !m.cancelAtPeriodEnd || !Number.isFinite(stoppedAt) || !(paidAtMs >= stoppedAt + STOPPED_CHARGE_GRACE_MS)) return;
+    if (!m || !Number.isFinite(stoppedAt) || !(paidAtMs >= stoppedAt + STOPPED_CHARGE_GRACE_MS)) return;
     apiError('whop/grant', new Error(`PAYMENT ON A MEMBERSHIP ALREADY REPLACED by a newer one, granted as usual: account ${logId(accountId)}, membership ${membershipId}; check it by hand`));
   } catch (e) {
     apiError('whop/grant', e);

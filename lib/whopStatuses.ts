@@ -4,4 +4,4 @@
 /** Statuses in which Whop can still take money for a membership. */
 export const BILLING_STATUSES: readonly string[] = ['trialing', 'active', 'past_due', 'scheduled', 'unresolved'];
 /** Known statuses of a membership that is over: Whop cannot bill it any more. An unknown string is neither list. */
-export const ENDED_STATUSES: readonly string[] = ['canceled', 'completed', 'expired'];
+export const ENDED_STATUSES: readonly string[] = ['canceled', 'completed'];
