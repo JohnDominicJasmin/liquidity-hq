@@ -5045,7 +5045,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* Row 219: the channel setup box was left out because its stop is too close to cover trading costs; the Draw structure menu says so, so the button never seems to do nothing. */
   const proposalIds = useRef<string[]>([]);
   /** The right offset set for the Draw Structure levels, and the one before it, so Clear can give it back (row 359). */
-  const levelRoomRef = useRef<{ before: number; set: number; moved: boolean; off: () => void } | null>(null);
+  const levelRoomRef = useRef<{ before: number; set: number } | null>(null);
 
   /* THE DRAW STRUCTURE MENU HAS AN OPEN STATE (#1263). It used to render whenever there was something to
      show - proposals, an error or "none" - and its only control was Clear, which also deletes the lines. So
@@ -5093,10 +5093,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* the room kept for the levels goes back, unless the reader has scrolled or zoomed since it was set */
     const room = levelRoomRef.current;
     levelRoomRef.current = null;
-    if (room) room.off();
-    /* GIVEN BACK UNLESS THE READER MOVED THE CHART: their own scroll or zoom is what is looked for (klinecharts onScroll / onZoom), not an equal offset.
-       An equal offset failed on a phone, where the offset changes without any move by the reader; a resize or the Layers list does not count as one. */
-    if (chart && room && !room.moved) chart.setOffsetRightDistance(room.before);
+    if (chart && room && Math.abs((chart.getOffsetRightDistance?.() ?? -1) - room.set) < 1) chart.setOffsetRightDistance(room.before);
     proposalIds.current = [];
     setProposals(prev => (prev.length === 0 ? prev : []));
     setDsClicked(prev => (prev === false ? prev : false));
@@ -5255,17 +5252,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const tagW = narrow ? 0 : Math.max(0, ...srTagsOf(c).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
             const needed = Math.ceil((c.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (narrow ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP + wordW + 4 + tagW);
             const before = c.getOffsetRightDistance?.() ?? 0;
-            if (before < needed) {
-              c.setOffsetRightDistance(needed);
-              const room = { before, set: c.getOffsetRightDistance?.() ?? needed, moved: false, off: (): void => undefined };
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const onMove = (d: any) => { if ((typeof d?.distance === 'number' && d.distance !== 0) || (typeof d?.scale === 'number' && d.scale !== 1)) room.moved = true; };
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const ca = c as any;
-              ca.subscribeAction?.('onScroll', onMove); ca.subscribeAction?.('onZoom', onMove);
-              room.off = () => { ca.unsubscribeAction?.('onScroll', onMove); ca.unsubscribeAction?.('onZoom', onMove); };
-              levelRoomRef.current = room;
-            }
+            if (before < needed) { c.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: c.getOffsetRightDistance?.() ?? needed }; }
           }
         }, 60);
       }
