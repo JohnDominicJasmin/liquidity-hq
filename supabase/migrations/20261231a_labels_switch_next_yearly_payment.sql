@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- APPLIED: the PROD block on 2026-12-31 21:13 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The switch-to-yearly dialog names the next yearly payment's date and says it adds a year to the paid time (PM). Upsert only.
 -- New keys (no old value): SWITCH_YEARLY_NEXT_PAYMENT.
 -- THE VALUES THESE ROWS REPLACE: none, the key is new.

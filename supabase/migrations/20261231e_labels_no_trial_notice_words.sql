@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Held with the NEXT release (PM, 31 Dec: the owner's English needs the three-line rule on a phone, globals.css). Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- APPLIED: the PROD block on 2026-12-31 23:43 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The Free notice for an account that got no trial, in the words the owner accepted (PM, 31 Dec). Upsert only. One key: NO_TRIAL_NOTICE, en ko zh ru (it has no ar row anywhere).
 -- MUST RUN AFTER 20261230o and 20261230r (this release), which write this key's earlier wordings.
 -- The shipped default carries the same words on this branch, so code and database agree once both are live.

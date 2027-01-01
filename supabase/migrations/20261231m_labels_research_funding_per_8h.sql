@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM, 31 Dec); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- APPLIED: the PROD block on 2026-12-31 23:43 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The BTC risk level's funding figure on Research says per 8 h, as on Markets and Briefing. New key BTC_RISK_LEVEL_FUNDING_VALUE, en ko zh ru. Upsert only.
 -- THE VALUES THESE ROWS REPLACE:
 --   BTC_RISK_LEVEL_FUNDING_VALUE en: (none, new)

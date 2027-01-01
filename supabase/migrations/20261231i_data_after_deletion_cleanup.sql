@@ -1,4 +1,4 @@
--- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM order 31 Dec, item 4). PM RUNS THIS BY HAND, NOT THE DEPLOY, and before the deploy that
+-- NOT APPLIED BY HAND, AND IT WILL NOT BE: the hourly job does it (PM, 31 Dec). Do not run this file; it stays as the record of what the job clears, with the deploy that
 -- carries lib/accountDeletionScrub.ts (from then on the deletion and the hourly job keep these rows clean by themselves).
 -- It CHANGES AND REMOVES EXISTING ROWS (two DELETE statements, three UPDATE statements; no DROP). Run step 1, read the counts, then steps 2 to 6 one by one;
 -- each step's count must match step 1's.
