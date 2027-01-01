@@ -27,6 +27,16 @@ import { VWAP_RECLAIM } from '../lib/strategies/vwapReclaim.ts';
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 const src = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
+/* ROW 350 (#3787): the cut-out overlay code asks captionPlace, noteDrawnTexts and textFigureBox; the REAL ones are cut out of the same file. These tests have no chart, so the caption keeps its home place and the noting does nothing visible. */
+const ROW350 = (() => {
+  const a = src.indexOf('const drawnTexts = new WeakMap'), b = src.indexOf('const base = { totalStep: 1', a);
+  if (a < 0 || b < 0) throw new Error('CONTROL: the row 350 block (drawnTexts ... captionPlace) was not found');
+  return new Function('textW', 'BOX_GLYPH_H', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'fmtPx', 'strategyMarkBoxes', 'srTagBoxesDrawn',
+    `function __mk() {\n${stripTypeScriptTypes(src.slice(a, b))}\nreturn { captionPlace, noteDrawnTexts, textFigureBox };\n}\nreturn __mk();`)(
+    (t: string, s: number) => t.length * s * 0.6, 10, 0, 3, (n: number) => String(n), () => [], () => []) as { captionPlace: unknown; noteDrawnTexts: unknown; textFigureBox: unknown };
+})();
+
+
 function braceEnd(from: number): number {
   let depth = 0, i = from, inStr: string | null = null, inLine = false, inBlock = false;
   for (; i < src.length; i++) {
@@ -59,7 +69,7 @@ type Fn = (a: { overlay: { extendData: { role: string; text: string; slot?: numb
 const cut = cutCreatePointFigures('strategyPolyline');
 const roleInk = (role: string) => `ink(${role})`;
 const labelStyles = (ink: string) => ({ label: true, ink });
-const fn = new Function('roleInk', 'labelStyles', `return (${stripTypeScriptTypes(`const __x = ${cut};`).replace(/^const __x = /, '').replace(/;\s*$/, '')})`)(roleInk, labelStyles) as Fn;
+const fn = new Function('roleInk', 'labelStyles', 'noteDrawnTexts', `return (${stripTypeScriptTypes(`const __x = ${cut};`).replace(/^const __x = /, '').replace(/;\s*$/, '')})`)(roleInk, labelStyles, ROW350.noteDrawnTexts) as Fn;
 
 const W = 307, H = 400;
 const draw = (coordinates: Pt[], text = 'Channel', opts: { role?: string; slot?: number; bounding?: { width: number; height: number } | null } = {}) =>

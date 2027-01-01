@@ -19,6 +19,16 @@ import { placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, BOX_
 
 const SRC = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
+/* ROW 350 (#3787): the cut-out overlay code asks captionPlace, noteDrawnTexts and textFigureBox; the REAL ones are cut out of the same file. These tests have no chart, so the caption keeps its home place and the noting does nothing visible. */
+const ROW350 = (() => {
+  const a = SRC.indexOf('const drawnTexts = new WeakMap'), b = SRC.indexOf('const base = { totalStep: 1', a);
+  if (a < 0 || b < 0) throw new Error('CONTROL: the row 350 block (drawnTexts ... captionPlace) was not found');
+  return new Function('textW', 'BOX_GLYPH_H', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'fmtPx', 'strategyMarkBoxes', 'srTagBoxesDrawn',
+    `function __mk() {\n${((c: string) => ts.transpileModule(c, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText)(SRC.slice(a, b))}\nreturn { captionPlace, noteDrawnTexts, textFigureBox };\n}\nreturn __mk();`)(
+    (t: string, s: number) => t.length * s * 0.6, 10, 0, 3, (n: number) => String(n), () => [], () => []) as { captionPlace: unknown; noteDrawnTexts: unknown; textFigureBox: unknown };
+})();
+
+
 interface Fig { type: string; attrs: { x?: number; y?: number; text?: string; align?: string; baseline?: string }; styles?: { color?: string } }
 type Pt = { x: number; y: number };
 type Overlay = (a: { overlay: { extendData: Record<string, unknown> }; coordinates: Pt[]; bounding: { width: number; height: number } }) => Fig[];
@@ -40,7 +50,7 @@ function compile(mutate?: (s: string) => string): Overlay {
   if (mutate) { const m = mutate(layout); assert.notEqual(m, layout, 'CONTROL: the mutation changed nothing'); layout = m; }
   const js = ts.transpileModule(`${layout}\nconst f = ${fn};`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   /* #3539: the box asks lib/boxLabelPlacement.ts where its Entry and R:R text go; the REAL function is handed to the cut-out overlay */
-  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'BOX_LABEL_APART_PX', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'srTagPricesRef', 'chartRef', 'srTagsOf', 'groundTextStyle', 'BOX_HALF_H', 'BOX_GLYPH_H', 'srTagBoxes', 'textW', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, { current: [] }, { current: null }, () => [], () => ({ backgroundColor: 'var(--bg)', borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X }), 5, BOX_GLYPH_H, () => [], (text: string, size: number) => text.length * size * 0.6) as Overlay;   /* #3560: groundTextStyle() and BOX_HALF_H as the component reads them */
+  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'BOX_LABEL_APART_PX', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'srTagPricesRef', 'chartRef', 'srTagsOf', 'groundTextStyle', 'BOX_HALF_H', 'BOX_GLYPH_H', 'srTagBoxes', 'textW', 'captionPlace', 'textFigureBox', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, { current: [] }, { current: null }, () => [], () => ({ backgroundColor: 'var(--bg)', borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X }), 5, BOX_GLYPH_H, () => [], (text: string, size: number) => text.length * size * 0.6, ROW350.captionPlace, ROW350.textFigureBox) as Overlay;   /* #3560: groundTextStyle() and BOX_HALF_H as the component reads them */
 }
 const real = compile();
 
