@@ -39,6 +39,7 @@ const mocks: Record<string, unknown> = {
   '@/components/AuthProvider': { useAuth: () => ({ entitlementStatus: world.entitled ? 'entitled' : 'not_entitled', loading: false }) },
   '@/lib/limits': { isGatedTf: (tf: string) => ['1m', '5m', '15m'].includes(tf) },
   '@/lib/rsi': rsiMod,
+  '@/lib/coins': { COINS: ['btc', 'eth', 'sol'] },   /* 1 Jan 2027 (#3795): the card tells a listed coin from one outside the list */
   '@/lib/arenaVerdicts': { publishVerdict: () => {}, clearVerdict: () => {} },   /* #3496: the card publishes its verdict to the Arena header row from an effect (effects do not run in a static render); the store itself is pinned in arenaVerdictRow3496 */
 };
 const Component: (p: { coin?: string }) => unknown = (() => {
@@ -52,6 +53,7 @@ const render = (rsi: Record<string, number | null | undefined>, opts: Partial<Pi
   world.coins = { btc: rsi }; world.pricesFailed = opts.pricesFailed ?? false; world.entitled = opts.entitled ?? true;
   return renderToStaticMarkup(React.createElement(Component as never, { coin: 'btc' }));
 };
+const renderCoin = (coin: string, candleRsi: Record<string, number> | undefined, candleRsiLoading: boolean) => { world.coins = {}; world.pricesFailed = false; world.entitled = true; return renderToStaticMarkup(React.createElement(Component as never, { coin, candleRsi, candleRsiLoading } as never)); };
 const rows = (html: string) => [...html.matchAll(/font-weight:700;color:var\(--txt2\)">(5m|15m|1h|4h|1D|1W|1M)<\/span>/g)].map(m => m[1]);
 const verdict = (html: string): string[] => (html.match(/MULTI_TF_ALIGNMENT_(?:VERDICT|FOOTER)_\w+|EMA_PHASE_LOADING/g) ?? []);
 const ALL = { rsi5m: 50, rsi14: 50, rsi1h: 50, rsi4h: 50, rsiDaily: 50, rsiWeekly: 50, rsiMonthly: 50 };
@@ -83,11 +85,20 @@ test('D3. nothing has a reading: no rows, Loading while pending, No data once fa
   assert.equal(failed.trim(), '', 'a failed read must leave the card out entirely');
   noDash(failed);
   const src = readFileSync(path.join(TREE, 'components/MultiTFAlignment.tsx'), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(src, /const noDataShown = noData && \(graceOver \|\| store\.pricesFailed\);/, 'the wait/failed rule changed'); assert.match(src, /setTimeout\(\(\) => setGraceOver\(true\), 20_000\)/, 'the 20 s wait changed');
+  /* 1 Jan 2027 (#3795): a coin outside the curated list (fromCandles) waits only for the EMA card's own candles; a listed coin keeps the 20 s grace or the failed feed */
+  assert.match(src, /const noDataShown = noData && \(fromCandles \? !candleRsiLoading : graceOver \|\| store\.pricesFailed\);/, 'the wait/failed rule changed'); assert.match(src, /setTimeout\(\(\) => setGraceOver\(true\), 20_000\)/, 'the 20 s wait changed');
   const ret = src.indexOf('if (noDataShown) return null;'); assert.ok(ret > 0, 'the card is no longer left out after the wait'); assert.equal(/\buse(State|Effect|Memo|Callback|Ref|Market|Labels|Entitlement|Auth|Grace|Now)[A-Za-z]*\(/.test(src.slice(ret)), false, 'a hook is called AFTER the early return (rules of hooks: the card would crash when the wait ends)');
   const empty = render({});
   assert.deepEqual(rows(empty), []);
   assert.deepEqual(verdict(empty), ['EMA_PHASE_LOADING']);
+});
+
+test('D7. (1 Jan 2027, #3795) a coin outside the curated list shows its rows from its own candles with no Loading; it waits only for those candles, never for the 20 s grace', () => {
+  const ok = renderCoin('aero', { '1h': 44, '4h': 61, '1d': 55 }, false);
+  assert.deepEqual(rows(ok), ['1h', '4h', '1D'], 'the timeframes built from the candles are the rows'); assert.ok(!/EMA_PHASE_LOADING/.test(ok), 'a coin with its candles shows Loading'); noDash(ok);
+  const waiting = renderCoin('aero', undefined, true); assert.deepEqual(rows(waiting), []); assert.deepEqual(verdict(waiting), ['EMA_PHASE_LOADING'], 'while its candles are read the card says Loading');
+  const none = renderCoin('aero', {}, false); assert.equal(none.trim(), '', 'its candles in and no reading: the card is left out at once, not after 20 s');
+  const listed = render({ rsi5m: null, rsi14: null, rsi1h: null, rsi4h: null, rsiDaily: null, rsiWeekly: null, rsiMonthly: null }); assert.deepEqual(verdict(listed), ['EMA_PHASE_LOADING'], 'a listed coin still waits for the route (20 s or a failed feed)');
 });
 
 test('D4. Free: 5m and 15m stay as blurred, aria-hidden rows; readable rows follow the hide rule', () => {
