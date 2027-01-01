@@ -70,22 +70,25 @@ test('V3. both scans note the venue right after the read with the readAt they re
   for (const fn of ['checkEMASignal', 'checkStructureSignal']) {
     const at = code.indexOf(`async function ${fn}(`); assert.ok(at > 0, `${fn} is gone`);
     const body = code.slice(at, at + 9000);
-    assert.match(body, /const readAt = Date\.now\(\);\s*const candles = closedCandles\(await fetchRibbonCandles\(coin, tf, readAt\), tf\);\s*noteCandleVenue\(coin, tf, readAt\);/, `${fn}: the read, then the note with the same readAt`);
+    /* 1 Jan 2027 (#3794): the EMA scan reads the normal set, one under BASE_SET_LIMIT (498), so its EMAs start as far back as the marks' */
+    const readCall = fn === 'checkEMASignal' ? 'fetchRibbonCandles\\(coin, tf, readAt, BASE_SET_LIMIT - 1\\)' : 'fetchRibbonCandles\\(coin, tf, readAt\\)';
+    assert.match(body, new RegExp(`const readAt = Date\\.now\\(\\);\\s*const candles = closedCandles\\(await ${readCall}, tf\\);\\s*noteCandleVenue\\(coin, tf, readAt\\);`), `${fn}: the read, then the note with the same readAt`);
   }
   assert.match(code.slice(code.indexOf('console.log(formatAlertTally(')), /^console\.log\(formatAlertTally\(\{[\s\S]{0,900}?candles:\s*candleVenueCounts\(\),/, 'the [alert] line is not given the venue counts');
   /* and the real checkEMASignal: the venue is noted once per coin, after its read, with the time it read at */
   mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
   try {
-    const log: string[] = []; const fetchedAt: number[] = []; const notedAt: number[] = [];
+    const log: string[] = []; const fetchedAt: number[] = []; const notedAt: number[] = []; const limits: unknown[] = [];
     const fn = run<(stamp: string, q: unknown[], muted: Set<string>, tf: string) => Promise<string[]>>(`${strip(cutFunction(/async function checkEMASignal\([\s\S]*?\): Promise<string\[\]> \{/))}\nreturn checkEMASignal;`, scopeOf({
-      COINS: ['btc', 'eth'], closedCandles, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS,
-      fetchRibbonCandles: async (coin: string, _tf: string, readAt: number) => { log.push(`read:${coin}`); fetchedAt.push(readAt); mock.timers.tick(5); return []; },
+      COINS: ['btc', 'eth'], closedCandles, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, BASE_SET_LIMIT: 499,
+      fetchRibbonCandles: async (coin: string, _tf: string, readAt: number, limit?: number) => { log.push(`read:${coin}`); fetchedAt.push(readAt); limits.push(limit); mock.timers.tick(5); return []; },
       noteCandleVenue: (coin: string, _tf: string, readAt: number) => { log.push(`note:${coin}`); notedAt.push(readAt); },
     }));
     await fn('stamp', [], new Set(), '1h');
     assert.deepEqual(log, ['read:btc', 'read:eth', 'note:btc', 'note:eth'], `the note comes after the read (${log.join(',')})`);
     assert.deepEqual(fetchedAt, [1_800_000_000_000, 1_800_000_000_005], 'each read is given the time it was made at (the stand-in moves the clock 5 ms per read)');
     assert.deepEqual(notedAt, fetchedAt, 'the note is given the time of the read, not a later one');
+    assert.deepEqual(limits, [498, 498], 'the alert pass reads 498 candles: one under the normal set of 499, never the long read');
   } finally { mock.timers.reset(); }
 });
 /** The function's text from its opening to its closing brace (the same cut as alertSourceOnFire3719). */
