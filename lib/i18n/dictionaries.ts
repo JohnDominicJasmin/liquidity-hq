@@ -110,6 +110,7 @@ export interface LandingDict {
       signIn: string; createAccount: string; pricing: string; about: string; disclaimer: string;
       terms: string; privacy: string; contact: string;
     };
+    /* {year} is the current year, filled in where the footer draws it (components/LandingTerminal.tsx), so the line never shows a past year */
     copyright: string;
     fullDisclaimer: string;
     /* the "Risk disclosure" divider and the one acknowledgement sentence, with {disclaimer} {terms} {privacy} marking the three link slots (#1185); the disclosure bodies under it stay English on purpose (legal text) */
@@ -235,7 +236,7 @@ export const en: LandingDict = {
       signIn: 'Sign In', createAccount: 'Create Account', pricing: 'Pricing', about: 'About', disclaimer: 'Disclaimer',
       terms: 'Terms of Use', privacy: 'Privacy Policy', contact: 'Contact',
     },
-    copyright: '© 2026 LiquidityHQ · Educational content only, not financial advice ·',
+    copyright: '© {year} LiquidityHQ · Educational content only, not financial advice ·',
     fullDisclaimer: 'Full disclaimer',
     riskTitle: 'Risk disclosure',
     disclosureHeads: { educational: "Educational Use", risk: "Trading Risk", advice: "No Investment Advice", ai: "AI Analysis", sources: "Data Sources", affiliation: "No Affiliation" },
@@ -346,7 +347,7 @@ export const ko: LandingDict = {
       signIn: '로그인', createAccount: '계정 만들기', pricing: '요금제', about: '소개', disclaimer: '면책조항',
       terms: '이용약관', privacy: '개인정보 처리방침', contact: '문의',
     },
-    copyright: '© 2026 LiquidityHQ · 교육 목적의 콘텐츠이며 투자 자문이 아닙니다 ·',
+    copyright: '© {year} LiquidityHQ · 교육 목적의 콘텐츠이며 투자 자문이 아닙니다 ·',
     fullDisclaimer: '전체 면책조항 보기',
     riskTitle: '위험 고지',
     notices: [
@@ -464,7 +465,7 @@ export const zh: LandingDict = {
       signIn: '登录', createAccount: '创建账户', pricing: '定价', about: '关于我们', disclaimer: '免责声明',
       terms: '使用条款', privacy: '隐私政策', contact: '联系我们',
     },
-    copyright: '© 2026 LiquidityHQ · 仅供教育用途,非投资建议 ·',
+    copyright: '© {year} LiquidityHQ · 仅供教育用途,非投资建议 ·',
     fullDisclaimer: '查看完整免责声明',
     riskTitle: '风险披露',
     notices: [
@@ -582,7 +583,7 @@ export const ar: LandingDict = {
       signIn: 'تسجيل الدخول', createAccount: 'إنشاء حساب', pricing: 'الأسعار', about: 'من نحن', disclaimer: 'إخلاء المسؤولية',
       terms: 'شروط الاستخدام', privacy: 'سياسة الخصوصية', contact: 'اتصل بنا',
     },
-    copyright: '© 2026 LiquidityHQ · محتوى تعليمي فقط، وليس نصيحة مالية ·',
+    copyright: '© {year} LiquidityHQ · محتوى تعليمي فقط، وليس نصيحة مالية ·',
     fullDisclaimer: 'إخلاء المسؤولية الكامل',
     riskTitle: 'الإفصاح عن المخاطر',
     disclosureHeads: { educational: "للأغراض التعليمية", risk: "مخاطر التداول", advice: "ليست نصيحة استثمارية", ai: "تحليل الذكاء الاصطناعي", sources: "مصادر البيانات", affiliation: "لا ارتباط" },
@@ -726,7 +727,7 @@ export const ru: LandingDict = {
       signIn: 'Войти', createAccount: 'Создать аккаунт', pricing: 'Тарифы', about: 'О нас', disclaimer: 'Отказ от ответственности',
       terms: 'Условия использования', privacy: 'Политика конфиденциальности', contact: 'Контакты',
     },
-    copyright: '© 2026 LiquidityHQ · Только образовательный контент, не финансовая рекомендация ·',
+    copyright: '© {year} LiquidityHQ · Только образовательный контент, не финансовая рекомендация ·',
     fullDisclaimer: 'Полный отказ от ответственности',
     riskTitle: 'Раскрытие рисков',
     notices: [

@@ -2,7 +2,7 @@
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
-import { stepClearOfTags, stepClearOfFixed, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
+import { stepClearOfTags, stepClearOfFixed, stepClearOfMarks, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -2443,16 +2443,31 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const steps = tagC.length ? stepClearOfTags(stack, drawnTags, paneH) : null;
           /* CC fault 1: then the fixed places (the live mark, the box's words and the box itself): up, down or left of them, else the label is left out */
           const fixed = fixedPlacesOf ? fixedPlacesOf(chart, W, paneH, true) : [];
+          /* ROW 353 (PM, 1 Jan): then the other drawn marks, past and forming (strategyMarkBoxes; the live one is already a fixed place): up, down or
+             along its own line, else it stays where it was. A past mark never takes a label away. The labels after this one are counted at their
+             places from the steps above, so a label never steps onto a neighbour's place when levels lie close together. */
+          const marks = strategyMarkBoxes(chart);
+          const plannedBox = (j: number): PaneBox => {
+            const sj = steps?.[j];
+            return sj && sj.moved !== 'kept' ? boxAt(sj.x, sj.cy + (LINE_LABEL_H / 2 - 1), items[j].k) : boxAt(stack[j].x, items[j].y, items[j].k);
+          };
           const placedBoxes: PaneBox[] = [];
           items.forEach((q, i) => {
             const st = steps?.[i];
             const moved = st && st.moved !== 'kept';
             let x = moved ? st.x : stack[i].x, base = moved ? st.cy + (LINE_LABEL_H / 2 - 1) : q.y;
+            const w = lineLabelW(lv.texts[q.k] ?? '');
             if (fixed.length) {
-              const w = lineLabelW(lv.texts[q.k] ?? ''), cy = base - (LINE_LABEL_H / 2 - 1);
+              const cy = base - (LINE_LABEL_H / 2 - 1);
               const at = stepClearOfFixed({ x, cy, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: 1 }, fixed, [...placedBoxes, ...drawnTags], W, paneH);
               if (!at) { out[q.k] = { x, base, box: boxAt(x, base, q.k), hidden: true }; return; }
               x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
+            }
+            if (marks.length) {
+              const later: PaneBox[] = [];
+              for (let j = i + 1; j < items.length; j++) later.push(plannedBox(j));
+              const at = stepClearOfMarks({ x, cy: base - (LINE_LABEL_H / 2 - 1), w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
+              if (at) { x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1); }
             }
             out[q.k] = { x, base, box: boxAt(x, base, q.k) };
             placedBoxes.push(boxAt(x, base, q.k));
@@ -2637,12 +2652,129 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         fixedPlacesOf = (chart: any, W: number, H: number, withBoxArea: boolean): PaneBox[] => [
           ...liveMarkBoxes(chart), ...strategyBoxLabelBoxes(chart, W, H), ...(withBoxArea ? boxAreas(chart, W, H) : []),
         ];
+        /* ROW 350 (PM 31 Dec, QA picture label-gap-true-1a-signal-390): the box's caption (bottom left) lay over the number of the chart's lowest price on a phone.
+           The caption gives way to that number only. Three parts:
+             1. where each strategy line's name, level label, zone label and the read band's label is DRAWN, noted by the overlay that draws it at every paint (noteDrawnTexts): their
+                places come out of long per-line steps, so the caption reads the answer instead of working it out again. The box paints last (BOX_Z_LEVEL), so
+                in one paint the names are already noted;
+             2. the lowest-price number's WHOLE drawn box (lowMarkBox): klinecharts draws it itself, at the lowest low of the visible candles, its arrow and
+                its 10 px text to the right of the candle on the left half of the chart and to the left of it on the right half;
+             3. the caption's place (captionPlace): where it always was, unless its box meets the number's; then one row up, else to the right of the number,
+                each only where it meets no line name, no label of the box (Stop among them), no status word, no GEX tag, no Buy / Sell mark, no S/R tag
+                and not the number; else where it always was. */
+        const drawnTexts = new WeakMap<object, Map<string, PaneBox[]>>();
+        /* the drawn box of a text figure, as klinecharts measures it (getTextRect: padding + text + padding wide, padding + size + padding tall) and its border */
+        const textFigureBox = (attrs: Record<string, unknown>, styles: Record<string, unknown> | undefined): PaneBox | null => {
+          const s = styles ?? {};
+          const num = (v: unknown, dflt: number) => (typeof v === 'number' && isFinite(v) ? v : dflt);
+          const x = num(attrs.x, NaN), y = num(attrs.y, NaN), text = typeof attrs.text === 'string' ? attrs.text : '';
+          if (!isFinite(x) || !isFinite(y) || !text) return null;
+          const size = num(s.size, 12), bd = num(s.borderSize, 0);
+          const w = num(s.paddingLeft, 0) + textW(text, size) + num(s.paddingRight, 0) + 2 * bd;
+          const h = num(s.paddingTop, 0) + size + num(s.paddingBottom, 0) + 2 * bd;
+          const align = attrs.align, baseline = attrs.baseline;
+          const bx = align === 'right' || align === 'end' ? x - w : align === 'center' ? x - w / 2 : x;
+          const by = baseline === 'bottom' ? y - h : baseline === 'middle' ? y - h / 2 : y;
+          return { x: bx, y: by, w, h };
+        };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const noteDrawnTexts = <A extends { chart: any; overlay: any }>(draw: (a: A) => Array<Record<string, unknown>>) => (a: A): Array<Record<string, unknown>> => {
+          const figs = draw(a);
+          if (a.chart && a.overlay?.id != null) {
+            let m = drawnTexts.get(a.chart);
+            if (!m) { m = new Map(); drawnTexts.set(a.chart, m); }
+            m.set(String(a.overlay.id), figs.flatMap((f) => { const b = f.type === 'text' ? textFigureBox((f.attrs ?? {}) as Record<string, unknown>, f.styles as Record<string, unknown> | undefined) : null; return b ? [b] : []; }));
+          }
+          return figs;
+        };
+        /* the noted boxes of the strategy overlays that still exist and show (an overlay removed since its last paint is forgotten) */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const drawnStrategyTexts = (chart: any): PaneBox[] => {
+          const m = chart ? drawnTexts.get(chart) : undefined;
+          if (!m) return [];
+          const live = new Set<string>();
+          for (const name of ['strategyPolyline', 'strategyLevelLine', 'strategyZone', 'readBand']) for (const o of chart.getOverlays?.({ name }) ?? []) if (o?.visible !== false) live.add(String(o.id));
+          for (const id of [...m.keys()]) if (!live.has(id)) m.delete(id);
+          return [...m.values()].flat();
+        };
+        /* the lowest-price number klinecharts draws (CandleHighLowPriceView): arrow, bent line and text, from the same candles, styles and formatting */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const lowMarkBox = (chart: any, W: number): PaneBox | null => {
+          const pm = chart?.getStyles?.()?.candle?.priceMark;
+          if (!pm?.show || !pm.low?.show) return null;
+          const list = chart.getDataList?.() ?? [];
+          const vr = chart.getVisibleRange?.();
+          if (!vr || !list.length) return null;
+          let hi = -Infinity, lo = Infinity, li = -1;
+          for (let i = Math.max(0, vr.realFrom ?? vr.from ?? 0); i < Math.min(list.length, vr.realTo ?? vr.to ?? 0); i++) {
+            const k = list[i];
+            if (!k || !isFinite(k.high) || !isFinite(k.low)) continue;
+            if (k.high > hi) hi = k.high;
+            if (k.low < lo) { lo = k.low; li = i; }   // the first lowest candle, as the library keeps it
+          }
+          if (li < 0) return null;
+          const pick = (r: unknown) => (Array.isArray(r) ? r[0] : r) as { x?: number; y?: number } | undefined;
+          const p = pick(chart.convertToPixel?.({ dataIndex: li, value: lo }, { paneId: 'candle_pane' }));
+          const hy = pick(chart.convertToPixel?.({ value: hi }, { paneId: 'candle_pane' }))?.y;
+          if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' || !isFinite(p.x) || !isFinite(p.y)) return null;
+          const down = typeof hy === 'number' && hy < p.y;   // the library: the text below the low when the high is drawn above it
+          const o0 = down ? 2 : -2, o1 = down ? 5 : -5;
+          const tipY = p.y + o0, textY = tipY + o1;
+          const prec = chart.getSymbol?.()?.pricePrecision ?? 2;
+          const sep = chart.getThousandsSeparator?.(), fold = chart.getDecimalFold?.();
+          const raw = lo.toFixed(prec);
+          const txt = fold?.format ? fold.format(sep?.format ? sep.format(raw) : raw) : (sep?.format ? sep.format(raw) : raw);
+          const size = typeof pm.low.textSize === 'number' ? pm.low.textSize : 12, off = typeof pm.low.textOffset === 'number' ? pm.low.textOffset : 5;
+          const tw = textW(txt, size);
+          const right = p.x > W / 2;
+          const tx0 = right ? p.x - 5 - off - tw : p.x + 5 + off;
+          const x0 = Math.min(tx0, p.x - 2), x1 = Math.max(tx0 + tw, p.x + 2);
+          const y0 = Math.min(tipY, tipY + o0, textY - size / 2), y1 = Math.max(tipY, tipY + o0, textY + size / 2);
+          return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        };
+        /* the MAX PAIN and flip tags of gexLevelLine, as that overlay draws them: at the left edge (x 6), 3 px (plus its labelYOffset) above its line, baseline bottom,
+           9 px text with 5 / 2 px padding; a line above the pane draws nothing */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const gexTagBoxes = (chart: any): PaneBox[] => {
+          const out: PaneBox[] = [];
+          for (const o of chart?.getOverlays?.({ name: 'gexLevelLine' }) ?? []) {
+            if (o?.visible === false) continue;
+            const g = o.extendData as { gexType?: 'maxpain' | 'flip'; price?: number; labelYOffset?: number; px?: string } | undefined;
+            const pt = (o.points as Array<{ timestamp?: number; value?: number }> | undefined)?.[0];
+            if (!g || !pt || typeof pt.value !== 'number' || typeof g.price !== 'number') continue;
+            const r = chart.convertToPixel?.({ value: pt.value }, { paneId: 'candle_pane' });
+            const y = (Array.isArray(r) ? r[0] : r)?.y;
+            if (typeof y !== 'number' || !isFinite(y) || y < 0) continue;
+            const text = `${g.gexType === 'maxpain' ? 'MAX PAIN' : 'γ FLIP'} ${g.px ?? '$'}${fmtPx(g.price)}`;
+            const b = textFigureBox({ x: 6, y: y - 3 - (g.labelYOffset ?? 0), text, align: 'left', baseline: 'bottom' }, { size: 9, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 });
+            if (b) out.push(b);
+          }
+          return out;
+        };
+        const CAPTION_ROW = 14;   // the status word's row above the caption (y H - 20 against H - 6)
+        /* a place must not meet: the number, the box's labels and status word (`others`), the strategy's line names and level, zone and band labels, the GEX
+           tags (MAX PAIN, flip), every Buy / Sell mark of the strategy (past ones too) and the S/R tags where they are drawn */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const captionPlace = (chart: any, text: string, W: number, H: number, others: PaneBox[], px: string): { x: number; y: number } => {
+          const home = { x: 6, y: H - 6 };
+          const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD, cw = textW(text, 10) + 2 * BOX_TEXT_PAD_X;
+          const boxAt = (x: number, yb: number): PaneBox => ({ x, y: yb - th, w: cw, h: th });
+          const meets = (a: PaneBox, b: PaneBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+          const mark = chart ? lowMarkBox(chart, W) : null;
+          if (!mark || !meets(boxAt(home.x, home.y), mark)) return home;   // nothing in its way: it does not move
+          const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart), ...strategyMarkBoxes(chart), ...srTagBoxesDrawn(chart, W, H, px)];
+          const free = (x: number, yb: number) => { const b = boxAt(x, yb); return b.y >= 2 && b.x >= 2 && b.x + b.w <= W - 4 && !taken.some(o => meets(b, o)); };
+          if (free(home.x, home.y - CAPTION_ROW)) return { x: home.x, y: home.y - CAPTION_ROW };
+          const rx = mark.x + mark.w + 6;
+          if (free(rx, home.y)) return { x: rx, y: home.y };
+          return home;   // both places taken: it stays where it is
+        };
         const base = { totalStep: 1, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'strategyLevelLine',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { role, text, prices, rank, slotBase, fromTss, texts, px } = overlay.extendData as { role: string; text: string; prices?: number[]; rank?: number; slotBase?: number; fromTss?: number[]; texts?: string[]; px?: string };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y)) return [];
@@ -2684,13 +2816,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               lineFig,
               { type: 'text', attrs: { x: labelX, y: keptApart ? labelBase : clearOfSrTags(labelBase, -BOX_HALF_H, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
             ];
-          },
+          }),
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'strategyZone',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { kind, text, priceText, slot } = overlay.extendData as { kind: 'supply' | 'demand'; text: string; priceText?: string; slot?: number };
             const a = coordinates[0], b = coordinates[1];
             if (!a || !b || ![a.x, a.y, b.x, b.y].every(isFinite)) return [];
@@ -2732,14 +2864,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               /* NO TEXT FIGURE FOR AN UNLABELLED ZONE (the Draw Structure box's S/R bands are created with text ''): an empty text was drawn anyway, and klinecharts gave it its default blue chip, an 8 x 18 px blue bar at the right end of every band (PM 2026-12-24, seen left of the box labels in the SELL picture). */
               ...(text && zShow ? [{ type: 'text', attrs: { x: zx, y: zy, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }] : []),
             ];
-          },
+          }),
         });
         /* THE LIQUIDITY BAND A READ NAMES (owner 2026-12-21): a light amber band across the pane between the two prices of the read's own "where liquidations cluster" text, labelled at its left edge. Two points: its high and its low. */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, totalStep: 2, name: 'readBand',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { text } = overlay.extendData as { text: string };
             const a = coordinates[0], b = coordinates[1];
             if (!a || !b || ![a.y, b.y].every(isFinite)) return [];
@@ -2751,13 +2883,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               { type: 'rect', attrs: { x: 0, y: top, width: w, height: Math.max(bot - top, 1) }, styles: { style: 'stroke_fill', color: withAlpha(amber, 0.14), borderColor: withAlpha(amber, 0.45), borderSize: 1 } },
               { type: 'text', attrs: { x: 6, y: Math.min(paneH - 4, bot - 3), text, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: amber, size: 10, weight: '700' } },
             ];
-          },
+          }),
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'strategyPolyline',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { role, text, slot, ends, idx, series, texts, px, levels } = overlay.extendData as { role: string; text: string; slot?: number; ends?: number[]; idx?: number; series?: Array<Array<{ timestamp: number; value: number }>>; texts?: string[]; px?: string; levels?: { prices: number[]; fromTss: number[]; texts: string[] } };
             const pts = coordinates.filter(c => c && isFinite(c.x) && isFinite(c.y));
             if (pts.length < 1) return [];
@@ -2940,7 +3072,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
               ...(showName ? [{ type: 'text', attrs: { x: labelX, y: labelY, text, align: 'left', baseline: 'middle' }, styles: labelStyles(ink) }] : []),
             ];
-          },
+          }),
         });
         /* THE POSITION BOX (owner decision 2026-11-17, #1263: "box, no arrow"): from the entry candle, a green reward area between the entry and the target and a red risk area between the entry and the stop, with
            Target / Entry / Stop labels carrying the price and the percent distance, "R:R x.x" and ONE caption. Three points on the entry candle: the entry, the target (or the entry again when there is none) and the stop.
@@ -2971,8 +3103,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, fillA), borderColor: edge(red), borderSize: 1 } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
             for (const lb of L.labels) out.push({ type: 'text', attrs: { x: lb.x, y: lb.y, text: lb.text, align: lb.align, baseline: lb.baseline }, styles: { ...boxText, color: lb.color === 'green' ? green : lb.color === 'red' ? red : ink, size: 10, weight: '700' } });
-            out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
-            if (d.status) out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
+            /* row 350: the caption gives way to the lowest-price number (captionPlace); the box's labels and its status word are in its way like the line names */
+            const capH = bounding?.height ?? 300;
+            const statusFig = d.status ? { type: 'text', attrs: { x: 6, y: capH - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } } : null;
+            const statusBox = statusFig ? textFigureBox(statusFig.attrs, statusFig.styles) : null;
+            const cap = captionPlace(chart, d.caption, w, capH, [...L.labels.map(lb => lb.box), ...(statusBox ? [statusBox] : [])], (overlay.extendData as BoxData).px ?? '$');
+            out.push({ type: 'text', attrs: { x: cap.x, y: cap.y, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
+            if (statusFig) out.push(statusFig);
             /* THE BOX TAKES NO EVENTS (it is painted on top, zLevel BOX_Z_LEVEL): a figure with ignoreEvent is skipped by klinecharts' hit test, so a click, a hover or a drag on an alert line, a price line or the crosshair under the box still reaches it. The overlay is locked already (no drag); this also keeps its figures from consuming the click. */
             out.forEach((f) => { f.ignoreEvent = true; });
             return out;

@@ -82,6 +82,7 @@ async function scan(held: string | null) {
     COINS: ['btc'], LABELS: { btc: 'BTC' }, fmtSignalPrice: (n: number) => String(n), TF_MS, closedCandles,
     fetchRibbonCandles: async () => { order.push('candles'); return candlesFor('1h'); },
     heldCandleVenue: () => { order.push('venue'); return held; },
+    noteCandleVenue: () => {},   /* ROW 349: the route notes where the candles came from for the [alert] line; the stand-in does nothing, the read order under test is unchanged */
     detectEMASignals: detect, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, emaSignalLastTs: new Map<string, number>(),
   }));
   await fn('stamp', queue, new Set(), '1h');

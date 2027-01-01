@@ -38,6 +38,7 @@ import { exchangeFetch, exchangeCoolingDown } from '@/lib/exchangeGuard';
 import { okxCandlesParams, parseOkxCandles, OKX_MAX_LIMIT } from '@/lib/okx';
 import { fundingScaleTo8h } from '@/lib/fundingInterval';
 import { getBinanceFundingIntervals } from '@/lib/binanceFundingInfo';
+import { readBinancePremiumIndex } from '@/lib/binancePremiumIndex';
 import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { afterSend, dueForRetry, holdExpired, type PendingDelivery, type SendResult } from '@/lib/priceAlertDelivery';
 import { TF_MS } from '@/lib/candles';
@@ -719,7 +720,6 @@ async function flushSignals(
 /* ════════════════════════════════════════
    SHARED: Fetch funding rates + spot prices
    ════════════════════════════════════════ */
-interface BNTicker { symbol: string; lastFundingRate: string }
 interface BBTicker  { symbol: string; fundingRate: string; fundingIntervalHour?: string }
 
 /* #1266: the owner's rule ("if bybit can do the job then remove binance")
@@ -743,7 +743,12 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
   COINS.forEach(c => (result[c] = null));
   const [bbR, bnR] = await Promise.allSettled([
     exchangeFetch('https://api.bybit.com/v5/market/tickers?category=linear', { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
-    exchangeFetch('https://fapi.binance.com/fapi/v1/premiumIndex', { cache: 'no-store', signal: AbortSignal.timeout(7_000) }),
+    /* The premium index rows are one read shared with the funding table (lib/binancePremiumIndex.ts; this pass never reads that route). The pass waits for them at most 7 s, as it waited for its own read. */
+    (() => {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => { t = setTimeout(() => reject(new Error('binance premiumIndex: no answer within 7 s')), 7_000); });
+      return Promise.race([readBinancePremiumIndex(), late]).finally(() => clearTimeout(t));
+    })(),
   ]);
   if (bbR.status === 'fulfilled' && bbR.value.ok) {
     const d = await bbR.value.json() as { result?: { list?: BBTicker[] } };
@@ -756,8 +761,8 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
     // a single event, not one per coin, same as fetchSpotPrices below.
     noteSkip(skipCounts, 'bybit');
   }
-  if (bnR.status === 'fulfilled' && bnR.value.ok) {
-    const d = await bnR.value.json() as BNTicker[];
+  if (bnR.status === 'fulfilled') {
+    const d = bnR.value;
     /* GMT is a 4-hour contract on Binance (the comment above): its rate is scaled to 8 hours by Binance's own interval, like every other rate here (lib/fundingInterval.ts). Intervals unreadable: the coin stays null (no alert on a
        figure whose unit is unknown), never an assumed 8 hours. */
     let intervals: Record<string, number> | null = null;
@@ -877,7 +882,21 @@ function futures15m(sym: string): Promise<unknown[][] | null> {
   }
   return p;
 }
+/* Where each coin and timeframe's Buy / Sell or structure candle set came from this pass (one entry per coin and timeframe, so the two scans
+   reading the same set count once), for the [alert] line's `candles=` part. */
+const candleVenueThisPass = new Map<string, string>();
+const VENUE_TAG: Record<string, string> = { 'binance-futures': 'bnf', bybit: 'bybit', okx: 'okx' };
+function noteCandleVenue(coin: string, tf: string, nowMs: number): void {
+  const v = heldCandleVenue(coin, tf as EMASignalTF, nowMs);
+  candleVenueThisPass.set(`${coin}|${tf}`, v ? (VENUE_TAG[v] ?? v) : 'none');
+}
+function candleVenueCounts(): Record<string, number> {
+  const out: Record<string, number> = { bnf: 0, bybit: 0, okx: 0, none: 0 };
+  for (const v of candleVenueThisPass.values()) out[v] = (out[v] ?? 0) + 1;
+  return out;
+}
 function resetRunCounters(): void {
+  candleVenueThisPass.clear();
   runCounters.bybitKlineCalls = 0;
   runCounters.candleCacheHits = 0;
   bybitOi5mThisPass.clear();
@@ -903,6 +922,8 @@ const BYBIT_RETRIES = 2;
 const BYBIT_WAIT_UNTIL_MS = 20_000;
 /* After a pause the waiting calls start again in small groups, not all at once, so their own burst does not cause the next pause: the n-th call woken by
    one pause goes BYBIT_WAKE_GAP_MS later for every BYBIT_WAKE_GROUP calls before it. Each call still asks at most 1 + BYBIT_RETRIES times, as before. */
+/* The longest the RSI and rapid-move checks wait for the whale and open-interest reads to settle before they start anyway (runAlerts). */
+const FIRST_READS_MAX_WAIT_MS = 6_000;
 const BYBIT_WAKE_GROUP = 4;
 const BYBIT_WAKE_GAP_MS = 300;
 const BYBIT_LIMIT_BODY = /^\s*\{\s*"retCode"\s*:\s*100(06|18)\b/;
@@ -1563,6 +1584,7 @@ const WICK_LOOKBACK_MIN = 15;
 async function checkPriceAlerts(
   token: string, stamp: string, prices: Record<string, number>,
   proUserIds: Set<string>, mutedByUser: Map<string, Set<string>> = new Map(),
+  skipCounts?: SkipCounts,
 ): Promise<string[]> {
   const fired: string[] = [];
   try {
@@ -1648,6 +1670,8 @@ async function checkPriceAlerts(
       const m = bybitMarketForCoin(coin);
       if (!m) return;
       const cs = await fetchBybitCandles(m.symbol, '1', WICK_LOOKBACK_MIN, undefined, m.category);
+      /* Neither Bybit nor OKX gave the candles: the coin stays on the live-price rule, as before, and the lost read is counted (skipped=wick). */
+      if (cs.length === 0 && skipCounts) noteSkip(skipCounts, 'wick');
       candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l) && c.h > 0 && c.l > 0).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
     }), 5);
 
@@ -2332,7 +2356,9 @@ async function checkEMASignal(
     try {
       // Closed candles only (owner decision 2026-10-22): the newest kline is still forming, and an alert sent on it cannot be taken back if
       // it closes back across EMA50. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
-      const candles = closedCandles(await fetchRibbonCandles(coin, tf), tf);
+      const readAt = Date.now();
+      const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt), tf);
+      noteCandleVenue(coin, tf, readAt);
       if (candles.length < 55) return; // same minimum runway the chart's own hook requires
       /* the venue these candles came from, read at once (the same held set): the entry price below is one of their closes */
       const entryVenue = heldCandleVenue(coin, tf) ?? undefined;
@@ -2628,7 +2654,9 @@ async function checkStructureSignal(
     try {
       // Closed candles only, like the EMA alert (owner, 2026-10-22: "alert only on finished candles"). The message says "price closed
       // above the prior swing high"; on the forming candle that close has not happened yet. See closedCandles in lib/ribbonCandles.ts.
-      const candles = closedCandles(await fetchRibbonCandles(coin, tf), tf);
+      const readAt = Date.now();
+      const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt), tf);
+      noteCandleVenue(coin, tf, readAt);
       if (candles.length < 30) return;
 
       const signals = detectStructureSignals(
@@ -3159,16 +3187,29 @@ async function runAlerts(token: string): Promise<NextResponse> {
   };
 
   alertPhase = 'checks';
+  /* THE WHALE AND OPEN-INTEREST READS GO OUT FIRST. They have no second venue: a Bybit read of theirs that is still refused is a skip. The RSI and
+     rapid-move candle reads have OKX behind them (fetchBybitCandles). So whales and OI start at once, and RSI and rapid move start when both have
+     settled or FIRST_READS_MAX_WAIT_MS after the checks began, whichever comes first (a read that never answers must not hold the others back).
+     A Bybit pause early in the pass is then waited out by bybitGet within BYBIT_WAIT_UNTIL_MS; a later one meets the candle reads, which OKX can
+     serve. Every other check starts at once, as before. The list keeps its order, so the names of the ms line below stay in place; the ms of RSI
+     and rapid move count from the start of the checks and so include their wait. */
+  const whalesRun = checkWhales(stamp, signalQueue, skipCounts);
+  const oiRun = checkOISpike(stamp, prices, signalQueue, skipCounts);
+  const firstReadsDone = new Promise<void>(resolve => {
+    const t = setTimeout(resolve, FIRST_READS_MAX_WAIT_MS);
+    void Promise.allSettled([whalesRun, oiRun]).then(() => { clearTimeout(t); resolve(); });
+  });
+  const afterFirstReads = <T,>(run: () => Promise<T>): Promise<T> => firstReadsDone.then(run);
   const results = await Promise.allSettled([
-    checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices),
-    checkRapidMove(stamp, signalQueue, skipCounts, prices),
-    checkWhales(stamp, signalQueue, skipCounts),
+    afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices)),
+    afterFirstReads(() => checkRapidMove(stamp, signalQueue, skipCounts, prices)),
+    whalesRun,
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
     checkFearGreed(token, recipients, mutedByUser, stamp, thresholdsByUser),                // global - sends directly
     checkDailySummary(token, recipients, mutedByUser, stamp, frMap, lsMap, thresholdsByUser, squeezeExtras), // per recipient - sends directly
-    checkOISpike(stamp, prices, signalQueue, skipCounts),
+    oiRun,
     checkCVD(stamp, signalQueue, skipCounts),
-    checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser),       // already per-user (own table)
+    checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser, skipCounts),       // already per-user (own table)
     checkSentimentExtremes(token, recipients, mutedByUser, stamp, frMap, skipCounts), // global - sends directly
     checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras),
     checkDistribution(stamp, frMap, signalQueue, fullyMutedCoins, skipCounts),
@@ -3332,6 +3373,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     recipients: recipients.length,
     skipped:    skipCounts,
     failReasons: [...sendTally.reasons],
+    candles:    candleVenueCounts(),
   }));
   console.log(`[alert] bybit_kline_calls=${runCounters.bybitKlineCalls} candle_cache_hits=${runCounters.candleCacheHits}`);
   /* The names follow the order of the list above. */

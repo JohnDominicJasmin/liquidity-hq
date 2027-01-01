@@ -8,6 +8,7 @@ import { polledCacheControl } from '@/lib/cacheHeaders';
 import { exchangeFetch } from '@/lib/exchangeGuard';
 import { fundingScaleTo8h } from '@/lib/fundingInterval';
 import { getBinanceFundingIntervals } from '@/lib/binanceFundingInfo';
+import { readBinancePremiumIndex } from '@/lib/binancePremiumIndex';
 
 export const dynamic = 'force-dynamic';
 /* EVERY RATE THIS ROUTE RETURNS IS PER 8 HOURS (lib/fundingInterval.ts). A contract's own interval is not always 8 hours: Bybit lists 4-hour and 1-hour contracts and Binance has moved some perpetuals to 4 h or 1 h, so the raw
@@ -33,48 +34,28 @@ function within<T>(p: Promise<T>, ms: number, onTimeout: T): Promise<T> {
 const BN_COIN_BY_SYMBOL = new Map<string, string>(COINS.flatMap(c => { const s = binanceFuturesSymbol(c); return s ? [[s, c] as [string, string]] : []; }));
 const BB_COIN_BY_SYMBOL = new Map<string, string>(COINS.flatMap(c => { const s = bybitFuturesSymbol(c); return s ? [[s, c] as [string, string]] : []; }));
 
-interface BNTicker { symbol: string; lastFundingRate: string; nextFundingTime: number }
 interface BBTicker { symbol: string; fundingRate: string; nextFundingTime: string; fundingIntervalHour?: string }
-
-const BN_HOSTS = [
-  'https://fapi.binance.com',
-  'https://fapi1.binance.com',
-  'https://fapi2.binance.com',
-];
 
 async function getBinance(): Promise<{ rates: Record<string, number>; nextMs: Record<string, number>; hours: Record<string, number> }> {
   /* The intervals first: a Binance rate is not used without knowing its contract's interval (a read that fails with nothing cached gives no Binance rates, never an assumed 8 h). */
   let intervals: Record<string, number>;
   try { intervals = await getBinanceFundingIntervals(); } catch { return { rates: {}, nextMs: {}, hours: {} }; }
-  for (const host of BN_HOSTS) {
-    try {
-      const ac  = new AbortController();
-      const tid = setTimeout(() => ac.abort(), 6000);
-      const res = await exchangeFetch(`${host}/fapi/v1/premiumIndex`, {
-        cache: 'no-store',
-        signal: ac.signal,
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-      });
-      clearTimeout(tid);
-      if (!res.ok) continue;
-      const data = await res.json() as BNTicker[];
-      if (!Array.isArray(data) || data.length === 0) continue;
-      const rates: Record<string, number> = {};
-      const nextMs: Record<string, number> = {};
-      const hours: Record<string, number> = {};
-      for (const item of data) {
-        const coin = BN_COIN_BY_SYMBOL.get(item.symbol);
-        if (coin) {
-          const rate = parseFloat(item.lastFundingRate);
-          if (Number.isFinite(rate)) rates[coin] = rate * fundingScaleTo8h(intervals[item.symbol]);   // per 8 hours
-          nextMs[coin] = item.nextFundingTime;
-          hours[coin]  = intervals[item.symbol] ?? 8;   // the contract's own interval, for the page's next-rate estimate
-        }
-      }
-      return { rates, nextMs, hours };
-    } catch { continue; }
+  /* The premium index rows are one read shared with the alert pass (lib/binancePremiumIndex.ts: the same three hosts in order, 6 s each). */
+  let data: Awaited<ReturnType<typeof readBinancePremiumIndex>>;
+  try { data = await readBinancePremiumIndex(); } catch { return { rates: {}, nextMs: {}, hours: {} }; }
+  const rates: Record<string, number> = {};
+  const nextMs: Record<string, number> = {};
+  const hours: Record<string, number> = {};
+  for (const item of data) {
+    const coin = BN_COIN_BY_SYMBOL.get(item.symbol);
+    if (coin) {
+      const rate = parseFloat(item.lastFundingRate);
+      if (Number.isFinite(rate)) rates[coin] = rate * fundingScaleTo8h(intervals[item.symbol]);   // per 8 hours
+      nextMs[coin] = item.nextFundingTime;
+      hours[coin]  = intervals[item.symbol] ?? 8;   // the contract's own interval, for the page's next-rate estimate
+    }
   }
-  return { rates: {}, nextMs: {}, hours: {} };
+  return { rates, nextMs, hours };
 }
 
 async function getBybit(): Promise<{ rates: Record<string, number>; nextMs: Record<string, number> }> {

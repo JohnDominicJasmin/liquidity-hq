@@ -129,3 +129,37 @@ export function stepClearOfFixed(
   }
   return null;
 }
+
+/** ROW 353 (PM, 1 Jan, live BTC 15m at 1500 px, Support / resistance flip: the "Sell" word of a past mark stood on "S/R level $48,264"): a level label
+ *  keeps off the strategy's drawn marks that are not the live one (past and forming), word or arrow. The marks never move, and unlike the fixed places
+ *  a mark never takes a label away. `marks`: those marks' boxes; `fixed`: the fixed places, never landed on; `others`: labels and tags, never landed on.
+ *  Order: its place, when no mark is on it; up or down, nearest first, at most one label height between its place and its near edge; along its own
+ *  line, nearest first to the left or the right (the level's line runs on to the pane's right edge), just above or just below the line; no free
+ *  place: null, and the caller keeps the label where it was. `minX`: where its line starts. */
+export function stepClearOfMarks(
+  L: { x: number; cy: number; w: number; h: number; lineY: (x: number) => number; minX?: number },
+  marks: PaneBox[], fixed: PaneBox[], others: PaneBox[], paneW: number, paneH: number,
+): { x: number; cy: number } | null {
+  const boxAt = (x: number, cy: number): PaneBox => ({ x, y: cy - L.h / 2, w: L.w, h: L.h });
+  if (!marks.some(m => hits(boxAt(L.x, L.cy), m, 0))) return { x: L.x, cy: L.cy };
+  const free = (x: number, cy: number) => {
+    const b = boxAt(x, cy);
+    return b.y >= 1 && b.y + b.h <= paneH - 1 && b.x >= 1 && b.x + b.w <= paneW - 1
+      && !marks.some(m => hits(b, m, TAG_STEP_GAP)) && !fixed.some(f => hits(b, f, TAG_STEP_GAP)) && !others.some(o => hits(b, o, TAG_STEP_GAP));
+  };
+  /* up or down never across its own line: a label stepped down sits under its line, not on it */
+  const offOwnLine = (cy: number) => { const ly = L.lineY(L.x + L.w / 2), b = boxAt(L.x, cy); return !Number.isFinite(ly) || !(b.y < ly && b.y + b.h > ly); };
+  const reachV = 1.5 * L.h;
+  for (let d = 1; d <= reachV; d += 1) for (const s of [-1, 1]) if (offOwnLine(L.cy + s * d) && free(L.x, L.cy + s * d)) return { x: L.x, cy: L.cy + s * d };
+  const near = L.h / 2 + TAG_STEP_GAP;
+  const minX = Math.max(1, L.minX ?? 1), maxX = paneW - 1 - L.w;
+  for (let d = TAG_STEP_X; L.x - d >= minX || L.x + d <= maxX; d += TAG_STEP_X) {
+    for (const x of [L.x - d, L.x + d]) {
+      if (x < minX || x > maxX) continue;
+      const ly = L.lineY(x + L.w / 2);
+      if (!Number.isFinite(ly)) continue;
+      for (const s of [-1, 1]) if (free(x, ly + s * near)) return { x, cy: ly + s * near };
+    }
+  }
+  return null;
+}
