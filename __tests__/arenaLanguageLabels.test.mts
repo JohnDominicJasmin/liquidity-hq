@@ -28,6 +28,9 @@ const CHIP_KEYS = ['ARENA_FCHIP_RIBBON', 'ARENA_FCHIP_SQUEEZE', 'ARENA_FCHIP_FUN
 const DRAW_KEYS = ['DRAW_STRUCTURE_BUTTON', 'DRAW_STRUCTURE_PRO_TAG', 'DRAW_STRUCTURE_LOCKED_ARIA', 'ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL', 'DRAW_STRUCTURE_LOADING',
   'DRAW_STRUCTURE_PANEL_TITLE', 'DRAW_STRUCTURE_NONE', 'DRAW_STRUCTURE_CLEAR', 'DRAW_STRUCTURE_LOWER_TF_NOTE', 'DRAW_STRUCTURE_SIGNED_OUT', 'DRAW_STRUCTURE_FAILED',
   'DRAW_STRUCTURE_ITEM', 'DRAW_STRUCTURE_ITEM_ONE', 'DRAW_STRUCTURE_TYPE_TRENDLINE', 'DRAW_STRUCTURE_TYPE_CHANNEL', 'DRAW_STRUCTURE_TYPE_FLAG', 'DRAW_STRUCTURE_TYPE_TRIANGLE', 'DRAW_STRUCTURE_TYPE_HORIZONTAL'];
+/* ROW 359 (1 Jan 2027): Draw Structure names its shapes with DRAW_STRUCTURE_KIND_* now; these seven no longer have a user and must stay unused (their rows of the old migration are history) */
+const RETIRED_DRAW_KEYS = new Set(['DRAW_STRUCTURE_ITEM', 'DRAW_STRUCTURE_ITEM_ONE', 'DRAW_STRUCTURE_TYPE_TRENDLINE', 'DRAW_STRUCTURE_TYPE_CHANNEL', 'DRAW_STRUCTURE_TYPE_FLAG', 'DRAW_STRUCTURE_TYPE_TRIANGLE', 'DRAW_STRUCTURE_TYPE_HORIZONTAL']);
+const NEW_DRAW_KEYS = ['DRAW_STRUCTURE_FINISHED', 'DRAW_STRUCTURE_LEVEL_ENTRY', 'DRAW_STRUCTURE_LEVEL_STOP', 'DRAW_STRUCTURE_LEVEL_TARGET', 'DRAW_STRUCTURE_LEVELS_NOTE', 'DRAW_STRUCTURE_TOO_FEW'];
 const NOTE_KEYS = ['ARENA_READ_NOTE_TIER_UNCHECKED', 'ARENA_READ_NOTE_TIER_COUNTED', 'ARENA_READ_NOTE_SPOT_MISSING'];
 const ALL = [...CHIP_KEYS, ...DRAW_KEYS, ...NOTE_KEYS];
 const DELETED = 'ARENA_FCHIP_V_UNAVAILABLE';
@@ -115,13 +118,17 @@ test('A5. the chip row is built from the 22 chip keys, and no English chip text 
   assert.match(page, /key=\{f\.id\}/, 'the chip key must be the language-independent id, or a language switch remounts every chip');
   assert.match(page, /\.\.\.\(frPct == null && feedGraceOver \? \[\] : \[\{ id: 'funding'/, 'the funding chip is drawn again after its reading is unavailable (owner: no "unavailable" chip)');
   for (const k of DRAW_KEYS) {
+    if (RETIRED_DRAW_KEYS.has(k)) { assert.ok(!kline.includes(`'${k}'`) && !kline.includes('`DRAW_STRUCTURE_TYPE_${'), `${k} is used again although row 359 retired it`); continue; }
     const used = k.startsWith('ARENA_') ? page.includes(`t('${k}')`) : (kline.includes(`'${k}'`) || (k.startsWith('DRAW_STRUCTURE_TYPE_') && kline.includes('`DRAW_STRUCTURE_TYPE_${type.toUpperCase()}`')));
     assert.ok(used, `${k} is not used by the component it was translated for`);
   }
+  for (const k of NEW_DRAW_KEYS) assert.ok(kline.includes(`'${k}'`), `${k} is not used by the chart`);
+  assert.ok(kline.includes('`DRAW_STRUCTURE_KIND_${key}`'), 'the shape names are no longer built from DRAW_STRUCTURE_KIND_*');
   for (const k of NOTE_KEYS) assert.ok(route.includes(`'${k}'`), `/api/grok does not read ${k}`);
   /* and the English the keys replaced is not still hard-coded beside them (the button, its loading text, the panel title and the rest) */
   for (const k of DRAW_KEYS) {
     const en = defaults[k];
+    if (RETIRED_DRAW_KEYS.has(k) || !en) continue;
     if (en.includes('{') || en.length < 5 || k === 'DRAW_STRUCTURE_PRO_TAG') continue;
     for (const q of [`'${en}'`, `"${en}"`, `>${en}<`]) assert.equal((k.startsWith('ARENA_') ? page : kline).includes(q), false, `${k}: the English text ${q} is hard-coded`);
   }

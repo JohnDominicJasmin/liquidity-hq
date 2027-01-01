@@ -48,21 +48,21 @@ function sliceBetween(src: string, startNeedle: string, endNeedle: string): stri
   return src.slice(from, to);
 }
 
-test('D1. the offered timeframes are exactly 1h, 2h, 4h and 1d', () => {
-  assert.deepEqual([...DRAW_STRUCTURE_TFS].sort(), ['1d', '1h', '2h', '4h'],
+test('D1. the offered timeframes are exactly 1h, 2h, 4h, 1d, 1w and 1M', () => {
+  assert.deepEqual([...DRAW_STRUCTURE_TFS].sort(), ['1M', '1d', '1h', '1w', '2h', '4h'],
     'the offered timeframe list changed; 15m and 30m are a deliberate HOLD pending a blind owner review, not an oversight');
   /* Length asserted separately from the set, so ADDING a timeframe fails even if the four are
      still present - a set comparison alone would pass a list of five containing these four. */
-  assert.equal(DRAW_STRUCTURE_TFS.length, 4, 'a timeframe was added or removed');
+  assert.equal(DRAW_STRUCTURE_TFS.length, 6, 'a timeframe was added or removed');
 });
 
-test('D2. the button is offered on those four and on nothing else - 15m and 30m stay out', () => {
-  for (const tf of ['1h', '2h', '4h', '1d']) {
+test('D2. the button is offered on those six and on nothing else - 15m and 30m stay out', () => {
+  for (const tf of ['1h', '2h', '4h', '1d', '1w', '1M']) {
     assert.equal(drawStructureAvailable(tf), true, `${tf} should be offered`);
   }
   /* 15m and 30m first because they are the held pair this feature deliberately excludes; the rest
      guard against a list that accidentally matches everything. */
-  for (const tf of ['15m', '30m', '1m', '5m', '1w', '3d', '', 'h1', '4H']) {
+  for (const tf of ['15m', '30m', '1m', '5m', '3d', '', 'h1', '4H', '1W', '1D', '1m']) {
     assert.equal(drawStructureAvailable(tf), false, `${tf} must NOT be offered`);
   }
 });
@@ -94,7 +94,7 @@ test('D3. every noisy timeframe is one of the offered ones, and the held pair is
 
   // CONTROL: the subset check above must actually reject a drifted pair, not merely pass on today's.
   const drifted = ['1h', '30m'];
-  const offered: readonly string[] = ['1h', '2h', '4h', '1d'];
+  const offered: readonly string[] = ['1h', '2h', '4h', '1d', '1w', '1M'];
   assert.ok(drifted.some(tf => !offered.includes(tf)),
     'CONTROL FAILED: the subset logic would accept a noisy list containing an unoffered timeframe');
 });
@@ -169,11 +169,11 @@ test('D6. model lines cannot reach the persisted drawing group', () => {
   assert.ok(!save.includes('PROPOSAL_GROUP'),
     'saveDrawings must not read the proposal group, or model lines would be persisted');
 
-  /* RE-ANCHORED 2026-12-25: requestStructures grew past 2500 characters (the rows are built inside it), so the window ends at the callback's own dependency list instead of a fixed length */
-  const reqStart = KLINE_SRC.indexOf('const requestStructures'), reqEnd = KLINE_SRC.indexOf('clearProposals, structureRowText]);', reqStart);
+  /* RE-ANCHORED 1 Jan 2027 (row 359): the window ends at the callback's own dependency list, which is now [tf, tl, dsLoading, clearProposals, shapeName] */
+  const reqStart = KLINE_SRC.indexOf('const requestStructures'), reqEnd = KLINE_SRC.indexOf('clearProposals, shapeName]);', reqStart);
   assert.ok(reqStart > 0 && reqEnd > reqStart, 'CONTROL: requestStructures or its dependency list was not found');
   const request = KLINE_SRC.slice(reqStart, reqEnd);
-  assert.ok(request.includes('groupId: PROPOSAL_GROUP'), 'proposals are no longer created in PROPOSAL_GROUP');
+  assert.ok(request.includes("name: 'patternShape', groupId: PROPOSAL_GROUP, lock: true"), 'a shape is no longer created as a locked patternShape overlay in PROPOSAL_GROUP');
   assert.ok(!request.includes('DRAWING_GROUP'),
     'the proposal path references DRAWING_GROUP - a model line can reach the persisted store');
 
