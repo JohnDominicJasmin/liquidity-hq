@@ -187,7 +187,11 @@ test('R2. every column the app can refund is on the allowlist - the defect that 
 test('R3. the allowlist names no column the app cannot pass - a phantom entry locks out the real one', () => {
   const app = appColumns();
   const allow = allowlist();
-  const phantom = allow.columns.filter((c) => !app.columns.includes(c));
+  /* ROW 359 (PM ruling, 1 Jan 2027): Draw Structure no longer spends or refunds anything, so the app passes no draw_structure_count; the database keeps it on its allowlist on purpose. One named exception, and it must stay true: still on the list, still passed by nothing (if the app passes it again the exception is void). */
+  const KEPT_BY_DECISION = ['draw_structure_count'];
+  assert.ok(KEPT_BY_DECISION.every((c) => allow.columns.includes(c)), 'the named exception is no longer on the allowlist: remove it here');
+  assert.ok(KEPT_BY_DECISION.every((c) => !app.columns.includes(c)), 'the app passes a column that is a named exception: remove the exception');
+  const phantom = allow.columns.filter((c) => !app.columns.includes(c) && !KEPT_BY_DECISION.includes(c));
 
   assert.deepEqual(phantom, [],
     `${phantom.length} column(s) on ${allow.file}'s allowlist are passed by nothing in the app:\n`
