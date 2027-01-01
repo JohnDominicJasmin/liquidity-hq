@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoinId } from './marketStore.ts';
-import { fetchOHLCV, TF_BN, TF_BY, LONG_TFS, closedLong } from './useEMAStrategy.ts';
+import { fetchOHLCV, TF_BN, TF_BY, LONG_TFS, closedLong, isStandInSet } from './useEMAStrategy.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
 import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts';
@@ -134,6 +134,10 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        honest "needs" line) and the next read comes after 45 s instead of at the next candle close; at most INPUT_RETRIES_MAX times in a row, then the
        normal wait, so a long outage does not make every open tab read every 45 s. */
     let inputRetries = 0;
+    /* ROW 376: CANDLES FROM A STAND-IN VENUE ARE READ AGAIN SOON. When the candles came from another venue than the coin's first (lib/useEMAStrategy.ts
+       isStandInSet), the call is shown as usual and the next read comes after 45 s, at most INPUT_RETRIES_MAX times per candle, so the strategy and the
+       chart read one venue again within about a minute of the first venue answering. */
+    let standInCandle: number | null = null, standInRetries = 0;
     const run = async () => {
       /* ONE READ AT A TIME (row 216): a wake-up while a read is running starts no second one; the running read schedules the next. */
       if (running || cancelled) return;
@@ -165,6 +169,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         const btcCandles = btcRaw ? closedOf(btcRaw) : undefined;
         const loaded = closedOf(raw);
         const closed = loaded.length > wanted ? loaded.slice(-wanted) : loaded;   // the call's own window, as before
+        const newestClosed = closed.length ? closed[closed.length - 1].time : null;
+        if (newestClosed !== standInCandle) { standInCandle = newestClosed; standInRetries = 0; }
+        if (isStandInSet(raw) && standInRetries < INPUT_RETRIES_MAX) { failed = isStandInSet(raw); standInRetries += 1; }   // row 376: only the wait reads `failed`
         late = !longTf && endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
