@@ -12,7 +12,8 @@ function ask(c: Case) {
   return def.detect(candles, { coin: 'btc', tf: '1h', tfMs: 3_600_000, ...(c.rule === 'cvd_absorption' ? { taker } : {}) } as never);
 }
 /* 28 Dec (PM, after the 2026 table): the new CVD rule is NOT in #3684 (today's rule stays, with the alternation); its cases (qa/fixtures/arenaRulesCases1228.ts cvdCases, proven against my oracle by arenaRuleFixtures1228) are not asked of the app here. If the new rule comes back, add cvdCases() to this loop. */
-for (const base of buyCases()) for (const c of [base, mirrored(base)]) test(`app ${c.id}: ${c.what}`, () => {
+/* 1 Jan 2027 (row 364, #3793): the EMA stack no longer has the break / pull-back rule these hand-made cases were written for; it reads the ribbon's rule, pinned on stored candles in emaSignals3793 (E1, E8). Its cases are not asked of the app here; the cross and CVD cases stay. */
+for (const base of buyCases().filter((b) => b.rule !== 'ema_stack')) for (const c of [base, mirrored(base)]) test(`app ${c.id}: ${c.what}`, () => {
   const r = ask(c); const last = c.candles[c.candles.length - 1].time;
   if (c.expect) {
     assert.equal(r.verdict, c.expect.dir > 0 ? 'buy' : 'sell', `${c.id}: the app says ${r.verdict}`);
