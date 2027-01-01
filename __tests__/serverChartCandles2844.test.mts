@@ -38,9 +38,9 @@ test('F1. the second read in a period is the price now', async () => {
   assert.equal(cached.lastClose, 100, 'CONTROL: the signal series is the cached one');
 });
 
-test('F2. the chart\'s own market', async () => {
+test('F2. the chart\'s own market: the perpetual for every coin (1 Jan 2027, #3794: BTC is read from Binance futures, no longer spot)', async () => {
   await fetchChartCandles('btc', '1h'); await fetchChartCandles('spx', '1h'); await fetchRibbonCandles('eth', '1h');
-  assert.deepEqual(world.asked, ['api.binance.com/api/v3/klines?BTCUSDT', 'fapi.binance.com/fapi/v1/klines?SPXUSDT', 'fapi.binance.com/fapi/v1/klines?ETHUSDT']);
+  assert.deepEqual(world.asked, ['fapi.binance.com/fapi/v1/klines?BTCUSDT', 'fapi.binance.com/fapi/v1/klines?SPXUSDT', 'fapi.binance.com/fapi/v1/klines?ETHUSDT']);
 });
 
 test('F3. Bybit when Binance cannot answer, and nothing cached', async () => {
@@ -67,7 +67,7 @@ test('F4. only the server chart uses it, and the switch is ON by default; GROK_S
     assert.ok(handed.length === 5 && Math.abs(handed[0].open - want) / want < 1e-9, `${coin}: the server chart was handed candles at ${handed[0]?.open} where the Arena's price is ${want}`);
   }
   assert.equal(route.split('fetchChartCandles(').length - 1, 1);
-  assert.ok(route.includes('await fetchRibbonCandles(coin, tf as EMASignalTF, Date.now(), 400)'));
+  assert.ok(route.includes("await fetchRibbonCandles(coin, tf as EMASignalTF, Date.now(), 400, 'visitor')"), 'the quoted levels keep the shared closed-candle series, read as a visitor (#3794)');
   assert.ok(route.includes("if (process.env.GROK_SERVER_CHART !== '0' && coin"), 'the server chart is no longer on by default');
   assert.equal(route.includes("GROK_SERVER_CHART === '1'"), false, 'the old opt-in switch is back');
 });
