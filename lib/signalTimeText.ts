@@ -24,7 +24,7 @@ export function signalTimeText(ms: number, loc: string | undefined, tf: string |
 export function longestSignalTime(loc: string | undefined): string {
   let best = '';
   for (let m = 0; m < 12; m++) {
-    for (const s of [new Date(2026, m, 28, 22, 55).toLocaleString(loc, SIGNAL_TIME_OPTS), new Date(2026, m, 28).toLocaleDateString(loc, SIGNAL_DATE_OPTS)]) if (s.length > best.length) best = s;
+    for (const s of [new Date(2026, m, 28, 22, 55).toLocaleString(loc, SIGNAL_TIME_OPTS)]) if (s.length > best.length) best = s;
   }
   return best;
 }
