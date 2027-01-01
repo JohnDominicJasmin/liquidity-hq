@@ -4,7 +4,7 @@
  *   C2  the boundary: exactly at the limit is kept, just above is dropped, for 3 ATR (ribbon and strategies) and 4 ATR (liq_sweep_mss, bb_squeeze, ny_open_breakout), Buy and Sell
  *   C3  no later data: changing a candle after the signal never changes its move
  *   C4  no old signal comes back: a call that lives several candles, newest chased, answers WAIT chased on each of them; VWAP's "ended" call of a chased Buy gives the plain wait reason
- *   P1  pastSignals: newest first, at most 60, no two of one direction within 3 candles, the current call's own candle is left out
+ *   P1  pastSignals (MOVED 1 Jan 2027 for #3797): every raw signal is kept, newest first, the current call's own candle left out; a run of one direction is ONE mark on its FIRST candle (alternateMarks), the cap of 60 counts those shown marks (runs), and a walk stopped early leaves out its oldest run
  *   P2  each cut-off is read on the `window` candles that end at it
  *   P3  stops when cancelled; onSlice is called with more marks and an older workedFrom each time
  *   P4  the cache: a second run with one more candle calls the detector only for the new cut-off and the cut-offs whose window starts at the first candle
@@ -24,7 +24,8 @@ import { detectEMASignals, type OHLCV } from '../lib/strategyCore.ts';
 import { chaseMoveAtr, isChased, CHASE_LIMIT_ATR, RIBBON_CHASE_LIMIT_ATR, ribbonChaseLimit } from '../lib/chaseGuard.ts';
 import { chaseChecked, strategyChaseLimit, withChaseGuard, STRATEGY_CHASE_LIMIT } from '../lib/strategies/chaseGate.ts';
 import { STRATEGIES } from '../lib/strategies/index.ts';
-import { pastSignals, PAST_MARKS_CAP, PAST_MARKS_MIN_GAP, type PastSignal, type PastSignalCache } from '../lib/strategies/chartDrawings.ts';
+import { pastSignals, PAST_MARKS_CAP, type PastSignal, type PastSignalCache } from '../lib/strategies/chartDrawings.ts';
+import { alternateMarks } from '../lib/strategyAlternate.ts';
 import type { StrategyDef, StrategyResult } from '../lib/strategies/types.ts';
 
 /* ───────────── series ───────────── */
@@ -147,19 +148,26 @@ const fake = (detect: (c: readonly OHLCV[], ctx: Record<string, unknown>) => Pas
 const spin = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms) { /* busy */ } };
 const CTX = { coin: 'btc', tf: '1h', tfMs: 3_600_000 } as never;
 
-test('P1. newest first, at most 60, no two of one direction within 3 candles, the current call\'s candle left out', async () => {
-  const c = candlesN(500);
+test('P1. every raw signal is kept, newest first; a run is one mark on its FIRST candle; the cap counts shown marks; the current call\'s candle is left out', async () => {
+  const c = candlesN(500); const idxOf = (ts: number) => c.findIndex((x) => x.time === ts); assert.equal(PAST_MARKS_CAP, 60);
+  /* a run of one direction: the walk keeps every raw signal, the alternation shows ONE mark, on the first candle any cut-off can name (index 19, the strategy's minimum) */
   const every = fake((w) => ({ ts: w[w.length - 1].time, dir: 'long' }));
   const out = await pastSignals(every, c, CTX, { window: 300 });
-  assert.equal(out.length, PAST_MARKS_CAP, 'capped at 60'); assert.equal(PAST_MARKS_CAP, 60); assert.equal(PAST_MARKS_MIN_GAP, 3);
-  const idx = out.map((s) => c.findIndex((x) => x.time === s.ts));
-  for (let i = 1; i < idx.length; i++) { assert.ok(idx[i] < idx[i - 1], 'newest first'); assert.ok(idx[i - 1] - idx[i] >= 3, `two marks of one direction ${idx[i - 1] - idx[i]} candles apart`); }
-  assert.ok(!out.some((s) => s.ts === c[c.length - 1].time), "the current call's own candle is not a past mark");
-  assert.equal(idx[0], c.length - 2, 'the newest past mark is the candle before the current one');
-  const alt = fake((w) => ({ ts: w[w.length - 1].time, dir: w.length % 2 ? 'long' : 'short' }));
-  const out2 = await pastSignals(alt, candlesN(60), CTX, { window: 300 });
-  for (const dir of ['long', 'short'] as const) { const ix = out2.filter((s) => s.dir === dir).map((s) => candlesN(60).findIndex((x) => x.time === s.ts)); for (let i = 1; i < ix.length; i++) assert.ok(ix[i - 1] - ix[i] >= 3, `${dir} marks ${ix[i - 1]} and ${ix[i]}`); }
-  assert.ok(out2.some((s) => s.dir === 'long') && out2.some((s) => s.dir === 'short'), 'both directions are kept (the gap is per direction)');
+  assert.ok(out.length > 400, `every raw signal is kept (${out.length})`); const idx = out.map((s) => idxOf(s.ts)); for (let i = 1; i < idx.length; i++) assert.ok(idx[i] < idx[i - 1], 'newest first');
+  assert.ok(!out.some((s) => s.ts === c[c.length - 1].time), "the current call's own candle is not a past mark"); assert.equal(idx[0], c.length - 2, 'the newest raw signal is the candle before the current one');
+  const one = alternateMarks(out, idxOf); assert.equal(one.length, 1, 'a run of one direction is ONE mark'); assert.equal(idxOf(one[0].ts), 19, 'on its FIRST candle, not the newest');
+  /* the mark does not move when a candle is added */
+  const c2 = [...c, ...candlesN(501).slice(500)]; const out2 = await pastSignals(every, c2, CTX, { window: 300 }); const one2 = alternateMarks(out2, (ts) => c2.findIndex((x) => x.time === ts)); assert.deepEqual(one2.map((m) => m.ts), one.map((m) => m.ts), 'one more candle moved the mark');
+  /* one direction each candle: every candle is its own run, the cap counts them (60), and the oldest run of a walk that stopped early is left out */
+  const at = (w: readonly OHLCV[]) => Math.round((w[w.length - 1].time - 1_700_000_000_000) / 3_600_000);   /* the candle's own index: a window of 300 has the same length at every cut-off */
+  const flip = fake((w) => ({ ts: w[w.length - 1].time, dir: at(w) % 2 ? 'long' : 'short' }));
+  const out3 = await pastSignals(flip, c, CTX, { window: 300 }); const m3 = alternateMarks(out3, idxOf);
+  assert.equal(m3.length, PAST_MARKS_CAP, `the cap is 60 shown marks (got ${m3.length})`); assert.equal(idxOf(m3[0].ts), c.length - 2); for (let i = 1; i < m3.length; i++) assert.ok(m3[i - 1].dir !== m3[i].dir && idxOf(m3[i - 1].ts) - idxOf(m3[i].ts) === 1, 'alternating, candle by candle');
+  /* RUNS OF THREE: run starts are at index 19, 22, 25 ...; with the cap the walk stops early and every shown mark is a true first candle, never the cut edge of a run */
+  const blocks = fake((w) => { const k = at(w); return { ts: w[w.length - 1].time, dir: Math.floor((k - 19) / 3) % 2 ? 'long' : 'short' }; });
+  const out4 = await pastSignals(blocks, c, CTX, { window: 300 }); const m4 = alternateMarks(out4, idxOf);
+  assert.equal(m4.length, PAST_MARKS_CAP, 'the cap counts runs'); for (const m of m4) assert.equal((idxOf(m.ts) - 19) % 3, 0, `a mark at candle ${idxOf(m.ts)} is not the first candle of its run`);
+  assert.ok(idxOf(m4[m4.length - 1].ts) > 19, 'CONTROL: the walk stopped early (the oldest shown mark is not the very first candle)');
 });
 
 test('P2. each cut-off is read on the `window` candles that end at it', async () => {
