@@ -265,6 +265,14 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 /* `strategyAtAnalysis`: the picked strategy the read was made with (owner order 2026-11-19, the read names it). Absent on an older entry, which
    reads as "unknown", never as a change. */
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
+/** ROW 378: the indicators and their settings of a kept read differ from the ones asked for now: its sorted selection, or its settings signature. One
+ *  answer for the "Settings changed since this read" line (selectionChanged) and for whether the kept read may be served again (readMarket). An entry
+ *  that recorded no selection (older than #985) is not called changed: it recorded nothing to compare. */
+function readIndicatorsChanged(entry: Pick<CacheEntry, 'selectionAtAnalysis' | 'paramsAtAnalysis'>, selection: readonly string[], settingsSig: string): boolean {
+  if (entry.selectionAtAnalysis === undefined) return false;
+  if ([...entry.selectionAtAnalysis].sort().join(' ') !== [...selection].sort().join(' ')) return true;
+  return entry.paramsAtAnalysis !== undefined && entry.paramsAtAnalysis !== settingsSig;
+}
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
 /** An old read says so on its card once the price has moved this far from where it was when the read was asked for (#1651 AI read hunt, PM 2026-12-10). */
@@ -1254,12 +1262,9 @@ function ArenaContent() {
        has not been seeded yet (cold load), (2) the entry predates `selectionAtAnalysis` - it was NOT computed
        with "no selection", it recorded nothing. Only a real comparison may say the trader changed it. */
     if (!selectionSeeded || cacheEntry?.selectionAtAnalysis === undefined) return false;
-    const before = [...cacheEntry.selectionAtAnalysis].sort().join(' ');
-    const now = [...strategySelection].sort().join(' ');
-    if (before !== now) return true;
+    if (readIndicatorsChanged(cacheEntry, strategySelection, settingsSig)) return true;   // row 378: the same answer readMarket serves by
     /* A different picked strategy is a different read too: the read names the strategy it was given. */
-    if (cacheEntry.strategyAtAnalysis !== undefined && cacheEntry.strategyAtAnalysis !== pickedStrategyId) return true;
-    return cacheEntry.paramsAtAnalysis !== undefined && cacheEntry.paramsAtAnalysis !== settingsSig;
+    return cacheEntry.strategyAtAnalysis !== undefined && cacheEntry.strategyAtAnalysis !== pickedStrategyId;
   })();
   /* THE CHAT KNOWS WHAT THIS PAGE SHOWS (owner chart <-> chat sweep, 2026-12-10): the timeframe, the latest AI read for THIS coin and timeframe (dropped when the strategy, indicators or settings changed since), the picked strategy's own
      call as the panel words it, and the latest Buy/Sell marker. Republished on every change; the chat reads it when a message is sent (lib/arenaChatState.ts). */
@@ -2174,7 +2179,8 @@ function ArenaContent() {
         const pricePct = currentPrice > 0
           ? Math.abs(currentPrice - entry.priceAtAnalysis) / currentPrice * 100
           : 0;
-        if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf) {
+        /* ROW 378: nor a read made with other indicators or settings than the ones asked for (readIndicatorsChanged, the "Settings changed" line's own answer) */
+        if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf && !readIndicatorsChanged(entry, selection, settingsSig)) {
           readInFlightRef.current = false;
           console.info('[arena] read served from the cached one (fresh, price within 0.5%)');
           return; // serve cache silently - no banner, no state change

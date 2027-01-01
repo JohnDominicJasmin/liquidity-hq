@@ -96,7 +96,10 @@ type SelectionChanged = (selectionSeeded: boolean, cacheEntry: CacheEntryLike, s
 /** The page-level `selectionChanged` IIFE body, run as a function of the values it reads (the three of #1347, and since row 238 / #3690 also the read's timeframe: `result` and `readTf`, both optional here: a read with no timeframe, as every case below, is judged by the selection alone). */
 function selectionChanged(): SelectionChanged {
   const body = between(read(ARENA), 'const selectionChanged = (() => {', '\n  })();', 'the page-level selectionChanged IIFE');
-  const inner = compile<(a: boolean, b: CacheEntryLike, c: readonly string[], d: { tf?: string } | null, e: string) => boolean>(['selectionSeeded', 'cacheEntry', 'strategySelection', 'result', 'readTf'], body, 'the selectionChanged IIFE');
+  /* row 378 (#3807): the body calls the page's readIndicatorsChanged(cacheEntry, strategySelection, settingsSig): the helper is compiled with it, and the two values the body reads beside it are given */
+  const helper = between(read(ARENA), 'function readIndicatorsChanged(', '\n}\n', 'the shared readIndicatorsChanged');
+  const withHelper = `const settingsSig = ''; const pickedStrategyId = null; function readIndicatorsChanged(${helper}\n}\n${body}`;
+  const inner = compile<(a: boolean, b: CacheEntryLike, c: readonly string[], d: { tf?: string } | null, e: string) => boolean>(['selectionSeeded', 'cacheEntry', 'strategySelection', 'result', 'readTf'], withHelper, 'the selectionChanged IIFE');
   return (a, b, c, d = null, e = '') => inner(a, b, c, d, e);
 }
 
