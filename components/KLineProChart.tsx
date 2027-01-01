@@ -2487,13 +2487,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const levelLabelLayout = (chart: any, lv: { prices: number[]; fromTss: number[]; texts: string[] } | undefined, paneH: number, W: number, px: string): Array<{ x: number; base: number; box: PaneBox; hidden?: boolean } | null> => {
           if (!lv || !chart) return [];
-          const GAP = 15, LO = 10, HI = paneH - 4;
+          /* A NAME NEVER HANGS HALF OFF THE PANE (PM, 1 Jan 2027: the AI read's "Cancels" level a few pixels under the top edge had its name cut in half).
+             A line with no room above it for its name gets the name below it; near the bottom edge the name above the line has room. LO is the lowest
+             baseline whose whole label is inside the pane. */
+          const GAP = 15, LO = LINE_LABEL_H + 1, HI = paneH - 4;
           const items: Array<{ k: number; y: number; oy: number; ox: number }> = [];
           for (let k = 0; k < lv.prices.length; k++) {
             const o = chart.convertToPixel?.({ timestamp: lv.fromTss[k], value: lv.prices[k] }, { paneId: 'candle_pane' });
             const q = Array.isArray(o) ? o[0] : o;
             if (!q || typeof q.y !== 'number' || !isFinite(q.y) || q.y < 0 || q.y > paneH) continue;
-            items.push({ k, y: q.y - 3, oy: q.y, ox: typeof q.x === 'number' && isFinite(q.x) ? Math.max(0, q.x) : 0 });
+            const below = q.y - 3 < LO;   // no room above the line: the name goes under it
+            items.push({ k, y: below ? Math.min(paneH - 4, q.y + 3 + LINE_LABEL_H - 1) : q.y - 3, oy: q.y, ox: typeof q.x === 'number' && isFinite(q.x) ? Math.max(0, q.x) : 0 });
           }
           items.sort((p1, p2) => p1.y - p2.y || p1.k - p2.k);
           for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
@@ -2881,7 +2885,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }
             /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
                pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
-            let labelBase = c.y - 3;
+            /* the same edge rule as levelLabelLayout: no room above the line for its name, the name stands below it */
+            let labelBase = c.y - 3 < LINE_LABEL_H + 1 ? Math.min(paneH - 4, c.y + 3 + LINE_LABEL_H - 1) : c.y - 3;
             let keptApart = false;
             let noLabel = false;
             const x0 = Math.max(0, c.x), x1 = bounding?.width ?? 9999;
