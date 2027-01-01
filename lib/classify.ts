@@ -103,9 +103,21 @@ const MARKET_CONTEXT_KW = [
   'market', 'markets', 'trading', 'trader', 'traders', 'investor', 'investors', 'securities', 'fund', 'funds', 'bank', 'banks', 'banking', 'shares',
   'bond', 'bonds', 'financial', 'futures', 'token', 'tokens', 'coin', 'coins', 'wallet', 'protocol', 'dex', 'on-chain', 'onchain', 'prediction market', 'kalshi', 'polymarket',
 ];
+/* THE POLITICS MEANINGS OF "EXCHANGE" AND "WITHDRAWAL" ARE TAKEN OUT BEFORE THE MATCH (row 371). "Exchange halts withdrawals" has no other market word, so the
+   words stay market words; only these phrases are removed: a prisoner or hostage exchange or swap, an exchange of fire, strikes or threats, a troop withdrawal. */
+const POLITICS_PHRASES: readonly RegExp[] = [
+  /\b(?:prisoners?|hostages?|captives?|detainees?)\s+(?:exchanges?|swaps?)\b/gi,
+  /\bexchanges?\s+of\s+(?:fire|prisoners|hostages|bodies)\b/gi,
+  /\bexchang(?:e|es|ed|ing)\s+(?:fire|strikes|threats)\b/gi,
+  /\b(?:troops?|military|forces)\s+withdrawals?\b/gi,
+];
+function withoutPoliticsPhrases(headline: string): string {
+  return POLITICS_PHRASES.reduce((t, re) => t.replace(re, ' '), headline);
+}
 export function tickerEligible(headline: string): { ok: boolean; reason: string } {
-  if (hasAnyKeyword(headline, MARKET_KW)) return { ok: true, reason: 'market keyword' };
-  if (hasAnyKeyword(headline, LEGAL_KW) && hasAnyKeyword(headline, MARKET_CONTEXT_KW)) return { ok: true, reason: 'legal word on markets' };
+  const text = withoutPoliticsPhrases(headline);
+  if (hasAnyKeyword(text, MARKET_KW)) return { ok: true, reason: 'market keyword' };
+  if (hasAnyKeyword(text, LEGAL_KW) && hasAnyKeyword(text, MARKET_CONTEXT_KW)) return { ok: true, reason: 'legal word on markets' };
   return { ok: false, reason: 'no market keyword (politics / war / geo stays in News -> War & Geo)' };
 }
 
