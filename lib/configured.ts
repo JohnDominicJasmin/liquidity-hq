@@ -98,7 +98,7 @@ export function configuredFlags(env: Record<string, string | undefined>): Config
     whopPlanMatchesLinkFoundingMonthly: newPlanLinkMatches('founding', 'monthly', (id) => unlockPlanOf(id, env), env),
     whopPlanMatchesLinkFoundingAnnual:  newPlanLinkMatches('founding', 'annual', (id) => unlockPlanOf(id, env), env),
     whopPlanMatchesLinkStandardMonthly: newPlanLinkMatches('standard', 'monthly', (id) => unlockPlanOf(id, env), env),
-    whopPlanMatchesLinkStandardAnnual:  newPlanLinkMatches('standard', 'annual', (id) => unlockPlanOf(id, env), env),
+    whopPlanMatchesLinkStandardAnnual:  newPlanLinkMatches('standard', 'monthly', (id) => unlockPlanOf(id, env), env),
     adminEmails: set(env.ADMIN_EMAILS),
 
     /* All three parts, because two out of three is a broken push setup that
