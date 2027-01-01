@@ -956,7 +956,7 @@ function markWordSize(past: boolean): { w: number; h: number; tip: number } {
 /** What a strategy mark's extendData says about its drawing (row 337): past or forming, its word, and whether its word always shows or yields to newer marks. */
 type StrategyMarkData = { past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: MarkRival[] };
 type StrategyMarkShape =
-  | { kind: 'word'; w: number; h: number; tip: number; box: PaneBox }
+  | { kind: 'word'; w: number; h: number; tip: number; /** Row 383: how far the word is moved up (-) or down (+) to stay clear of a newer mark; 0 or absent = not moved. */ dy?: number; box: PaneBox }
   | { kind: 'arrow'; half: number; depth: number; gap: number; /** Row 372: how far the arrow is moved up (-) or down (+) to stay clear of a newer mark; 0 = not moved. */ dy: number; box: PaneBox };
 
 /** ONE ANSWER FOR WHAT A STRATEGY MARK DRAWS AND WHERE (PM, 31 Dec, row 344). The strategyMarker figure draws from it, and the line names keep off the
@@ -985,6 +985,19 @@ function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: Strat
     if (b) { drawn.push(b); if (boxesMeet(wordBox, b)) wordMeets = true; }
   }
   if (d.word && !wordMeets) return { kind: 'word', w, h, tip, box: wordBox };
+  /* ROW 383 (PM, 2 Jan 2027): THE WORD MOVES BEFORE IT IS DROPPED. A past word that meets a newer mark's drawn box moves up or down until it is just
+     clear of it, by at most WORD_SHIFT_MAX_WORDS word heights and inside the pane, with the short line from its tip back to its own candle and price.
+     Only beyond that it becomes the arrow. Dropping the word at once turned a Buy three candles before a Sell into a dim arrow on candles of its own
+     colour, so the chart read Buy, Sell, Buy, Sell, Sell. The forming mark never moves. */
+  if (d.word && d.forming !== true && drawn.length) {
+    const paneH = paneHeightOf(chart);
+    const dyW = markShiftClear(wordBox, drawn, c.y, paneH);
+    const moved: PaneBox = { ...wordBox, y: wordBox.y + dyW };
+    if (dyW !== 0 && Math.abs(dyW) <= WORD_SHIFT_MAX_WORDS * 2 * h && moved.y >= 1 && moved.y + moved.h <= paneH - 1 && !drawn.some(b => boxesMeet(moved, b))) {
+      const top = Math.min(moved.y, c.y), bottom = Math.max(moved.y + moved.h, c.y);
+      return { kind: 'word', w, h, tip, dy: dyW, box: { x: moved.x, y: top, w, h: bottom - top } };
+    }
+  }
   /* ROW 372: an arrow that still meets a newer mark's drawn box moves up or down until it is just clear of it (lib/markPlacement.ts); the forming mark
      is the newest of the others and never moves. */
   const dy = d.forming === true || !drawn.length ? 0 : markShiftClear(arrowBox, drawn, c.y, paneHeightOf(chart));
@@ -992,6 +1005,9 @@ function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: Strat
   const top = Math.min(arrowBox.y + dy, c.y), bottom = Math.max(arrowBox.y + dy + arrowBox.h, c.y);
   return { kind: 'arrow', half, depth, gap, dy, box: { x: arrowBox.x, y: top, w: depth, h: bottom - top } };
 }
+
+/** Row 383: a past mark's word moves at most this many word heights (2 x its half height) to stay clear of a newer mark; past that it becomes the arrow. */
+const WORD_SHIFT_MAX_WORDS = 2;
 
 /** Row 372: how far sideways (px) a newer mark can stand and still meet a mark: the two widest word boxes and the gap. */
 const MARK_REACH_X = 50 + 50 + MARK_CLEAR_GAP;
@@ -3339,16 +3355,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             if (shape.kind === 'word') {
               const { w, h, tip } = shape;
               const ink2 = inkOnFill(solid);
+              const wy = c.y + (shape.dy ?? 0);   // row 383: a moved word; its short line still runs to its own candle and price
               return [
-                { type: 'line', attrs: { coordinates: [{ x: c.x - tip, y: c.y }, { x: c.x, y: c.y }] }, styles: { color: solid, size: 1.5 } },
+                { type: 'line', attrs: { coordinates: [{ x: c.x - tip, y: wy }, { x: c.x, y: c.y }] }, styles: { color: solid, size: 1.5 } },
                 {
                   type: 'polygon',
-                  attrs: { coordinates: [{ x: c.x - tip, y: c.y }, { x: c.x - tip - h, y: c.y - h }, { x: c.x - w, y: c.y - h }, { x: c.x - w, y: c.y + h }, { x: c.x - tip - h, y: c.y + h }] },
+                  attrs: { coordinates: [{ x: c.x - tip, y: wy }, { x: c.x - tip - h, y: wy - h }, { x: c.x - w, y: wy - h }, { x: c.x - w, y: wy + h }, { x: c.x - tip - h, y: wy + h }] },
                   styles: forming ? { style: 'stroke', borderColor: solid, borderSize: 1.5 } : { style: 'fill', color: solid },
                 },
                 {
                   type: 'text',
-                  attrs: { x: c.x - (w + tip + h) / 2, y: c.y, text: word ?? '', align: 'center', baseline: 'middle' },
+                  attrs: { x: c.x - (w + tip + h) / 2, y: wy, text: word ?? '', align: 'center', baseline: 'middle' },
                   /* CC3 / CC4 (owner 2026-12-30): the word of a hollow (forming) mark and of a past mark sits on a backing in the chart's own ground, only as large
                      as the word (1 px padding), so the live-price line does not run through it and a same-colour candle under it does not swallow it. The live
                      call's solid mark is unchanged. */
