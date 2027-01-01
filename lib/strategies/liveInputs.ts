@@ -97,7 +97,7 @@ async function pageBybitFunding(sym: string, start: number, end: number, signal?
   let upper = end;
   for (let page = 0; page < 14; page++) {
     const r = await fetch(`/api/proxy?type=funding-history&symbol=${sym}&startTime=${start}&endTime=${upper}&limit=200`, { signal });
-    if (!r.ok) { if (page === 0 && note) note.refused = true; break; }
+    if (!r.ok) { if (page === 0 && note && r.status < 0) note.refused = true; break; }
     const rows = parseBybitFunding(await r.json());
     if (!rows.length) break;
     out.push(...rows);
