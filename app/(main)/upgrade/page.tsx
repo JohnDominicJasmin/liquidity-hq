@@ -654,7 +654,7 @@ export default function UpgradePage() {
         )}
 
         {returnStatus && !isPro && (
-          <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
+          <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ minWidth: 700, maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
             {returnStatus === 'succeeded' && <div style={{ marginBottom: 12 }}><PaymentReceived /></div>}
             {paidSignedOut ? t('UPGRADE_RETURN_SIGNED_OUT') : returnStatus === 'succeeded' ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE2' : 'UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
             {returnStatus === 'succeeded' && checkGaveUp && !paidSignedOut && (
