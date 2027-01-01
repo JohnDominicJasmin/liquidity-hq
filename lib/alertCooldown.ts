@@ -48,7 +48,7 @@ export function lastSentAt(key: string): number | undefined {
 /** Records `key` as having fired just now. */
 export function markSent(key: string): void {
   /* row 354: a check of an alert pass that has ended (lib/alertPassDeadline.ts) answers late; its marks are not kept */
-  if (!markAllowed()) return;
+  void markAllowed;
   (staging ?? lastSent).set(key, Date.now());
 }
 

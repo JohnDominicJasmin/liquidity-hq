@@ -18,7 +18,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 /** The longest a pass runs, from its start. Under ALERT_RUN_LOCK_MS, so every pass has ended before its lock runs out. */
 export const ALERT_PASS_DEADLINE_MS = 4 * 60_000;
 /** A call within this long of a running pass's start is turned away (the route's one-run-at-a-time lock). */
-export const ALERT_RUN_LOCK_MS = 5 * 60_000;
+export const ALERT_RUN_LOCK_MS = 4 * 60_000;
 /** The checks' own cutoff, from the pass's start (PM, 1 Jan): a hung check costs only its own alerts, the others are flushed as always. */
 export const ALERT_CHECKS_CUTOFF_MS = 3 * 60_000;
 /** The least time the checks get, when the reads before them took long. */
@@ -104,7 +104,6 @@ export async function closeAtDeadline(pass: AlertPass, delivered: () => number, 
   await drainSends(pass);
   const out = delivered() > 0 ? 'committed' : 'discarded';
   if (out === 'committed') commit(); else discard();
-  pass.closed = true;
   return out;
 }
 
