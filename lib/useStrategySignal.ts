@@ -50,10 +50,13 @@ export interface StrategySignalState {
 const PENDING: StrategySignalState = { result: null, loading: true, error: false };
 
 /* ONE WALK PER COIN, TIMEFRAME, STRATEGY AND CLOSED CANDLE (PM, 2026-12-28): the alternation's answers (lib/strategyAlternate.ts) cannot change until a new
-   candle closes, so they are kept for the tab, in memory and in sessionStorage, and a refresh or a re-read on the same candle does not walk again. */
+   candle closes, so they are kept for the tab, in memory and in sessionStorage, and a refresh or a re-read on the same candle does not walk again.
+   ROW 376: only answers worked out on the coin's first venue are kept or read: a read on stand-in candles (lib/useEMAStrategy.ts isStandInSet, the
+   coin's set or BTC's beside it) works them out again and stores nothing. */
 type AltAnswer = { shown?: boolean; last?: { dir: 'long' | 'short'; ts: number | null } | null };
 const ALT_ANSWERS = new Map<string, AltAnswer>();
-const ALT_MAX = 300, ALT_PREFIX = 'lhq_alt_v1:';
+/* v2 (row 376): answers kept by tabs open before this build may come from a stand-in read, so they are left behind. */
+const ALT_MAX = 300, ALT_PREFIX = 'lhq_alt_v2:';
 function altRead(key: string): AltAnswer {
   const hit = ALT_ANSWERS.get(key);
   if (hit) return hit;
@@ -138,6 +141,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        isStandInSet), the call is shown as usual and the next read comes after 45 s, at most INPUT_RETRIES_MAX times per candle, so the strategy and the
        chart read one venue again within about a minute of the first venue answering. */
     let standInCandle: number | null = null, standInRetries = 0;
+    /* ROW 376: the venue of the last read (stand-in or first). When it changes, the past marks' answers (pastCache) are worked out again: answers from the
+       other venue's candles are never reused. The marks already drawn stay until the new walk replaces them. */
+    let lastReadStandIn: boolean | null = null;
     const run = async () => {
       /* ONE READ AT A TIME (row 216): a wake-up while a read is running starts no second one; the running read schedules the next. */
       if (running || cancelled) return;
@@ -173,7 +179,10 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         const closed = loaded.length > wanted ? loaded.slice(-wanted) : loaded;   // the call's own window, as before
         const newestClosed = closed.length ? closed[closed.length - 1].time : null;
         if (newestClosed !== standInCandle) { standInCandle = newestClosed; standInRetries = 0; }
-        if ((isStandInSet(raw) || isStandInSet(btcRaw)) && standInRetries < INPUT_RETRIES_MAX) { readSoon = true; standInRetries += 1; }   // row 376: the coin's set or BTC's beside it
+        const standIn = isStandInSet(raw) || isStandInSet(btcRaw);
+        if (lastReadStandIn !== null && lastReadStandIn !== standIn) pastCache.clear();
+        lastReadStandIn = standIn;
+        if (standIn && standInRetries < INPUT_RETRIES_MAX) { readSoon = true; standInRetries += 1; }   // row 376: the coin's set or BTC's beside it
         late = !longTf && endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
@@ -205,12 +214,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const altKey = `${coin}|${tf}|${def.id}|${closed[closed.length - 1].time}`;
           let shown = true;
           if (raw.verdict !== 'wait' && raw.signalTimestamp != null && raw.signalDir) {
-            const known = altRead(altKey).shown;
+            const known = standIn ? undefined : altRead(altKey).shown;
             if (known !== undefined) shown = known;
             else {
               shown = await isShown(def, loaded, { ts: raw.signalTimestamp, dir: raw.signalDir }, walk);
               if (cancelled) return;
-              altWrite(altKey, { shown });
+              if (!standIn) altWrite(altKey, { shown });
             }
           }
           if (cancelled) return;
@@ -298,8 +307,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             .then(past => showPast(past, -Infinity));
           void marks();
           if (read.verdict === 'wait') {
-            const known = altRead(altKey).last;
-            void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!cancelled) altWrite(altKey, { last: l }); return l; })).then(last => {
+            const known = standIn ? undefined : altRead(altKey).last;
+            void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!cancelled && !standIn) altWrite(altKey, { last: l }); return l; })).then(last => {
               if (cancelled) return;
               standing = last;
               if (last) {
