@@ -314,12 +314,23 @@ const klineCache = new Map<string, KlineCacheEntry>();
 /* ── TF → exchange interval strings ─────────────────────────────────────── */
 export const TF_BN: Record<string, string> = {
   '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m',
-  '1h': '1h', '2h': '2h', '4h': '4h', '1d': '1d',
+  '1h': '1h', '2h': '2h', '4h': '4h', '1d': '1d', '1w': '1w', '1M': '1M',   // row 368: the ribbon on 1W and 1M
 };
 export const TF_BY: Record<string, string> = {
   '1m': '1', '5m': '5', '15m': '15', '30m': '30',
-  '1h': '60', '2h': '120', '4h': '240', '1d': 'D',
+  '1h': '60', '2h': '120', '4h': '240', '1d': 'D', '1w': 'W', '1M': 'M',
 };
+
+/* ROW 368: 1W AND 1M CANDLES ARE NOT FIXED STEPS FROM 1970 (weeks open on Monday, months are 28 to 31 days), so the fixed-step timing below is not
+   used for them: a weekly candle is closed 7 days after it opened, a monthly one when the next UTC month has begun, and the read is repeated
+   hourly (through the shared cache, so about nothing per visitor). */
+const LONG_TFS = new Set(['1w', '1M']);
+function closedLong<T extends { time: number }>(candles: readonly T[], tf: string, nowMs: number): T[] {
+  const closes = (t: number) => { if (tf === '1w') return t + 7 * 86_400_000; const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); };
+  let end = candles.length;
+  while (end > 0 && closes(candles[end - 1].time) > nowMs) end--;
+  return candles.slice(0, end);
+}
 
 /* ── Main hook ───────────────────────────────────────────────────────────── */
 export function useEMAStrategy(
@@ -1051,7 +1062,8 @@ export function useEMAStrategy(
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
-    const intervalMs = TF_MS[tf] ?? TF_MS['4h'];
+    const longTf = LONG_TFS.has(tf);
+    const intervalMs = longTf ? TF_MS['1h'] : TF_MS[tf] ?? TF_MS['4h'];   // row 368: 1W / 1M are read again hourly
     const cacheHit = !!cached && sameCandle(cached.fetchedAt, intervalMs, Date.now());
 
     staleSinceRef.current = null;   // a new coin or timeframe starts fresh
@@ -1091,16 +1103,17 @@ export function useEMAStrategy(
          * forming or hollow marker. */
         const nowMs = Date.now();
         /* Closed as of the REQUEST (row 216): the candle that was still forming when the request started is never counted as closed, however late the answer came. */
-        const cRibbon = dropForming(rawRibbon, intervalMs, requestedAt - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
+        const cRibbon = longTf ? closedLong(rawRibbon, tf, requestedAt - CLOSE_SKEW_MS) : dropForming(rawRibbon, intervalMs, requestedAt - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
         const c1d     = dropForming(raw1d, TF_MS['1d'], requestedAt - CLOSE_SKEW_MS);
-        if (cRibbon.length < 55 || c1d.length < 5) {
+        /* 1W / 1M: the ribbon's first possible signal is the 60th candle (RIBBON_MIN_INDEX), so fewer is the card's "not enough candle history" */
+        if (cRibbon.length < (longTf ? 60 : 55) || c1d.length < 5) {
           /* A stable sentinel, not display text (#1024) - EMASignal.tsx maps
              this to a translated label, the same shape OnChainScore already
              uses for its own known-error codes. */
           setSig({ ...STRATEGY_LOADING, loading: false, error: 'INSUFFICIENT_DATA', signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null });
           return false;
         }
-        lateLoad = endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
+        lateLoad = !longTf && endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
         lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
@@ -1174,7 +1187,7 @@ export function useEMAStrategy(
     const offWake = wakeWhenOverdue(() => dueAt, () => {
       if (running || cancelled) return;
       const last = candlesRef.current?.cRibbon?.at(-1)?.time ?? null;
-      if (newerCandleClosed(last, intervalMs, Date.now())) {
+      if (!longTf && newerCandleClosed(last, intervalMs, Date.now())) {
         setSig(prev => {
           if (prev.loading || prev.error || prev.verdict === 'LOADING') return prev;
           parkedSigRef.current = prev;
