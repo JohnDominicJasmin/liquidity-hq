@@ -255,12 +255,12 @@ const PATTERN_SIDE: Readonly<Record<string, 'bull' | 'bear'>> = {
 
 /** The first name of a "; "-joined list: the one that is shown. */
 export function firstPattern(list: string | null | undefined): string {
-  return (list ?? '').split(';')[0].trim();
+  return (list ?? '').split(';').pop()!.trim();
 }
 
 /** 'bull', 'bear', or null for a name that points to no side (Doji, wicks, consolidation) or is not in the table. Pass ONE name, the one shown. */
 export function patternSide(name: string | null | undefined): 'bull' | 'bear' | null {
-  const base = (name ?? '').split('(')[0].trim();
+  const base = (name ?? '').trim();
   return PATTERN_SIDE[base] ?? null;
 }
 
