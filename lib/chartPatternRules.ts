@@ -24,6 +24,12 @@ export const MAX_SPAN_SMALL = 120;
 export const MAX_SPAN_LARGE = 200;
 
 export const TOUCH_ATR = 0.5;
+/** Row 367: two trend lines of the same side that stay within this many ATR of each other from the later one's start to the chart's last candle are
+ *  one line on the chart; the one with more touches is drawn. */
+export const TWIN_LINE_ATR = 1;
+/** Two such lines that CROSS over that part are one line too while their wider end stays within this many ATR (a crossing pair reads as one line
+ *  drawn twice). */
+export const TWIN_CROSS_ATR = 1.5;
 export const PRIOR_LOOKBACK = 30;
 export const PRIOR_MOVE_ATR = 3;
 export const FLAT_ATR = 1;
