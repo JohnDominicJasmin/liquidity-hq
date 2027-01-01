@@ -95,6 +95,20 @@ function priorMove(c: Ctx, first: SwingPivot): 'up' | 'down' | null {
   return up >= down ? 'up' : 'down';
 }
 
+/** The clear move INTO a two-line shape: price came from outside it, at least PRIOR_MOVE_ATR below its lower line ('up') or above its upper
+ *  line ('down') within the PRIOR_LOOKBACK candles before its first turning point. Inside a channel, the channel's own last leg is not a move
+ *  before (found by the horizontal channel control, 1 Jan). */
+function priorMoveInto(c: Ctx, first: SwingPivot, lowerAtFirst: number, upperAtFirst: number): 'up' | 'down' | null {
+  const a = atrAt(c, first.index);
+  if (!fin(a)) return null;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = Math.max(0, first.index - R.PRIOR_LOOKBACK); i < first.index; i++) { lo = Math.min(lo, c.candles[i].close); hi = Math.max(hi, c.candles[i].close); }
+  if (!fin(lo) || !fin(hi)) return null;
+  const up = lowerAtFirst - lo, down = hi - upperAtFirst;
+  if (Math.max(up, down) < R.PRIOR_MOVE_ATR * a) return null;
+  return up >= down ? 'up' : 'down';
+}
+
 /** A pole into the turning point: at least POLE_ATR within POLE_MAX_CANDLES. */
 function pole(c: Ctx, first: SwingPivot): 'up' | 'down' | null {
   const a = atrAt(c, first.index);
@@ -258,7 +272,7 @@ function twoLineAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   const du = U(last.index) - U(first.index), dl = L(last.index) - L(first.index);
   const flat = (d: number) => Math.abs(d) < Math.min(R.FLAT_ATR * a, R.FLAT_SHARE * H);
   const parallel = Math.abs(w1 - w0) <= R.PARALLEL_MAX * w0;
-  const prior = priorMove(c, first);
+  const prior = priorMoveInto(c, first, L(first.index), U(first.index));
   const pl = pole(c, first);
   const short = span <= R.SHORT_SHAPE_MAX;
 
