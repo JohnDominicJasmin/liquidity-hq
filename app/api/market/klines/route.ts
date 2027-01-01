@@ -489,7 +489,7 @@ async function handle(req: NextRequest, waited: boolean) {
      kept until the candle closes like every closed read, under its own cache key. The shared candle set has only time, open, high, low, close and volume,
      so it never answers such a read, and a Bybit stand-in (no split either) is not used: a refused read stays a refusal, so the caller says what it needs
      instead of reading zeros. The candles themselves still come from the shared set for every other reader. */
-  const takerOnly = q.get('taker') === '1' && source === 'binance-futures';
+  const takerOnly = q.get('taker') === '1' && source === 'binance';
 
   /* ROW 366: A CLOSED BINANCE FUTURES READ IS ANSWERED FROM THE SHARED CANDLE SET (lib/ribbonCandles.ts getClosedCandles), the set the alert pass,
      the strategy track and the signal log read. So the chart's marks, the strategy card and the daily read take the same candles as the alerts, and
