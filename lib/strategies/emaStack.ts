@@ -118,6 +118,7 @@ export const EMA_STACK: StrategyDef = {
   chips: [],
   lineOnlyPeriods: emaStackLines().map(l => l.n),
   lineOnlyMa: emaStackLines().filter(l => l.ma).map(l => l.n),
+  callOnLongTf: true,   // row 368: the rule reads the EMA 9, the EMA 20 and the ATR only
   logTfs: ['15m', '1h', '4h'],
   detect: detectEmaStack,
 };

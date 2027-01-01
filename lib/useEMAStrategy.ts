@@ -324,8 +324,8 @@ export const TF_BY: Record<string, string> = {
 /* ROW 368: 1W AND 1M CANDLES ARE NOT FIXED STEPS FROM 1970 (weeks open on Monday, months are 28 to 31 days), so the fixed-step timing below is not
    used for them: a weekly candle is closed 7 days after it opened, a monthly one when the next UTC month has begun, and the read is repeated
    hourly (through the shared cache, so about nothing per visitor). */
-const LONG_TFS = new Set(['1w', '1M']);
-function closedLong<T extends { time: number }>(candles: readonly T[], tf: string, nowMs: number): T[] {
+export const LONG_TFS = new Set(['1w', '1M']);
+export function closedLong<T extends { time: number }>(candles: readonly T[], tf: string, nowMs: number): T[] {
   const closes = (t: number) => { if (tf === '1w') return t + 7 * 86_400_000; const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); };
   let end = candles.length;
   while (end > 0 && closes(candles[end - 1].time) > nowMs) end--;
