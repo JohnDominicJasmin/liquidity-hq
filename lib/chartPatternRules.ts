@@ -54,6 +54,11 @@ export const TURN_OUTSIDE_ATR = 1;
 export const DOUBLE_EQUAL_ATR = 0.5;
 export const DOUBLE_EQUAL_SHARE = 0.1;
 export const DOUBLE_DEPTH_ATR = 2;
+
+/** A horizontal channel or a rectangle is at least RANGE_MIN_HEIGHT_ATR high, its lines that far apart at both ends (PM 1 Jan 2027): a band no wider
+ *  than two average candles is the ordinary noise of a quiet market, not a shape a trader would draw. The same height the double top needs. Not for flags,
+ *  pennants, wedges, triangles or sloping channels. */
+export const RANGE_MIN_HEIGHT_ATR = DOUBLE_DEPTH_ATR;
 export const DOUBLE_MIN_GAP = 5;
 /** Head and shoulders: the head at least HS_HEAD_ATR above both shoulders; the shoulders equal within the larger of HS_SHOULDER_ATR and
  *  HS_SHOULDER_SHARE of the head's height over the neckline; the neckline moves less than the larger of HS_NECK_ATR and HS_NECK_SHARE of that height. */

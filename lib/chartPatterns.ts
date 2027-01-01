@@ -282,7 +282,10 @@ function twoLineAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   let dir: FoundPattern['dir'] = 'neutral';
   let variant: FoundPattern['variant'] = null;
   if (parallel) {
-    if (flat(du) && flat(dl)) { if (prior) { kind = 'rectangle'; dir = prior === 'up' ? 'bullish' : 'bearish'; } else kind = 'horizontal_channel'; }
+    if (flat(du) && flat(dl)) {
+      if (Math.min(w0, w1) < R.RANGE_MIN_HEIGHT_ATR * a) return null;   // a noise band, not a range (RANGE_MIN_HEIGHT_ATR)
+      if (prior) { kind = 'rectangle'; dir = prior === 'up' ? 'bullish' : 'bearish'; } else kind = 'horizontal_channel';
+    }
     else if (du > 0 && dl > 0 && !flat(du) && !flat(dl)) { if (short && pl === 'down') { kind = 'flag'; dir = 'bearish'; } else kind = 'ascending_channel'; }
     else if (du < 0 && dl < 0 && !flat(du) && !flat(dl)) { if (short && pl === 'up') { kind = 'flag'; dir = 'bullish'; } else kind = 'descending_channel'; }
   } else if (w1 <= R.TRIANGLE_END_MAX * w0) {
