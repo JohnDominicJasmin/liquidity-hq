@@ -6,7 +6,7 @@
  *   - T, the touch band: TOUCH_ATR x ATR. Two prices within T are "equal"; a close may sit T past a boundary and still be inside it.
  *   - A clear move before: at least PRIOR_MOVE_ATR between the pattern's first turning point and the lowest (highest) close of the
  *     PRIOR_LOOKBACK candles before it.
- *   - Flat: a line that moves less than FLAT_ATR over the pattern.
+ *   - Flat: a line that moves less than the smaller of FLAT_ATR and FLAT_SHARE of the shape's height over the pattern (PM 1 Jan).
  *   - Parallel: the gap between the two lines changes by less than PARALLEL_MAX of the gap at the start.
  *   - Converging: the gap at the end is at most TRIANGLE_END_MAX (triangles, pennants) or WEDGE_END_MAX (wedges) of the gap at the start.
  *   - Height H: the pattern's widest height; a target is H from the entry.
@@ -27,6 +27,7 @@ export const TOUCH_ATR = 0.5;
 export const PRIOR_LOOKBACK = 30;
 export const PRIOR_MOVE_ATR = 3;
 export const FLAT_ATR = 1;
+export const FLAT_SHARE = 0.2;
 export const PARALLEL_MAX = 0.25;
 export const TRIANGLE_END_MAX = 0.6;
 export const WEDGE_END_MAX = 0.7;
@@ -42,6 +43,9 @@ export const MIN_ON_ONE_LINE = 3;
 /** A turning point touches its line within the larger of T and LINE_TOUCH_SHARE of the shape's height (the same reasoning as the equal heights below:
  *  half an ATR is too tight for a large shape). */
 export const LINE_TOUCH_SHARE = 0.1;
+/** The first leg is the move before, not the shape: in a two-line shape the leg from the first to the second turning point is at most
+ *  FIRST_LEG_MAX times the longest leg after it, and each line has two touches after the first turning point. */
+export const FIRST_LEG_MAX = 1.5;
 
 /** Double top / bottom: the two tops equal within the larger of DOUBLE_EQUAL_ATR and DOUBLE_EQUAL_SHARE of the pattern's height, both at least
  *  DOUBLE_DEPTH_ATR above the low between them, at least DOUBLE_MIN_GAP candles apart. */
@@ -67,14 +71,25 @@ export const SHORT_SHAPE_MAX = 20;
 /** Trend continuation (picture 1): six turning points, three lows and three highs in alternation, each higher than the one of its kind before
  *  (bullish), each lower (bearish). */
 export const TREND_POINTS = 6;
+/** Trend shapes: the longest leg between two turning points is at most TREND_LEG_RATIO times the shortest (no one giant leg). */
+export const TREND_LEG_RATIO = 3;
 /** Trend change: at least TREND_CHANGE_STEPS higher highs and higher lows, then a lower high and a close below the last higher low (mirrored). */
 export const TREND_CHANGE_STEPS = 2;
 
 /** A two-line shape without levels is over when a candle closes more than FAILED_ATR outside it. */
 export const FAILED_ATR = 1;
+/** After its break, a close back past the entry by more than T (before the target or the stop is reached) ends a shape: it is over, not finished. */
 
-/** At most MAX_SHAPES per chart. Ranked by touches, then size, then fit. A shape that shares more than OVERLAP_MAX of its candles with a kept
- *  one is left out; at equal touches the more specific name wins (SPECIFICITY, higher first). */
+/** FINISHED SHAPES (PM 1 Jan): when fewer than MIN_CURRENT current shapes are found, up to FINISHED_MAX finished ones are shown too, paler and
+ *  without levels, whose last turning point is within the last FINISHED_WITHIN candles. Finished = it broke and then reached its target or stop;
+ *  a shape that failed or was over before that is never shown. */
+export const MIN_CURRENT = 2;
+export const FINISHED_MAX = 2;
+export const FINISHED_WITHIN = 150;
+
+/** At most MAX_SHAPES per chart. Ranked by touches, then size, then fit. A shape that shares more than OVERLAP_MAX of its candles, or any turning
+ *  point, with a kept one is left out; at equal touches the more specific name wins (SPECIFICITY, higher first). Levels are drawn for one shape
+ *  only: the highest ranked that has them. */
 export const MAX_SHAPES = 3;
 export const OVERLAP_MAX = 0.5;
 export const SPECIFICITY: Record<string, number> = {

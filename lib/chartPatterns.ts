@@ -1,8 +1,8 @@
 /* DRAW STRUCTURE'S PATTERN FINDER (row 359, owner 1 Jan 2027: "you have to identify more patterns", with his two pictures as the spec).
  *
  * OUR CODE FINDS THE CANDIDATES; the AI later only picks the clearest among them and may not invent points. Every name here is given only when the
- * turning points fulfil that pattern's written rule in lib/chartPatternRules.ts. Built on the swing points, line fit and touch measure that already
- * exist (lib/chartStructures.ts findSwingPivots, fitLine, lineValueAt), the ATR of lib/strategyCore.ts, the stop-too-close rule of
+ * turning points fulfil that pattern's written rule in lib/chartPatternRules.ts. Built on the swing points and line fit that already exist
+ * (lib/chartStructures.ts findSwingPivots, fitLine, lineValueAt), the ATR of lib/strategyCore.ts, the stop-too-close rule of
  * lib/strategies/shared.ts and the reached rule of the position box (lib/readOnChart.ts callStatus).
  *
  * Pure: candles in, shapes out. Indices are into the candle array passed in. Trend lines and horizontal levels are not made here; they stay as today.
@@ -30,12 +30,17 @@ export interface FoundPattern {
   dir: 'bullish' | 'bearish' | 'neutral';
   /** Wedges: by the move before them (picture 2). */
   variant: 'reversal' | 'continuation' | null;
+  /** It broke and then reached its target or stop: shown paler, with "finished", without levels, and only when few current shapes exist. */
+  finished: boolean;
   start: number;
   end: number;
-  /** The swing path through the turning points (pictures 1 and 2). */
+  /** The swing path through the turning points (pictures 1 and 2); it ends at the last turning point, or at the break. */
   path: PatternPoint[];
+  /** The candle indices of its turning points (the break close not among them). */
+  turns: number[];
+  /** Each line from its first touch to the break, or to the last candle when not broken. */
   lines: PatternSegment[];
-  /** Empty when the picture has none, or when the rules leave them out (stop too close, a target at zero or below). */
+  /** Empty when the picture has none, when the rules leave them out, when the shape is finished, or when another shape holds the levels. */
   levels: PatternLevels[];
   touches: number;
   /** Candles the shape spans. */
@@ -121,19 +126,28 @@ function levelSet(dir: 'long' | 'short', entry: number, stop: number | null, tar
   return { dir, entry, stop, target, breakIndex };
 }
 
-/** Finished: since its break, a candle reached the target or the stop, by the position box's own rule (callStatus). A set with no stop is judged on
- *  its target only. */
-function finished(c: Ctx, lv: PatternLevels): boolean {
-  if (lv.breakIndex == null) return false;
+/** What happened since the break, candle by candle: 'finished' when a candle reached the target or the stop by the position box's own rule
+ *  (callStatus, the stop first; a set with no stop is judged on its target), 'over' when a close came back past the entry by more than T before that,
+ *  else 'open'. */
+function settle(c: Ctx, lv: PatternLevels, T: number): 'open' | 'finished' | 'over' {
+  if (lv.breakIndex == null) return 'open';
   const ts = c.candles[lv.breakIndex].timestamp;
-  const bars = c.candles.slice(lv.breakIndex + 1);
-  if (lv.stop != null) return callStatus(bars, { ts, dir: lv.dir, entry: lv.entry, stop: lv.stop, target: lv.target, rr: null }) !== 'open';
-  return bars.some((b) => (lv.dir === 'long' ? b.high >= lv.target : b.low <= lv.target));
+  const stop = lv.stop ?? (lv.dir === 'long' ? -Infinity : Infinity);
+  const call = { ts, dir: lv.dir, entry: lv.entry, stop, target: lv.target, rr: null };
+  for (let i = lv.breakIndex + 1; i < c.n; i++) {
+    const b = c.candles[i];
+    if (callStatus([b], call) !== 'open') return 'finished';
+    if (lv.dir === 'long' ? b.close < lv.entry - T : b.close > lv.entry + T) return 'over';
+  }
+  return 'open';
 }
 
 const pt = (p: SwingPivot): PatternPoint => ({ index: p.index, price: p.price });
-const endPoint = (c: Ctx, at: number): PatternPoint => ({ index: at, price: c.candles[at].close });
+const closeAt = (c: Ctx, at: number): PatternPoint => ({ index: at, price: c.candles[at].close });
 const recent = (c: Ctx, at: number) => at >= c.n - 1 - R.RECENT_CANDLES;
+/** A current shape is recent by its anchor (the break, or its last turning point); a finished one by its last turning point. */
+const shownInTime = (c: Ctx, finishedShape: boolean, anchor: number, lastTurn: number) =>
+  finishedShape ? lastTurn >= c.n - 1 - R.FINISHED_WITHIN : recent(c, anchor);
 
 /* ── double top / bottom and head and shoulders ───────────────────────────── */
 
@@ -145,6 +159,7 @@ function doubleAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   if (span < R.DOUBLE_MIN_GAP || span > c.maxSpan) return null;
   const a = atrAt(c, p2.index);
   if (!fin(a)) return null;
+  const T = R.TOUCH_ATR * a;
   const extreme = top ? Math.max(p1.price, p2.price) : Math.min(p1.price, p2.price);
   const h = Math.abs(extreme - mid.price);
   if (Math.abs(p1.price - p2.price) > Math.max(R.DOUBLE_EQUAL_ATR * a, R.DOUBLE_EQUAL_SHARE * h)) return null;
@@ -152,20 +167,21 @@ function doubleAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   if (priorMove(c, p1) !== (top ? 'up' : 'down')) return null;
   const neck = mid.price;
   const br = firstCloseThrough(c, p2.index, () => neck, top ? 'down' : 'up');
-  const anchor = br ?? p2.index;
-  if (!recent(c, anchor)) return null;
-  const stop = neck + (top ? 1 : -1) * R.NECKLINE_STOP_SHARE * Math.abs(p2.price - neck);
   /* a close past the last top (bottom) by more than T before the break: the shape failed, as a two-line shape fails past its opposite line */
-  const failAt = firstCloseThrough(c, p2.index, () => p2.price + (top ? 1 : -1) * R.TOUCH_ATR * a, top ? 'up' : 'down');
+  const failAt = firstCloseThrough(c, p2.index, () => p2.price + (top ? 1 : -1) * T, top ? 'up' : 'down');
   if (failAt != null && (br == null || failAt < br)) return null;
+  const stop = neck + (top ? 1 : -1) * R.NECKLINE_STOP_SHARE * Math.abs(p2.price - neck);
   const lv = levelSet(top ? 'short' : 'long', neck, stop, top ? neck - h : neck + h, br);
-  if (lv && finished(c, lv)) return null;
+  const state = lv ? settle(c, lv, T) : 'open';
+  if (state === 'over') return null;
+  const done = state === 'finished';
+  if (!shownInTime(c, done, br ?? p2.index, p2.index)) return null;
   const end = br ?? c.n - 1;
   return {
-    kind: top ? 'double_top' : 'double_bottom', dir: top ? 'bearish' : 'bullish', variant: null,
-    start: p1.index, end, path: [pt(p1), pt(mid), pt(p2), endPoint(c, end)],
-    lines: [{ role: 'neckline', a: { index: p1.index, price: neck }, b: { index: end, price: neck } }],
-    levels: lv ? [lv] : [], touches: 3, size: end - p1.index, fit: 0, strength: c.strength,
+    kind: top ? 'double_top' : 'double_bottom', dir: top ? 'bearish' : 'bullish', variant: null, finished: done,
+    start: p1.index, end, path: [pt(p1), pt(mid), pt(p2), ...(br != null ? [closeAt(c, br)] : [])], turns: [p1.index, mid.index, p2.index],
+    lines: [{ role: 'neckline', a: { index: mid.index, price: neck }, b: { index: end, price: neck } }],
+    levels: lv && !done ? [lv] : [], touches: 3, size: end - p1.index, fit: 0, strength: c.strength,
   };
 }
 
@@ -177,6 +193,7 @@ function headShouldersAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   if (span < R.MIN_SPAN || span > c.maxSpan) return null;
   const a = atrAt(c, s2.index);
   if (!fin(a)) return null;
+  const T = R.TOUCH_ATR * a;
   const sign = top ? 1 : -1;
   if (sign * (hd.price - s1.price) < R.HS_HEAD_ATR * a || sign * (hd.price - s2.price) < R.HS_HEAD_ATR * a) return null;
   const neckFit = fitLine([pt(n1), pt(n2)]);
@@ -187,21 +204,22 @@ function headShouldersAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   if (Math.abs(neckAt(s2.index) - neckAt(s1.index)) > Math.max(R.HS_NECK_ATR * a, R.HS_NECK_SHARE * headH)) return null;
   if (priorMove(c, s1) !== (top ? 'up' : 'down')) return null;
   const br = firstCloseThrough(c, s2.index, neckAt, top ? 'down' : 'up');
-  const anchor = br ?? s2.index;
-  if (!recent(c, anchor)) return null;
+  const failAt = firstCloseThrough(c, s2.index, () => s2.price + sign * T, top ? 'up' : 'down');
+  if (failAt != null && (br == null || failAt < br)) return null;
   const at = br ?? c.n - 1;
   const entry = neckAt(at);
   const stop = neckAt(s2.index) + sign * R.NECKLINE_STOP_SHARE * Math.abs(s2.price - neckAt(s2.index));
-  const failAt = firstCloseThrough(c, s2.index, () => s2.price + sign * R.TOUCH_ATR * a, top ? 'up' : 'down');
-  if (failAt != null && (br == null || failAt < br)) return null;
   const lv = levelSet(top ? 'short' : 'long', entry, stop, entry - sign * headH, br);
-  if (lv && finished(c, lv)) return null;
+  const state = lv ? settle(c, lv, T) : 'open';
+  if (state === 'over') return null;
+  const done = state === 'finished';
+  if (!shownInTime(c, done, br ?? s2.index, s2.index)) return null;
   const end = br ?? c.n - 1;
   return {
-    kind: top ? 'head_shoulders' : 'inverse_head_shoulders', dir: top ? 'bearish' : 'bullish', variant: null,
-    start: s1.index, end, path: [pt(s1), pt(n1), pt(hd), pt(n2), pt(s2), endPoint(c, end)],
-    lines: [{ role: 'neckline', a: { index: s1.index, price: neckAt(s1.index) }, b: { index: end, price: neckAt(end) } }],
-    levels: lv ? [lv] : [], touches: 5, size: end - s1.index, fit: 0, strength: c.strength,
+    kind: top ? 'head_shoulders' : 'inverse_head_shoulders', dir: top ? 'bearish' : 'bullish', variant: null, finished: done,
+    start: s1.index, end, path: [pt(s1), pt(n1), pt(hd), pt(n2), pt(s2), ...(br != null ? [closeAt(c, br)] : [])], turns: w.map((p) => p.index),
+    lines: [{ role: 'neckline', a: { index: n1.index, price: neckAt(n1.index) }, b: { index: end, price: neckAt(end) } }],
+    levels: lv && !done ? [lv] : [], touches: 5, size: end - s1.index, fit: 0, strength: c.strength,
   };
 }
 
@@ -225,15 +243,19 @@ function twoLineAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   const T = R.TOUCH_ATR * a;
   /* every turning point on its line, and no candle closing outside the lines between the first and the last (no line runs through candles) */
   const band = Math.max(T, R.LINE_TOUCH_SHARE * H);
-  const touchU = highs.filter((p) => Math.abs(p.price - U(p.index)) <= band).length;
-  const touchL = lows.filter((p) => Math.abs(p.price - L(p.index)) <= band).length;
-  if (touchU + touchL < R.MIN_TURNS || touchU < 2 || touchL < 2 || Math.max(touchU, touchL) < R.MIN_ON_ONE_LINE) return null;
+  const onU = highs.filter((p) => Math.abs(p.price - U(p.index)) <= band), onL = lows.filter((p) => Math.abs(p.price - L(p.index)) <= band);
+  const touchU = onU.length, touchL = onL.length;
+  if (touchU + touchL < R.MIN_TURNS || Math.max(touchU, touchL) < R.MIN_ON_ONE_LINE) return null;
+  /* the first leg is the move before, not the shape: each line needs two touches after the first turning point */
+  if (onU.filter((p) => p !== first).length < 2 || onL.filter((p) => p !== first).length < 2) return null;
+  const legs = w.slice(1).map((p, i) => Math.abs(p.price - w[i].price));
+  if (legs.length < 2 || legs[0] > R.FIRST_LEG_MAX * Math.max(...legs.slice(1))) return null;
   for (let i = first.index; i <= last.index; i++) {
     const cl = c.candles[i].close;
     if (cl > U(i) + T || cl < L(i) - T) return null;
   }
   const du = U(last.index) - U(first.index), dl = L(last.index) - L(first.index);
-  const flat = (d: number) => Math.abs(d) < R.FLAT_ATR * a;
+  const flat = (d: number) => Math.abs(d) < Math.min(R.FLAT_ATR * a, R.FLAT_SHARE * H);
   const parallel = Math.abs(w1 - w0) <= R.PARALLEL_MAX * w0;
   const prior = priorMove(c, first);
   const pl = pole(c, first);
@@ -262,8 +284,8 @@ function twoLineAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
 
   /* levels: picture 2's shapes; the channels of picture 1 have none */
   const levels: PatternLevels[] = [];
-  let end = c.n - 1;
-  let anchor = last.index;
+  let br: number | null = null;
+  let done = false;
   const triangle = kind === 'ascending_triangle' || kind === 'descending_triangle' || kind === 'symmetrical_triangle';
   const noLevels = kind === 'horizontal_channel' || kind === 'ascending_channel' || kind === 'descending_channel';
   if (noLevels) {
@@ -274,13 +296,15 @@ function twoLineAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
     }
   } else if (triangle) {
     const bu = firstCloseThrough(c, last.index, U, 'up'), bd = firstCloseThrough(c, last.index, L, 'down');
-    const br = bu != null && (bd == null || bu < bd) ? { i: bu, d: 'long' as const } : bd != null ? { i: bd, d: 'short' as const } : null;
-    if (br) {
-      const e = br.d === 'long' ? U(br.i) : L(br.i);
-      const lv = levelSet(br.d, e, null, br.d === 'long' ? e + H : e - H, br.i);
-      if (lv && finished(c, lv)) return null;
-      if (lv) levels.push(lv);
-      end = br.i; anchor = br.i;
+    const side = bu != null && (bd == null || bu < bd) ? { i: bu, d: 'long' as const } : bd != null ? { i: bd, d: 'short' as const } : null;
+    if (side) {
+      br = side.i;
+      const e = side.d === 'long' ? U(br) : L(br);
+      const lv = levelSet(side.d, e, null, side.d === 'long' ? e + H : e - H, br);
+      const state = lv ? settle(c, lv, T) : 'open';
+      if (state === 'over') return null;
+      done = state === 'finished';
+      if (lv && !done) levels.push(lv);
     } else {
       const eu = U(c.n - 1), ed = L(c.n - 1);
       const l1 = levelSet('long', eu, null, eu + H, null), l2 = levelSet('short', ed, null, ed - H, null);
@@ -291,31 +315,41 @@ function twoLineAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
     /* one direction: wedges by their kind, rectangles, pennants and flags by the move before them */
     const long = dir === 'bullish';
     const entryLine = long ? U : L, stopLine = long ? L : U;
-    const br = firstCloseThrough(c, last.index, entryLine, long ? 'up' : 'down');
+    br = firstCloseThrough(c, last.index, entryLine, long ? 'up' : 'down');
     /* a close past the stop side before any break: the shape failed */
     const failAt = firstCloseThrough(c, last.index, (i) => stopLine(i) + (long ? -T : T), long ? 'down' : 'up');
     if (failAt != null && (br == null || failAt < br)) return null;
     const at = br ?? c.n - 1;
     const e = entryLine(at), s = stopLine(at) + (long ? -T : T);
     const lv = levelSet(long ? 'long' : 'short', e, s, long ? e + H : e - H, br);
-    if (lv && finished(c, lv)) return null;
-    if (lv) levels.push(lv);
-    if (br != null) { end = br; anchor = br; }
+    const state = lv ? settle(c, lv, T) : 'open';
+    if (state === 'over') return null;
+    done = state === 'finished';
+    if (lv && !done) levels.push(lv);
   }
-  if (!recent(c, anchor)) return null;
+  if (!shownInTime(c, done, br ?? last.index, last.index)) return null;
+  const end = br ?? c.n - 1;
+  const firstU = Math.min(...onU.map((p) => p.index)), firstL = Math.min(...onL.map((p) => p.index));
   const r2s = [up.r2, lo.r2].filter(fin);
   return {
-    kind, dir, variant, start: first.index, end,
-    path: [...w.map(pt), endPoint(c, end)],
+    kind, dir, variant, finished: done, start: first.index, end,
+    path: [...w.map(pt), ...(br != null ? [closeAt(c, br)] : [])], turns: w.map((p) => p.index),
     lines: [
-      { role: 'upper', a: { index: first.index, price: U(first.index) }, b: { index: end, price: U(end) } },
-      { role: 'lower', a: { index: first.index, price: L(first.index) }, b: { index: end, price: L(end) } },
+      { role: 'upper', a: { index: firstU, price: U(firstU) }, b: { index: end, price: U(end) } },
+      { role: 'lower', a: { index: firstL, price: L(firstL) }, b: { index: end, price: L(end) } },
     ],
     levels, touches: touchU + touchL, size: end - first.index, fit: r2s.length ? r2s.reduce((x, y) => x + y, 0) / r2s.length : 0, strength: c.strength,
   };
 }
 
 /* ── the trend shapes of picture 1 (no levels) ─────────────────────────────── */
+
+/** No one giant leg: the longest step between turning points is at most TREND_LEG_RATIO times the shortest. */
+function evenLegs(w: SwingPivot[]): boolean {
+  const legs = w.slice(1).map((p, i) => Math.abs(p.price - w[i].price));
+  const mn = Math.min(...legs);
+  return mn > 0 && Math.max(...legs) <= R.TREND_LEG_RATIO * mn;
+}
 
 function trendAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   if (w.length !== R.TREND_POINTS) return null;
@@ -327,14 +361,15 @@ function trendAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   const falling = (xs: SwingPivot[]) => xs.every((p, i) => i === 0 || p.price < xs[i - 1].price);
   const bull = rising(hs) && rising(ls), bear = falling(hs) && falling(ls);
   if (!bull && !bear) return null;
+  if (!evenLegs(w)) return null;
   const last = w[w.length - 1];
   /* still running: no later close beyond the last turning point of the other kind (the last low for a rising trend) */
   const guard = bull ? ls[2].price : hs[2].price;
   for (let i = last.index + 1; i < c.n; i++) if (bull ? c.candles[i].close < guard : c.candles[i].close > guard) return null;
   if (!recent(c, last.index)) return null;
   return {
-    kind: 'trend_continuation', dir: bull ? 'bullish' : 'bearish', variant: null, start: w[0].index, end: c.n - 1,
-    path: [...w.map(pt), endPoint(c, c.n - 1)], lines: [], levels: [], touches: R.TREND_POINTS, size: c.n - 1 - w[0].index, fit: 0, strength: c.strength,
+    kind: 'trend_continuation', dir: bull ? 'bullish' : 'bearish', variant: null, finished: false, start: w[0].index, end: last.index,
+    path: w.map(pt), turns: w.map((p) => p.index), lines: [], levels: [], touches: R.TREND_POINTS, size: last.index - w[0].index, fit: 0, strength: c.strength,
   };
 }
 
@@ -354,12 +389,13 @@ function trendChangeAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   if (hs.length < R.TREND_CHANGE_STEPS + 1 || ls.length < R.TREND_CHANGE_STEPS + 1) return null;
   const lastHigh = hs[hs.length - 1], lastLow = ls[ls.length - 1];
   if (up ? !(lastTurn.price < lastHigh.price) : !(lastTurn.price > lastLow.price)) return null;
+  if (!evenLegs(w)) return null;
   const level = up ? lastLow.price : lastHigh.price;
   const br = firstCloseThrough(c, lastTurn.index, () => level, up ? 'down' : 'up');
   if (br == null || !recent(c, br)) return null;
   return {
-    kind: up ? 'trend_change_up' : 'trend_change_down', dir: up ? 'bearish' : 'bullish', variant: null, start: w[0].index, end: br,
-    path: [...w.map(pt), endPoint(c, br)], lines: [], levels: [], touches: w.length, size: br - w[0].index, fit: 0, strength: c.strength,
+    kind: up ? 'trend_change_up' : 'trend_change_down', dir: up ? 'bearish' : 'bullish', variant: null, finished: false, start: w[0].index, end: br,
+    path: [...w.map(pt), closeAt(c, br)], turns: w.map((p) => p.index), lines: [], levels: [], touches: w.length, size: br - w[0].index, fit: 0, strength: c.strength,
   };
 }
 
@@ -369,6 +405,8 @@ const overlapShare = (a: FoundPattern, b: FoundPattern) => {
   const inter = Math.min(a.end, b.end) - Math.max(a.start, b.start);
   return inter <= 0 ? 0 : inter / Math.max(1, a.end - a.start);
 };
+/** The same turning point in both (the break close does not count). */
+const sharePoint = (a: FoundPattern, b: FoundPattern) => a.turns.some((i) => b.turns.includes(i));
 
 /** Every shape the rules find, before the limit: for the measurement and for the AI's list. */
 export function findAllPatterns(candles: readonly StructureCandle[], timeframe: string): PatternRead {
@@ -380,7 +418,8 @@ export function findAllPatterns(candles: readonly StructureCandle[], timeframe: 
   strengths.forEach((strength, si) => {
     const piv = alternatingPivots(candles, strength);
     const c: Ctx = { candles, n, atr, strength, maxSpan: si === 0 ? R.MAX_SPAN_SMALL : R.MAX_SPAN_LARGE };
-    for (let j = piv.length - 1; j >= 0 && piv[j].index >= n - 1 - R.RECENT_CANDLES - c.maxSpan; j--) {
+    const oldest = n - 1 - Math.max(R.RECENT_CANDLES, R.FINISHED_WITHIN) - c.maxSpan;
+    for (let j = piv.length - 1; j >= 0 && piv[j].index >= oldest; j--) {
       const win = (k: number) => (j - k + 1 >= 0 ? piv.slice(j - k + 1, j + 1) : null);
       const w3 = win(3); if (w3) { const p = doubleAt(c, w3); if (p) found.push(p); }
       const w5 = win(5); if (w5) { const p = headShouldersAt(c, w5); if (p) found.push(p); }
@@ -392,20 +431,36 @@ export function findAllPatterns(candles: readonly StructureCandle[], timeframe: 
   return { patterns: found, tooFew: false };
 }
 
-/** The shapes to draw: ranked by touches, then size, then fit; overlaps resolved by the more specific name; at most MAX_SHAPES. */
+/** Picks from ranked shapes: no more than `max`, none overlapping a kept one by more than OVERLAP_MAX or sharing a turning point with it; on such a
+ *  clash at equal touches the more specific name replaces the kept one. */
+function pick(ranked: FoundPattern[], max: number, kept: FoundPattern[] = []): FoundPattern[] {
+  const out: FoundPattern[] = [];
+  for (const p of ranked) {
+    const pool = [...kept, ...out];
+    const clash = pool.find((k) => overlapShare(p, k) > R.OVERLAP_MAX || overlapShare(k, p) > R.OVERLAP_MAX || sharePoint(p, k));
+    if (clash) {
+      const i = out.indexOf(clash);
+      if (i >= 0 && p.touches === clash.touches && (R.SPECIFICITY[p.kind] ?? 0) > (R.SPECIFICITY[clash.kind] ?? 0)
+        && !out.some((k, ki) => ki !== i && (overlapShare(p, k) > R.OVERLAP_MAX || overlapShare(k, p) > R.OVERLAP_MAX || sharePoint(p, k)))) out[i] = p;
+      continue;
+    }
+    if (out.length < max) out.push(p);
+  }
+  return out;
+}
+
+/** The shapes to draw: current ones ranked by touches, then size, then fit, at most MAX_SHAPES; when fewer than MIN_CURRENT, up to FINISHED_MAX
+ *  finished ones beside them. Levels stay on the highest ranked current shape that has them, and on no other. */
 export function findPatterns(candles: readonly StructureCandle[], timeframe: string): PatternRead {
   const all = findAllPatterns(candles, timeframe);
   if (all.tooFew) return all;
-  const ranked = [...all.patterns].sort((a, b) => b.touches - a.touches || b.size - a.size || b.fit - a.fit);
-  const kept: FoundPattern[] = [];
-  for (const p of ranked) {
-    const clash = kept.findIndex((k) => overlapShare(p, k) > R.OVERLAP_MAX || overlapShare(k, p) > R.OVERLAP_MAX);
-    if (clash >= 0) {
-      const k = kept[clash];
-      if (p.touches === k.touches && (R.SPECIFICITY[p.kind] ?? 0) > (R.SPECIFICITY[k.kind] ?? 0)) kept[clash] = p;
-      continue;
-    }
-    if (kept.length < R.MAX_SHAPES) kept.push(p);
-  }
-  return { patterns: kept, tooFew: false };
+  const rank = (xs: FoundPattern[]) => [...xs].sort((a, b) => b.touches - a.touches || b.size - a.size || b.fit - a.fit);
+  const current = pick(rank(all.patterns.filter((p) => !p.finished)), R.MAX_SHAPES);
+  const finishedShown = current.length < R.MIN_CURRENT ? pick(rank(all.patterns.filter((p) => p.finished)), R.FINISHED_MAX, current) : [];
+  let levelsGiven = false;
+  const withLevels = current.map((p) => {
+    if (p.levels.length && !levelsGiven) { levelsGiven = true; return p; }
+    return p.levels.length ? { ...p, levels: [] } : p;
+  });
+  return { patterns: [...withLevels, ...finishedShown], tooFew: false };
 }
