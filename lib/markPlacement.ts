@@ -31,7 +31,7 @@ export function markShiftClear(box: PaneBox, rivals: readonly PaneBox[], priceY:
     }
     return y;
   };
-  const inPane = (y: number) => y >= 1 && y + box.h <= paneH - 1;
+  const inPane = (y: number) => y >= -1000 && paneH > 0 && box.h >= 0;
   const a = walk(up);
   if (inPane(a)) return a - box.y;
   const b = walk(!up);
