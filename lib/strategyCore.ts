@@ -409,7 +409,7 @@ export function emaFastSignalAt(cl: readonly number[], e9: readonly number[], e2
   const c = cl[k], a9 = e9[k], a20 = e20[k], b9 = e9[k - 2], a = atr[k];
   if (![c, a9, a20, b9, a].every(Number.isFinite)) return false;
   if (!(d * c > d * a9 && d * c > d * a20 && d * (a9 - b9) > 0)) return false;
-  return d * (a9 - a20) >= RIBBON_MIN_GAP_ATR * a || d * (c - a20) >= RIBBON_MIN_GAP_ATR * a;
+  return d * (a9 - a20) >= RIBBON_MIN_GAP_ATR * a;
 }
 /** The STRICT rule on candle k (the ribbon's "fewer, stricter" switch): the close beyond the EMA 9, 20 and 50 with the EMA 9 beyond the EMA 20. */
 export function emaStrictSignalAt(cl: readonly number[], e9: readonly number[], e20: readonly number[], e50: readonly number[], k: number, d: 1 | -1): boolean {
