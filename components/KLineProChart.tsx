@@ -3284,7 +3284,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               }
             }
             /* only the one shape that has levels writes them: a finished shape or one without levels, painted after it, must not blank its boxes */
-            if (chart && d.levels.length > 0) patternLevelBoxesByChart.set(chart, levelBoxes);
+            if (chart && d.levels.length > 0) {
+              /* ONE MORE PAINT WHEN THE BOXES CHANGE, never a loop: the S/R tags paint before this shape and read the boxes of the paint before, so when the
+                 words moved (the first paint, the room just kept, a scroll) they are painted once more with the new ones; the same boxes ask for nothing. */
+              const prev = patternLevelBoxesByChart.get(chart) ?? [];
+              const key = (bs: PaneBox[]) => bs.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)}`).join(';');
+              patternLevelBoxesByChart.set(chart, levelBoxes);
+              if (key(prev) !== key(levelBoxes)) { const id = overlay.id; setTimeout(() => chart.overrideOverlay?.({ id }), 60); }
+            }
             if (d.note && levelBoxes.length) {
               figs.push({ type: 'text', attrs: { x: 6, y: paneH - 6, text: d.note, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: resolveCssColor('var(--txt2)'), size: 11, weight: '400' } });
             }
@@ -5195,8 +5202,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         if (typeof id === 'string') ids.push(id);
       }
       proposalIds.current = ids;
-      /* ROOM FOR THE LEVELS AND ONE MORE PAINT (PM 1 Jan 2027). The S/R tags paint before these shapes, so their first paint sees no level words:
-         one paint later everything reads the boxes. That same step keeps the room: while a shape with levels is shown and the newest candle is in view,
+      /* ROOM FOR THE LEVELS (PM 1 Jan 2027), once the first paint has measured the words; the painter itself asks for the one more paint the S/R tags
+         need whenever its word boxes change. The room: while a shape with levels is shown and the newest candle is in view,
          the chart keeps free ground right of the last candle for the gap, the dash, the widest word as the painter measured it and, from 600 px of pane,
          the S/R tag column, moved ONCE here. clearProposals gives it back, only if the reader has not scrolled or zoomed since. A new candle keeps this
          offset while the last bar is in view (klinecharts StoreImp: the single-bar push leaves the right bar count as it is). */
@@ -5213,9 +5220,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const tagW = narrow ? 0 : Math.max(0, ...srTagsOf(c).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
             const needed = Math.ceil((c.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (narrow ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP + wordW + 4 + tagW);
             const before = c.getOffsetRightDistance?.() ?? 0;
-            if (before < needed) { c.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: c.getOffsetRightDistance?.() ?? needed }; return; }
+            if (before < needed) { c.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: c.getOffsetRightDistance?.() ?? needed }; }
           }
-          for (const id of ids) c.overrideOverlay({ id });
         }, 60);
       }
       setProposals(list);
