@@ -36,6 +36,8 @@ export interface StrategySignalState {
   /** Rule 8 (owner's order 2026-12-28): the signal that still stands while the call is a wait: its direction and when that direction was first shown,
    *  null when that was more than the walk's look-back ago (lib/strategyAlternate.ts lastShown). Absent until worked out, or when none is found. */
   lastSignal?: { dir: 'long' | 'short'; ts: number | null };
+  /** Row 370: set by gateStrategyState (lib/signalCoinGate.ts) when the coin rule locks this coin's signals for the viewer's plan. */
+  coinLock?: 'signed_out' | 'free' | 'trial';
 }
 
 /* Runs the selected Arena strategy (lib/strategies) over the CLOSED candles of the displayed coin and timeframe, and again at each candle close. No strategy selected

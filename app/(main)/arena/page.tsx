@@ -85,7 +85,7 @@ import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
 import { ownChips, pickStrategyChips, touchChips, type StrategyChips } from '@/lib/strategyChips';
 import { resetOutOfRangeParams } from '@/lib/strategyParamRange';
-import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
+import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS, gateStrategyState } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import PriceAlertReachNote from '@/components/PriceAlertReachNote';
@@ -656,7 +656,7 @@ function ArenaContent() {
     update({ strategy_params: next });
   }, [update]);
   const strategyLiqLevels = useMemo(() => (chartLiqClusters ?? []).map(c => c.price), [chartLiqClusters]);
-  const strategyState = useStrategySignal(selectedCoin, tfReady ? readTf : '', arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null);
+  const rawStrategyState = useStrategySignal(selectedCoin, tfReady ? readTf : '', arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null);
   const oi1h          = useOI1h(selectedCoin);
   // Default OFF: a 3-year majors/1h backtest showed raw signals (this filter off) beat
   // the stricter persistence-based filter on every metric - see STRICT_FILTER_PARAMS
@@ -680,6 +680,9 @@ function ArenaContent() {
   /* #1596: a viewer who is KNOWN not to have paid (Free or free trial) on a coin outside BTC/ETH/SOL. Drives the one line above the chart and
      locks Quick and Deep. False while the plan is loading or unknown: nothing is locked on a guess, and the server enforces the same rule. */
   const coinLocked = coinLockedForUnpaid(signalPlan, selectedCoin);
+  /* ROW 370: THE COIN RULE COVERS THE PICKED STRATEGY, from the same signalsAllowedFor as the ribbon, once: the chart's marks and trade box, the call box,
+     the top row, the sound and the AI read all read this gated state (lib/signalCoinGate.ts gateStrategyState). */
+  const strategyState = useMemo(() => gateStrategyState(rawStrategyState, signalPlan, selectedCoin), [rawStrategyState, signalPlan, selectedCoin]);
   /* #1613: a value that has not arrived yet must read as LOADING, never as a final word. The AI-read card can render from a cached result before the
      market feed has delivered this coin's funding rate; that used to read "n/a" and then "neutral" a moment later. Funding is `loading…` for a short
      grace period after the page (or the coin) is opened, and `unavailable` after it if it still has not come.
@@ -3220,7 +3223,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), VERDICT_TIME_OPTS) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), VERDICT_TIME_OPTS) },
         }}
       />
       <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />
@@ -3323,7 +3326,7 @@ function ArenaContent() {
           disables at all for that click, on a signed-in account, during the
           one window this matters. */}
       <div className="arena-ws-strat" id="arena-panel-strategy" data-ptp="strategy" role="tabpanel" aria-labelledby="arena-tab-strategy">
-      <StrategyPanel lastReadTf={result?.tf ?? null} overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} trendNode={findStrategy(arenaStrategy) ? <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} part="trend" /> : null} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} paramsReset={paramsReset} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
+      <StrategyPanel onCoinLockOpen={() => lockedClick(t('ARENA_VERDICT_STRATEGY'))} lastReadTf={result?.tf ?? null} overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} trendNode={findStrategy(arenaStrategy) ? <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} part="trend" /> : null} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} paramsReset={paramsReset} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
       </div>
       {/* Directly under the chart, on the owner's request (#370). The read
           refers to what the chart shows - "price below EMAs", "closing below

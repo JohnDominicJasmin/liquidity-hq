@@ -1,6 +1,7 @@
 import type { CoinId } from './coins.ts';
 import type { StrategySignal } from './useEMAStrategy.ts';
 import type { UsageTier } from './limits.ts';
+import type { StrategySignalState } from './useStrategySignal.ts';
 
 /* THE SIGNAL COIN GATE (owner, 2026-10-07; split trial from paid 2026-10-20, #1596): which coins show Buy / Sell signals, and take Quick
    and Deep Research, for whom. ONE function and two lists, so every surface asks the same question and they cannot drift:
@@ -115,4 +116,28 @@ export function gateSignal(sig: StrategySignal, plan: SignalPlan | null, coin: s
   };
   if (plan === 'pending') return { ...cleared, loading: true, verdict: 'LOADING', phase: 'Loading…', lockedMarkers: [], signalLock: null, planPending: true };
   return cleared;
+}
+
+/* THE SAME COIN RULE FOR THE PICKED STRATEGY (row 370, #1545: "chart markers" and "the strategy/signal panel"): the strategy's call goes through the
+   same signalsAllowedFor as the ribbon, once, right after its hook, so the chart, the call box, the top row, the sound and the AI read all read the
+   gated state.
+
+   LOCKED (Free / trial / signed out, coin not on their list): no call, no marks (current, forming and past), no trade box and no invalidation line;
+   the strategy's own lines (averages, levels, zones) stay, since they are not signals. `coinLock` tells the box which lock line to show.
+   PENDING (the plan still loading, coin not on the Free list): nothing yet, as loading, so no call flashes and vanishes.
+   UNKNOWN (null, a failed read) and paid Pro: unchanged. */
+export function gateStrategyState(s: StrategySignalState, plan: SignalPlan | null, coin: string): StrategySignalState {
+  if (signalsAllowedFor(plan, coin)) return s;
+  if (plan === 'pending') return { result: null, loading: true, error: false };
+  const r = s.result;
+  const TRADE = new Set(['STRAT_OV_ENTRY', 'STRAT_OV_STOP', 'STRAT_OV_TARGET', 'STRAT_OV_INVALID']);
+  const result = r ? {
+    ...r, verdict: 'wait' as const, signalTimestamp: null, signalDir: null, params: {},
+    overlay: r.overlay ? { ...r.overlay, marker: null, history: [], formingFrom: undefined, levels: r.overlay.levels.filter(l => !TRADE.has(l.labelKey)) } : r.overlay,
+  } : null;
+  return {
+    result, loading: s.loading, error: s.error,
+    ...(s.unsupportedTf ? { unsupportedTf: true } : {}), ...(s.unavailable ? { unavailable: s.unavailable } : {}), ...(s.linesOnly ? { linesOnly: s.linesOnly } : {}),
+    coinLock: plan === 'signed_out' ? 'signed_out' : plan === 'trial' ? 'trial' : 'free',
+  };
 }
