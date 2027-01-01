@@ -145,6 +145,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       if (timer) { clearTimeout(timer); timer = undefined; }
       dueAt = null;
       let failed = false;
+      /* rows 375 and 376: the read itself answered, but the next one comes after 45 s (a refused input, or stand-in candles); only the wait reads it */
+      let readSoon = false;
       let late = false;   // R2: the answer ended before the candle that just closed (lib/candles.ts endsBeforeJustClosed)
       try {
         const wantsBtc = !!def.needsBtc && coin !== 'btc';
@@ -171,7 +173,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         const closed = loaded.length > wanted ? loaded.slice(-wanted) : loaded;   // the call's own window, as before
         const newestClosed = closed.length ? closed[closed.length - 1].time : null;
         if (newestClosed !== standInCandle) { standInCandle = newestClosed; standInRetries = 0; }
-        if (isStandInSet(raw) && standInRetries < INPUT_RETRIES_MAX) { failed = isStandInSet(raw); standInRetries += 1; }   // row 376: only the wait reads `failed`
+        if ((isStandInSet(raw) || isStandInSet(btcRaw)) && standInRetries < INPUT_RETRIES_MAX) { readSoon = true; standInRetries += 1; }   // row 376: the coin's set or BTC's beside it
         late = !longTf && endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
@@ -186,7 +188,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           /* "Paying heavily" is judged against the coin's own last 90 days (lib/strategies/liveInputs.ts fundingClassRelative); no history is no reading (absent), never a guess. */
           const fc = def.needsLive ? fundingClassRelative(fundingRef.current, history, Date.now()) : null;
           const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], Math.min(1500, fetchN), undefined, note).catch(() => { note.refused = true; return undefined; }) : undefined;
-          if (note.refused && inputRetries < INPUT_RETRIES_MAX) { failed = note.refused === true; inputRetries += 1; } else if (!note.refused) inputRetries = 0;   // row 375: only the wait below reads `failed`; the call itself is set as usual
+          if (note.refused && inputRetries < INPUT_RETRIES_MAX) { readSoon = true; inputRetries += 1; } else if (!note.refused) inputRetries = 0;   // row 375: the call itself is set as usual
           if (cancelled) return;
           const shut = coinKind(coin) === 'stock' && !usCashOpen(Date.now());
           const ctx = { coin, tf, tfMs, historyComplete: loaded.length <= wanted && historyEnds(loaded.length, fetchN)   /* only when the call's window really begins at the first loaded candle */, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
@@ -319,6 +321,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         running = false;
       }
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
+      /* rows 375 and 376: a read that answered but should come again soon (a refused input, stand-in candles) takes the same 45 s wait. It is not a failed read:
+         its call was set as usual above, and nothing else reads this flag. */
+      if (readSoon) failed = readSoon;
       if (!cancelled) {
         const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
         dueAt = Date.now() + wait;

@@ -300,6 +300,10 @@ export function isStandInSet(candles: readonly unknown[] | null | undefined): bo
   return !!candles && STAND_IN.has(candles);
 }
 
+/** Row 376: after stand-in candles the ribbon reads again after this long, at most STAND_IN_REREADS_MAX times per candle (the strategy's rule, row 375). */
+export const STAND_IN_REREAD_MS = 45_000;
+export const STAND_IN_REREADS_MAX = 3;
+
 /* ── Initial / loading state ─────────────────────────────────────────────── */
 export const STRATEGY_LOADING: StrategySignal = {
   verdict: 'LOADING', phase: 'Loading…', conditions: [],
@@ -1074,6 +1078,10 @@ export function useEMAStrategy(
     if (!tf) { setSig(STRATEGY_LOADING); return; }
     let cancelled = false;   // this run only: set by its own cleanup, never set back
     let lateLoad = false;    // R2: the last good load ended before the candle that just closed
+    /* ROW 376: STAND-IN CANDLES ARE READ AGAIN SOON. When the timeframe's set or the 1d set came from another venue than the coin's first
+       (isStandInSet), the signal is shown as usual and the next load comes after STAND_IN_REREAD_MS, at most STAND_IN_REREADS_MAX times per candle (one
+       counter for both sets, one timer), so the ribbon's marks and the chart read one venue again soon. */
+    let readSoon = false, standInCandle: number | null = null, standInReads = 0;
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
@@ -1129,6 +1137,9 @@ export function useEMAStrategy(
           return false;
         }
         lateLoad = !longTf && endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
+        const newest = cRibbon[cRibbon.length - 1]?.time ?? null;
+        if (newest !== standInCandle) { standInCandle = newest; standInReads = 0; }
+        if ((isStandInSet(rawRibbon) || isStandInSet(raw1d)) && standInReads < STAND_IN_REREADS_MAX) { readSoon = true; standInReads += 1; }
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
         lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
@@ -1177,8 +1188,9 @@ export function useEMAStrategy(
       if (!ok && parked) setSig({ ...parked, staleSince: parked.staleSince ?? lastGoodAtRef.current });
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
-      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok ? untilClose : Math.min(untilClose, 60_000);
+      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok && readSoon ? Math.min(untilClose, STAND_IN_REREAD_MS) : ok ? untilClose : Math.min(untilClose, 60_000);
       if (ok && lateLoad) lateLoad = false;
+      readSoon = false;
       dueAt = Date.now() + wait;
       timer = setTimeout(tick, wait);
     };
