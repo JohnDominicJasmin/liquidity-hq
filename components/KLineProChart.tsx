@@ -5117,23 +5117,39 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      never fitted to. */
   useEffect(() => { clearProposals(); }, [coin, tf, clearProposals]);
 
-  /* ROW 359: WHERE THE PRICE-ALERT CHIPS STAND, in pane pixels, so a shape's name is not placed under them (they are HTML over the chart's top left).
-     Measured when the chips change or resize; no box when there are none. A shape on the chart is painted again so its name takes the next place. */
+  /* ROW 359: WHAT STANDS OVER THE CHART'S TOP LEFT, in pane pixels, so a shape's name is not placed under it: every visible child of the top-left column
+     (badges, notices, the price-alert chips) and the chips where they stand outside it. A ResizeObserver alone missed a chip that only MOVED, when a notice
+     above it came or went with the chip's size unchanged; so the column itself is observed (its size changes with every notice), and its children list.
+     The shapes are painted again only when the boxes really changed, so their names take the next free place. */
   useEffect(() => {
     const chart = chartRef.current, root = containerRef.current;
     if (!chart || !root) return;
-    const chipsEl = () => wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-alert-chips"]') ?? null;
+    const column = () => wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-topleft"]') ?? null;
+    let last = '';
     const measure = () => {
-      const el = chipsEl();
-      const r = el?.getBoundingClientRect(), o = root.getBoundingClientRect();
-      chartHtmlBlocksByChart.set(chart, r && r.width > 0 && r.height > 0 ? [{ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }] : []);
+      const o = root.getBoundingClientRect();
+      const col = column();
+      const els: HTMLElement[] = col ? [...col.children].filter((c): c is HTMLElement => c instanceof HTMLElement) : [];
+      const chips = wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-alert-chips"]') ?? null;
+      if (chips && !(col && col.contains(chips))) els.push(chips);
+      const boxes: PaneBox[] = [];
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) boxes.push({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height });
+      }
+      const key = boxes.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(';');
+      if (key === last) return;
+      last = key;
+      chartHtmlBlocksByChart.set(chart, boxes);
       for (const id of proposalIds.current) chart.overrideOverlay({ id });
     };
     measure();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    const el = chipsEl();
-    if (ro) { ro.observe(root); if (el) ro.observe(el); }
-    return () => ro?.disconnect();
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(measure) : null;
+    const col = column();
+    if (ro) { ro.observe(root); if (col) { ro.observe(col); for (const c of col.children) ro.observe(c); } }
+    if (mo && col) mo.observe(col, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    return () => { ro?.disconnect(); mo?.disconnect(); };
   }, [chartAlerts, chartReady]);
 
   /* ONE NAME, TWO SURFACES: the chip on the chart and the menu row, so the two cannot drift. A direction belongs to the name only where the
