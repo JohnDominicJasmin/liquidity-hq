@@ -1,4 +1,4 @@
--- APPLIED: the PROD block on 2026-12-31 17:36 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply BEFORE the deploy that calls it: the PROD block on
+-- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM, 31 Dec). Apply BEFORE the deploy that calls it: the PROD block on
 -- qdpwhnvmhqgzijuwopso, the DEV block on wdtjhrilakoitfcezxpx. Additive only: one nullable column and one NEW function; no DROP, no DELETE, and
 -- lhq_extend_subscription / lhq_dev_extend_subscription (20261106b) are NOT touched, so the running site's six-argument call works throughout.
 -- The new code calls *_extend_subscription_keep_trial and falls back to the old function while this one is missing (lib/extendSubscription.ts).

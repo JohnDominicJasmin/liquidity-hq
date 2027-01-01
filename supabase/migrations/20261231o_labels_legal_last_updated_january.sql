@@ -1,4 +1,4 @@
--- APPLIED: the PROD block on 2027-01-01 00:02 UTC (release v2027.01.01); the DEV block before it, 31 Dec 2026. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- NOT YET APPLIED TO ANY DATABASE. Held with the next release (PM, 31 Dec); NOT for this release's DEV or PROD. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- The release that changes the Refund Policy, the Terms and the Privacy Policy (20261231g) goes live in January 2027: each page's "Last updated" line moves to January 2027. The keys the pages read (REFUND_LAST_UPDATED2, TERMS_LAST_UPDATED2, PRIVACY_LAST_UPDATED2), en ko zh ru, and ar where the key already has an ar row. Upsert only. If the go-live moves back into December, these rows go back to December 2026.
 -- THE VALUES THESE ROWS REPLACE:
 --   REFUND_LAST_UPDATED2 en: Last updated: December 2026
