@@ -77,10 +77,8 @@ test('P1b. the fence lists nothing that has stopped calling xAI - a stale entry 
    * route BEFORE it merges. Forcing the entry to wait for the route inverts the risk: it leaves the
    * expensive window open precisely when nobody is looking at the fence.
    *
-   * `draw-structure` is in that state today (#1881). This needs no exemption list and nothing to
-   * remove on merge: the moment the route lands it either calls xAI, and `paid` covers it, or it
-   * does not, and this cell starts reporting it as stale - which is the correct question to ask of
-   * a route that exists. */
+   * `draw-structure` was in that state while #1881 was in flight. Since row 359 (1 Jan 2027) its route calls no AI at all, so it is off the list
+   * and P7 holds it as a FREE path. The rule stays: a route that exists and stopped calling xAI is reported as stale. */
   const stale = declared.filter((s) => !paid.includes(s) && routeDirExists(s));
   assert.deepEqual(stale, [],
     `the fence lists ${stale.join(', ')}, whose route EXISTS and no longer calls xAI. Harmless to traffic, but it means the list is a `
@@ -389,7 +387,7 @@ test('P6b. the vendor-named catch-alls fire too, so a route nobody has written y
 });
 
 test('P7. NEGATIVE CONTROL: the fence does NOT match free paths - a matcher stuck on true would pass P6', () => {
-  const FREE = ['/api/version', '/api/health', '/api/labels', '/api/settings', '/api/alerts', '/', '/arena', '/api/draw-structure-extra'];
+  const FREE = ['/api/version', '/api/health', '/api/labels', '/api/settings', '/api/alerts', '/', '/arena', '/api/draw-structure', '/api/draw-structure-extra'];
   const wrongly = FREE.filter((p) => isPaidAiPath(p));
   assert.deepEqual(wrongly, [],
     `the fence matches these FREE paths, which would abort requests the product needs and read as a product defect: ${wrongly.join(', ')}`);

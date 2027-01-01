@@ -23,7 +23,8 @@ test('Y1. no registered overlay callback reads a component ref', () => {
 });
 
 test('Y2. srTagsOf gives each chart its own tag prices', () => {
-  const m = /(const srTagPricesByChart = [^\n]*\nconst srTagsOf = [^\n]*)/.exec(K); assert.ok(m, 'CONTROL: srTagsOf not found');
+  const m1 = /(const srTagPricesByChart = [^\n]*)/.exec(K), m2 = /(const srTagsOf = [^\n]*)/.exec(K); assert.ok(m1 && m2, 'CONTROL: srTagsOf not found');   /* 1 Jan 2027 (row 359): other constants now sit between the two declarations, so each is read on its own */
+  const m = [null, m1![1] + '\n' + m2![1]] as const;
   const build = new Function(`${strip(m![1])}\nreturn { srTagPricesByChart, srTagsOf };`)() as { srTagPricesByChart: WeakMap<object, { current: number[] }>; srTagsOf: (c: unknown) => number[] };
   const a = {}, b = {}, c = {}; const ra = { current: [1, 2] }, rb = { current: [9] }; build.srTagPricesByChart.set(a, ra); build.srTagPricesByChart.set(b, rb);
   assert.deepEqual(build.srTagsOf(a), [1, 2], 'chart a'); assert.deepEqual(build.srTagsOf(b), [9], 'chart b: never a\'s'); assert.deepEqual(build.srTagsOf(c), [], 'a chart never registered'); assert.deepEqual(build.srTagsOf(null), [], 'no chart'); assert.deepEqual(build.srTagsOf(undefined), []); assert.deepEqual(build.srTagsOf('x'), [], 'not an object');

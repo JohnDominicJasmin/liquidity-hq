@@ -16,6 +16,7 @@ import { installSyntheticSocket } from './_fixtures';
 import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence, assertNoUnstubbedPaidAi } from './_no-paid-ai';
+import { fulfillDrawAnswer } from './_drawStructureAnswer';
 
 test.describe('#2192 the Draw Structure menu can be closed and reopened', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -24,22 +25,7 @@ test.describe('#2192 the Draw Structure menu can be closed and reopened', () => 
   async function arrange(page: Page) {
     await installPaidAiFence(page); await installSyntheticSocket(page); /* a live synthetic feed: with the runner's blocked sockets the feed-status chip appears after a few seconds and shifts the page 35 px, which slides the coin bar under a resting pointer and its hover flyout covers the chart toolbar (tracker #3454 line 4) */
     const calls = { n: 0 };
-    await page.route('**/api/draw-structure', async (route) => {
-      calls.n += 1;
-      const HOUR = 3_600_000;
-      const t0 = Math.floor(Date.now() / HOUR) * HOUR - 120 * HOUR;
-      await route.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({
-          structures: ['trendline', 'channel', 'horizontal'].map((type, n) => ({
-            type, side: n % 2 ? 'high' : 'low',
-            touchTimestamps: [t0 + n * 10 * HOUR, t0 + (n * 10 + 30) * HOUR, t0 + (n * 10 + 60) * HOUR],
-            from: { timestamp: t0 + n * 10 * HOUR, price: 100 + n },
-            to: { timestamp: t0 + (n * 10 + 60) * HOUR, price: 110 + n },
-          })),
-        }),
-      });
-    });
+    await page.route('**/api/draw-structure', async (route) => { calls.n += 1; await fulfillDrawAnswer(route); });
     await gotoSignedIn(page, '/arena');
     await page.waitForTimeout(6_000);
     const tfBtn = page.getByRole('button', { name: /^4h$/ }).first();
@@ -65,7 +51,7 @@ test.describe('#2192 the Draw Structure menu can be closed and reopened', () => 
     });
 
   run('M1. open after the read: the menu is visible, lists the proposals and aria-expanded is true', async ({ btn, menu }) => {
-    await expect(menu.locator('.klc-draw-item', { hasText: /Trend line/i }).first()).toBeVisible();
+    await expect(menu.locator('.klc-draw-item', { hasText: /Double top/i }).first()).toBeVisible();
     await expect(btn).toHaveAttribute('aria-expanded', 'true');
     await expect(btn).toHaveClass(/\bon\b/);
   });

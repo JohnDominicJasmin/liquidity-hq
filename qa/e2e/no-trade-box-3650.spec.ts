@@ -66,7 +66,7 @@ for (const [W, H] of [[1280, 900], [390, 844]] as const) {
     const bars = 120, t0 = Math.floor(Date.now() / TF4) * TF4 - bars * TF4; const fx = channelCandles({ dir: 'falling', bars, widthPct: 0.2, breakout: 'up', breakPct: 0.05, startMid: 65_000, slopePct: 0.01, tf: TF4, t0 });
     const kline = fx.candles.map((c) => [c.timestamp, String(c.open), String(c.high), String(c.low), String(c.close), String(c.volume ?? 0), c.timestamp + TF4 - 1, '0', 1, '0', '0', '0']);
     await page.routeWebSocket(/.*/, (ws) => { void ws.close(); });
-    await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
+    await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ shapes: [], tooFew: false, coin: 'btc', tf: '4h' }) }));
     await page.route(/\/api\/market\/klines\?/, async (r) => {
       const q = new URL(r.request().url()).searchParams; if (!/BTC/i.test(q.get('symbol') ?? '') || !/^(240|4h)$/i.test(q.get('interval') ?? '')) return r.fallback(); if (q.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
       if (q.get('source') === 'bybit') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: q.get('symbol'), list: kline.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
