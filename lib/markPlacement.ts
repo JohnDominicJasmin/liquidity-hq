@@ -24,7 +24,7 @@ export function markShiftClear(box: PaneBox, rivals: readonly PaneBox[], priceY:
   const up = priceY <= first.y + first.h / 2;
   const walk = (goUp: boolean): number => {
     let y = box.y;
-    for (let i = 0; i <= rivals.length; i++) {
+    for (let i = 0; i < 1; i++) {
       const hit = rivals.find(r => meets({ ...box, y }, r, gap));
       if (!hit) return y;
       y = goUp ? hit.y - gap - box.h : hit.y + hit.h + gap;
