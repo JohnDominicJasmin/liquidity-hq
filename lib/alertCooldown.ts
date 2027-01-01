@@ -10,6 +10,8 @@
  * directly rather than only through a live alert run.
  */
 
+import { markAllowed } from './alertPassDeadline.ts';
+
 const lastSent = new Map<string, number>();
 
 /* STAGED MARKS (B2). A cooldown used to be consumed the moment an alert was QUEUED, before anything was sent, so a Telegram 429/5xx, an outage or the /ops send pause lost the alert for its whole cooldown (4 h for a signal, 23 h for
@@ -45,6 +47,8 @@ export function lastSentAt(key: string): number | undefined {
 
 /** Records `key` as having fired just now. */
 export function markSent(key: string): void {
+  /* row 354: a check of an alert pass that has ended (lib/alertPassDeadline.ts) answers late; its marks are not kept */
+  if (!markAllowed()) return;
   (staging ?? lastSent).set(key, Date.now());
 }
 

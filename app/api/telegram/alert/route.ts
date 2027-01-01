@@ -53,6 +53,7 @@ import { marketSnapshotData } from '@/lib/marketSnapshotData';
 import { isNyActivityHours, sessionStamp } from '@/lib/session';
 import { isDailySummaryOn, summaryHour, summaryDueNow, DEFAULT_DAILY_SUMMARY_HOUR, fetchMovers24h, topMovers, squeezeSetups, buildDailySummaryMessages, type SqueezeRead } from '@/lib/dailySummary';
 import { noteChatRevoked } from '@/lib/telegramRestore';
+import { ALERT_PASS_DEADLINE_MS, DEADLINE, newAlertPass, runInPass, sendAllowed, trackSend, runLockHeld, releaseLock, deadlineAt, beforeDeadline, closeAtDeadline, checksCutoffAt, closeChecksAtCutoff, type AlertPass } from '@/lib/alertPassDeadline';
 
 export const dynamic = 'force-dynamic';
 
@@ -543,7 +544,12 @@ type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; 
 
 /** tg's answer: the counts, and which chats the message reached, so a caller can start a cooldown only for them (the last bug-list row, PM 2026-12-25). */
 type TgResult = SendResult & { delivered: string[]; notReceived: string[] };
-async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {   // it also carries `delivered` (TgResult)
+/* ROW 354: past its pass's deadline no new message starts (it is neither sent nor counted as failed); one already on its way is noted, so the deadline awaits it. */
+function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {
+  if (!sendAllowed()) return Promise.resolve({ sent: 0, failed: 0, paused: false, delivered: [], notReceived: [] } as TgResult);
+  return trackSend(tgSend(token, chatId, text, replyMarkup, userText));
+}
+async function tgSend(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {   // it also carries `delivered` (TgResult)
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
   if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [], notReceived: [] } as TgResult; }
@@ -2527,12 +2533,13 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
         /* Re-checked at SEND time, not only at subscribe time (security audit #1413): a stored row that is not an https URL on a known push service is skipped, never called. Skipped is not a delivery failure, so it does not touch pushFailed. */
         const endpoint = validPushEndpoint(sub.endpoint);
         if (!endpoint) return;
+        if (!sendAllowed()) return;   // row 354: past the pass's deadline no new push starts
         try {
-          await webpush.sendNotification(
+          await trackSend(webpush.sendNotification(
             { endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             payload,
             { timeout: PUSH_SEND_TIMEOUT_MS }
-          );
+          ));
           pushSent++;
           for (const e of eligible) { const m = pushMark(e); if (m) markSent(`push:${m.key}:${sub.user_id}`); }
         } catch (err: unknown) {
@@ -2929,29 +2936,33 @@ export async function GET(req: NextRequest) {
   /* ONE RUN AT A TIME (owner sweep 2026-11-18). A run keeps going after the 28 s answer above, and a second trigger (a scheduler retry,
      a manual check) started a second run over the same cooldown state, so the same alert could go out twice. A run that started under
      5 minutes ago and has not finished makes this call a no-op; the lock frees itself after that in case a run never returns. */
-  if (alertRunStartedAt !== null && Date.now() - alertRunStartedAt < ALERT_RUN_LOCK_MS) {
+  if (alertRunStartedAt !== null && runLockHeld(alertRunStartedAt, Date.now())) {
     clearTimeout(timerId!);
     /* #3407: a slower pass (Bybit pauses are waited out now) must not be overtaken by the next 5-minute call, and the skip must be visible, not silent. */
     console.log(`[alert] skipped: the run that started ${Math.round((Date.now() - alertRunStartedAt) / 1000)} s ago is still in progress`);
     return NextResponse.json({ ok: true, fired: [], note: 'a run is already in progress' });
   }
-  alertRunStartedAt = Date.now();
+  const startedAt = Date.now();
+  alertRunStartedAt = startedAt;
   alertPhase = 'start';
-  const run = runAlerts(token)
+  /* ROW 354: the pass runs as its own AlertPass (lib/alertPassDeadline.ts), so what one of its checks does after the pass ended is held back; and
+     the finally clears the lock only while it is still this pass's own. */
+  const pass = newAlertPass();
+  const run = runInPass(pass, () => runAlerts(token, pass, startedAt))
     /* A throw that escapes the run is reported WITH its phase (and answered 500 as before), instead of reaching Next as an unhandled error with no frames of ours. */
     .catch(e => apiError('telegram-alert', new Error(`run failed in phase "${alertPhase}": ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`, { cause: e }), 500, 'Alert run failed'))
-    .finally(() => { alertRunStartedAt = null; });
+    .finally(() => { alertRunStartedAt = releaseLock(alertRunStartedAt, startedAt); });
   const result = await Promise.race([run, timeout]);
   clearTimeout(timerId!);
   return result;
 }
 
-const ALERT_RUN_LOCK_MS = 5 * 60_000;
+/* the lock's length, ALERT_RUN_LOCK_MS, and the pass's deadline, under it, live in lib/alertPassDeadline.ts */
 let alertRunStartedAt: number | null = null;
 /* Where the current run is, so a throw that escapes the run says WHERE (GlitchTip showed an unhandled TimeoutError with only Node internals as frames). */
 let alertPhase = 'start';
 
-async function runAlerts(token: string): Promise<NextResponse> {
+async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passStartedAt: number = Date.now()): Promise<NextResponse> {
   const runStartedAt = Date.now();
 
   // Telegram alerts are a Pro-only feature (matches the /alerts page gate and
@@ -3180,11 +3191,22 @@ async function runAlerts(token: string): Promise<NextResponse> {
      finishing time is noted, without waiting on or changing any of them; the line is printed at the end of the pass. */
   const checksStartedAt = Date.now();
   const checkMs: number[] = [];
+  /* row 354: each check's answer as it lands, so a pass that ends at its deadline still has the answers of the checks that finished */
+  const settledSoFar: Array<PromiseSettledResult<string[]> | undefined> = [];
   const timed = <P extends Promise<unknown>>(p: P, i: number): P => {
     const note = () => { checkMs[i] = Date.now() - checksStartedAt; };
     void p.then(note, note);
+    void p.then(v => { settledSoFar[i] = { status: 'fulfilled', value: v as string[] }; }, e => { settledSoFar[i] = { status: 'rejected', reason: e }; });
     return p;
   };
+  /* ROW 354: A HUNG CHECK COSTS ONLY ITS OWN ALERTS (lib/alertPassDeadline.ts). The checks run in their own pass, cut at checksCutoffAt (3 min from the
+     pass's start, at least 30 s of checks): their sends on their way are awaited and their marks kept, then that pass is closed, so a check that answers
+     later neither sends nor marks, and the queue is copied at that moment. The flush and the push then run as always on the copy, in the outer pass,
+     which ends by its own deadline (ALERT_PASS_DEADLINE_MS from its start). A pass whose checks all answer in time runs exactly as before. */
+  const checksPass = newAlertPass();
+  const checksCutoff = deadlineAt(checksCutoffAt(passStartedAt, checksStartedAt));
+  let checksCut = false;
+  let queue = signalQueue;
 
   alertPhase = 'checks';
   /* THE WHALE AND OPEN-INTEREST READS GO OUT FIRST. They have no second venue: a Bybit read of theirs that is still refused is a skip. The RSI and
@@ -3193,6 +3215,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
      A Bybit pause early in the pass is then waited out by bybitGet within BYBIT_WAIT_UNTIL_MS; a later one meets the candle reads, which OKX can
      serve. Every other check starts at once, as before. The list keeps its order, so the names of the ms line below stay in place; the ms of RSI
      and rapid move count from the start of the checks and so include their wait. */
+  const allChecks = runInPass(checksPass, () => {
   const whalesRun = checkWhales(stamp, signalQueue, skipCounts);
   const oiRun = checkOISpike(stamp, prices, signalQueue, skipCounts);
   const firstReadsDone = new Promise<void>(resolve => {
@@ -3200,7 +3223,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     void Promise.allSettled([whalesRun, oiRun]).then(() => { clearTimeout(t); resolve(); });
   });
   const afterFirstReads = <T,>(run: () => Promise<T>): Promise<T> => firstReadsDone.then(run);
-  const results = await Promise.allSettled([
+  return Promise.allSettled([
     afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices)),
     afterFirstReads(() => checkRapidMove(stamp, signalQueue, skipCounts, prices)),
     whalesRun,
@@ -3216,17 +3239,40 @@ async function runAlerts(token: string): Promise<NextResponse> {
     ...EMA_SIGNAL_TFS.map(tf => checkEMASignal(stamp, signalQueue, fullyMutedTfs, tf)),
     ...STRUCTURE_TFS.map(tf => checkStructureSignal(stamp, signalQueue, tf, unusedStructureTfs)),
   ].map(timed));
+  });
+  const checksAnswer = await beforeDeadline(allChecks, checksCutoff.hit);
+  checksCutoff.stop();
+  let results: PromiseSettledResult<string[]>[];
+  if (checksAnswer === DEADLINE) {
+    checksCut = true;
+    await closeChecksAtCutoff(checksPass, () => { queue = signalQueue.slice(); });
+    results = settledSoFar.filter((r): r is PromiseSettledResult<string[]> => r !== undefined);
+  } else {
+    results = checksAnswer as unknown as PromiseSettledResult<string[]>[];
+  }
   const checksDoneAt = Date.now();
+  const deadline = deadlineAt(passStartedAt + ALERT_PASS_DEADLINE_MS);
+  let deadlineReached = false;
 
   // Flush: single signals → send as-is, 2+ same coin → confluence alert.
   // Per-recipient coin:/dir:/ruleKey eligibility is decided inside.
   alertPhase = 'flush';
-  const eligible = await flushSignals(token, recipients, mutedByUser, thresholdsByUser, stamp, signalQueue);
+  let eligible = 0;
+  const flushAnswer = await beforeDeadline(flushSignals(token, recipients, mutedByUser, thresholdsByUser, stamp, queue), deadline.hit);
+  if (flushAnswer === DEADLINE) deadlineReached = true; else eligible = flushAnswer;
+  deadline.stop();
+
+  /* ROW 354: A FLUSH CUT AT THE DEADLINE: no new send starts, the sends on their way are awaited and their marks kept, then what was delivered is
+     committed (never discarded), and the pass is closed. */
+  let deadlineEnd: 'committed' | 'discarded' | null = null;
+  if (deadlineReached) deadlineEnd = await closeAtDeadline(pass, () => sendTally.ok, commitStagedMarks, () => { discardStagedMarks(); });
 
   /* THE COOLDOWNS ARE CONSUMED ONLY IF THE RUN DELIVERED (B2). markSent calls from every check above were staged (lib/alertCooldown.ts). Nothing reached anyone and sends failed or were paused (a 429/5xx, an outage, the /ops pause):
      the marks are discarded so the next tick tries again instead of silencing each alert for its whole cooldown. Anything delivered (or nothing owed to send at all): committed, as before. Partial failure inside one run still
      consumes the failed ones (per-alert accounting is a larger change). */
-  if (sendTally.ok === 0 && (sendTally.failed > 0 || sendTally.paused)) {
+  if (deadlineEnd !== null) {
+    /* already committed or discarded at the deadline, above */
+  } else if (sendTally.ok === 0 && (sendTally.failed > 0 || sendTally.paused)) {
     const dropped = discardStagedMarks();
     if (dropped > 0) console.warn(`[telegram/alert] nothing delivered this run (${sendTally.paused ? 'sends paused' : 'sends failed'}); ${dropped} cooldown mark(s) not consumed, retried next tick`);
   } else {
@@ -3243,7 +3289,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
 
   // Web Push - fire-and-forget, never let it block or throw
   // The push marks are written after the persist above, so the record is saved once more when push has finished (PM's review of #3581): a restart in between kept no mark.
-  void dispatchPush(signalQueue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
+  /* row 354: not after the deadline; no new send starts then */
+  if (!deadlineReached) void dispatchPush(queue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
 
   // Still derived, but no longer published anywhere user-facing: it used to
   // also feed recordFires() and the app-wide "Recently Fired" list on /alerts,
@@ -3278,7 +3325,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // browser and its Order Flow factor needs OI trend, CVD, taker ratio, POC and
   // VWAP, none of which the cron holds. See migration 20260801a.
   const agreementByCoin = new Map<string, { rules: Set<string>; net: number }>();
-  for (const e of signalQueue) {
+  for (const e of queue) {
     /* OI / CVD / rapid-move entries carry a direction only so the Long / Short mutes reach them (#2560 open list). They are left out of
        this snapshot so the series recorded so far keeps meaning the same thing; counting them is a separate decision. */
     if (!e.dir || isTypeMuteRuleKey(e.ruleKey)) continue;
@@ -3290,7 +3337,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     agreementByCoin.set(e.coin, a);
   }
 
-  const outcomeFires = signalQueue
+  const outcomeFires = queue
     .filter(e => isOutcomeTracked(e.ruleKey, e.dir, e.price) && e.canonicalHit !== false)
     .map(e => {
       const a = agreementByCoin.get(e.coin);
@@ -3366,7 +3413,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // eligible>0 with sent=0 is a real bug. Before this, both looked identical.
   console.log(formatAlertTally({
     fired,
-    queued:     signalQueue.length,
+    queued:     queue.length,
     eligible,
     sent:       sendTally.ok,
     failed:     sendTally.failed,
@@ -3381,6 +3428,12 @@ async function runAlerts(token: string): Promise<NextResponse> {
     ...EMA_SIGNAL_TFS.map(tf => `ema_${tf}`), ...STRUCTURE_TFS.map(tf => `structure_${tf}`)];
   const slowest = checkMs.map((ms, i) => [checkNames[i] ?? String(i), ms] as const).sort((a, b) => b[1] - a[1]).slice(0, 6);
   console.log(`[alert] ms setup=${checksStartedAt - runStartedAt} checks=${checksDoneAt - checksStartedAt} after=${Date.now() - checksDoneAt} total=${Date.now() - runStartedAt} slowest ${slowest.map(([n, ms]) => `${n}=${ms}`).join(' ')}`);
+  /* ROW 354: one line when the checks were cut, with the checks still open then; one more only when the flush itself was cut at the deadline */
+  if (checksCut) {
+    const open = checkNames.filter((name, i) => name && settledSoFar[i] === undefined);
+    console.warn(`[alert] checks cutoff: the checks were cut ${Math.round((checksDoneAt - passStartedAt) / 1000)} s after the pass's start; still open: ${open.join(',')}; the others were flushed as always`);
+  }
+  if (deadlineEnd !== null) console.warn(`[alert] deadline: the flush was cut ${Math.round(ALERT_PASS_DEADLINE_MS / 1000)} s after the pass's start; marks ${deadlineEnd}; sent=${sendTally.ok}`);
 
   /* #1651: A PASS THAT SKIPPED IS NOT A QUIET MARKET, AND UNTIL NOW THEY LOOKED THE SAME.
    *
@@ -3426,7 +3479,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     ok: true, fired,
     recipients: recipients.length,
     mutedUsers: mutedUsersStored,
-    delivery: { queued: signalQueue.length, eligible, sent: sendTally.ok, failed: sendTally.failed, reasons: [...sendTally.reasons], priceAlertsHeld: PRICE_ALERT_PENDING.size },
+    delivery: { queued: queue.length, eligible, sent: sendTally.ok, failed: sendTally.failed, reasons: [...sendTally.reasons], priceAlertsHeld: PRICE_ALERT_PENDING.size },
     skipped: skipCounts,
     bybitPass: { refused: passBybit.refused, waited: passBybit.retried, rescued: passBybit.rescued, usedOkx: passBybit.fallbackOkx },
     bybitKlineCalls: runCounters.bybitKlineCalls,
