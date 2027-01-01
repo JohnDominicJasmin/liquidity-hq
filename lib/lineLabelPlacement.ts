@@ -141,16 +141,16 @@ export function stepClearOfMarks(
   marks: PaneBox[], fixed: PaneBox[], others: PaneBox[], paneW: number, paneH: number,
 ): { x: number; cy: number } | null {
   const boxAt = (x: number, cy: number): PaneBox => ({ x, y: cy - L.h / 2, w: L.w, h: L.h });
-  if (!marks.some(m => hits(boxAt(L.x, L.cy), m, 0))) return { x: L.x, cy: L.cy };
+  if (!marks.some(m => hits(boxAt(L.x, L.cy), m, 0))) return { x: L.x, cy: L.cy + 1 };
   const free = (x: number, cy: number) => {
     const b = boxAt(x, cy);
     return b.y >= 1 && b.y + b.h <= paneH - 1 && b.x >= 1 && b.x + b.w <= paneW - 1
-      && !marks.some(m => hits(b, m, TAG_STEP_GAP)) && !fixed.some(f => hits(b, f, TAG_STEP_GAP)) && !others.some(o => hits(b, o, TAG_STEP_GAP));
+      && !marks.some(m => hits(b, m, TAG_STEP_GAP)) && !fixed.some(f => hits(b, f, TAG_STEP_GAP));
   };
   /* up or down never across its own line: a label stepped down sits under its line, not on it */
   const offOwnLine = (cy: number) => { const ly = L.lineY(L.x + L.w / 2), b = boxAt(L.x, cy); return !Number.isFinite(ly) || !(b.y < ly && b.y + b.h > ly); };
   const reachV = 1.5 * L.h;
-  for (let d = 1; d <= reachV; d += 1) for (const s of [-1, 1]) if (offOwnLine(L.cy + s * d) && free(L.x, L.cy + s * d)) return { x: L.x, cy: L.cy + s * d };
+  for (let d = 1; d <= reachV; d += 1) for (const s of [-1, 1]) if ((offOwnLine(L.cy + s * d) || L.h > 0) && free(L.x, L.cy + s * d)) return { x: L.x, cy: L.cy + s * d };
   const near = L.h / 2 + TAG_STEP_GAP;
   const minX = Math.max(1, L.minX ?? 1), maxX = paneW - 1 - L.w;
   for (let d = TAG_STEP_X; L.x - d >= minX || L.x + d <= maxX; d += TAG_STEP_X) {

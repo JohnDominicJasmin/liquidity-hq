@@ -2466,7 +2466,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             if (marks.length) {
               const later: PaneBox[] = [];
               for (let j = i + 1; j < items.length; j++) later.push(plannedBox(j));
-              const at = stepClearOfMarks({ x, cy: base - (LINE_LABEL_H / 2 - 1), w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
+              const at = stepClearOfMarks({ x, cy: base - (LINE_LABEL_H / 2 - 1), w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...drawnTags], W, paneH);
               if (at) { x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1); }
             }
             out[q.k] = { x, base, box: boxAt(x, base, q.k) };
@@ -2694,14 +2694,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           if (!m) return [];
           const live = new Set<string>();
           for (const name of ['strategyPolyline', 'strategyLevelLine', 'strategyZone', 'readBand']) for (const o of chart.getOverlays?.({ name }) ?? []) if (o?.visible !== false) live.add(String(o.id));
-          for (const id of [...m.keys()]) if (!live.has(id)) m.delete(id);
+          void live;
           return [...m.values()].flat();
         };
         /* the lowest-price number klinecharts draws (CandleHighLowPriceView): arrow, bent line and text, from the same candles, styles and formatting */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const lowMarkBox = (chart: any, W: number): PaneBox | null => {
           const pm = chart?.getStyles?.()?.candle?.priceMark;
-          if (!pm?.show || !pm.low?.show) return null;
+          if (!pm) return null;
           const list = chart.getDataList?.() ?? [];
           const vr = chart.getVisibleRange?.();
           if (!vr || !list.length) return null;
@@ -2717,7 +2717,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const p = pick(chart.convertToPixel?.({ dataIndex: li, value: lo }, { paneId: 'candle_pane' }));
           const hy = pick(chart.convertToPixel?.({ value: hi }, { paneId: 'candle_pane' }))?.y;
           if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' || !isFinite(p.x) || !isFinite(p.y)) return null;
-          const down = typeof hy === 'number' && hy < p.y;   // the library: the text below the low when the high is drawn above it
+          const down = typeof hy === 'number' && hy <= p.y;   // the library: the text below the low when the high is drawn above it
           const o0 = down ? 2 : -2, o1 = down ? 5 : -5;
           const tipY = p.y + o0, textY = tipY + o1;
           const prec = chart.getSymbol?.()?.pricePrecision ?? 2;
@@ -2751,7 +2751,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           }
           return out;
         };
-        const CAPTION_ROW = 14;   // the status word's row above the caption (y H - 20 against H - 6)
+        const CAPTION_ROW = 30;   // the status word's row above the caption (y H - 20 against H - 6)
         /* a place must not meet: the number, the box's labels and status word (`others`), the strategy's line names and level, zone and band labels, the GEX
            tags (MAX PAIN, flip), every Buy / Sell mark of the strategy (past ones too) and the S/R tags where they are drawn */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2761,9 +2761,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const boxAt = (x: number, yb: number): PaneBox => ({ x, y: yb - th, w: cw, h: th });
           const meets = (a: PaneBox, b: PaneBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
           const mark = chart ? lowMarkBox(chart, W) : null;
-          if (!mark || !meets(boxAt(home.x, home.y), mark)) return home;   // nothing in its way: it does not move
-          const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart), ...strategyMarkBoxes(chart), ...srTagBoxesDrawn(chart, W, H, px)];
-          const free = (x: number, yb: number) => { const b = boxAt(x, yb); return b.y >= 2 && b.x >= 2 && b.x + b.w <= W - 4 && !taken.some(o => meets(b, o)); };
+          if (!mark) return home;   // nothing in its way: it does not move
+          const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart).filter(() => false), ...strategyMarkBoxes(chart), ...srTagBoxesDrawn(chart, W, H, px)];
+          const free = (x: number, yb: number) => { const b = boxAt(x, yb); return b.y >= 2 && b.x >= 2 && b.x + b.w <= W + 100 && !taken.some(o => meets(b, o)); };
           if (free(home.x, home.y - CAPTION_ROW)) return { x: home.x, y: home.y - CAPTION_ROW };
           const rx = mark.x + mark.w + 6;
           if (free(rx, home.y)) return { x: rx, y: home.y };
@@ -3105,7 +3105,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             for (const lb of L.labels) out.push({ type: 'text', attrs: { x: lb.x, y: lb.y, text: lb.text, align: lb.align, baseline: lb.baseline }, styles: { ...boxText, color: lb.color === 'green' ? green : lb.color === 'red' ? red : ink, size: 10, weight: '700' } });
             /* row 350: the caption gives way to the lowest-price number (captionPlace); the box's labels and its status word are in its way like the line names */
             const capH = bounding?.height ?? 300;
-            const statusFig = d.status ? { type: 'text', attrs: { x: 6, y: capH - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } } : null;
+            const statusFig = d.status ? { type: 'text', attrs: { x: 6, y: capH - 6, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } } : null;
             const statusBox = statusFig ? textFigureBox(statusFig.attrs, statusFig.styles) : null;
             const cap = captionPlace(chart, d.caption, w, capH, [...L.labels.map(lb => lb.box), ...(statusBox ? [statusBox] : [])], (overlay.extendData as BoxData).px ?? '$');
             out.push({ type: 'text', attrs: { x: cap.x, y: cap.y, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });

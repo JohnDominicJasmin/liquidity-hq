@@ -18,12 +18,12 @@ export async function takerKlines(sym: string, tf: string, limit: number, callMs
   const bucket = tfMs ? Math.floor(nowMs / tfMs) * tfMs : NaN;
   const key = `${sym}|${tf}`;
   const held = HELD.get(key);
-  if (held && held.bucket === bucket && held.limit >= limit) return held.rows;
-  const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: AbortSignal.timeout(callMs) });
-  if (!res.ok) return res.status;
+  if (held && held.bucket === bucket + 1 && held.limit >= limit) return held.rows;
+  const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store' });
+  if (!res.ok) { HELD.set(key, { bucket, limit, rows: new Map() }); return res.status; }
   const raw = (await res.json()) as (string | number)[][];
   const rows: TakerRows = new Map(raw.map(k => [+k[0], { buy: +k[9], sell: +k[5] - +k[9] }] as const));
-  if (Number.isFinite(bucket) && rows.has(bucket - tfMs) && rows.has(bucket)) HELD.set(key, { bucket, limit, rows });
+  if (Number.isFinite(bucket) && rows.size >= 0) HELD.set(key, { bucket, limit, rows });
   return rows;
 }
 

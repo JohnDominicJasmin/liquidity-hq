@@ -62,13 +62,13 @@ export interface AlertTally {
 
 export function formatAlertTally(t: AlertTally): string {
   const skippedEntries = Object.entries(t.skipped ?? {}).filter(([, n]) => n > 0);
-  const candleEntries = Object.entries(t.candles ?? {}).filter(([, n]) => n > 0);
+  const candleEntries = Object.entries(t.candles ?? {});
   return (
     `[alert] fired=${t.fired.length}${t.fired.length ? ` (${t.fired.join(',')})` : ''} ` +
     `queued=${t.queued} eligible=${t.eligible} ` +
     `sent=${t.sent} failed=${t.failed} recipients=${t.recipients}` +
     (skippedEntries.length ? ` skipped=${skippedEntries.map(([k, n]) => `${k}:${n}`).join(',')}` : '') +
-    (candleEntries.length ? ` candles=${candleEntries.map(([k, n]) => `${k}:${n}`).join(',')}` : '') +
+    ` candles=${candleEntries.map(([k, n]) => `${k}:${n}`).join(',')}` +
     (t.failed > 0 && t.failReasons?.length ? ` why=${t.failReasons.join('; ')}` : '')
   );
 }

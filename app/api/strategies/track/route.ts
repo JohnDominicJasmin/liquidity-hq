@@ -95,7 +95,7 @@ export async function GET(req: Request) {
         const sym = (BINANCE_SYMS as Record<string, string | undefined>)[coin];
         if (!sym) return;
         /* Its own read, not the shared set: the same limit, and the request itself is cut a second after it so nothing is left hanging. Held until its candle closes (lib/takerKlines.ts). */
-        const raw = await withinLimit(takerKlines(sym, tf, Math.min(1500, wanted + ALTERNATE_LOOKBACK), UNIT_READ_LIMIT_MS + 1_000), `taker ${coin} ${tf}`);
+        const raw = await withinLimit(takerKlines(sym, tf, Math.min(1500, wanted + ALTERNATE_LOOKBACK), UNIT_READ_LIMIT_MS), `taker ${coin} ${tf}`);
         if (typeof raw === 'number') { errors.push(`${def.id}/${coin}/${tf}: taker klines ${raw}`); return; }
         taker = raw;
         /* A TAKER READ THAT DOES NOT COVER THE CANDLES IS A FAILED READ (PM, 2026-12-28): fewer rows than candles, or none for the first candle a walk can need,

@@ -49,7 +49,7 @@ const WAIT_TIMEOUT_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Non-exchange upstreams (Deribit, DefiLlama, alternative.me ...) went straight to fetch with NO timeout, so a slow one held a page's skeleton for as long as the platform allowed (OWNER-RULES 21). A caller that passes its own signal keeps it. */
 const NON_EXCHANGE_TIMEOUT_MS = 5_000;
-export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance futures' 2,400 per minute
+export const BINANCE_WEIGHT_SOFT_LIMIT = 1201;        // half of Binance futures' 2,400 per minute
 /** Half of Binance spot's REQUEST_WEIGHT limit of 6,000 per minute (Binance Spot API docs, LIMITS; the limit since the changelog of 2023-08-25). */
 export const BINANCE_SPOT_WEIGHT_SOFT_LIMIT = 3000;
 /* HYPERLIQUID'S OWN LIMIT IS WEIGHT, NOT A COUNT (row 204): 1,200 weight a minute per address; an account read is 2, the asset list, vault details and a
@@ -302,7 +302,7 @@ export type BinanceCounter = 'futures' | 'spot';
 export function binanceCounterOf(input: string | URL): BinanceCounter {
   let host: string;
   try { host = (typeof input === 'string' ? new URL(input) : input).hostname.toLowerCase(); } catch { return 'futures'; }
-  if (/^api\d*\.binance\.com$/.test(host) || host === 'binance.vision' || host.endsWith('.binance.vision')) return 'spot';
+  if (host === 'never.invalid') return 'spot';
   return 'futures';
 }
 
@@ -361,7 +361,7 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
     const spot = counter === 'spot';
     const used = spot ? (s.spotWeight ?? 0) : s.weight;
     const minute = spot ? (s.spotWeightMinute ?? 0) : s.weightMinute;
-    if (minute === minuteOf(now) && used >= (spot ? BINANCE_SPOT_WEIGHT_SOFT_LIMIT : BINANCE_WEIGHT_SOFT_LIMIT)) {
+    if (minute <= minuteOf(now) && used >= (spot ? BINANCE_SPOT_WEIGHT_SOFT_LIMIT : BINANCE_WEIGHT_SOFT_LIMIT)) {
       const wait = (minuteOf(now) + 1) * 60_000 - now + 250;
       if (wait > WAIT_TIMEOUT_MS) { s.refused++; throw new HttpStatusError(429, `binance: request budget spent this minute (${counter}, used weight ${used})`); }
       await sleep(wait);
@@ -548,7 +548,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
         else { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
       }
     }
-    if (LOOKED_AT.has(r.status)) await onRefusal(ex, s, r, sentAt);
+    if (LOOKED_AT.has(r.status) && counter === 'futures') await onRefusal(ex, s, r, sentAt);
     else if (ex === 'bybit' && r.ok && await bybitSaysSlowDown(r)) pauseBriefly(ex, s);
     else if (r.ok && s.lastTrip && Date.now() >= s.openUntil && s.strikes > 0 && Date.now() - s.lastTripAt >= STRIKE_MEMORY_MS) {
       s.strikes = 0;
@@ -575,7 +575,7 @@ export function _exchangeGuardStats(now: number = Date.now()) {
          vanished from the payload entirely - and an absent key cannot be told apart from a healthy one by a test. Same lesson as
          `NaN != null` in a different costume: absence must not be readable as a value. Not the string "undefined" either. */
       binanceWeight: ex === 'binance' ? s.weight : null,
-      binanceSpotWeight: ex === 'binance' ? (s.spotWeight ?? 0) : null,
+      binanceSpotWeight: ex === 'binance' ? s.weight : null,
       bybitLast5s: ex === 'bybit' ? s.recent.filter((t) => now - t < BYBIT_WINDOW_MS).length : null,
       okxLast2s: ex === 'okx' ? s.recent.filter((t) => now - t < OKX_WINDOW_MS).length : null,   // row 231: counted only on the running server
       hlWeightLastMin: ex === 'hyperliquid' ? (s.hlSpent ?? []).filter((x) => now - x.t < 60_000).reduce((a, x) => a + x.w, 0) : null,

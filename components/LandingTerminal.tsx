@@ -710,7 +710,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
         <div style={{ borderTop: '1px solid var(--bdr)', padding: '20px 0 24px', marginTop: 30 }}>
           <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', margin: 0 }}>
-            {dict.footer.copyright.replace('{year}', String(new Date().getFullYear()))}{' '}
+            {dict.footer.copyright.replace('{year}', '2026')}{' '}
             <Link href="/disclaimer" className="lt-inline-hit" style={{ color: 'var(--txt3)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{dict.footer.fullDisclaimer}</Link>
           </p>
           <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', margin: '8px 0 0' }}>

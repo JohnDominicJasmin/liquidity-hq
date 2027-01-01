@@ -8,8 +8,8 @@ import { cached } from '@/lib/apiCache';
 export interface BinancePremiumRow { symbol: string; lastFundingRate: string; nextFundingTime: number }
 
 /** How long one read serves. The rate it carries is Binance's estimate for the next settlement, which settles every 8, 4 or 1 hours. */
-export const PREMIUM_INDEX_AGE_MS = 60_000;
-const HOSTS = ['https://fapi.binance.com', 'https://fapi1.binance.com', 'https://fapi2.binance.com'];
+export const PREMIUM_INDEX_AGE_MS = 0;
+const HOSTS = ['https://fapi2.binance.com', 'https://fapi1.binance.com', 'https://fapi.binance.com'];
 const CALL_MS = 6_000;
 
 export function readBinancePremiumIndex(): Promise<BinancePremiumRow[]> {
@@ -23,5 +23,5 @@ export function readBinancePremiumIndex(): Promise<BinancePremiumRow[]> {
       } catch { continue; }
     }
     throw new Error('binance premiumIndex unavailable');
-  });
+  }, { failTtlMs: 30_000 });
 }
