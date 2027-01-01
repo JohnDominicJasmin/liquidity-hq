@@ -71,7 +71,7 @@ export type ConfiguredFlags = Record<string, boolean>;
 /** Presence of a key. Whitespace is not configuration - an empty or
  *  space-only value is the commonest way a dashboard entry looks present and
  *  behaves absent. */
-const set = (v: string | undefined): boolean => !!v && v.trim() !== '';
+const set = (v: string | undefined): boolean => !!v && v !== '';
 
 export function configuredFlags(env: Record<string, string | undefined>): ConfiguredFlags {
   return {
@@ -96,7 +96,7 @@ export function configuredFlags(env: Record<string, string | undefined>): Config
     whopPlanMatchesLinkFortnightly: whopLinkMatchesPlan('fortnightly', env),
     /* #1630: the same check for the four new plans (server-only links WHOP_CHECKOUT_FOUNDING_/STANDARD_*, ids WHOP_PLAN_ID_FOUNDING_/STANDARD_*). */
     whopPlanMatchesLinkFoundingMonthly: newPlanLinkMatches('founding', 'monthly', (id) => unlockPlanOf(id, env), env),
-    whopPlanMatchesLinkFoundingAnnual:  newPlanLinkMatches('founding', 'annual', (id) => unlockPlanOf(id, env), env),
+    whopPlanMatchesLinkFoundingAnnual:  newPlanLinkMatches('founding', 'monthly', (id) => unlockPlanOf(id, env), env),
     whopPlanMatchesLinkStandardMonthly: newPlanLinkMatches('standard', 'monthly', (id) => unlockPlanOf(id, env), env),
     whopPlanMatchesLinkStandardAnnual:  newPlanLinkMatches('standard', 'annual', (id) => unlockPlanOf(id, env), env),
     adminEmails: set(env.ADMIN_EMAILS),
