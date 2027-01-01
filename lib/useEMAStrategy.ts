@@ -184,9 +184,9 @@ async function fetchBinanceFuturesKlines(sym: string, interval: string, limit: n
      below is load-bearing rather than defensive, and the comment that called it unnecessary was
      the only thing suggesting otherwise. */
   const pf = symbolDenominationFactor(sym);
-  return raw.map(k => ({
+  return markStandIn(raw.map(k => ({
     time: +k[0], open: +k[1] * pf, high: +k[2] * pf, low: +k[3] * pf, close: +k[4] * pf, volume: +k[5],
-  }));
+  })), r.headers.get('X-Data-Source') === 'bybit-fallback');
 }
 
 /* OKX, THE THIRD VENUE (#1651). Same bare oldest-first array `source=binance-futures` returns, so
@@ -258,6 +258,11 @@ async function fetchBybitKlines(sym: string, interval: string, limit: number): P
   }));
 }
 
+/* ROW 376: A SET FROM ANOTHER VENUE THAN THE COIN'S FIRST IS A STAND-IN: the server answered a closed Binance futures read from Bybit (its
+   X-Data-Source header), or this page fell back to Bybit or OKX itself. The strategy reads it as a stand-in and asks again soon (useStrategySignal). */
+const STAND_IN = new WeakSet<object>();
+function markStandIn<T extends object>(v: T, standIn: boolean): T { if (standIn) STAND_IN.add(v); return v; }
+
 async function fetchOHLCVPerToken(coin: CoinId, bnInterval: string, bybitInterval: string, limit: number): Promise<OHLCV[]> {
   /* ROW 366: THE COIN'S ONE MARKET (lib/candleMarket.ts), in the same venue order as the chart, the alerts, the signal log and the strategies on the
      server: Binance futures, then Bybit linear, then OKX swap (Bybit linear first for a coin Binance does not list). Every read goes through our
@@ -266,12 +271,13 @@ async function fetchOHLCVPerToken(coin: CoinId, bnInterval: string, bybitInterva
      OKX is last: it runs only when both others failed. Its bar comes from the Binance interval; `null` for an interval OKX lacks skips it, which
      `firstVenueThatAnswers` treats as "no symbol" rather than a failure. */
   const okBar = okxBarForBinanceInterval(bnInterval);
+  const firstIsBinance = candleVenues(coin)[0] === 'binance-futures';   // row 376: only then is a Bybit or OKX answer a stand-in
   return firstVenueThatAnswers<OHLCV[]>(candleVenues(coin).map(v => {
     const sym = venueSymbol(coin, v);
     if (!sym) return null;
     if (v === 'binance-futures') return { venue: 'Binance futures', run: () => fetchBinanceFuturesKlines(sym, bnInterval, limit) };
-    if (v === 'bybit') return { venue: 'Bybit', run: () => fetchBybitKlines(sym, bybitInterval, limit) };
-    return okBar ? { venue: 'OKX', run: () => fetchOkxKlines(sym, okBar, limit) } : null;
+    if (v === 'bybit') return { venue: 'Bybit', run: async () => markStandIn(await fetchBybitKlines(sym, bybitInterval, limit), firstIsBinance) };
+    return okBar ? { venue: 'OKX', run: async () => markStandIn(await fetchOkxKlines(sym, okBar, limit), firstIsBinance) } : null;
   }), coin, (failed, err, next) => {
     /* Nothing collects this today - it is client-side and GlitchTip's coverage of it is unconfirmed.
        Logged anyway because the alternative is that a venue failover leaves NO trace at all: the card
@@ -286,8 +292,17 @@ async function fetchOHLCVPerToken(coin: CoinId, bnInterval: string, bybitInterva
 export async function fetchOHLCV(coin: CoinId, bnInterval: string, bybitInterval: string, limit: number): Promise<OHLCV[]> {
   const list = await fetchOHLCVPerToken(coin, bnInterval, bybitInterval, limit);
   const u = arenaPriceUnit(coin);
-  return u === 1 ? list : list.map(k => ({ ...k, open: k.open * u, high: k.high * u, low: k.low * u, close: k.close * u }));
+  return u === 1 ? list : markStandIn(list.map(k => ({ ...k, open: k.open * u, high: k.high * u, low: k.low * u, close: k.close * u })), STAND_IN.has(list));
 }
+
+/** Row 376: true when these candles are a stand-in, not from the coin's first venue (fetchOHLCV marks them). */
+export function isStandInSet(candles: readonly unknown[] | null | undefined): boolean {
+  return !!candles && STAND_IN.has(candles);
+}
+
+/** Row 376: after stand-in candles the ribbon reads again after this long, at most STAND_IN_REREADS_MAX times per candle (the strategy's rule, row 375). */
+export const STAND_IN_REREAD_MS = 45_000;
+export const STAND_IN_REREADS_MAX = 3;
 
 /* ── Initial / loading state ─────────────────────────────────────────────── */
 export const STRATEGY_LOADING: StrategySignal = {
@@ -1063,6 +1078,10 @@ export function useEMAStrategy(
     if (!tf) { setSig(STRATEGY_LOADING); return; }
     let cancelled = false;   // this run only: set by its own cleanup, never set back
     let lateLoad = false;    // R2: the last good load ended before the candle that just closed
+    /* ROW 376: STAND-IN CANDLES ARE READ AGAIN SOON. When the timeframe's set or the 1d set came from another venue than the coin's first
+       (isStandInSet), the signal is shown as usual and the next load comes after STAND_IN_REREAD_MS, at most STAND_IN_REREADS_MAX times per candle (one
+       counter for both sets, one timer), so the ribbon's marks and the chart read one venue again soon. */
+    let readSoon = false, standInCandle: number | null = null, standInReads = 0;
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
@@ -1118,6 +1137,9 @@ export function useEMAStrategy(
           return false;
         }
         lateLoad = !longTf && endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
+        const newest = cRibbon[cRibbon.length - 1]?.time ?? null;
+        if (newest !== standInCandle) { standInCandle = newest; standInReads = 0; }
+        if ((isStandInSet(rawRibbon) || isStandInSet(raw1d)) && standInReads < STAND_IN_REREADS_MAX) { readSoon = true; standInReads += 1; }
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
         lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
@@ -1166,8 +1188,9 @@ export function useEMAStrategy(
       if (!ok && parked) setSig({ ...parked, staleSince: parked.staleSince ?? lastGoodAtRef.current });
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
-      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok ? untilClose : Math.min(untilClose, 60_000);
+      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok && readSoon ? Math.min(untilClose, STAND_IN_REREAD_MS) : ok ? untilClose : Math.min(untilClose, 60_000);
       if (ok && lateLoad) lateLoad = false;
+      readSoon = false;
       dueAt = Date.now() + wait;
       timer = setTimeout(tick, wait);
     };
