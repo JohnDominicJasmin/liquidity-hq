@@ -732,7 +732,7 @@ async function handle(req: NextRequest, waited: boolean) {
     : '';
 
   /* Declared above the try so the refusal path below can read the same key (row 208). */
-  const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}${takerOnly ? ':taker' : ''}`;
+  const key = `klines:${source}:${symbol}:${interval}:${limit}${closedTag}`;
   const rangeKey = `klines:range:${source}:${symbol}:${interval}:${limit}:${start ?? ''}:${end ?? ''}`;
   /* ROW 204: A VISITOR'S HYPERLIQUID SHARE IS CHARGED BEFORE THE SHARED CACHE, never inside it. Inside the fetcher one visitor's refusal became the cached
      answer for that key, for everyone, for the failure hold. So: a range wider than HL_MAX_CANDLES is refused here (a plain limit is checked by the route
