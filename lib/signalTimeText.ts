@@ -6,7 +6,7 @@
 /** Day, month and clock: the shorter timeframes. */
 export const SIGNAL_TIME_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 /** Day, month and year, no clock: 1d, 1w and 1M. */
-export const SIGNAL_DATE_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
+export const SIGNAL_DATE_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
 
 /** True for the timeframes whose candle is a day or longer. */
 export function isDayOrLongerTf(tf: string | null | undefined): boolean {
