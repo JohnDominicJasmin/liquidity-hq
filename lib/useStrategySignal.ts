@@ -8,7 +8,10 @@ import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts
 import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
-import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative } from './strategies/liveInputs.ts';
+import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative, type ReadNote } from './strategies/liveInputs.ts';
+
+/** Row 375: how many quick re-reads in a row after a refused input read, before the normal wait again. */
+export const INPUT_RETRIES_MAX = 3;
 import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP, type PastSignal, type PastSignalCache } from './strategies/chartDrawings.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
@@ -127,6 +130,10 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
     let lastOkAt = Date.now();
     /* THE UNAVAILABLE STATE ONLY AFTER THE SECOND FAILED READ IN A ROW (failing-text sweep 2, owner's rule via PM 2026-11-20): the first failure with no earlier call keeps the loading skeleton and the 45 s retry runs; a second one shows it. A failure after a good call keeps that call (below). */
     let fails = 0;
+    /* ROW 375: A REFUSED INPUT IS READ AGAIN WITHIN A MINUTE. A taker, open interest or funding read the venue refused leaves the call as it is (its
+       honest "needs" line) and the next read comes after 45 s instead of at the next candle close; at most INPUT_RETRIES_MAX times in a row, then the
+       normal wait, so a long outage does not make every open tab read every 45 s. */
+    let inputRetries = 0;
     const run = async () => {
       /* ONE READ AT A TIME (row 216): a wake-up while a read is running starts no second one; the running read schedules the next. */
       if (running || cancelled) return;
@@ -167,10 +174,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         if (closed.length < def.minCandles) { setState({ result: null, loading: false, error: false, unavailable: { reasonKey: 'STRAT_NA_TOO_FEW', vars: { need: String(def.minCandles), tf, coin: coin.toUpperCase(), have: String(closed.length) } } }); }
         else {
           /* THE LIVE INPUTS OF THE DERIVATIVES STRATEGIES (phase 2): funding from the page's own feed, open interest history and taker volume read now. A failed read is simply absent, which the strategy answers as "needs live data" / "needs taker data", never as no signal. */
-          const [history, oi] = def.needsLive ? await Promise.all([fetchFundingHistory(coin).catch(() => null), fetchOiRelative(coin, tf, tfMs).catch(() => null)]) : [null, null];
+          const note: ReadNote = {};
+          const [history, oi] = def.needsLive ? await Promise.all([fetchFundingHistory(coin, undefined, Date.now(), note).catch(() => { note.refused = true; return null; }), fetchOiRelative(coin, tf, tfMs, undefined, note).catch(() => { note.refused = true; return null; })]) : [null, null];
           /* "Paying heavily" is judged against the coin's own last 90 days (lib/strategies/liveInputs.ts fundingClassRelative); no history is no reading (absent), never a guess. */
           const fc = def.needsLive ? fundingClassRelative(fundingRef.current, history, Date.now()) : null;
-          const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], Math.min(1500, fetchN)).catch(() => undefined) : undefined;
+          const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], Math.min(1500, fetchN), undefined, note).catch(() => { note.refused = true; return undefined; }) : undefined;
+          if (note.refused && inputRetries < INPUT_RETRIES_MAX) { failed = note.refused === true; inputRetries += 1; } else if (!note.refused) inputRetries = 0;   // row 375: only the wait below reads `failed`; the call itself is set as usual
           if (cancelled) return;
           const shut = coinKind(coin) === 'stock' && !usCashOpen(Date.now());
           const ctx = { coin, tf, tfMs, historyComplete: loaded.length <= wanted && historyEnds(loaded.length, fetchN)   /* only when the call's window really begins at the first loaded candle */, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };

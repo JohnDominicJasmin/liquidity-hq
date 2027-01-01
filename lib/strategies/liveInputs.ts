@@ -72,12 +72,16 @@ const fundingCache = new Map<string, { at: number; pts: FundingPoint[] }>();
 
 /* THE BINANCE FUNDING ROUTE ANSWERS 502 FROM OUR HOSTS (QA, 2026-11-20: /api/proxy?type=funding-rate-1 failed on every load on qa while the Bybit route answered 200: Binance refuses the server's region). A failed first page marks the route blocked for half an hour, so the history goes straight to Bybit instead of paying a failing request per coin. */
 let binanceFundingBlockedUntil = 0;
-async function pageBinanceFunding(sym: string, start: number, end: number, signal?: AbortSignal): Promise<FundingPoint[]> {
+/** Row 375: set by an input read when the venue REFUSED it (a non-ok answer, or every venue tried refused), so the caller reads again soon instead of at the
+ *  next candle close. An answer with too little history or a gap is still an answer and leaves it unset, and so does a coin the venue does not list. */
+export type ReadNote = { refused?: boolean };
+
+async function pageBinanceFunding(sym: string, start: number, end: number, signal?: AbortSignal, note?: ReadNote): Promise<FundingPoint[]> {
   const out: FundingPoint[] = [];
   let cursor = start;
   for (let page = 0; page < 6; page++) {
     const r = await fetch(`/api/proxy?type=funding-rate-1&symbol=${sym}&startTime=${cursor}&endTime=${end}&limit=1000`, { signal });
-    if (!r.ok) { if (page === 0) binanceFundingBlockedUntil = Date.now() + 30 * 60_000; break; }
+    if (!r.ok) { if (page === 0) { binanceFundingBlockedUntil = Date.now() + 30 * 60_000; if (note) note.refused = true; } break; }
     const rows = parseBinanceFunding(await r.json());
     if (!rows.length) break;
     out.push(...rows);
@@ -88,12 +92,12 @@ async function pageBinanceFunding(sym: string, start: number, end: number, signa
   return out;
 }
 
-async function pageBybitFunding(sym: string, start: number, end: number, signal?: AbortSignal): Promise<FundingPoint[]> {
+async function pageBybitFunding(sym: string, start: number, end: number, signal?: AbortSignal, note?: ReadNote): Promise<FundingPoint[]> {
   const out: FundingPoint[] = [];
   let upper = end;
   for (let page = 0; page < 14; page++) {
     const r = await fetch(`/api/proxy?type=funding-history&symbol=${sym}&startTime=${start}&endTime=${upper}&limit=200`, { signal });
-    if (!r.ok) break;
+    if (!r.ok) { if (page === 0 && note) note.refused = true; break; }
     const rows = parseBybitFunding(await r.json());
     if (!rows.length) break;
     out.push(...rows);
@@ -105,23 +109,28 @@ async function pageBybitFunding(sym: string, start: number, end: number, signal?
 }
 
 /** The coin's settled funding rates of the last 90 days, paged by time through the app's proxy (Binance futures, else Bybit), cached per coin for 30 minutes. Null when neither answers. */
-export async function fetchFundingHistory(coin: string, signal?: AbortSignal, nowMs: number = Date.now()): Promise<FundingPoint[] | null> {
+export async function fetchFundingHistory(coin: string, signal?: AbortSignal, nowMs: number = Date.now(), note?: ReadNote): Promise<FundingPoint[] | null> {
   const hit = fundingCache.get(coin);
   if (hit && nowMs - hit.at < FUNDING_CACHE_MS) return hit.pts;
   const bn = binanceFuturesSymbol(coin);
   const by = coinRow(coin)?.bybit ?? undefined;
   const start = nowMs - FUNDING_WINDOW_DAYS * 86_400_000;
   const tries: Array<() => Promise<FundingPoint[]>> = [];
-  if (bn && nowMs >= binanceFundingBlockedUntil) tries.push(() => pageBinanceFunding(bn, start, nowMs, signal));
-  if (by) tries.push(() => pageBybitFunding(by, start, nowMs, signal));
+  /* row 375: each venue's own note; the read counts as refused only when every venue tried refused or threw (one that answered, even with no history, answered) */
+  const notes: ReadNote[] = [];
+  if (bn && nowMs >= binanceFundingBlockedUntil) tries.push(() => pageBinanceFunding(bn, start, nowMs, signal, notes[notes.push({}) - 1]));
+  if (by) tries.push(() => pageBybitFunding(by, start, nowMs, signal, notes[notes.push({}) - 1]));
+  let answered = false;
   for (const run of tries) {
     try {
       const pts = fundingPerEight(await run());
+      if (!notes[notes.length - 1]?.refused) answered = true;
       if (pts.length) { fundingCache.set(coin, { at: nowMs, pts }); return pts; }
     } catch (e) {
       if ((e as { name?: string })?.name === 'AbortError') throw e;
     }
   }
+  if (note && tries.length && !answered) note.refused = true;
   return null;
 }
 
@@ -160,11 +169,11 @@ export function oiRelative(rows: ReadonlyArray<{ sumOpenInterest?: string | numb
   return { oiChange6Pct: Math.round(live * 100) / 100, oiExtreme: live > 0 && below >= OI_EXTREME_SHARE };
 }
 
-export async function fetchOiRelative(coin: string, tf: string, tfMs: number, signal?: AbortSignal): Promise<{ oiChange6Pct: number; oiExtreme: boolean } | null> {
+export async function fetchOiRelative(coin: string, tf: string, tfMs: number, signal?: AbortSignal, note?: ReadNote): Promise<{ oiChange6Pct: number; oiExtreme: boolean } | null> {
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return null;
   const r = await fetch(`/api/proxy?type=oi-hist&symbol=${sym}&period=${tf}&limit=${OI_ROWS}`, { signal });
-  if (!r.ok) return null;
+  if (!r.ok) { if (note) note.refused = true; return null; }
   return oiRelative((await r.json()) as never, tfMs);
 }
 
@@ -178,11 +187,11 @@ export async function fetchOiChange6(coin: string, tf: string, tfMs: number, sig
 
 /** Taker buy / sell volume by candle open time, from Binance futures klines (index 9 is the taker buy base volume). Undefined for a coin Binance does not list,
  *  and when the read is refused. `taker=1` (row 374) asks the route for the full rows: the shared candle set has no volume split. */
-export async function fetchTakerMap(coin: string, bnInterval: string, limit: number, signal?: AbortSignal): Promise<StrategyContext['taker']> {
+export async function fetchTakerMap(coin: string, bnInterval: string, limit: number, signal?: AbortSignal, note?: ReadNote): Promise<StrategyContext['taker']> {
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return undefined;
   const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${sym}&interval=${bnInterval}&limit=${limit}&closed=1&taker=1`, { signal });
-  if (!r.ok) return undefined;
+  if (!r.ok) { if (note) note.refused = true; return undefined; }
   const raw = (await r.json()) as (string | number)[][];
   if (!Array.isArray(raw)) return undefined;
   const m = new Map<number, { buy: number; sell: number }>();
