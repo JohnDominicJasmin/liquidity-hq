@@ -326,7 +326,7 @@ const WHALE_THRESHOLD: Record<string, number> = {
    can only export the fixed set of names App Router recognizes as handlers,
    so a testable extraction has to move out, not just export from here. */
 // EMA Buy/Sell Signal dedup - keyed `${coin}_${tf}`, value = the fired
-// signal's own timestamp (its arm/confirm candle). More precise than a time
+// signal's own timestamp (the candle where it is known). More precise than a time
 // cooldown: re-fires only when a genuinely NEW signal (alternation flipped)
 // appears, never on every tick while the same one is still current.
 const emaSignalLastTs = new Map<string, number>();
@@ -2361,7 +2361,7 @@ async function checkEMASignal(
   await Promise.all(COINS.map(async coin => {
     try {
       // Closed candles only (owner decision 2026-10-22): the newest kline is still forming, and an alert sent on it cannot be taken back if
-      // it closes back across EMA50. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
+      // it closes back inside the EMA 9 / EMA 20. See closedCandles in lib/ribbonCandles.ts. The chart keeps its live marker.
       const readAt = Date.now();
       const candles = closedCandles(await fetchRibbonCandles(coin, tf, readAt), tf);
       noteCandleVenue(coin, tf, readAt);
@@ -2391,13 +2391,13 @@ async function checkEMASignal(
         if (seenTs != null && latest.timestamp < seenTs) continue;
         /* AN OLD SIGNAL IS NOT NEWS (owner sweep 2026-11-18): switching a timeframe on sent whatever signal its chart last had, days old,
            with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent.
-           ITS AGE COUNTS FROM THE CANDLE THAT CONFIRMED IT (PM's review, 2026-12-25), not from the EMA9/20 cross (latest.timestamp, the armIndex): a confirmation two or more candles after the
-           cross was marked seen and never sent, and with Anti-Chop (a 2 to 8 candle hold) nothing could ever be sent. The dedup key stays latest.timestamp, so a signal already marked seen stays seen. */
+           ITS AGE COUNTS FROM THE CANDLE WHERE IT IS KNOWN (fillIndex). Since row 364 that is the signal candle itself (latest.timestamp); the dedup key stays
+           latest.timestamp, so a signal already marked seen stays seen. */
         const confirmedAt = candles[latest.fillIndex]?.time ?? latest.timestamp;
         if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); clearOwedKey(owedKey); continue; }
         /* BUY AND SELL ALTERNATE (owner's order 2026-12-28, lib/strategyCore.ts detectEMASignals): with no earlier signal in these 300 candles, this one
            cannot be checked against the one before it, so the long set is read once and the ribbon worked out on it; a signal it does not give (a repeat
-           of the last direction) is not sent, as the chart hides it. A failed long read sends as before. Rare: ribbon signals come every few dozen candles. */
+           of the last direction) is not sent, as the chart hides it. A failed long read sends as before. */
         if (all.length === 1) {
           const long = closedCandles(await fetchRibbonCandles(coin, tf, Date.now(), 1500).catch(() => [] as OHLCV[]), tf);
           if (long.length > candles.length) {

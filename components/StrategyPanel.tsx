@@ -53,6 +53,8 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 export type RunKind = 'quick' | 'deep' | 'ask';
 
 interface Props {
+  /** The timeframe of the AI read on screen, if any (row 365): with "Let the read choose" and a read of another timeframe, the note says which. */
+  lastReadTf?: string | null;
   /** The higher-timeframe trend line, drawn under the call from 981 px (approved Arena layout, round 3). */
   trendNode?: ReactNode;
   /** The coin and timeframe the chart shows: a strategy that cannot run here is greyed in the menu with the reason as its tooltip (lib/strategies/availability.ts). Absent = nothing is greyed. */
@@ -182,7 +184,7 @@ function LayerChip({ name, on, unavailable, locked = false, forced = false, onTo
   );
 }
 
-export default function StrategyPanel({ trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ lastReadTf = null, trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -284,7 +286,7 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
             the row: the room is always the link's own width in every language, and a long name wraps beside it. Shown only in that layout (globals.css). */}
         <div className="strat-title-row">{loaded && focusedEntry && <span className="strat-edit-ghost" aria-hidden="true">{t('STRATEGY_PANEL_EDIT_SETTINGS')}<span className="strat-edit-ghost-chev" /></span>}<span className="strat-title">{pickedStrategy ? t(pickedStrategy.nameKey) : setId === CUSTOM_SET_ID ? t('STRATEGY_PANEL_SET_CUSTOM') : t('STRATEGY_PANEL_SET_AUTO')}</span></div>
         {/* THE NOTE HOLDS ITS ROOM FROM THE FIRST PAINT (QA, dev d8161a99a: it arrived with the settings, about 1.2 to 1.6 s after load, and moved the Indicators section 30 px at 981 x 900, 48 px at 1440 x 900). It is in the layout before the settings load, hidden with `visibility` like the .strat-auto note below, and shown in place once they have. globals.css drops it for a visitor whose cached settings hold a strategy (html[data-strat="1"]): no note follows there, so no band is kept. */}
-        {!pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note" style={loaded ? undefined : { visibility: 'hidden' }} aria-hidden={loaded ? undefined : true}>{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
+        {!pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note" style={loaded ? undefined : { visibility: 'hidden' }} aria-hidden={loaded ? undefined : true}>{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : lastReadTf && lastReadTf !== tf ? t('ARENA_STRATEGY_NOTE_AUTO_OTHER_TF', { tf: lastReadTf.toUpperCase() }) : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
         <select className="strat-sel" data-testid="strategy-set-select" value={setId} disabled={!loaded || planChecking} aria-label={t('STRATEGY_PANEL_SECTION_SET')} onChange={e => applySet(e.target.value)}>
           {STRATEGY_SETS.filter(s => s.id === AUTO_SET_ID).map(s => <option key={s.id} value={s.id}>{t('STRATEGY_PANEL_SET_AUTO')}</option>)}
           {/* GROUPED (owner decision 2026-11-17): Beginner / Trend, Price action / SMC, Sessions. Each option's title is a one-line note on the data it uses. A strategy not placed in a group is still offered, after them. */}

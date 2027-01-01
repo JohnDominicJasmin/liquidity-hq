@@ -980,7 +980,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      touched. Until 2026-12-28 (S1, #1413) the padlocks and the reversal circles were kept. */
   const emaSignal = useMemo(() => (ribbonMarks || !emaSignalIn
     ? emaSignalIn
-    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false, reversalWarnings: [], lockedMarkers: [] }), [ribbonMarks, emaSignalIn]);
+    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false, strictHidesMarks: false, reversalWarnings: [], lockedMarkers: [] }), [ribbonMarks, emaSignalIn]);
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -5982,6 +5982,21 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }}
           >
             {tl('CHART_MARKERS_FILTERED')}
+          </div>
+        )}
+        {/* ROW 365: the strict switch leaves out marks the default rule gives in the newest candles; one plain line, in the same place and style */}
+        {emaSignal?.strictHidesMarks && !emaSignal?.markersFilteredBySelection && !loadingTf && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="chart-markers-strict"
+            style={{
+              padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
+              fontSize: 'var(--fs-caption)', fontWeight: 600,
+              color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
+            }}
+          >
+            {tl('CHART_MARKERS_STRICT')}
           </div>
         )}
         {/* PRICE-ALERT CHIPS, AN OVERLAY (not toolbar content). Absolutely positioned at the chart's top-left, below the corner badges (rows at top 8 to 30 px); the container takes no pointer events and the chips are display-only, so the chart stays draggable beneath them. It cannot move anything when it appears, whatever the toolbar's width. Kept to the left of the price scale and the S/R tags, which are on the right. */}

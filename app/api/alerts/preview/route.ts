@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
         // answer matches the markers their Arena chart draws. Closed candles
         // only, as the cron judges them since 2026-10-22: a preview that
         // counted the forming candle would promise an alert the cron will not
-        // send until (unless) that candle closes beyond EMA50.
+        // send until (unless) that candle closes and gives the signal.
         const closedRows = closedCandles(candles, tf);
         const { signalLongs, signalShorts } = detectEMASignals(
           closedRows, tf, antiChop ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS,

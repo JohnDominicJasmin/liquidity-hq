@@ -11,7 +11,7 @@ import {
   emaArr, smaArr, bollingerBandsArr, psarArr, macdArr, volMA, atrArr, detectEMASignals,
   choppinessIndexArr, chopRegimeFor, ChopRegime,
   SignalFilterParams, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS,
-  SPREAD_MIN_BY_TF, pendingSetupOf, judgeRibbon,
+  pendingSetupOf, judgeRibbon,
 } from './strategyCore.ts';
 import { clearDivergences, detectRSIDivergence, rsiArr } from './divergence.ts';
 import { notEnoughMovement } from './deadSeries.ts';
@@ -85,9 +85,8 @@ export interface StrategySignal {
    *  side however old that signal is, so without this a five-week-old short reads as current - both
    *  in the AI context and in Arena's ribbon-agreement check (#1583/#1541). null when none. */
   signalBarsAgo:     number | null;
-  /* Markers are on the ARM candle (the EMA9/20 cross) again, and a signal still holding its hold is drawn hollow with
-     `pending` set (owner, 2026-10-07, after trying fill-candle placement on qa: "massive delay, selling at the bottom").
-     `pendingSetup` is the same signal as text under the chart. */
+  /* Markers stand on the candle where the signal is known (row 364): that candle's close decides it, so nothing waits on later
+     candles and `pending` is always false; `pendingSetup` stays null. */
   signalLongs:  Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
   signalShorts: Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
   /** The signal the live candle would fire if it closed now (lib/formingMarker.ts), for the chart's hollow marker only. */
@@ -100,6 +99,9 @@ export interface StrategySignal {
      read this to say the markers are filtered by the trader's choice rather than leaving a marker
      silently absent. */
   markersFilteredBySelection: boolean;
+  /* ROW 365: the "fewer, stricter" switch is on and the default rule has a Buy or Sell in the newest STRICT_NOTE_BARS candles that the strict rule does not
+     give. The chart says so in one line, so a chart without marks never reads as "there was no signal". */
+  strictHidesMarks: boolean;
   pendingSetup: { dir: 'long' | 'short'; held: number; need: number } | null;
   /* The signal coin gate (lib/signalCoinGate.ts). Set by gateSignal() when this coin's signals are locked on the viewer's plan.
      `lockedMarkers` are where signals WERE, with no direction: always the candle's high, so a marker's position says nothing. */
@@ -118,8 +120,8 @@ export interface StrategySignal {
   // trend-continuation signal. 'bullish' = possible reversal up, 'bearish' = down.
   reversalWarnings: Array<{ timestamp: number; anchorPrice: number; dir: 'bullish' | 'bearish'; barsAgo?: number }>;
   // Outcome of every signal detected in the loaded candle window, simulated with the
-  // backtest engine's fill rules (entry after the persistence hold, SL at the EMA50
-  // buffer, 2:1 TP). Free to compute - reuses the candles already fetched.
+  // backtest engine's fill rules (entry at the signal candle's close, SL at the
+  // 6-candle extreme, 2:1 TP). Free to compute - reuses the candles already fetched.
   recentStats: { total: number; wins: number; losses: number; open: number; netR: number } | null;
   // True when recentStats has enough closed trades to be meaningful (>=5) and the win
   // rate is clearly sub-coinflip (<40%). Surfaced so a confident-looking LONG/SHORT
@@ -314,7 +316,7 @@ export const STRATEGY_LOADING: StrategySignal = {
   volMA20: null, lastVol: null, priceInValueZone: false,
   sl: null, tp: null, loading: true, error: null,
   signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null,
-  signalLongs: [], signalShorts: [], markersFilteredBySelection: false, pendingSetup: null, lockedMarkers: [], signalLock: null, counterTrend: false,
+  signalLongs: [], signalShorts: [], markersFilteredBySelection: false, strictHidesMarks: false, pendingSetup: null, lockedMarkers: [], signalLock: null, counterTrend: false,
   atrLast: null, ema50Slope: null,
   chopIndex: null, chopRegime: null,
   reversalWarnings: [],
@@ -387,7 +389,7 @@ export function useEMAStrategy(
   /* The trader's saved indicator settings (strategy_params), used ONLY to word the readings the AI read receives. Verdicts, gates and signals keep the standard settings (owner, 2026-11-17). Required, like `selection`, so an omitted argument cannot quietly send the defaults. */
   indicatorParams: Readonly<Record<string, Readonly<Record<string, string | number | boolean>>>>,
 ): StrategySignal {
-  const { spreadMinPct, atrMult, persistBoost } = filterParams;
+  const { spreadMinPct, atrMult, persistBoost, rule } = filterParams;
   const [sig, setSig] = useState<StrategySignal>(STRATEGY_LOADING);
   const mountedRef    = useRef(true);
   const lastGoodAtRef = useRef(Date.now());
@@ -433,7 +435,6 @@ export function useEMAStrategy(
     const filterParams = paramsRef.current;
     const selection    = selectionRef.current;
     const feedGraceOver = graceRef.current;
-    const { spreadMinPct, atrMult } = filterParams;
     try {
         const cl4  = cRibbon.map(c => c.close);
         const vol4 = cRibbon.map(c => c.volume);
@@ -901,34 +902,12 @@ export function useEMAStrategy(
           }] : []),
         ];
 
-        // Find most recent candle where EMA 9/20 crossed AND close confirmed above/below EMA 50
+        // The newest signal the chart draws (set below, once the markers are known).
         let signalTimestamp: number | null = null;
         let signalAnchorPrice: number | null = null;
         let signalDir: 'long' | 'short' | null = null;
         let signalBarsAgo: number | null = null;
-
-        // Anti-chop filters applied to all signal scans:
-        //   ATR buffer:    close must clear EMA50 by ≥ 35% of ATR(14) - rejects marginal grazes
-        //   Slope filter:  EMA50 must be trending in signal direction over last 5 bars (≥ 0.1%)
-        //                  Flat EMA50 = ranging market = skip
-        //   Spread filter: EMA9 and EMA20 must be ≥ 0.3% of price apart at confirmation candle.
-        //                  Tangled ribbons (tight spread) = chop = skip. Trending ribbons are clearly
-        //                  separated. This is the primary filter against sideways whipsaw signals.
-        const ATR_MULT       = atrMult;
-        const SLOPE_BARS     = 5;
-        const SLOPE_MIN      = 0.001;
-        const SPREAD_MIN_PCT = spreadMinPct > 0 ? (SPREAD_MIN_BY_TF[tf] ?? spreadMinPct) : 0;
-
-        const slopeOK = (k: number, dir: 'long' | 'short'): boolean => {
-          if (k < SLOPE_BARS || !isFinite(e50arr[k - SLOPE_BARS])) return true;
-          const s = (e50arr[k] - e50arr[k - SLOPE_BARS]) / e50arr[k - SLOPE_BARS];
-          return dir === 'long' ? s > -SLOPE_MIN : s < SLOPE_MIN;
-        };
-
-        const spreadOK = (k: number): boolean => {
-          const p = cRibbon[k].close;
-          return p > 0 && Math.abs(e9arr[k] - e20arr[k]) / p >= SPREAD_MIN_PCT;
-        };
+        const SLOPE_BARS     = 5;   // the EMA50 slope the AI read receives as context (ema50Slope below); it does not decide a signal
 
         // The last signal on the card, in the AI context and for the sound is the NEWEST MARKER THE CHART DRAWS (R1, PM's review 2026-12-25): set below, once the
         // markers are known. A separate backward cross scan used to pick an older or opposite cross than the arrow the trader sees.
@@ -936,9 +915,16 @@ export function useEMAStrategy(
         // Chart markers - delegated to the shared core (lib/strategyCore.ts) so live
         // signals and the backtest engine run the exact same detection logic and can
         // never silently drift apart. See strategyCore.ts for the full rule writeup:
-        // 2-step arm/confirm, ATR buffer, EMA50 slope, ribbon spread, whipsaw persistence,
-        // and buy/sell alternation (a chased signal counts as given and is only hidden, so two of one direction can stand in a row: lib/chaseGuard.ts).
+        // one rule per mode (row 364) and Buy / Sell alternation on SHOWN signals (a chased signal is hidden and not counted as given: lib/chaseGuard.ts).
         const detected = detectEMASignals(cRibbon, tf, filterParams);
+        /* ROW 365: with the strict switch on, does the default rule have a mark in the newest candles that the strict rule does not? (timestamp and direction) */
+        let strictHidesMarks = false;
+        if (filterParams.rule === 'strict') {
+          const from = cRibbon.length - STRICT_NOTE_BARS;
+          const strictKeys = new Set([...detected.signalLongs, ...detected.signalShorts].map(s => `${s.timestamp}:${s.dir}`));
+          const loose = detectEMASignals(cRibbon, tf, DEFAULT_FILTER_PARAMS);
+          strictHidesMarks = [...loose.signalLongs, ...loose.signalShorts].some(s => s.index >= from && !strictKeys.has(`${s.timestamp}:${s.dir}`));
+        }
 
         /* EVERY SELECTED INDICATOR TAKES PART IN THE MARKERS (#985 gap, owner 2026-11-12: changing an
            indicator updates the buy/sell markers live). A marker survives only where ALL selected
@@ -1052,7 +1038,7 @@ export function useEMAStrategy(
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
-          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, pendingSetup, lockedMarkers, counterTrend,
+          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
           atrLast, ema50Slope,
@@ -1125,9 +1111,8 @@ export function useEMAStrategy(
          * that had not finished printing. The signal shown was not necessarily
          * a signal any candle ever closed on.
          *
-         * FORMING is unaffected: `pending` means the PERSIST hold is
-         * incomplete, not "this is the live bar", so the hollow marker still
-         * appears on a signal awaiting confirmation. */
+         * A signal is decided by one closed candle (row 364), so there is no
+         * forming or hollow marker. */
         const nowMs = Date.now();
         /* Closed as of the REQUEST (row 216): the candle that was still forming when the request started is never counted as closed, however late the answer came. */
         const cRibbon = dropForming(rawRibbon, intervalMs, requestedAt - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
@@ -1242,7 +1227,7 @@ export function useEMAStrategy(
      // text from "loading…" to "unavailable" with no new data arriving, so it has
      // to re-derive on the flag alone - otherwise the row stays on "loading…"
      // until the next funding tick, which for a dead feed never comes.
-  }, [fundingRate, oiPct, spreadMinPct, atrMult, persistBoost, selection, feedGraceOver, indicatorParams]);
+  }, [fundingRate, oiPct, spreadMinPct, atrMult, persistBoost, rule, selection, feedGraceOver, indicatorParams]);
 
   return sigKeyRef.current === `${coin}|${tf}` ? sig : STRATEGY_LOADING;
 }
@@ -1255,6 +1240,8 @@ export function useEMAStrategy(
  * current to both the model and the ribbon-agreement check. 50 is a product decision, not a
  * measured threshold, and is stated as such rather than dressed up. */
 export const SIGNAL_OLD_BARS = 50;
+/** How many of the newest candles the strict-switch line looks at (row 365): about what the chart shows at its default zoom. */
+export const STRICT_NOTE_BARS = 150;
 
 export function strategyToGrokLine(sig: StrategySignal, tf = '4h'): string {
   if (sig.loading || sig.verdict === 'LOADING') return 'Loading…';
