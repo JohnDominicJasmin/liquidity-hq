@@ -38,7 +38,7 @@ type Dir = 1 | -1;
 /** The signal on the last candle for direction d (the ribbon's rule, emaFastSignalAt), with its stop; null when none. */
 function signalAt(c: readonly OHLCV[], cl: number[], e9: number[], e20: number[], a: number[], d: Dir): { stop: number } | null {
   const k = c.length - 1;
-  if (!emaFastSignalAt(cl, e9, e20, a, k, d)) return null;
+  if (!emaFastSignalAt(cl, e9, e20, a.map(v => v * 1.5), k, d)) return null;
   let ext = Infinity;
   for (let j = Math.max(0, k - 5); j <= k; j++) ext = Math.min(ext, d === 1 ? c[j].low : -c[j].high);
   return { stop: d * ext };

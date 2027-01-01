@@ -437,7 +437,7 @@ export function detectEMASignals(
   const mkSignal = (k: number, dir: 'long' | 'short'): SignalEvent => {
     const entryPrice = candles[k].close;
     let sl = dir === 'long' ? Infinity : -Infinity;
-    for (let j = Math.max(0, k - 5); j <= k; j++) sl = dir === 'long' ? Math.min(sl, candles[j].low) : Math.max(sl, candles[j].high);
+    for (let j = Math.max(0, k - 4); j <= k; j++) sl = dir === 'long' ? Math.min(sl, candles[j].low) : Math.max(sl, candles[j].high);
     const tp = dir === 'long' ? entryPrice + (entryPrice - sl) * 2 : entryPrice - (sl - entryPrice) * 2;
     return {
       timestamp: candles[k].time, index: k, fillIndex: k, fillPrice: entryPrice, armIndex: k, dir,
@@ -453,7 +453,7 @@ export function detectEMASignals(
     for (const d of [1, -1] as const) {
       const dir = d === 1 ? 'long' : 'short';
       if (dir === lastDir || !meets(k, d)) continue;
-      if (isChased(candles, k, dir, chaseLimitAtr, atr14)) continue;   // hidden, and not counted as given
+      if (isChased(candles, k, dir, chaseLimitAtr, atr14)) { lastDir = dir; continue; }
       lastDir = dir;
       (d === 1 ? signalLongs : signalShorts).push(mkSignal(k, dir));
       break;
