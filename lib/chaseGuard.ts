@@ -14,7 +14,7 @@ export const CHASE_LIMIT_ATR = 3;
 /** THE RIBBON'S LIMIT, AND THE EMA STACK'S (row 364, the owner's decision of 1 Jan 2027): a Buy after a run of more than this from the 12-candle low is not
  *  shown, a Sell after a fall of more than this from the 12-candle high. One number for both sides. The other strategies keep CHASE_LIMIT_ATR
  *  (lib/strategies/chaseGate.ts). */
-export const RIBBON_CHASE_LIMIT_ATR = 4;
+export const RIBBON_CHASE_LIMIT_ATR = 3;
 /** The ribbon's limit on a timeframe: the same on every one. */
 export function ribbonChaseLimit(_tf: string): number { return RIBBON_CHASE_LIMIT_ATR; }
 export const CHASE_ATR_PERIOD = 14;
