@@ -248,6 +248,7 @@ function twoLineAt(c: Ctx, w: SwingPivot[]): FoundPattern | null {
   if (touchU + touchL < R.MIN_TURNS || Math.max(touchU, touchL) < R.MIN_ON_ONE_LINE) return null;
   /* the first leg is the move before, not the shape: each line needs two touches after the first turning point */
   if (onU.filter((p) => p !== first).length < 2 || onL.filter((p) => p !== first).length < 2) return null;
+  if (highs.some((p) => p.price - U(p.index) > R.TURN_OUTSIDE_ATR * a) || lows.some((p) => L(p.index) - p.price > R.TURN_OUTSIDE_ATR * a)) return null;
   const legs = w.slice(1).map((p, i) => Math.abs(p.price - w[i].price));
   if (legs.length < 2 || legs[0] > R.FIRST_LEG_MAX * Math.max(...legs.slice(1))) return null;
   for (let i = first.index; i <= last.index; i++) {

@@ -46,6 +46,8 @@ export const LINE_TOUCH_SHARE = 0.1;
 /** The first leg is the move before, not the shape: in a two-line shape the leg from the first to the second turning point is at most
  *  FIRST_LEG_MAX times the longest leg after it, and each line has two touches after the first turning point. */
 export const FIRST_LEG_MAX = 1.5;
+/** No turning point of a two-line shape lies more than TURN_OUTSIDE_ATR outside its line (a high above the upper line, a low below the lower). */
+export const TURN_OUTSIDE_ATR = 1;
 
 /** Double top / bottom: the two tops equal within the larger of DOUBLE_EQUAL_ATR and DOUBLE_EQUAL_SHARE of the pattern's height, both at least
  *  DOUBLE_DEPTH_ATR above the low between them, at least DOUBLE_MIN_GAP candles apart. */
