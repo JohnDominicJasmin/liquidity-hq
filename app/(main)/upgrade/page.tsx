@@ -41,8 +41,9 @@ interface CheckoutChoice { plan: PlanId; period: BillingPeriod; usd: number; who
 
 export default function UpgradePage() {
   const { user, loading, isPro, isTrial, paidLapsed, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
-  /* Past the paid period with a renewal Whop could not charge (GET /api/subscription: paymentFailed): the open subscription comes first, with the
-     card update, before a second plan is sold. Asked only for an account whose stored plan is Pro. */
+  /* Past the paid period with a renewal Whop could not charge (GET /api/subscription: paymentFailed): the card update is shown first, above the
+     plans. The plans stay on sale: a new plan's payment ends the old subscription at Whop (lib/whopGrant.ts stopSupersededMemberships; a past-due
+     one ends at once), and the flag turns off once Whop says the old one is over. Asked only for an account whose stored plan is Pro. */
   const [renewalUnpaid, setRenewalUnpaid] = useState(false);
   useEffect(() => {
     if (!user?.id || !paidLapsed) { setRenewalUnpaid(false); return; }

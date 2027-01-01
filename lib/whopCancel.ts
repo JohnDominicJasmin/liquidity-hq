@@ -73,8 +73,11 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return { ok: false, ended: [400, 404, 409, 422].includes(res.status), status: res.status };
+    const body = (await res.json().catch(() => null)) as { cancel_at_period_end?: unknown; status?: unknown } | null;
+    /* ENDED AT ONCE IS DONE (row 362): Whop ends a past-due membership immediately on this call instead of at the period end, and answers with
+       a status it can no longer bill in and cancel_at_period_end false. For a cancel, that is what was asked: nothing more will be charged. */
+    if (cancel && typeof body?.status === 'string' && ENDED_STATUSES.includes(body.status)) return { ok: true };
     // A 2xx that says the opposite of what was asked is not a success.
-    const body = (await res.json().catch(() => null)) as { cancel_at_period_end?: unknown } | null;
     if (typeof body?.cancel_at_period_end === 'boolean' && body.cancel_at_period_end !== cancel) return { ok: false, ended: false, status: res.status };
     return { ok: true };
   } catch {
@@ -84,6 +87,8 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
 
 /** Statuses in which Whop can still take money for a membership. */
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'scheduled', 'unresolved'];
+/** Known statuses of a membership that is over: Whop cannot bill it any more. Only these count as "ended" on a cancel's answer; an unknown string does not. */
+const ENDED_STATUSES = ['canceled', 'completed', 'expired'];
 
 /** Whether Whop can still charge one membership, asked of Whop itself (GET /memberships/{id}), for a cancel that Whop answered with a 4xx.
  *  'over': 404, a status Whop cannot bill in, or cancel_at_period_end already true. 'billing': Whop says it can still charge it. 'unknown': no key, test
