@@ -175,6 +175,8 @@ const nextConfig: NextConfig = {
       // same price + change columns plus grade/volume/signal, so it was cut
       // as a redundant duplicate page. Old links/bookmarks land on Markets.
       { source: "/prices", destination: "/markets", permanent: true },
+      // The price page is /upgrade; /pricing is the address people type for it (row 366).
+      { source: "/pricing", destination: "/upgrade", permanent: true },
       // THE /refund REDIRECT WAS REMOVED HERE ON 2026-10-30Z, and this note replaces it rather than leaving a gap.
       //
       // It read: "The Refund Policy is withdrawn until payments go live (owner, 2026-10-08) ... A payment processor expects a
