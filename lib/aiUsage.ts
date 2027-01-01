@@ -93,7 +93,6 @@ const EXTRA_TOOL_COLUMN: Record<ExtraTool, string> = {
   dryPowder:         'dry_powder_count',
   macroContext:      'macro_context_count',
   onchain:           'onchain_count',
-  drawStructure:     'draw_structure_count',
 };
 
 // blocked.reason distinguishes what actually blocked the caller - this user's
