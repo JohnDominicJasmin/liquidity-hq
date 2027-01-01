@@ -16,6 +16,8 @@ import { publishChartPrice } from '@/lib/chartLastPrice';
 
 /** Row 366: how often the last-resort live feed reads the chart's market from our server (its 1m candles, folded into the forming candle). */
 const SERVER_LIVE_STEP_MS = 15_000;
+/** Row 379: one try of the gap read after a dropped connection; three tries fit in the backfill's 12 s (0 to 4 s, 4.5 to 8.5 s, 10 to 12 s). */
+const GAP_ATTEMPT_TIMEOUT_MS = 4_000;
 import { stackLabelYs } from '@/lib/lineLabelStack';
 import type { CombinedResult } from '@/lib/grok';
 import type { StrategySignal } from '@/lib/useEMAStrategy';
@@ -4121,10 +4123,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              * short-circuits the wait: the browser knows the network returned
              * before any timer would have fired.
              *
-             * This branch is Binance-only now (#1059): every coin with a
-             * Bybit symbol takes the branch above instead. `fet` is the one
-             * coin on Binance with no Bybit linear perp (lib/coins.ts), so
-             * this path stays reachable rather than becoming dead code. */
+             * This is the main branch (rows 346 and 366): Binance futures is the
+             * first venue of every coin it lists, so nearly every chart streams
+             * here. The branch above is for a coin Binance does not list, and
+             * for the fallback when this stream gives no candle. */
             let attempt = 0;
             let timer: ReturnType<typeof setTimeout> | null = null;
             let cancelled = false;
@@ -4162,9 +4164,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 // it there, so this reconnect backfill can hit Bybit despite
                 // living inside the Binance WS reconnect block below -
                 // missed by the original sweep because the source came from
-                // a ref, not a literal "source=bybit" in the URL. Binance /
-                // binance-futures stay a single attempt: no shared retry
-                // helper exists for them yet (#1107).
+                // a ref, not a literal "source=bybit" in the URL. Row 379:
+                // Binance / binance-futures are read with the same three tries
+                // (at once, +500 ms, +1500 ms), each with its own time limit
+                // inside the 12 s for the whole backfill.
                 let rows: (string | number)[][];
                 if (histSourceRef.current === 'bybit') {
                   const d = await fetchBybitKlinesRetry(sym, interval, 500, {
@@ -4174,18 +4177,29 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   if (d === null || cancelled) return;
                   rows = [...(d.result?.list ?? [])].reverse();
                 } else {
-                  const r = await fetch(
-                    `/api/market/klines?source=${histSourceRef.current}&symbol=${sym}&interval=${interval}&limit=500`,
-                    { signal: deadlineSignal(12_000) },
-                  );
-                  if (!r.ok || cancelled) return;
-                  // #1077: same header this route sets on getBars' own
-                  // history load above - a reconnect backfill can hit the
-                  // server's Bybit fallback too, independent of whether the
-                  // initial load did.
-                  if (r.headers.get('X-Data-Source') === 'bybit-fallback') setHistoryViaServerBybitFallback(true);
-                  rows = await r.json();
-                  if (cancelled) return;
+                  /* ROW 379: THE MISSED CANDLES ARE READ AGAIN WHEN THE FIRST READ FAILS. One failed read (a 502, a timeout) left the gap for good (see the
+                     catch below), so the read gets the Bybit path's three tries: at once, +500 ms, +1500 ms, each within GAP_ATTEMPT_TIMEOUT_MS and all
+                     within the 12 s of the whole backfill, and none after a coin or timeframe switch. The live frames stay held until the last try ends. */
+                  const total = deadlineSignal(12_000);
+                  let got: (string | number)[][] | null = null;
+                  for (let attempt = 0; attempt < 3 && !cancelled && !total.aborted && got === null; attempt++) {
+                    if (attempt > 0) await new Promise(res => setTimeout(res, attempt === 1 ? 500 : 1500));
+                    if (cancelled || total.aborted) break;
+                    try {
+                      const attemptSignal = typeof AbortSignal.any === 'function' ? AbortSignal.any([total, deadlineSignal(GAP_ATTEMPT_TIMEOUT_MS)]) : total;
+                      const r = await fetch(`/api/market/klines?source=${histSourceRef.current}&symbol=${sym}&interval=${interval}&limit=500`, { signal: attemptSignal });
+                      if (!r.ok) continue;
+                      // #1077: same header this route sets on getBars' own
+                      // history load above - a reconnect backfill can hit the
+                      // server's Bybit fallback too, independent of whether the
+                      // initial load did.
+                      if (r.headers.get('X-Data-Source') === 'bybit-fallback') setHistoryViaServerBybitFallback(true);
+                      const body = await r.json();
+                      if (Array.isArray(body)) got = body as (string | number)[][];
+                    } catch { /* a timeout or a network error: the next try */ }
+                  }
+                  if (got === null || cancelled) return;
+                  rows = got;
                 }
                 /* ROW 346: Binance rows in the coin's one unit (row 158), as the first page and the older pages are; Bybit rows already are */
                 const fromBn = histSourceRef.current !== 'bybit';
