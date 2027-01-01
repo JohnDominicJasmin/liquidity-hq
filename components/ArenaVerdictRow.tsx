@@ -32,7 +32,7 @@ export interface VerdictInputs {
   /** The EMA ribbon for this coin and timeframe. `text` is the verdict in plain words; `locked` is the signal coin gate. */
   ema: { loading: boolean; error: boolean; locked: boolean; aboveCeiling: boolean; text: string | null; tone: VerdictTone };
   /** The selected strategy's call. `picked` false = "Let the read choose" or Custom. */
-  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; /** The read FAILED (not by design). Kept for the callers; the phone row says N/A for both now. */ failed?: boolean; side: 'long' | 'short' | 'wait' | null; /** on a wait, the signal that still stands (the call box's "Last signal"); its time is null when unknown */ last?: { dir: 'long' | 'short'; ts: number | null } | null; /** the reader's clock for that time */ timeText?: (ms: number) => string };
+  strategy: { picked: boolean; custom: boolean; loading: boolean; /** Row 370: the coin rule locks this coin's signals on the viewer's plan. */ locked?: boolean; unavailable: boolean; /** The read FAILED (not by design). Kept for the callers; the phone row says N/A for both now. */ failed?: boolean; side: 'long' | 'short' | 'wait' | null; /** on a wait, the signal that still stands (the call box's "Last signal"); its time is null when unknown */ last?: { dir: 'long' | 'short'; ts: number | null } | null; /** the reader's clock for that time */ timeText?: (ms: number) => string };
   confluence: VerdictEntry | null;
   timeframes: VerdictEntry | null;
 }
@@ -74,6 +74,7 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   /* Strategy */
   const st: VerdictCell = { id: 'strategy', label: t('ARENA_VERDICT_STRATEGY'), text: '', tone: 'muted', target: 'arena-panel-strategy', tab: 'signals' };
   if (!i.strategy.picked) st.text = i.strategy.custom ? t('STRATEGY_PANEL_SET_CUSTOM') : t('ARENA_VERDICT_AUTO');
+  else if (i.strategy.locked) st.text = t('ARENA_VERDICT_PRO');   // row 370: the coin rule, as the EMA ribbon's cell
   else if (i.strategy.unavailable) unavail(st);
   else if (i.strategy.loading || i.strategy.side === null) st.text = loading;
   else if (i.strategy.side === 'long') { st.text = t('ARENA_LINE_LONG'); st.tone = 'bull'; }

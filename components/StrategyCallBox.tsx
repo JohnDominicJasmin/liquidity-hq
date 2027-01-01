@@ -9,6 +9,7 @@ import { watchedItems } from '@/lib/strategies/chartDrawings';
 import { strategyReasonText } from '@/lib/strategies/reason';
 import { stopTooClose } from '@/lib/strategies/shared';
 import { dateLocale } from '@/lib/dateLocale';
+import { planCopyVars } from '@/lib/planCopyVars';
 
 /* THE STRATEGY CALL BOX (owner decision 2026-11-14, option A: ONE strategy menu). The picked strategy's call sits DIRECTLY UNDER the "Strategy set" dropdown, inside the Strategy
  * panel: its name, a one-line description, BUY / SELL / WAIT with the reason in plain words, the invalidation line where the strategy has one, and "Signals, not predictions". A failed read
@@ -25,9 +26,11 @@ interface Props {
   coin?: string;
   /** The chart's timeframe: on 1w / 1M a strategy with callOnLongTf may name its missing lines on the levels line, so the block reserves room for it at once. */
   tf?: string;
+  /** Row 370: opens the plan's lock (the upgrade sheet, or sign-in when signed out). */
+  onCoinLockOpen?: () => void;
 }
 
-export default function StrategyCallBox({ def, state, coin, tf }: Props) {
+export default function StrategyCallBox({ def, state, coin, tf, onCoinLockOpen }: Props) {
   const { t, locale } = useLabels();
   /* priceText writes "$". On a coin quoted in another currency (the Hong Kong rows, "HK$") that is the wrong currency, so every price this box prints goes through here: for a dollar coin it is the same string, untouched. */
   const sign = currencyPrefix(coin);
@@ -53,7 +56,16 @@ export default function StrategyCallBox({ def, state, coin, tf }: Props) {
   return (
     <div data-testid="strategy-call-box" data-strategy={def.id} data-long-tf={def.callOnLongTf && (tf === '1w' || tf === '1M') ? '' : undefined} aria-live="polite" className="strat-call-box" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div className="strat-call-dyn" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {state.unavailable ? (
+      {state.coinLock ? (
+        /* ROW 370: the coin rule locks this coin's signals on the viewer's plan: no call, the plan's own lock line, which opens the plan's lock as the
+           page's other locked controls do (the upgrade sheet; sign-in when signed out). The strategy's lines stay on the chart. */
+        <>
+          <div data-testid="strategy-call-verdict" data-verdict="locked" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt2)' }}>{t('ARENA_VERDICT_PRO')}</div>
+          <button type="button" data-testid="strategy-call-locked" onClick={onCoinLockOpen} style={{ margin: 0, padding: 0, border: 0, background: 'none', textAlign: 'left', cursor: onCoinLockOpen ? 'pointer' : 'default', fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4, textDecoration: onCoinLockOpen ? 'underline' : 'none', textUnderlineOffset: 3 }}>
+            {state.coinLock === 'signed_out' ? t('ARENA_SIGNED_OUT_LOCK_LINE2', planCopyVars(locale)) : t(state.coinLock === 'trial' ? 'ARENA_COIN_LOCK_LINE_TRIAL' : 'ARENA_COIN_LOCK_LINE', { coin: (coin ?? '').toUpperCase() })}
+          </button>
+        </>
+      ) : state.unavailable ? (
         <>
           <div data-testid="strategy-call-verdict" data-verdict="wait" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt2)' }}>{t('STRAT_VERDICT_WAIT')}</div>
           <p data-testid="strategy-call-cant-run" style={{ margin: 0, fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4 }}>{t(state.unavailable.reasonKey, state.unavailable.vars)}</p>
