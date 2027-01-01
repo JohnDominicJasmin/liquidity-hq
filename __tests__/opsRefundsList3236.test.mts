@@ -89,5 +89,7 @@ test('O8. the card is on /ops, the eight labels are in the ops defaults and regi
   const d = JSON.parse(read('lib/labelDefaults.ops.en.json')) as Record<string, string>; const keys = Object.keys(d).filter((k) => k.startsWith('OPS_REFUNDS_')); assert.equal(keys.length, 8, keys.join(','));
   const reg = read('lib/labelKeys.ts'); for (const k of keys) assert.ok(reg.includes(`'${k}'`), `${k} is not registered`);
   assert.ok(d.OPS_REFUNDS_ROW.includes('{kind}') && d.OPS_REFUNDS_ROW.includes('{when}') && d.OPS_REFUNDS_ROW.includes('{until}'), 'the row label lost a placeholder');
-  for (const f of readdirSync(new URL('../supabase/migrations/', import.meta.url))) if (/^2026121[2-9]/.test(f)) assert.ok(!read('supabase/migrations/' + f).includes('OPS_REFUNDS_'), `${f} carries the ops labels: they are meant to ship as defaults only`);
+  /* 1 Jan 2027: the pattern was /^2026121[2-9]/, which read 12 to 19 December only (blind to the 20th on and to every 2027 file); it is a plain name comparison now, with a control that some file is read. */
+  assert.ok(readdirSync(new URL('../supabase/migrations/', import.meta.url)).some((f) => f >= '20270101'), 'CONTROL: no 2027 migration file is read');
+  for (const f of readdirSync(new URL('../supabase/migrations/', import.meta.url))) if (f >= '20261212' && f.endsWith('.sql')) assert.ok(!read('supabase/migrations/' + f).includes('OPS_REFUNDS_'), `${f} carries the ops labels: they are meant to ship as defaults only`);
 });

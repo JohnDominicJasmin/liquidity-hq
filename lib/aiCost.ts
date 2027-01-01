@@ -61,8 +61,6 @@ export const AI_CALL_TYPES = [
   'dry_powder', 'macro_context', 'onchain',
   // #1651 item 3: the one retry that asks for an unreadable Quick/Deep verdict again (app/api/grok/route.ts).
   'verdict_repair',
-  // #1818 option D: Draw Structure (app/api/draw-structure/route.ts).
-  'draw_structure',
 ] as const;
 export type AiCallType = typeof AI_CALL_TYPES[number];
 
@@ -234,6 +232,7 @@ export const ALL_USAGE_COLUMNS = [
   'behavioral_bias_count', 'pine_script_count', 'hypothesis_analyze_count',
   'token_unlock_count', 'smc_snapshot_count',
   'dry_powder_count', 'macro_context_count', 'onchain_count',
+  // Draw Structure's old count: no route writes it since 1 Jan 2027 (no AI call), kept so past rows are still costed.
   'draw_structure_count',
 ] as const;
 

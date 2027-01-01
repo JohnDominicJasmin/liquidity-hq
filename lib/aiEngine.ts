@@ -50,7 +50,7 @@ export const CLAUDE_ELIGIBLE: ReadonlySet<AiCallType> = new Set<AiCallType>([
   'quick', 'chat', 'briefing',
   'thesis_check', 'strategy_research', 'shadow_account', 'behavioral_bias',
   'pine_script', 'hypothesis_analyze', 'token_unlock', 'smc_snapshot',
-  'dry_powder', 'macro_context', 'draw_structure',
+  'dry_powder', 'macro_context',
 ]);
 
 // Same shape and TTL as featureFlags: one app_config row, value a map of call type -> model id. A
