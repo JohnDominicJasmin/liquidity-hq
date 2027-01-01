@@ -34,7 +34,7 @@ const wantKey = (order: number, lastDir?: 'long' | 'short') => (order === 0 ? 'S
 test('E1/E3. order, start time and reason key on 80 random series, every case exercised', () => {
   const seen = { '1': 0, '-1': 0, '0': 0, withTime: 0, noTimeOrdered: 0 }; const bad: string[] = [];
   for (let s = 1; s <= 80; s++) {
-    const c = series(620 + (s % 5) * 37, 3000 + s); const r = ask(c); if (r.verdict !== 'wait') continue;   // a call has its own text; only waits are judged here
+    const c = series(620 + (s % 5) * 37, 3000 + s); const r = ask(c); if (r.verdict !== 'wait' || r.params.chased === true || r.params.stopAtEntry === true) continue;   // a call has its own text, and so has a wait that says the signal was skipped (chased, stop at the entry: judged in batchJSVW30dec J1 and the chase cells); only plain waits are judged here (1 Jan 2027, #3793: the rule fires often, so more calls are skipped ones)
     const w = worked(c); const p = r.params as Record<string, unknown>; seen[String(w.order) as '1'] += 1;
     if (p.order !== w.order) { bad.push(`seed ${3000 + s}: order ${p.order}, worked out ${w.order}`); continue; }
     if (w.since === null ? 'orderSince' in p : p.orderSince !== w.since) bad.push(`seed ${3000 + s}: orderSince ${p.orderSince}, worked out ${w.since}`);
@@ -48,7 +48,9 @@ test('E1/E3. order, start time and reason key on 80 random series, every case ex
 test('E2. a steady trend that holds from the first candle with EMAs gives no time', () => {
   for (const dir of [1, -1]) {
     let p = 100; const c: C[] = Array.from({ length: 700 }, (_, i) => { const o = p; p = p * (1 + dir * 0.0015 + (i % 2 ? 0.0003 : -0.0003)); return { time: T0 + i * TF, open: o, high: Math.max(o, p) * 1.0005, low: Math.min(o, p) * 0.9995, close: p, volume: 1000 }; });
-    const r = ask(c); if (r.verdict !== 'wait') continue;   // a steady trend can also give a call; the case is about the wait
+    /* 1 Jan 2027 (#3793): a steady trend is a call on every candle, a chased one (STRAT_WAIT_CHASED) after the first; the case is about the plain wait, so the LAST candle is pulled back by 0.5 percent against the trend: no call, the order of the four lines is the same */
+    const lastC = c[c.length - 1], pulled = lastC.close * (1 - dir * 0.005); c[c.length - 1] = { ...lastC, close: pulled, high: Math.max(lastC.open, pulled) * 1.0005, low: Math.min(lastC.open, pulled) * 0.9995 };
+    const r = ask(c); assert.equal(r.verdict, 'wait', 'CONTROL: the pulled-back last candle gives a wait'); assert.ok(r.params.chased !== true, 'CONTROL: the wait is the plain one');
     const w = worked(c); assert.equal(w.order, dir, `CONTROL: the steady series is in ${dir > 0 ? 'bullish' : 'bearish'} order`); assert.equal(w.since, null, 'CONTROL: its run reaches the first candle with EMAs');
     assert.ok(!('orderSince' in (r.params as object)), `${dir > 0 ? 'bullish' : 'bearish'} run from the first candle with EMAs: the app gives a time (${(r.params as Record<string, unknown>).orderSince}) for a run that began at an unknown moment`);
     assert.equal(keyOf(r), wantKey(dir), 'the state text shows, with no time'); assert.equal(keyOf(r, dir > 0 ? 'long' : 'short'), wantKey(dir, dir > 0 ? 'long' : 'short'), 'still-in-order text after the same-direction signal');
