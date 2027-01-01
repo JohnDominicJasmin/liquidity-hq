@@ -111,6 +111,8 @@ export function gateSignal(sig: StrategySignal, plan: SignalPlan | null, coin: s
     reversalWarnings: [],
     recentStats: null, weakEdge: false,
     verdictChangedBySelection: false,
+    /* row 373: no marks are drawn on a locked coin, so none can be "not shown by the stricter setting" or hidden by the strategy choice */
+    strictHidesMarks: false, markersFilteredBySelection: false,
     lockedMarkers: plan === 'signed_out' ? sig.lockedMarkers : [],
     signalLock: plan === 'signed_out' ? 'signed_out' : 'free',
   };

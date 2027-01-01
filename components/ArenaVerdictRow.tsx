@@ -1,4 +1,5 @@
 'use client';
+import { SIGNAL_TIME_OPTS, longestSignalTime } from '@/lib/signalTimeText';
 import { useLayoutEffect } from 'react';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useVerdict, type VerdictEntry, type VerdictTone } from '@/lib/arenaVerdicts';
@@ -9,12 +10,11 @@ import { useVerdict, type VerdictEntry, type VerdictTone } from '@/lib/arenaVerd
  * cell shows its verdict WORDS only (owner, 2026-12-22: a bare "-38" was confusing); the number and its scale stay in the Confluence score panel. */
 type T = (k: LabelKey, v?: Record<string, string | number>) => string;
 /** How the Strategy cell writes the time of its last signal ("Wait, last Buy <time>"): the Arena page and the header's fit (components/ArenaHeadFit.tsx) both use it, so the fit measures the words the cell really says. */
-export const VERDICT_TIME_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
-/** The longest time this reader's clock can write in that format (day 28, 22:55, the longest month name): the header's fit measures "Wait, last Buy <time>" with it. */
+export const VERDICT_TIME_OPTS: Intl.DateTimeFormatOptions = SIGNAL_TIME_OPTS;
+/** The longest time this reader's clock can write (day 28, 22:55, the longest month name; row 373: or the date with its year, on 1d, 1w and 1M): the
+ *  header's fit measures "Wait, last Buy <time>" with it (lib/signalTimeText.ts). */
 export function longestVerdictTime(loc: string | undefined): string {
-  let best = '';
-  for (let m = 0; m < 12; m++) { const s = new Date(2026, m, 28, 22, 55).toLocaleString(loc, VERDICT_TIME_OPTS); if (s.length > best.length) best = s; }
-  return best;
+  return longestSignalTime(loc);
 }
 export type VerdictCell = { id: 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy'; label: string; text: string; tone: VerdictTone | 'muted'; target: string; tab?: 'signals'; /** The phone's shorter words (the row's text on a phone). Absent: the text is short already. */ short?: string };
 
