@@ -48,6 +48,9 @@ export interface StrategyInputs {
   taker?: StrategyContext['taker'];
   /** The reader got fewer closed candles than it asked for, below the venue's maximum: no older history (types.ts historyEnds). */
   historyComplete?: boolean;
+  /** Row 376: the venue the candles came from, and BTC's beside them, so answers kept across requests are never mixed between venues. */
+  venue?: string;
+  btcVenue?: string;
   fundingClass?: StrategyContext['fundingClass'];
   fundingPct?: number;
   oiChange6Pct?: number | null;

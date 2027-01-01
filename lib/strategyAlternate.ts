@@ -205,12 +205,14 @@ export function repeatedAsWait(r: StrategyResult): StrategyResult {
 /* THE WALK'S PROGRESS IS KEPT ON THE SERVER (PM, 2026-12-28): a known answer at an earlier cut-off never changes, so the answers per strategy, coin and
    timeframe are kept across requests and runs (the AI read and the fire log share them), and a walk that ran out of time goes on from there next time.
    A series is made only when a walk really starts. Bounded by the TOTAL number of answers (SHARED_TOTAL_MAX), least recently used series first, and each
-   series keeps its newest SHARED_PER_SERIES answers (500 for the walk, 500 before it, and room). */
+   series keeps its newest SHARED_PER_SERIES answers (500 for the walk, 500 before it, and room).
+   ROW 376: THE VENUE IS PART OF THE SERIES. Answers worked out on one venue's candles are never read for another's: `venue` names the set's venue (and,
+   for a strategy that reads BTC beside the coin, BTC's venue too). A second venue's series is just another series under the same total bound. */
 const SHARED_TOTAL_MAX = 200_000, SHARED_PER_SERIES = 1100;
 const sharedRaw = new Map<string, Map<number, RawSignal | null>>();
-/** The kept answers for one strategy, coin and timeframe (server side). Call it only when a walk starts. */
-export function sharedRawCache(strategyId: string, coin: string, tf: string): Map<number, RawSignal | null> {
-  const key = `${strategyId}|${coin}|${tf}`;
+/** The kept answers for one strategy, coin, timeframe and venue (server side). Call it only when a walk starts. */
+export function sharedRawCache(strategyId: string, coin: string, tf: string, venue: string): Map<number, RawSignal | null> {
+  const key = `${strategyId}|${coin}|${tf}|${venue}`;
   let m = sharedRaw.get(key);
   if (m) {
     sharedRaw.delete(key); sharedRaw.set(key, m);

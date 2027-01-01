@@ -86,7 +86,10 @@ export async function GET(req: Request) {
       const closed = set?.candles ?? [];
       /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL': counted as a failure of the pass, so the health row cannot read healthy on a silent venue. */
       if (closed.length < def.minCandles) { errors.push(`${def.id}/${coin}/${tf}: only ${closed.length} candles`); return; }
-      const btcAll = def.needsBtc && coin !== 'btc' ? (await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `btc ${tf} (for ${coin})`))?.candles : undefined;
+      const btcSet = def.needsBtc && coin !== 'btc' ? await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `btc ${tf} (for ${coin})`) : undefined;
+      const btcAll = btcSet?.candles;
+      /* row 376: the walk's kept answers are per venue (the coin's set, and BTC's beside it) */
+      const walkVenue = `${set?.venue ?? '?'}${btcSet !== undefined ? `+btc:${btcSet?.venue ?? '?'}` : ''}`;
       /* NO BTC READ IS UNKNOWN, NOT 'NO SIGNAL': a strategy that needs BTC is not evaluated for this coin when BTC came back short. */
       if (def.needsBtc && coin !== 'btc' && (btcAll?.length ?? 0) < 60) { errors.push(`${def.id}/${coin}/${tf}: no BTC candles`); return; }
       /* A strategy that reads taker volume gets it from Binance futures klines for the coin (the split exists only there); a coin without it is skipped, not counted as 'no signal'. */
@@ -142,7 +145,7 @@ export async function GET(req: Request) {
         return;
       }
       let walk: WalkOptions | null = null;   // made only when a signal needs a walk (its kept answers too)
-      const walkFor = (): WalkOptions => (walk ??= { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf), isCancelled: () => Date.now() - startedAt > BUDGET_MS });
+      const walkFor = (): WalkOptions => (walk ??= { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf, walkVenue), isCancelled: () => Date.now() - startedAt > BUDGET_MS });
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
         const upTo = closed.slice(Math.max(0, k + 1 - wanted), k + 1);
         const at = closed[k].time;
