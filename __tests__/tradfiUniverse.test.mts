@@ -194,7 +194,8 @@ test('H4. the files that print a selected coin\'s price write no literal "$" str
   assert.equal(count('app/(main)/arena/page.tsx'), 0, 'the Arena page writes a literal $ before a formatted price - it must go through currencyPrefix');
   const arena = read('app/(main)/arena/page.tsx');
   for (const [what, needle] of [['the "Last" line', '@ ${currencyPrefix(selectedCoin)}${fmtPrice(le.price)}'], ['the swing-high line', 'SH ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingHigh)}'], ['the swing-low line', 'SL ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingLow)}']] as const) assert.ok(arena.includes(needle), `${what} of the market-structure text no longer prints the coin's own currency sign`);
-  assert.ok(arena.includes("currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price, dateLocale(locale))"), 'the header price must print the coin\'s sign only when it is not a plain dollar (HK$ on a Hong Kong coin, no sign for a dollar coin: PM 2026-12-23)');
+  /* 1 Jan 2027 (#3794): the header price is the chart's last price through ChartHeadPrice, with the same locale and the same sign rule */
+  assert.ok(arena.includes("currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}<ChartHeadPrice coin={selectedCoin} price={d0.price} locale={dateLocale(locale)} />"), 'the header price must print the coin\'s sign only when it is not a plain dollar (HK$ on a Hong Kong coin, no sign for a dollar coin: PM 2026-12-23)');
   /* KLineProChart.tsx WAS A KNOWN MISS (the price-alert marker's hover title, "Alert: above $x", line 3352) pinned at 1; Dev routed
      it through currencyPrefix on #2196 head eca4eb8c, so all four files are pinned at 0 now. */
   for (const file of ['components/KLineProChart.tsx', 'lib/useEMAStrategy.ts', 'components/EMASignal.tsx']) {

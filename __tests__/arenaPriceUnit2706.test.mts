@@ -20,6 +20,7 @@ import { okxBarForBinanceInterval } from '../lib/okx.ts';
 import { symbolDenominationFactor } from '../lib/coins.ts';
 import { fetchBybitKlinesRetry } from '../lib/bybitKlines.ts';
 import { firstVenueThatAnswers } from '../lib/venueFallback.ts';
+import { candleVenues, venueSymbol } from '../lib/candleMarket.ts';   /* 1 Jan 2027 (#3794): the evaluated fetchOHLCV takes its venue order from lib/candleMarket.ts */
 
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (source: string) => string }).stripTypeScriptTypes;
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -46,8 +47,8 @@ const CLOSE = String.fromCharCode(10) + '}' + String.fromCharCode(10);   // a fu
 const cutAt = emaSrc.indexOf(cutMark); const cutEnd = emaSrc.indexOf(CLOSE, cutAt) + CLOSE.length;
 assert.ok(cutFrom > 0 && cutAt > cutFrom && cutEnd > cutAt, 'CONTROL: the fetchers were not found in lib/useEMAStrategy.ts');
 const fetchSrc = stripTypeScriptTypes(emaSrc.slice(cutFrom, cutEnd)).replace('export async function fetchOHLCV(', 'async function fetchOHLCV(') + String.fromCharCode(10) + 'return fetchOHLCV;';
-const fetchOHLCV = new Function('deadlineSignal', 'venueSymbols', 'OKX_SYMS', 'okxBarForBinanceInterval', 'symbolDenominationFactor', 'arenaPriceUnit', 'fetchBybitKlinesRetry', 'firstVenueThatAnswers', 'console', fetchSrc)(
-  deadlineSignal, venueSymbols, OKX_SYMS, okxBarForBinanceInterval, symbolDenominationFactor, arenaPriceUnit, fetchBybitKlinesRetry, firstVenueThatAnswers, { warn: () => undefined, error: () => undefined },
+const fetchOHLCV = new Function('deadlineSignal', 'venueSymbols', 'OKX_SYMS', 'okxBarForBinanceInterval', 'symbolDenominationFactor', 'arenaPriceUnit', 'fetchBybitKlinesRetry', 'firstVenueThatAnswers', 'candleVenues', 'venueSymbol', 'console', fetchSrc)(
+  deadlineSignal, venueSymbols, OKX_SYMS, okxBarForBinanceInterval, symbolDenominationFactor, arenaPriceUnit, fetchBybitKlinesRetry, firstVenueThatAnswers, candleVenues, venueSymbol, { warn: () => undefined, error: () => undefined },
 ) as (coin: string, bn: string, by: string, limit: number) => Promise<Array<{ time: number; open: number; high: number; low: number; close: number; volume: number }>>;
 
 /* ── A2: the candle feeds stood in ─────────────────────────────────────── */
@@ -74,8 +75,8 @@ test('A2a. 1000PEPE candles come back in the exchange unit (x1000 of per-token),
   assert.equal(c.length, 5); assert.ok(asked.every((a) => a === 'bybit:1000PEPEUSDT'), `asked ${asked}`);
   for (const k of c) { assert.ok(near(k.close, 3.8), `close ${k.close}`); assert.ok(near(k.open, 3.8)); assert.ok(near(k.high, 3.8 * 1.01), `high ${k.high}`); assert.ok(near(k.low, 3.8 * 0.99)); assert.equal(k.volume, 1234, 'volume must not be scaled'); }
 });
-test('A2b. an ordinary coin is unchanged', async () => {
-  priceBybit = 71_234.5; const c = await fetchOHLCV('btc', '1h', '60', 5); assert.ok(near(c.at(-1)!.close, 71_234.5)); assert.equal(c.at(-1)!.volume, 1234);
+test('A2b. an ordinary coin is unchanged (read from Binance futures first since #3794)', async () => {
+  priceFutures = 71_234.5; const c = await fetchOHLCV('btc', '1h', '60', 5); assert.ok(near(c.at(-1)!.close, 71_234.5)); assert.equal(c.at(-1)!.volume, 1234); assert.equal(asked[0], 'binance-futures:BTCUSDT', `the first venue asked: ${asked}`);
 });
 test('A2c. SATS read through Binance 1000SATS lands in Bybit\'s 10000SATS unit (Bybit down)', async () => {
   mode = { bybit: 502, futures: 'ok' }; priceFutures = 0.42;                         // 1000SATS on Binance: 0.42 per 1000 tokens = 0.00042 per token
@@ -83,8 +84,8 @@ test('A2c. SATS read through Binance 1000SATS lands in Bybit\'s 10000SATS unit (
   assert.ok(asked.some((a) => a === 'binance-futures:1000SATSUSDT'), `asked ${asked}`);
   assert.ok(near(c.at(-1)!.close, 4.2), `10000SATS unit: ${c.at(-1)!.close} (per token 0.00042 x 10000)`);
 });
-test('A2d. SATS from Bybit is already in the 10000SATS unit', async () => {
-  priceBybit = 4.2; const c = await fetchOHLCV('sats', '1h', '60', 5); assert.ok(near(c.at(-1)!.close, 4.2), `${c.at(-1)!.close}`);
+test('A2d. SATS from Bybit is already in the 10000SATS unit (Binance futures refusing, so Bybit answers)', async () => {
+  mode = { bybit: 'ok', futures: 502 }; priceBybit = 4.2; const c = await fetchOHLCV('sats', '1h', '60', 5); assert.ok(asked.some((a) => a.startsWith('bybit:')), `Bybit was not asked: ${asked}`); assert.ok(near(c.at(-1)!.close, 4.2), `${c.at(-1)!.close}`);
 });
 
 /* ── A3 ───────────────────────────────────────────────────────────────── */
