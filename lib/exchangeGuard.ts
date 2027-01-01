@@ -548,7 +548,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
         else { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
       }
     }
-    if (LOOKED_AT.has(r.status)) await onRefusal(ex, s, r, sentAt);
+    if (LOOKED_AT.has(r.status) && counter === 'futures') await onRefusal(ex, s, r, sentAt);
     else if (ex === 'bybit' && r.ok && await bybitSaysSlowDown(r)) pauseBriefly(ex, s);
     else if (r.ok && s.lastTrip && Date.now() >= s.openUntil && s.strikes > 0 && Date.now() - s.lastTripAt >= STRIKE_MEMORY_MS) {
       s.strikes = 0;
