@@ -2,6 +2,7 @@
 import { CLOSE_SKEW_MS, dropFormingBy, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from '@/lib/candles';
 import { dateLocale } from '@/lib/dateLocale';
 import { wakeWhenOverdue } from '@/lib/candleWake';
+import { onBackOnline } from '@/lib/reconnectDelay';
 import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols } from '@/lib/marketStore';
@@ -211,6 +212,8 @@ export default function MarketStructure({ coin, onData }: Props) {
     /* ROW 216: when the timer was due and whether a read is running (lib/candleWake.ts); one read at a time, and runRef in load drops an older answer. */
     let dueAt: number | null = null;
     let running = false;
+    /* ROW 355: whether the last read failed, so the browser's "online" wakes a read at once instead of at the minute */
+    let lastFailed = false;
     const tick = async () => {
       if (running || stopped) return;
       running = true;
@@ -221,6 +224,7 @@ export default function MarketStructure({ coin, onData }: Props) {
       let read: Awaited<ReturnType<typeof load>> = null;
       try { read = await load(); } finally { running = false; }
       if (stopped) return;
+      lastFailed = read == null;
       // S2 (PM's review of #3584): a read that ended before the 4h candle that just closed (the venue is late) is read again soon, as the two signal hooks do.
       const late = read != null && endsBeforeJustClosed(read.lastOpen, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS);
       const wait = read == null ? 60_000 : late ? LATE_REPEAT_MS : msUntilNextClose(4 * 3_600_000, Date.now()) + CLOSE_SKEW_MS + 1_000;
@@ -230,7 +234,8 @@ export default function MarketStructure({ coin, onData }: Props) {
     void tick();
     /* ROW 216: a timer that a sleep froze is woken: past its due time (a 4h candle has closed) the structure is read again at once. */
     const offWake = wakeWhenOverdue(() => dueAt, () => { void tick(); });
-    return () => { stopped = true; offWake(); if (timer) clearTimeout(timer); runRef.current++; };
+    const offOnline = onBackOnline(() => { if (lastFailed) void tick(); });   // row 355: back online after a failed read, read at once
+    return () => { stopped = true; offWake(); offOnline(); if (timer) clearTimeout(timer); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */
@@ -260,7 +265,8 @@ export default function MarketStructure({ coin, onData }: Props) {
       <div className="ms-card">
         <div className="ms-header">
           <span className="ms-title">{t('MARKET_STRUCTURE_TITLE')}</span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('MARKET_STRUCTURE_FAILED')}</span>
+          {/* ROW 355 (OWNER-RULES 30): no "try again" with nothing to press; the panel reads again by itself (within a minute, at once when back online) */}
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('STRATEGY_PANEL_RETRYING')}</span>
         </div>
       </div>
     );

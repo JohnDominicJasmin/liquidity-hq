@@ -1,5 +1,6 @@
 'use client';
 import { fetchQuiet } from '@/lib/fetchQuiet';
+import { onBackOnline } from '@/lib/reconnectDelay';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols, computeFibLevels, useMarket } from '@/lib/marketStore';
 import { binanceKlineSource } from '@/lib/coins';
@@ -278,19 +279,37 @@ export default function AbsorptionDetector({ coin, onData }: Props) {
       if (run !== runRef.current) return;
       setData(result);
       cbRef.current?.(result);
+      return true;   // row 355: a good read (the next one in 5 minutes)
     } catch (e) {
       if (run !== runRef.current) return;
       setErr(e instanceof Error ? e.message : 'Failed');
       cbRef.current?.(null);
+      return false;   // row 355: a failed read (the next one within a minute)
     } finally {
       if (run === runRef.current) setLoading(false);
     }
   }, [coin]);
 
+  /* ROW 355 (OWNER-RULES 30): the panel reads again by itself, one read at a time: 5 minutes after a good read, 1 minute after a failed one, and at
+     once when the browser is back online after a failed one. It used to read every 5 minutes whatever happened, behind a "try again" with nothing to press. */
   useEffect(() => {
-    load();
-    const iv = setInterval(load, 5 * 60 * 1000); // refresh every 5 min
-    return () => { clearInterval(iv); runRef.current++; };
+    let stopped = false;
+    let running = false;
+    let lastFailed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      if (running || stopped) return;
+      running = true;
+      if (timer) { clearTimeout(timer); timer = undefined; }
+      let ok = false;
+      try { ok = (await load()) === true; } finally { running = false; }
+      if (stopped) return;
+      lastFailed = !ok;
+      timer = setTimeout(tick, ok ? 5 * 60 * 1000 : 60_000);
+    };
+    void tick();
+    const offOnline = onBackOnline(() => { if (lastFailed) void tick(); });
+    return () => { stopped = true; offOnline(); if (timer) clearTimeout(timer); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */
@@ -317,7 +336,8 @@ export default function AbsorptionDetector({ coin, onData }: Props) {
       <div className="abs-card">
         <div className="abs-header">
           <span className="abs-title">{t('ABSORPTION_DETECTOR_TITLE')}</span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('ABSORPTION_DETECTOR_FAILED')}</span>
+          {/* ROW 355 (OWNER-RULES 30): no "try again" with nothing to press; the panel reads again by itself (within a minute, at once when back online) */}
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('STRATEGY_PANEL_RETRYING')}</span>
         </div>
       </div>
     );
