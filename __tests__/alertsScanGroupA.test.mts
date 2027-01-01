@@ -119,6 +119,7 @@ async function pushRun(queue: PushEntry[], subs: ReturnType<typeof SUB>[], pro: 
     selectAllRows: async () => ({ data: subs, error: null }), HELD_USERS: new Set(), webpush: { setVapidDetails() {}, sendNotification: async (sub: { endpoint: string }) => { sent.push(sub.endpoint); } },
     tgLocaleOf: () => 'en', tgLabelsForAll: async () => new Map(), LABELS: { btc: 'BTC' }, isEligibleFor: () => true, passesThreshold: () => true, localizeTelegram: (x: string) => x, tgText: () => 'x',
     validPushEndpoint: (e: string) => e, PUSH_SEND_TIMEOUT_MS: 1000, reportHealth() {}, onCooldown: ledgerOnCooldown, markSent: ledgerMarkSent,
+    sendAllowed: () => true, trackSend: (p: unknown) => p,   /* ROW 354: dispatchPush starts no push past the pass's deadline and tracks the one on its way */
   }));
   await fn(queue, new Map(), new Map(), new Set(pro));
   return sent;
@@ -242,7 +243,7 @@ test('A6b. migration 20261225g: one upsert per project, four keys in en, ko, zh 
 
 /* ───────────── A5 ───────────── */
 test('A5. the dedup is saved after the send, so a restart right after a send does not repeat it', () => {
-  const flush = ROUTE.indexOf('await flushSignals(');
+  const flush = ROUTE.indexOf('await beforeDeadline(flushSignals(');   /* ROW 354: the flush runs against the pass's deadline */
   assert.ok(flush > 0, 'CONTROL: the send was not found');
   const wrong: string[] = [];
   for (const name of ['persistEMASignalDedup', 'persistStructureDedup']) { const at = ROUTE.lastIndexOf(`await ${name}()`); if (at < 0) wrong.push(`${name} is never awaited`); else if (at < flush) wrong.push(`${name}() is saved before the signals are sent, so what this run sent is not in the saved copy`); }

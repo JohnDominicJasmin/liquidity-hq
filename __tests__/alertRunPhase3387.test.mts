@@ -27,7 +27,7 @@ test('T3 telegram alert: the catch reports the phase, the original error, 500 an
 
 test('T4 telegram alert: phases in order, catch before the lock-freeing finally', () => {
   const s = src('app/api/telegram/alert/route.ts');
-  const start = s.indexOf("alertPhase = 'start';"); const run = s.indexOf('const run = runAlerts(token)'); const fin = s.indexOf('.finally(() => { alertRunStartedAt = null; })');
+  const start = s.indexOf("alertPhase = 'start';"); const run = s.indexOf('const run = runInPass(pass, () => runAlerts(token, pass, startedAt))'); const fin = s.indexOf('.finally(() => { alertRunStartedAt = releaseLock(alertRunStartedAt, startedAt); })');   /* ROW 354: the run is started inside its own pass, and only its own end frees the lock */
   assert.ok(start > 0 && start < run, "alertPhase = 'start' is not set before the run starts");
   assert.ok(run < s.indexOf(".catch(e => apiError('telegram-alert'") && s.indexOf(".catch(e => apiError('telegram-alert'") < fin, 'the catch is not between runAlerts(token) and the finally');
   const inRun = s.slice(s.indexOf('async function runAlerts'));

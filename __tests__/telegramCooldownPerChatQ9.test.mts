@@ -32,7 +32,8 @@ function scopeOf(stubs: Record<string, unknown>) {
 const run = <R,>(code: string, scope: unknown): R => new Function('scope', `with (scope) { ${code} }`)(scope) as R;
 
 const ROUTE = read('app/api/telegram/alert/route.ts');
-const TG = cut(ROUTE, /async function tg\([^)]*\): Promise<SendResult> \{/);
+/* ROW 354: `tg` is a small gate (no new send past the pass's deadline, the send tracked) in front of the old body, now `tgSend`: both are cut out */
+const TG = `${cut(ROUTE, /function tg\([^)]*\): Promise<SendResult> \{/)}\n${cut(ROUTE, /async function tgSend\([^)]*\): Promise<SendResult> \{/)}`;
 const FLUSH = cut(ROUTE, /async function flushSignals\([\s\S]*?\): Promise<number> \{/);
 const entry = () => ({ coin: 'btc', ruleKey: 'rsi', dir: 'long', title: 'RSI overbought', body: 'BTC RSI is 78', cooldown: { key: 'rsi_ob_btc', ms: 4 * 3_600_000 }, onSent() {} });
 
@@ -40,7 +41,7 @@ async function flush(lands: Record<string, boolean>) {
   const marked: string[] = [];
   let ce: unknown;
   const fn = run<(...a: unknown[]) => Promise<number>>(`${strip(`${TG}\n${FLUSH}`)}\nreturn flushSignals;`, scopeOf({
-    isFeatureEnabled: async () => true, sendTally: { ok: 0, failed: 0, paused: false, reasons: new Set<string>() }, CHAT_TZ: new Map(), CHAT_LANG: new Map(), TG_LABELS: new Map(),
+    sendAllowed: () => true, trackSend: (p: unknown) => p, isFeatureEnabled: async () => true, sendTally: { ok: 0, failed: 0, paused: false, reasons: new Set<string>() }, CHAT_TZ: new Map(), CHAT_LANG: new Map(), TG_LABELS: new Map(),
     localizeTelegram: (t: string) => t, localizeKeyboard: () => undefined, alertTimeIn: () => '', TIME_TOKEN: '\u0000T\u0000', ALERT_AT_RE: /\u0000never\u0000/, healthError: String, isDeadChatReason: () => false,
     getSupabaseAdmin: () => ({ from: () => ({ update: () => ({ in: async () => ({ error: null }) }) }) }), T: { user_settings: 'user_settings' },
     sendWithRetry: async (_token: string, id: string) => (lands[id] ? { ok: true, status: 200, json: async () => ({}) } : { ok: false, status: 500, json: async () => ({ description: 'down' }) }),

@@ -76,7 +76,7 @@ test('W1. the component hands it the marks, the fixed places and the neighbours,
   assert.match(call, /minX: q\.ox \}, marks, fixed, \[\.\.\.placedBoxes, \.\.\.later, \.\.\.drawnTags\], W, paneH\);/, 'the call does not pass marks, fixed, and placed + later + drawn tags');
   assert.match(src, /const marks = strategyMarkBoxes\(chart\);/, 'the marks are not the strategy marks');
   const seg = src.slice(i, src.indexOf('placedBoxes.push(boxAt(x, base, q.k));', i));
-  assert.match(seg, /if \(at\) \{ x = at\.x; base = at\.cy \+ \(LINE_LABEL_H \/ 2 - 1\); \}/, 'a found place is taken');
+  assert.match(seg, /if \(at\) \{[\s\S]*?x = at\.x; base = at\.cy \+ \(LINE_LABEL_H \/ 2 - 1\);/, 'a found place is taken');
   assert.doesNotMatch(seg, /hidden/, 'a mark takes a label away (hidden) - the label must stay');
   assert.match(src.slice(src.lastIndexOf('const later: PaneBox[] = [];', i), i), /for \(let j = i \+ 1; j < items\.length; j\+\+\) later\.push\(plannedBox\(j\)\);/, 'the later labels are not counted at their planned places');
 });
