@@ -23,7 +23,7 @@ import { reportShownError, reportShownHttp } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useAuth } from '@/components/AuthProvider';
 import { getAuthToken } from '@/lib/supabase';
-import { drawStructureAvailable, DRAW_STRUCTURE_NOISY_TFS, type DrawableStructure } from '@/lib/drawStructure';
+import { drawStructureAvailable, DRAW_STRUCTURE_NOISY_TFS, type DrawnShape } from '@/lib/drawStructure';
 import { computeSRLevels, type SRLevel } from '@/lib/srLevels';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import type { FormingSignal } from '@/lib/formingMarker';
@@ -165,6 +165,17 @@ const DRAWING_GROUP = 'user_drawing';
  * pressed-move (see the emaRibbonLine note below), so a locked proposal can still be hovered
  * but not dragged into something the model never proposed. */
 const PROPOSAL_GROUP = 'structure_proposals';
+/** What one Draw Structure shape overlay ('patternShape') carries: see its registration for the order of its points. */
+interface PatternShapeData {
+  name: string;
+  finished: boolean;
+  nPath: number;
+  segs: Array<[number, number]>;
+  boxAt: number;
+  levelAt: number;
+  levels: Array<{ text: string; tone: 'entry' | 'stop' | 'target_long' | 'target_short' }>;
+  note: string | null;
+}
 const drawingsKey = (coin: CoinId) => `lhq_chart_drawings_${coin}`;
 
 interface PersistedOverlay {
@@ -393,6 +404,7 @@ const OVERLAY_INK = {
     structLabel:       '#e8e9ea',  // chip text, dark: 13.9:1 on #16191b (#1263)
     structLabelBg:     '#16191b',  // the chart's own crosshair-label ground, dark
     structLabelBorder: '#3a3f45',  // a quiet border, not klinecharts' #1677FF
+    patternLine:       '#1a7aff',  // Draw Structure lines and Entry (row 359): 5.27:1 on #000000, 4.94:1 on #0a0b0c
   },
   light: {
     alertLine:   '#8F4508',   // 5.76 on #E8EAED
@@ -404,6 +416,7 @@ const OVERLAY_INK = {
     structLabel:       '#1A1916',  // chip text, light: 13.3:1 on #E8EAED (#1263)
     structLabelBg:     '#E8EAED',  // the chart's own light ground
     structLabelBorder: '#B9BDC4',  // a quiet border, not klinecharts' #1677FF
+    patternLine:       '#1D4ED8',  // Draw Structure lines and Entry (row 359): 5.56:1 on #E8EAED, 5.53:1 on #ebe9e6
   },
 } as const;
 
@@ -560,6 +573,24 @@ const TF_LONG_KEYS: Record<string, LabelKey> = { '30m': 'CHART_TF_30M_LONG', '2h
    first visit's coin ("$" on a HK coin, "HK$" on BTC). */
 /** The S/R tag prices of each chart, so the label stack (srTagCenters) reads the chart it is drawing on. Holds the chart's own ref object. */
 const srTagPricesByChart = new WeakMap<object, { current: number[] }>();
+/** ROW 359: where the Draw Structure levels' words were last painted, per chart, so an S/R tag that would meet one is not painted (placedSrTags). */
+const patternLevelBoxesByChart = new WeakMap<object, PaneBox[]>();
+/** The widest level word as the painter measures it (textFigureBox), per chart, for the room the chart keeps right of the last candle. */
+const patternLevelWordWByChart = new WeakMap<object, number>();
+/** HTML drawn over the chart that a shape's name must not sit under (row 359): the price-alert chips at the top left, as pane-pixel boxes; none without chips. */
+const chartHtmlBlocksByChart = new WeakMap<object, PaneBox[]>();
+/** A horizontal line at `y` from x0 to x1, cut where it would run through a Draw Structure level word, so the word keeps its ground (row 359). */
+function lineAroundLevelWords(chart: unknown, y: number, x0: number, x1: number): Array<[number, number]> {
+  const words = (chart && typeof chart === 'object' ? patternLevelBoxesByChart.get(chart) : undefined) ?? [];
+  const cuts = words.filter((b) => y >= b.y && y <= b.y + b.h).map((b) => [b.x, b.x + b.w] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const out: Array<[number, number]> = [];
+  let from = x0;
+  for (const [a, b] of cuts) { if (a > from) out.push([from, Math.min(a, x1)]); from = Math.max(from, b); }
+  if (from < x1) out.push([from, x1]);
+  return out;
+}
+/** The levels' geometry right of the last candle: gap, dash (short below 600 px of pane), gap, word; and the least distance between two words. */
+const PATTERN_LEVEL_GAP = 6, PATTERN_DASH = 46, PATTERN_DASH_NARROW = 12, PATTERN_WORD_ROW = 17;
 const srTagsOf = (chart: unknown): number[] => (chart && typeof chart === 'object' ? srTagPricesByChart.get(chart)?.current : undefined) ?? [];
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
@@ -796,15 +827,19 @@ function placedSrTags(chart: any, paneW: number, paneH: number, px: string, meas
   const out = new Map<number, PaneBox | null>();
   const widthOf = (p: number) => Math.max(measure(`R ${px}${fmtPx(p)}`), measure(`S ${px}${fmtPx(p)}`)) + 10;
   const natural = [...srTagLayout(chart, srTagsOf(chart)).entries()].map(([p, base]) => { const w = widthOf(p); return { p, box: { x: paneW - 6 - w, y: base - SR_TAG_H, w, h: SR_TAG_H } as PaneBox }; });   // bottom of the screen first
+  /* ROW 359: a tag that would meet a Draw Structure level word is not painted; its line stays. */
+  const levelWords: PaneBox[] = (chart && patternLevelBoxesByChart.get(chart)) || [];
+  const onLevelWord = (b: PaneBox) => levelWords.some((o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
   const fixed = fixedPlacesOf ? fixedPlacesOf(chart, paneW, paneH, false) : [];
-  if (!fixed.length) { for (const n of natural) out.set(n.p, n.box); return out; }
+  if (!fixed.length) { for (const n of natural) out.set(n.p, onLevelWord(n.box) ? null : n.box); return out; }
   const placed: PaneBox[] = [];
   natural.forEach(({ p, box }, i) => {
     const o = chart?.convertToPixel?.({ value: p }, { paneId: 'candle_pane' }) as { y?: number } | Array<{ y?: number }> | undefined;
     const oy = Array.isArray(o) ? o[0]?.y : o?.y;
     const lineY = typeof oy === 'number' ? oy : box.y + box.h;
     const at = stepClearOfFixed({ x: box.x, cy: box.y + box.h / 2, w: box.w, h: box.h, lineY: () => lineY, minX: 1 }, fixed, [...placed, ...natural.slice(i + 1).map(n => n.box)], paneW, paneH);
-    const b = at ? { x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h } : null;
+    const stepped = at ? { x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h } : null;
+    const b = stepped && !onLevelWord(stepped) ? stepped : null;
     if (b) placed.push(b);
     out.set(p, b);
   });
@@ -1039,7 +1074,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      Same close rules as the Draw menu: Escape (focus back to the button) or a press outside. */
   const [legendOpen, setLegendOpen] = useState(false);
   /* THE PHONE TOOLBAR'S TWO LISTS (picture 11, owner-approved 2026-12-25). The arrow beside the six timeframes opens "More timeframes" (30m, 2h, 1w, 1M with their long names); the stacked
-     sheets open "Show on the chart": a switch per layer (the same handlers, saved settings and plan locks as the Strategy panel's switches), Draw structure (4h and 1d), and the chart labels
+     sheets open "Show on the chart": a switch per layer (the same handlers, saved settings and plan locks as the Strategy panel's switches), Draw structure (the timeframes of lib/drawStructure.ts), and the chart labels
      as the last line. One list at a time, on the chart under the toolbar, never wider than the screen. Both close on a tap outside, Escape and the phone's Back; the timeframe list also on a
      pick; focus goes into the list and back to its button. */
   const [phoneMenu, setPhoneMenu] = useState<null | 'tf' | 'layers'>(null);
@@ -2263,11 +2298,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const rightX = (bounding?.width ?? 9999);
             const labelY = y - 3 - (labelYOffset ?? 0);
             return [
-              {
+              /* cut at a Draw Structure level word: this line paints after the words, so it would run through them (row 359) */
+              ...lineAroundLevelWords(chart, y, 0, rightX).map(([a, b]) => ({
                 type: 'line',
-                attrs: { coordinates: [{ x: 0, y }, { x: rightX, y }] },
+                attrs: { coordinates: [{ x: a, y }, { x: b, y }] },
                 styles: { style: 'dashed', color, size: 1, dashedValue: [2, 4] },
-              },
+              })),
               {
                 type: 'text',
                 attrs: { x: 6, y: labelY, text: `${label} ${px ?? '$'}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
@@ -2703,7 +2739,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const m = chart ? drawnTexts.get(chart) : undefined;
           if (!m) return [];
           const live = new Set<string>();
-          for (const name of ['strategyPolyline', 'strategyLevelLine', 'strategyZone', 'readBand']) for (const o of chart.getOverlays?.({ name }) ?? []) if (o?.visible !== false) live.add(String(o.id));
+          for (const name of ['strategyPolyline', 'strategyLevelLine', 'strategyZone', 'readBand', 'patternShape']) for (const o of chart.getOverlays?.({ name }) ?? []) if (o?.visible !== false) live.add(String(o.id));
           for (const id of [...m.keys()]) if (!live.has(id)) m.delete(id);
           return [...m.values()].flat();
         };
@@ -3183,6 +3219,110 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               { type: 'polygon', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x - depth, y: c.y - half }, { x: c.x - depth, y: c.y + half }] }, styles: forming ? { style: 'stroke', borderColor: ink, borderSize: 1.5 } : { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } },
             ];
           },
+        });
+        /* ONE DRAW STRUCTURE SHAPE (row 359, the owner's approved pictures, 1 Jan 2027): its lines, its swing path with a dot on each turning point,
+           its name in a chip clear of the candles and of the other names, and, on the one shape that has them, the levels right of the last candle
+           with the one line about them. A finished shape is pale. Points, in order: the path, the line ends, the span's high and low at its start
+           and its high at its end (for the name), then one point per level at the last candle. Colours are read per paint, so both themes follow. */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (kc as any).registerOverlay({
+          ...base, name: 'patternShape',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+            const d = overlay.extendData as PatternShapeData | undefined;
+            if (!d) return [];
+            const W = bounding?.width ?? 9999, paneH = bounding?.height ?? 300;
+            const ok = (q: { x: number; y: number } | undefined): q is { x: number; y: number } => !!q && isFinite(q.x) && isFinite(q.y);
+            const op = d.finished ? 0.38 : 1;
+            /* blue as on the approved pictures, per theme (OVERLAY_INK.patternLine): the design's accent is gold in both themes, and beside the amber Stop the two could not be told apart */
+            const lineInk = withAlpha(overlayInk.patternLine, op);
+            const pathInk = withAlpha(overlayInk.structLabel, 0.85 * op);
+            const figs: Array<Record<string, unknown>> = [];
+            for (const [i, j] of d.segs) {
+              const a = coordinates[i], b = coordinates[j];
+              if (ok(a) && ok(b)) figs.push({ type: 'line', attrs: { coordinates: [a, b] }, styles: { color: lineInk, size: 2 } });
+            }
+            const path = coordinates.slice(0, d.nPath).filter(ok);
+            if (path.length >= 2) figs.push({ type: 'line', attrs: { coordinates: path }, styles: { color: pathInk, size: 1.5 } });
+            for (const q of path) figs.push({ type: 'circle', attrs: { x: q.x, y: q.y, r: 3 }, styles: { style: 'fill', color: pathInk } });
+            /* THE NAME: above the span's highest candle, or below its lowest, whichever is nearer and free of the other names; never off the pane. */
+            /* ONLY WHILE A PART OF THE SPAN IS IN THE PANE: a shape scrolled wholly out to one side has no name over candles it has nothing to do with. */
+            const hi = coordinates[d.boxAt], lo = coordinates[d.boxAt + 1], spanEnd = coordinates[d.boxAt + 2];
+            if (ok(hi) && ok(lo) && ok(spanEnd) && spanEnd.x >= 0 && hi.x <= W) {
+              const CH = 21, tw = textW(d.name, 12) + 14;
+              const x = Math.max(6, Math.min(hi.x, W - tw - 6));
+              /* the other shapes' names and the strategy texts as last painted; this shape's own boxes are not in its way */
+              const own = drawnTexts.get(chart)?.get(String(overlay.id)) ?? [];
+              const taken = [...drawnStrategyTexts(chart).filter((o) => !own.includes(o)), ...(chartHtmlBlocksByChart.get(chart) ?? [])];
+              const meets = (y: number) => taken.some((o) => x < o.x + o.w + 6 && o.x < x + tw + 6 && y - CH < o.y + o.h + 4 && o.y < y + 4);
+              const tries: number[] = [];
+              for (let k = 0; k < 6; k++) { tries.push(hi.y - 8 - k * (CH + 4)); tries.push(lo.y + 8 + CH + k * (CH + 4)); }
+              const inPane = (t: number) => t - CH >= 2 && t <= paneH - 2;
+              /* A SECOND ROUND AT THE SAME x (PM 1 Jan 2027), only when none of the 12 places is free, as when the span is as high as the pane: right under
+                 and right over every box in the way, with meets' own 4 px gap and one pixel more so a candidate never fails on its own box by rounding; the one
+                 nearest its home wins. The name may then lie inside the shape, which beats one nobody can read. Only if none is free, the home place. */
+              const second = () => taken
+                .flatMap((o) => [o.y + o.h + 4 + CH + 1, o.y - 4 - 1])
+                .filter((t) => inPane(t) && !meets(t))
+                .sort((p, q) => Math.abs(p - (hi.y - 8)) - Math.abs(q - (hi.y - 8)))[0];
+              const y = tries.find((t) => inPane(t) && !meets(t)) ?? second() ?? Math.min(paneH - 2, Math.max(CH + 2, hi.y - 8));
+              figs.push({
+                type: 'text', attrs: { x, y, text: d.name, align: 'left', baseline: 'bottom' },
+                styles: {
+                  color: withAlpha(overlayInk.structLabel, d.finished ? 0.6 : 1), size: 12, weight: '400',
+                  backgroundColor: overlayInk.structLabelBg, borderColor: withAlpha(overlayInk.structLabelBorder, d.finished ? 0.6 : 1), borderSize: 1, borderRadius: 2,
+                  paddingLeft: 7, paddingRight: 7, paddingTop: 4, paddingBottom: 4,
+                },
+              });
+            }
+            /* THE LEVELS, right of the last candle on free ground (PM 1 Jan 2027, against the approved pictures): a short gap after the candle, the dash,
+               then the word; the words at least a row apart. Drawn only while the last candle is in the pane and every word fits before the pane's right
+               edge, so no dash or word ever lies on a candle; the chart keeps that room free while levels are shown (requestStructures). S/R tags that
+               would meet a word are not painted (placedSrTags reads the boxes noted here; their lines stay). Up to 600 px of pane a short dash. */
+            const marks = d.levels
+              .map((lv, k) => ({ lv, c: coordinates[d.levelAt + k] }))
+              .filter((m): m is { lv: PatternShapeData['levels'][number]; c: { x: number; y: number } } => ok(m.c))
+              .sort((a, b) => a.c.y - b.c.y);
+            const levelBoxes: PaneBox[] = [];
+            /* THE NEWEST CANDLE AT PAINT TIME, not the one that was last when the button was pressed: on 1h a new candle opens within the hour and would
+               stand under the dash. The level points give only the y. */
+            const list = marks.length ? chart?.getDataList?.() : null;
+            const newest = list && list.length ? list[list.length - 1] : null;
+            const np = newest ? chart?.convertToPixel?.({ timestamp: newest.timestamp, value: newest.close }, { paneId: 'candle_pane' }) : null;
+            const lastX = Array.isArray(np) ? np[0]?.x : np?.x;
+            if (marks.length && typeof lastX === 'number' && isFinite(lastX) && lastX >= 0 && lastX <= W) {
+              const half = chart?.getBarSpace?.()?.halfBar ?? 3;
+              const x0 = lastX + half + PATTERN_LEVEL_GAP, x1 = x0 + (W < 600 ? PATTERN_DASH_NARROW : PATTERN_DASH), tx = x1 + PATTERN_LEVEL_GAP;
+              let lastY = -Infinity;
+              const rows = marks.map((m) => {
+                const ink = m.lv.tone === 'entry' ? overlayInk.patternLine : resolveCssColor(m.lv.tone === 'stop' ? 'var(--amber)' : m.lv.tone === 'target_long' ? 'var(--green-fg)' : 'var(--red)');
+                const ty = Math.max(m.c.y, lastY + PATTERN_WORD_ROW); lastY = ty;
+                const text = { type: 'text', attrs: { x: tx, y: ty, text: m.lv.text, align: 'left', baseline: 'middle' }, styles: { ...groundTextStyle(), color: ink, size: 11, weight: '700' } };
+                return { m, ink, text, box: textFigureBox(text.attrs, text.styles) };
+              });
+              if (chart) patternLevelWordWByChart.set(chart, Math.max(0, ...rows.map((r) => r.box?.w ?? 0)));
+              if (rows.every((r) => r.box && r.box.x + r.box.w <= W - 2)) {
+                for (const r of rows) {
+                  figs.push({ type: 'line', attrs: { coordinates: [{ x: x0, y: r.m.c.y }, { x: x1, y: r.m.c.y }] }, styles: { color: r.ink, size: 2 } });
+                  figs.push(r.text);
+                  if (r.box) levelBoxes.push(r.box);
+                }
+              }
+            }
+            /* only the one shape that has levels writes them: a finished shape or one without levels, painted after it, must not blank its boxes */
+            if (chart && d.levels.length > 0) {
+              /* ONE MORE PAINT WHEN THE BOXES CHANGE, never a loop: the S/R tags paint before this shape and read the boxes of the paint before, so when the
+                 words moved (the first paint, the room just kept, a scroll) they are painted once more with the new ones; the same boxes ask for nothing. */
+              const prev = patternLevelBoxesByChart.get(chart) ?? [];
+              const key = (bs: PaneBox[]) => bs.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)}`).join(';');
+              patternLevelBoxesByChart.set(chart, levelBoxes);
+              if (key(prev) !== key(levelBoxes)) { const id = overlay.id; setTimeout(() => chart.overrideOverlay?.({ id }), 60); }
+            }
+            if (d.note && levelBoxes.length) {
+              figs.push({ type: 'text', attrs: { x: 6, y: paneH - 6, text: d.note, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: resolveCssColor('var(--txt2)'), size: 11, weight: '400' } });
+            }
+            return figs;
+          }),
         });
       }
 
@@ -4901,7 +5041,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   }, [coin, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Draw Structure (#1818 option D) ──────────────────────────────────
-  const [proposals, setProposals] = useState<DrawableStructure[]>([]);
+  const [proposals, setProposals] = useState<DrawnShape[]>([]);
   /* TRUE FROM THE CLICK ON DRAW STRUCTURE until the chart is cleared. (It also drew the Channel strategy's rails and risk box until that strategy was removed, 2026-12-28.) */
   const [dsClicked, setDsClicked] = useState(false);
   const [dsLoading, setDsLoading] = useState(false);
@@ -4913,8 +5053,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      of AI calls - was shown no difference between that and a click that did not register.
      `DRAW_STRUCTURE_NONE` was written for this and had no render site in the repository. */
   const [dsNone, setDsNone] = useState(false);
+  /* Too few closed candles at this timeframe for a read: an answer of its own, with its own sentence. */
+  const [dsTooFew, setDsTooFew] = useState(false);
   /* Row 219: the channel setup box was left out because its stop is too close to cover trading costs; the Draw structure menu says so, so the button never seems to do nothing. */
   const proposalIds = useRef<string[]>([]);
+  /** The right offset set for the Draw Structure levels, and the one before it, so Clear can give it back (row 359). */
+  const levelRoomRef = useRef<{ before: number; set: number } | null>(null);
 
   /* THE DRAW STRUCTURE MENU HAS AN OPEN STATE (#1263). It used to render whenever there was something to
      show - proposals, an error or "none" - and its only control was Clear, which also deletes the lines. So
@@ -4930,7 +5074,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      effect empty the content without touching it), and aria-expanded must describe the screen. */
   const [dsMenuOpen, setDsMenuOpen] = useState(false);
   const dsWrapRef = useRef<HTMLDivElement>(null);
-  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone);
+  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone || dsTooFew);
   useEffect(() => {
     if (!dsMenuShown) return;
     const onKey = (e: KeyboardEvent) => {
@@ -4958,6 +5102,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   const clearProposals = useCallback(() => {
     const chart = chartRef.current;
     if (chart) chart.removeOverlay({ groupId: PROPOSAL_GROUP });
+    if (chart) { patternLevelBoxesByChart.delete(chart); patternLevelWordWByChart.delete(chart); }
+    /* the room kept for the levels goes back, unless the reader has scrolled or zoomed since it was set */
+    const room = levelRoomRef.current;
+    levelRoomRef.current = null;
+    if (chart && room && Math.abs((chart.getOffsetRightDistance?.() ?? -1) - room.set) < 1) chart.setOffsetRightDistance(room.before);
     proposalIds.current = [];
     setProposals(prev => (prev.length === 0 ? prev : []));
     setDsClicked(prev => (prev === false ? prev : false));
@@ -4965,6 +5114,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* Same bail-out as the two above, for the same reason: this runs from the coin/timeframe
        effect, which is most of what this chart does. */
     setDsNone(prev => (prev === false ? prev : false));
+    setDsTooFew(prev => (prev === false ? prev : false));
   }, []);
 
   /* Proposals are about ONE window. Changing coin or timeframe makes every index they were
@@ -4972,39 +5122,59 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      never fitted to. */
   useEffect(() => { clearProposals(); }, [coin, tf, clearProposals]);
 
-  const structureTypeLabel = useCallback(
-    (type: DrawableStructure['type']) => tl(`DRAW_STRUCTURE_TYPE_${type.toUpperCase()}` as Parameters<typeof tl>[0]),
-    [tl],
-  );
+  /* ROW 359: WHAT STANDS OVER THE CHART'S TOP LEFT, in pane pixels, so a shape's name is not placed under it: every visible child of the top-left column
+     (badges, notices, the price-alert chips) and the chips where they stand outside it. A ResizeObserver alone missed a chip that only MOVED, when a notice
+     above it came or went with the chip's size unchanged; so the column itself is observed (its size changes with every notice), and its children list.
+     The shapes are painted again only when the boxes really changed, so their names take the next free place. */
+  useEffect(() => {
+    const chart = chartRef.current, root = containerRef.current;
+    if (!chart || !root) return;
+    const column = () => wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-topleft"]') ?? null;
+    let last = '';
+    const measure = () => {
+      const o = root.getBoundingClientRect();
+      const col = column();
+      const els: HTMLElement[] = col ? [...col.children].filter((c): c is HTMLElement => c instanceof HTMLElement) : [];
+      const chips = wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-alert-chips"]') ?? null;
+      if (chips && !(col && col.contains(chips))) els.push(chips);
+      const boxes: PaneBox[] = [];
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) boxes.push({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height });
+      }
+      const key = boxes.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(';');
+      if (key === last) return;
+      last = key;
+      chartHtmlBlocksByChart.set(chart, boxes);
+      for (const id of proposalIds.current) chart.overrideOverlay({ id });
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(measure) : null;
+    const col = column();
+    if (ro) { ro.observe(root); if (col) { ro.observe(col); for (const c of col.children) ro.observe(c); } }
+    if (mo && col) mo.observe(col, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    return () => { ro?.disconnect(); mo?.disconnect(); };
+  }, [chartAlerts, chartReady]);
 
-  /* ONE TEXT, TWO SURFACES: the menu row and the on-chart label beside the line. Shared so they
-     cannot drift - the owner's need is telling WHICH line on the chart is which, and a label that
-     disagreed with its row would defeat that.
-
-     BOTH ARE useCallback AND DECLARED ABOVE `requestStructures`, which is not tidiness. That
-     callback creates the on-chart labels, so it needs this in its dependency list; a plain function
-     would be a new identity every render, and a dependency array referencing a `const` declared
-     further down the component throws at render time rather than warning. Captured stale, the
-     on-chart label would keep the FIRST render's labels - default copy - while the menu row
-     re-rendered with the ones from the database. That is exactly the drift the sharing prevents.
-
-     A zero count shows the kind alone rather than "0 touches": a zero there is a line drawn through
-     nothing the model would name, and printing it as evidence dresses an absence up as a
-     measurement. No confidence number, because `DrawableStructure` has none - its comment says the
-     absence is the point. */
-  const structureRowText = useCallback((s: DrawableStructure) => {
-    const touches = s.touchTimestamps.length;
-    return touches === 0
-      ? structureTypeLabel(s.type)
-      : tl(touches === 1 ? 'DRAW_STRUCTURE_ITEM_ONE' : 'DRAW_STRUCTURE_ITEM',
-           { kind: structureTypeLabel(s.type), count: String(touches) });
-  }, [tl, structureTypeLabel]);
+  /* ONE NAME, TWO SURFACES: the chip on the chart and the menu row, so the two cannot drift. A direction belongs to the name only where the
+     pattern itself has one (a bullish or bearish rectangle, pennant, flag or trend continuation); a wedge says whether it reverses or continues. */
+  const shapeName = useCallback((s: DrawnShape): string => {
+    const directional = s.kind === 'rectangle' || s.kind === 'pennant' || s.kind === 'flag' || s.kind === 'trend_continuation';
+    const wedge = s.kind === 'rising_wedge' || s.kind === 'falling_wedge';
+    const key = directional ? `${s.dir === 'bullish' ? 'BULLISH' : 'BEARISH'}_${s.kind.toUpperCase()}`
+      : wedge && s.variant ? `${s.kind.toUpperCase()}_${s.variant.toUpperCase()}`
+      : s.kind.toUpperCase();
+    const name = tl(`DRAW_STRUCTURE_KIND_${key}` as Parameters<typeof tl>[0]);
+    return s.finished ? tl('DRAW_STRUCTURE_FINISHED', { name }) : name;
+  }, [tl]);
 
   const requestStructures = useCallback(async () => {
     const chart = chartRef.current;
     if (!chart || dsLoading) return;
     setDsError(null);
     setDsNone(false);
+    setDsTooFew(false);
     setDsLoading(true);
     setDsClicked(true);
     // T10: the coin and timeframe at the click; an answer that arrives after either changed is dropped, never drawn on the other chart.
@@ -5012,92 +5182,123 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     try {
       const token = await getAuthToken();
       if (!token) { setDsError(tl('DRAW_STRUCTURE_SIGNED_OUT')); return; }
-      /* THE WINDOW THE USER IS LOOKING AT, sent rather than re-fetched server-side. The
-         proposal is a set of candle INDICES, so it only lands on the right bars if those
-         indices refer to this array - and /api/market/klines can fail over to Bybit with a
-         price rescale, which would put the line through the wrong candles at plausible
-         prices. The route validates it as untrusted input and drops the forming bar. */
-      const candles = chart.getDataList().map(d => ({
+      /* THE WINDOW THE USER IS LOOKING AT, sent rather than re-fetched server-side: the chart may be on rescaled Bybit bars, and the shapes must
+         land on these candles. The route validates it, drops the forming candle and sends every point back as a timestamp. */
+      const data0 = chart.getDataList();
+      /* THE LAST 600 ONLY (PM, 1 Jan 2027): every scroll to the left loads more candles, and the route reads the last 500 closed ones and refuses
+         more than 1500, so a trader who scrolled back would otherwise be told the chart could not be read. */
+      const candles = data0.slice(-600).map(d => ({
         timestamp: d.timestamp, open: d.open, high: d.high, low: d.low, close: d.close,
       }));
       const res = await fetch('/api/draw-structure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ coin: coinRef.current, tf, candles }),
-        signal: deadlineSignal(60_000),
+        signal: deadlineSignal(30_000),
       });
       const data = await res.json().catch(() => ({})) as
-        { structures?: unknown; error?: unknown; message?: unknown };
+        { shapes?: unknown; tooFew?: unknown; error?: unknown; message?: unknown };
       if (coinRef.current !== coinAtClick || tfRef.current !== tfAtClick) return;
       if (!res.ok) {
-        /* The server's own words. It is the only side that knows WHY - Pro, timeframe, a
-           malformed window, or the tool not being enabled yet - and inventing a friendlier
-           local string here would be the UI claiming a cause it did not establish. */
-        const msg = typeof data.message === 'string' ? data.message
-          : typeof data.error === 'string' ? data.error
+        /* Signed out and not Pro say so in their own words; every other failure is the one sentence the customer already knows (PM, 1 Jan 2027),
+           never a server's English detail. */
+        const msg = res.status === 401 ? tl('DRAW_STRUCTURE_SIGNED_OUT')
+          : res.status === 403 && typeof data.message === 'string' ? data.message
           : tl('DRAW_STRUCTURE_FAILED');
         reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', res.status, { coin: String(coinRef.current).toLowerCase(), tf });
         setDsError(msg);
         return;
       }
-      const list = (Array.isArray(data.structures) ? data.structures : []) as DrawableStructure[];
       clearProposals();
-      setDsClicked(true);   // clearProposals just reset it: this read is still the one the box belongs to
+      setDsClicked(true);   // clearProposals just reset it: this read is still the one the menu belongs to
+      if (data.tooFew === true) { setDsTooFew(true); return; }
+      const all = (Array.isArray(data.shapes) ? data.shapes : []) as DrawnShape[];
+      /* ON A PHONE AT MOST 2 (PM, 1 Jan 2027): three names and their lines do not fit a 390 px chart. The first two are the highest ranked. */
+      const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches;
+      const list = phone ? all.slice(0, 2) : all;
+      const lastTs = data0.length ? data0[data0.length - 1].timestamp : null;
+      const px = currencyPrefix(coinAtClick);
+      let maxLevelText = 0;
       const ids: string[] = [];
       for (const s of list) {
-        const id = chart.createOverlay({
-          name: 'segment',
-          groupId: PROPOSAL_GROUP,
-          lock: true,
-          points: [
-            { timestamp: s.from.timestamp, value: s.from.price },
-            { timestamp: s.to.timestamp, value: s.to.price },
-          ],
-          /* Dashed, and no colour set: the chart's own line ink differs per theme and this
-             has to read in both. A hardcoded colour here is how the last two colour fixes
-             regressed the other theme. Dashed is what says "not yours yet". */
-          styles: { line: { style: 'dashed', size: 1 } },
-        } as OverlayCreate);
+        /* The span's highest high and lowest low, so the name sits clear of the candles under it. */
+        const tss = [...s.path.map(p => p.timestamp), ...s.lines.flatMap(l => [l.a.timestamp, l.b.timestamp])];
+        if (!tss.length) continue;
+        const t0 = Math.min(...tss), t1 = Math.max(...tss);
+        let hi = -Infinity, lo = Infinity;
+        for (const c of data0) if (c.timestamp >= t0 && c.timestamp <= t1) { hi = Math.max(hi, c.high); lo = Math.min(lo, c.low); }
+        if (!Number.isFinite(hi) || !Number.isFinite(lo)) continue;
+        const points: Array<{ timestamp: number; value: number }> = [];
+        for (const p of s.path) points.push({ timestamp: p.timestamp, value: p.price });
+        const segs: Array<[number, number]> = [];
+        for (const l of s.lines) {
+          points.push({ timestamp: l.a.timestamp, value: l.a.price }, { timestamp: l.b.timestamp, value: l.b.price });
+          segs.push([points.length - 2, points.length - 1]);
+        }
+        const boxAt = points.length;
+        points.push({ timestamp: t0, value: hi }, { timestamp: t0, value: lo }, { timestamp: t1, value: hi });
+        const levelAt = points.length;
+        const levels: PatternShapeData['levels'] = [];
+        if (lastTs != null) {
+          /* THE NUMBER FORM OF THE S/R TAGS BESIDE THEM (fmtPx with the coin's prefix), one more digit where two levels would read alike */
+          const nums = fmtDistinctPx(s.levels.flatMap((lv) => [lv.entry, ...(lv.stop != null ? [lv.stop] : []), lv.target]));
+          let k = 0;
+          for (const lv of s.levels) {
+            const add = (price: number, tone: PatternShapeData['levels'][number]['tone'], key: 'DRAW_STRUCTURE_LEVEL_ENTRY' | 'DRAW_STRUCTURE_LEVEL_STOP' | 'DRAW_STRUCTURE_LEVEL_TARGET') => {
+              points.push({ timestamp: lastTs, value: price });
+              levels.push({ tone, text: tl(key, { price: px + nums[k++] }) });
+              maxLevelText = Math.max(maxLevelText, levels[levels.length - 1].text.length);
+            };
+            add(lv.entry, 'entry', 'DRAW_STRUCTURE_LEVEL_ENTRY');
+            if (lv.stop != null) add(lv.stop, 'stop', 'DRAW_STRUCTURE_LEVEL_STOP');
+            add(lv.target, lv.dir === 'long' ? 'target_long' : 'target_short', 'DRAW_STRUCTURE_LEVEL_TARGET');
+          }
+        }
+        const extendData: PatternShapeData = {
+          name: shapeName(s), finished: s.finished, nPath: s.path.length, segs, boxAt, levelAt, levels,
+          note: levels.length ? tl('DRAW_STRUCTURE_LEVELS_NOTE') : null,
+        };
+        /* In PROPOSAL_GROUP, locked and never saved: Clear, a coin change and a timeframe change remove it, and it never becomes a drawing. */
+        const id = chart.createOverlay({ name: 'patternShape', groupId: PROPOSAL_GROUP, lock: true, points, extendData } as OverlayCreate);
         if (typeof id === 'string') ids.push(id);
-        /* The label rides in the SAME group, so `clearProposals`'s `removeOverlay({ groupId })`
-           takes the line and its label together. A label left behind would name a line that is no
-           longer there, which is worse than no label at all. */
-        const labelId = chart.createOverlay({
-          name: 'structureLabel',
-          groupId: PROPOSAL_GROUP,
-          lock: true,
-          /* BOTH endpoints (#1263, PM audit), not just `from`. The label is drawn at the line's
-             start, but when that start has scrolled off the left edge the label pins to x=6 and must
-             take the line's HEIGHT at x=6 - which needs the second point to interpolate along the
-             segment. With only `from`, the clamp kept the off-screen start's y and the label floated
-             at the wrong height. */
-          points: [
-            { timestamp: s.from.timestamp, value: s.from.price },
-            { timestamp: s.to.timestamp, value: s.to.price },
-          ],
-          extendData: structureRowText(s),
-        } as OverlayCreate);
-        if (typeof labelId === 'string') ids.push(labelId);
       }
       proposalIds.current = ids;
+      /* ROOM FOR THE LEVELS (PM 1 Jan 2027), once the first paint has measured the words; the painter itself asks for the one more paint the S/R tags
+         need whenever its word boxes change. The room: while a shape with levels is shown and the newest candle is in view,
+         the chart keeps free ground right of the last candle for the gap, the dash, the widest word as the painter measured it and, from 600 px of pane,
+         the S/R tag column, moved ONCE here. clearProposals gives it back, only if the reader has not scrolled or zoomed since. A new candle keeps this
+         offset while the last bar is in view (klinecharts StoreImp: the single-bar push leaves the right bar count as it is). */
+      if (maxLevelText > 0) {
+        setTimeout(() => {
+          const c = chartRef.current;
+          if (!c || c !== chart || proposalIds.current !== ids) return;
+          const wordW = patternLevelWordWByChart.get(c) ?? 0;
+          const vr = c.getVisibleRange?.();
+          const data = c.getDataList?.() ?? [];
+          const paneW = containerRef.current?.clientWidth ?? 800;
+          if (wordW > 0 && vr && vr.realTo >= data.length - 1) {
+            const narrow = paneW < 600;
+            const tagW = narrow ? 0 : Math.max(0, ...srTagsOf(c).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
+            const needed = Math.ceil((c.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (narrow ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP + wordW + 4 + tagW);
+            const before = c.getOffsetRightDistance?.() ?? 0;
+            if (before < needed) { c.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: c.getOffsetRightDistance?.() ?? needed }; }
+          }
+        }, 60);
+      }
       setProposals(list);
-      /* AFTER clearProposals(), which has just set this back to false. An empty `list` here is
-         the model answering "no structure on this window" - a real answer, and the only one the
-         user has no other way of seeing. */
+      /* AFTER clearProposals(), which has just set this back to false: no shape on this window is a real answer. */
       setDsNone(list.length === 0);
     } catch {
       reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', null, { coin: String(coinRef.current).toLowerCase(), tf });
       setDsError(tl('DRAW_STRUCTURE_FAILED'));
     } finally {
       setDsLoading(false);
-      /* Every way a read ends leaves something to show - lines, an error or "none" - so it opens on all of
-         them. If nothing is there the render condition keeps it shut anyway. */
+      /* Every way a read ends leaves something to show - shapes, an error, "none" or too few candles - so it opens on all of them. */
       setDsMenuOpen(true);
-      /* ON A PHONE the answer is shown inside the Layers list: if the list was closed while the read ran, it opens again, so an error or "nothing found" is not lost after the read
-         was already spent (PM's review, 2026-12-25). Up to 640 px, where the list is the only place the menu is drawn. */
+      /* ON A PHONE the answer is shown inside the Layers list: if the list was closed while the read ran, it opens again, so an error or "nothing found" is not lost (PM's review, 2026-12-25). */
       if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches && phoneMenuNow.current !== 'layers') { setPhoneLegend(false); setPhoneMenu('layers'); }
     }
-  }, [tf, tl, dsLoading, clearProposals, structureRowText]);
+  }, [tf, tl, dsLoading, clearProposals, shapeName]);
   /* NO acceptProposal / dropProposal ANY MORE (owner, 2026-11-10). Keep/Discard is gone, so the
      promotion that moved a proposal into DRAWING_GROUP is gone with it - which means nothing the
      model draws can reach the user's persisted drawing store at all now, rather than merely not
@@ -5268,21 +5469,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 
                      The type list stays: with the Keep/Discard buttons gone it is the only thing
                      naming what was drawn. */
+                  : dsTooFew
+                  ? <div className="klc-draw-item">{tl('DRAW_STRUCTURE_TOO_FEW')}</div>
                   : (<>
                       <div className="klc-draw-item">{tl('DRAW_STRUCTURE_PANEL_TITLE')}</div>
                       {DRAW_STRUCTURE_NOISY_TFS.includes(tf) && (
                         <div className="klc-draw-item">{tl('DRAW_STRUCTURE_LOWER_TF_NOTE')}</div>
                       )}
-                      {proposals.map(s => {
-                        /* Same text as the on-chart label beside the line - see structureRowText,
-                           which carries the reasoning for the count, the plural and the zero case. */
-                        const row = structureRowText(s);
-                        return (
-                          <div key={`${s.type}-${s.from.timestamp}-${s.to.timestamp}`} className="klc-draw-item">
-                            {row}
-                          </div>
-                        );
-                      })}
+                      {/* What is drawn, by the same name as its chip on the chart ("finished" included), so the two cannot drift. */}
+                      {proposals.map((s, k) => (
+                        <div key={`${s.kind}-${s.path[0]?.timestamp ?? s.lines[0]?.a.timestamp ?? k}-${k}`} className="klc-draw-item">
+                          {shapeName(s)}
+                        </div>
+                      ))}
                       <button className="klc-draw-item klc-draw-clear" onClick={() => { clearProposals(); setDsMenuOpen(false); }}>
                         {tl('DRAW_STRUCTURE_CLEAR')}
                       </button>
@@ -5374,9 +5573,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         </button>
         <div className="klc-sep" />
 
-        {/* DRAW STRUCTURE. Offered on 4h and 1d only - from the owner's own answers on 28
-            blind charts, not a guess about what traders like. 15m was 0 of 4 and is absent
-            rather than configurable, because a setting invites someone to turn it on.
+        {/* DRAW STRUCTURE. Offered on the timeframes of lib/drawStructure.ts (1h to 1M since 1 Jan 2027, when our own rules replaced the AI).
+            15m and 30m are absent rather than configurable, because a setting invites someone to turn it on.
 
             A CONFIRMED FREE ACCOUNT NOW SEES IT LOCKED, NOT ABSENT (owner, 2026-11-10). It used
             to be hidden outright, so a Free visitor had no idea the feature existed and nothing
@@ -5603,7 +5801,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               {layerRow('sr', tl('CHART_LAYER_SR_LONG'), showSR, () => onShowSRChange(!showSR), { locked: layersLocked })}
               {layerRow('structure', tl('CHART_LAYER_STRUCTURE_LONG'), showPA, () => setShowPA(v => !v))}
               {layerRow('liq', tl('CHART_LAYER_LIQ_LONG'), showLiq && hasLiqData, () => onShowLiqChange(!showLiq), { locked: layersLocked, disabled: !hasLiqData && !layersLocked })}
-              {/* DRAW STRUCTURE: an action, not a layer, so a plain row without a switch (PM 2026-12-25); 4h and 1d only, the same lock and words as the toolbar's button; its proposals open here. */}
+              {/* DRAW STRUCTURE: an action, not a layer, so a plain row without a switch (PM 2026-12-25); the same timeframes, the same lock and words as the toolbar's button; its proposals open here. */}
               {drawStructureAvailable(tf) && entitlementStatus === 'not_entitled' && onUnlock && !entitlementsLoading && (
                 <button type="button" className="klc-pmenu-row klc-pmenu-action" aria-label={tl('DRAW_STRUCTURE_LOCKED_ARIA')} onClick={() => { closePhoneMenu(false); onUnlock(); }}>
                   <span className="klc-pmenu-name"><Lock size={12} aria-hidden="true" />{tl('DRAW_STRUCTURE_BUTTON')}</span>
@@ -5955,6 +6153,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 // 0.0000271 as "$0.00003" - a level chip that rounds away the level. Same
 // rounding-floor family as the structure card's "$0"; significant digits fix
 // both without a per-coin table.
+/** fmtPx for a set of levels, with one more significant digit at a time (up to 10) while two different prices would read as the same number. */
+function fmtDistinctPx(prices: number[]): string[] {
+  const clash = (xs: string[]) => xs.some((x, i) => xs.some((y, j) => j > i && y === x && prices[i] !== prices[j]));
+  let out = prices.map(fmtPx);
+  for (let d = 5; clash(out) && d <= 10; d++) out = prices.map((p) => (p >= 10000 ? p.toLocaleString('en-US', { maximumSignificantDigits: d }) : p.toLocaleString('en-US', { maximumSignificantDigits: d, useGrouping: false })));
+  return out;
+}
 function fmtPx(n: number): string {
   if (n >= 10000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
   if (n >= 100)   return n.toFixed(2);
