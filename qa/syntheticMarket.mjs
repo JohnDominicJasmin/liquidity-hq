@@ -13,6 +13,20 @@
  * count-prefix (1000PEPE, 10000SATS) scales the price to the order of magnitude that contract trades
  * at. Zero network egress on either side. */
 
+import { readFileSync as readCutFile } from 'node:fs';
+
+/* QA_SYNTH_CUT_FILE (QA, 2 Jan 2027; A3 Q8): a JSON file { "SYMBOL|interval": { "file": "<recorded klines json>", "k": <row> } } read on EVERY klines request. Where it names the symbol and interval the klines are RECORDED candles from that file, oldest first up to row k + 1,
+ * re-timed so row k is the newest CLOSED candle and row k + 1 the running one (its answer is the candle the next boundary closes). Both the server routes (the strategy reading behind Quick and Deep) and the page's own klines read this module, so they see the SAME candles; the
+ * spec chooses k where the app SHOWS a call. No file, no entry or an unreadable one = nothing changes. Rows are the exchange's 12 fields. */
+const recordedCut = (sym, ivKey, nowMs, iv) => {
+  let cut; try { cut = JSON.parse(readCutFile(process.env.QA_SYNTH_CUT_FILE || 'qa/.synthetic-cut.json', 'utf8'))[String(sym).toUpperCase() + '|' + ivKey]; } catch { return null; }
+  if (!cut) return null;
+  let rows; try { rows = JSON.parse(readCutFile(cut.file, 'utf8')); } catch { return null; }
+  const k = Math.min(Number(cut.k), rows.length - 2); if (!(k >= 0)) return null;
+  const shift = Math.floor(nowMs / iv) * iv - iv - rows[k][0];
+  return rows.slice(0, k + 2).map((r) => ({ t: r[0] + shift, o: +r[1], hi: +r[2], lo: +r[3], c: +r[4], vol: +r[5] }));
+};
+
 export const IV_MS = {
   '1m': 60000, '3m': 180000, '5m': 300000, '15m': 900000, '30m': 1800000, '1h': 3600000, '2h': 7200000, '4h': 14400000, '6h': 21600000, '12h': 43200000, '1d': 86400000, '1w': 604800000,
   '1': 60000, '3': 180000, '5': 300000, '15': 900000, '30': 1800000, '60': 3600000, '120': 7200000, '240': 14400000, '360': 21600000, '720': 43200000, 'D': 86400000, 'W': 604800000,
@@ -74,6 +88,8 @@ export const synthUpstream = (url) => {
     bars.push({ t, ...candleAt(base, t, iv) });
   }
   if (/\/klines$/.test(p)) {
+    const rec = recordedCut(sym, ivKey, nowMs, iv);
+    if (rec) { const hiT = Number(q.get('end') || q.get('endTime')) || Infinity, loT = startBound ?? -Infinity; return JSON.stringify(rec.filter((b) => b.t <= hiT && b.t >= loT).slice(-limit).map((b) => [b.t, f(b.o), f(b.hi), f(b.lo), f(b.c), f(b.vol), b.t + iv - 1, f(b.vol * b.c), 100, f(b.vol / 2), f(b.vol * b.c / 2), '0'])); }
     const cs = cvdCases()[String(sym).toUpperCase()]; if (cs && ivKey === '15m') shapeCvd(bars, cs, nowMs, iv);
     return JSON.stringify(bars.map(b => [b.t, f(b.o), f(b.hi), f(b.lo), f(b.c), f(b.vol), b.t + iv - 1, f(b.vol * b.c), 100, f(b.tbq != null ? b.tbq / b.c : b.vol / 2), f(b.tbq != null ? b.tbq : b.vol * b.c / 2), '0']));
   }
