@@ -2,7 +2,7 @@
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
-import { stepClearOfTags, stepClearOfFixed, stepClearOfMarks, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
+import { stepClearOfTags, stepClearOfFixed, stepClearOfMarks, slidePastNumber, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -2466,8 +2466,18 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             if (marks.length) {
               const later: PaneBox[] = [];
               for (let j = i + 1; j < items.length; j++) later.push(plannedBox(j));
-              const at = stepClearOfMarks({ x, cy: base - (LINE_LABEL_H / 2 - 1), w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
-              if (at) { x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1); }
+              const cy0 = base - (LINE_LABEL_H / 2 - 1);
+              const at = stepClearOfMarks({ x, cy: cy0, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
+              if (at) {
+                const stepped = at.x !== x || at.cy !== cy0;
+                x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
+                /* ROW 358: a label that stepped onto the chart's lowest- or highest-price number slides right past it, same height, where that is free */
+                if (stepped) {
+                  const numbers = [lowMarkBox(chart, W, 'low'), lowMarkBox(chart, W, 'high')].filter((b): b is PaneBox => b !== null);
+                  const past = numbers.length ? slidePastNumber(boxAt(x, base, q.k), numbers, [...marks, ...fixed, ...placedBoxes, ...later, ...drawnTags], W) : null;
+                  if (past) x = past.x;
+                }
+              }
             }
             out[q.k] = { x, base, box: boxAt(x, base, q.k) };
             placedBoxes.push(boxAt(x, base, q.k));
@@ -2698,33 +2708,38 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           return [...m.values()].flat();
         };
         /* the lowest-price number klinecharts draws (CandleHighLowPriceView): arrow, bent line and text, from the same candles, styles and formatting */
+        /* ROW 358: the same for the highest-price number (side 'high'), as the library draws it: at the first highest high, its text above the high when
+           the low is drawn below it. The low's answer is unchanged. */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const lowMarkBox = (chart: any, W: number): PaneBox | null => {
+        const lowMarkBox = (chart: any, W: number, side: 'low' | 'high' = 'low'): PaneBox | null => {
           const pm = chart?.getStyles?.()?.candle?.priceMark;
-          if (!pm?.show || !pm.low?.show) return null;
+          const ps = side === 'high' ? pm?.high : pm?.low;
+          if (!pm?.show || !ps?.show) return null;
           const list = chart.getDataList?.() ?? [];
           const vr = chart.getVisibleRange?.();
           if (!vr || !list.length) return null;
-          let hi = -Infinity, lo = Infinity, li = -1;
+          let hi = -Infinity, lo = Infinity, li = -1, hiI = -1;
           for (let i = Math.max(0, vr.realFrom ?? vr.from ?? 0); i < Math.min(list.length, vr.realTo ?? vr.to ?? 0); i++) {
             const k = list[i];
             if (!k || !isFinite(k.high) || !isFinite(k.low)) continue;
-            if (k.high > hi) hi = k.high;
+            if (k.high > hi) { hi = k.high; hiI = i; }   // the first highest candle, as the library keeps it
             if (k.low < lo) { lo = k.low; li = i; }   // the first lowest candle, as the library keeps it
           }
           if (li < 0) return null;
           const pick = (r: unknown) => (Array.isArray(r) ? r[0] : r) as { x?: number; y?: number } | undefined;
-          const p = pick(chart.convertToPixel?.({ dataIndex: li, value: lo }, { paneId: 'candle_pane' }));
-          const hy = pick(chart.convertToPixel?.({ value: hi }, { paneId: 'candle_pane' }))?.y;
+          const own = side === 'high' ? { i: hiI, v: hi } : { i: li, v: lo };
+          const p = pick(chart.convertToPixel?.({ dataIndex: own.i, value: own.v }, { paneId: 'candle_pane' }));
+          const hy = pick(chart.convertToPixel?.({ value: side === 'high' ? lo : hi }, { paneId: 'candle_pane' }))?.y;
           if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' || !isFinite(p.x) || !isFinite(p.y)) return null;
-          const down = typeof hy === 'number' && hy < p.y;   // the library: the text below the low when the high is drawn above it
+          /* the library: the low's text below the low when the high is drawn above it; the high's text above the high when the low is drawn below it */
+          const down = side === 'high' ? !(typeof hy === 'number' && p.y < hy) : typeof hy === 'number' && hy < p.y;
           const o0 = down ? 2 : -2, o1 = down ? 5 : -5;
           const tipY = p.y + o0, textY = tipY + o1;
           const prec = chart.getSymbol?.()?.pricePrecision ?? 2;
           const sep = chart.getThousandsSeparator?.(), fold = chart.getDecimalFold?.();
-          const raw = lo.toFixed(prec);
+          const raw = own.v.toFixed(prec);
           const txt = fold?.format ? fold.format(sep?.format ? sep.format(raw) : raw) : (sep?.format ? sep.format(raw) : raw);
-          const size = typeof pm.low.textSize === 'number' ? pm.low.textSize : 12, off = typeof pm.low.textOffset === 'number' ? pm.low.textOffset : 5;
+          const size = typeof ps.textSize === 'number' ? ps.textSize : 12, off = typeof ps.textOffset === 'number' ? ps.textOffset : 5;
           const tw = textW(txt, size);
           const right = p.x > W / 2;
           const tx0 = right ? p.x - 5 - off - tw : p.x + 5 + off;
