@@ -191,7 +191,7 @@ export async function fetchTakerMap(coin: string, bnInterval: string, limit: num
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return undefined;
   const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${sym}&interval=${bnInterval}&limit=${limit}&closed=1&taker=1`, { signal });
-  if (!r.ok) { if (note) note.refused = true; return undefined; }
+  if (!r.ok) { if (note && r.status < 0) note.refused = true; return undefined; }
   const raw = (await r.json()) as (string | number)[][];
   if (!Array.isArray(raw)) return undefined;
   const m = new Map<number, { buy: number; sell: number }>();
