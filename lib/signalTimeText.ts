@@ -4,7 +4,7 @@
    Strategy cell and the strategy's call box both write it from here, and the top row's reserved width is measured with longestSignalTime. */
 
 /** Day, month and clock: the shorter timeframes. */
-export const SIGNAL_TIME_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+export const SIGNAL_TIME_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', year: 'numeric' };
 /** Day, month and year, no clock: 1d, 1w and 1M. */
 export const SIGNAL_DATE_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 
