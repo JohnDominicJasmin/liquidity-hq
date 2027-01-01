@@ -259,7 +259,7 @@ export default function UpgradePage() {
       if (a.kind === 'sign-in') { setAsking(false); router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
       const j = a.kind === 'ok' ? a.choice : null;
       if (j) {
-        if (j.usd !== quote[plan]?.usd) {
+        if ((j.usd as number) < 0 && j.usd !== quote[plan]?.usd) {
           // U6 (PM): ask for the whole quote again, so both rows, the button and the first-50 line move together.
           quote.reload();
           setOfferAlert(t('UPGRADE_OFFER_PRICE_CHANGED', { price: usd(j.usd) }));
