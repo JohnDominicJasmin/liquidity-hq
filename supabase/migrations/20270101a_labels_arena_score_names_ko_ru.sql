@@ -25,7 +25,7 @@
 --   LEARN_TERM_CHOPPINESS_INDEX ru 1c209486cde21b182b5ea3db4ead49ac
 --   TG_EMA_NOTE ru bedfc1bfd1619f1cf22918670c02f05b
 --   UPGRADE_GATE_BULLET_2 ru 117b2d92169ea0efeebd548885dac367
--- The values these rows replace, and the statement that puts them back, are kept outside the repository (.work/row357-way-back.sql).
+-- The values these rows replace, and the statement that puts them back, are kept outside the repository.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
