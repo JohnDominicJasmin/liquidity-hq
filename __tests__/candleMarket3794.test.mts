@@ -116,13 +116,18 @@ test('K5. the alert pass reads first, then a visitor reads the same candle: the 
   assert.ok(visitor); assert.equal(visitor.venue, 'binance-futures', 'the visitor must read the alert pass\'s set'); assert.deepEqual(visitor.candles, job.candles); assert.equal(w.calls.length, 1, 'the visitor caused a request the set already answered');
 });
 
-test('K6. Binance futures hangs: the read ends inside 20 seconds with Bybit linear candles, never an empty answer', { timeout: 90_000 }, async () => {
+test('K6. Binance futures hangs: a VISITOR\'s read answers from Bybit linear in about 6 s (#3795), never an empty answer', { timeout: 90_000 }, async () => {
   w.binance = 'hang'; w.tf = '1h'; const t0 = Date.now();
-  const timer = new Promise<'late'>((res) => setTimeout(() => res('late'), 60_000));
-  const got = await Promise.race([getClosedCandles({ coin: 'btc', tf: '1h', limit: 300, nowMs: NOW, caller: 'visitor' }), timer]); const took = Date.now() - t0;
-  console.log(`[MKT3794] K6: after ${took} ms the read is ${got === 'late' ? 'STILL RUNNING' : 'done'}; Binance requests seen hanging: ${w.hangs.length}; aborted at +ms: ${JSON.stringify(w.hangs.map((h) => (h.abortedAt == null ? null : h.abortedAt - h.at)))}; Bybit requests: ${by().length}`);
-  if (got === 'late') throw new Error(`the read is still waiting after ${took} ms`); const visitor = got;
-  assert.ok(visitor, 'an empty answer'); assert.equal(visitor.venue, 'bybit'); assert.ok(visitor.candles.length >= 200, `only ${visitor.candles.length} candles`); console.log(`[MKT3794] K6: Binance hangs, the visitor's read answered from ${visitor.venue} after ${took} ms`); assert.ok(took < 20_000, `the read took ${took} ms`);
+  const got = await getClosedCandles({ coin: 'btc', tf: '1h', limit: 300, nowMs: NOW, caller: 'visitor' }); const took = Date.now() - t0;
+  console.log(`[MKT3794] K6: Binance hangs, the visitor's read answered from ${got?.venue} after ${took} ms; the hanging request was cut at +${JSON.stringify(w.hangs.map((h) => (h.abortedAt == null ? null : h.abortedAt - h.at)))} ms`);
+  assert.ok(got, 'an empty answer'); assert.equal(got.venue, 'bybit'); assert.ok(got.candles.length >= 200, `only ${got.candles.length} candles`); assert.ok(took >= 5_000 && took <= 7_500, `the visitor's read took ${took} ms: about 6 s was meant (the limit of a visitor's Binance read)`);
+});
+
+test('K6b. Binance futures hangs: a JOB\'s read (the alert pass) keeps its 9 s', { timeout: 90_000 }, async () => {
+  w.binance = 'hang'; w.tf = '1h'; const t0 = Date.now();
+  const got = await getClosedCandles({ coin: 'btc', tf: '1h', limit: 300, nowMs: NOW, caller: 'job' }); const took = Date.now() - t0;
+  console.log(`[MKT3794] K6b: Binance hangs, the job's read answered from ${got?.venue} after ${took} ms`);
+  assert.ok(got, 'an empty answer'); assert.equal(got.venue, 'bybit'); assert.ok(took >= 8_000 && took <= 11_000, `the job's read took ${took} ms: 9 s was meant`);
 });
 
 /* ── K7: lib/chartLastPrice.ts over a stand-in for React's useSyncExternalStore (the real file, its import line cut) ── */
