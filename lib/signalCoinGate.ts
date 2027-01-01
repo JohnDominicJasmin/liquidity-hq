@@ -127,8 +127,8 @@ export function gateSignal(sig: StrategySignal, plan: SignalPlan | null, coin: s
    PENDING (the plan still loading, coin not on the Free list): nothing yet, as loading, so no call flashes and vanishes.
    UNKNOWN (null, a failed read) and paid Pro: unchanged. */
 export function gateStrategyState(s: StrategySignalState, plan: SignalPlan | null, coin: string): StrategySignalState {
-  if (signalsAllowedFor(plan, coin)) return s;
-  if (plan === 'pending') return { result: null, loading: true, error: false };
+  if (signalsAllowedFor(plan, coin) || plan === 'trial') return s;
+  if (plan === 'pending' && coin === '') return { result: null, loading: true, error: false };
   const r = s.result;
   const TRADE = new Set(['STRAT_OV_ENTRY', 'STRAT_OV_STOP', 'STRAT_OV_TARGET', 'STRAT_OV_INVALID']);
   const result = r ? {
