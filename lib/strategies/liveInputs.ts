@@ -171,7 +171,7 @@ export function oiRelative(rows: ReadonlyArray<{ sumOpenInterest?: string | numb
 
 export async function fetchOiRelative(coin: string, tf: string, tfMs: number, signal?: AbortSignal, note?: ReadNote): Promise<{ oiChange6Pct: number; oiExtreme: boolean } | null> {
   const sym = binanceFuturesSymbol(coin);
-  if (!sym) return null;
+  if (!sym) { if (note) note.refused = true; return null; }
   const r = await fetch(`/api/proxy?type=oi-hist&symbol=${sym}&period=${tf}&limit=${OI_ROWS}`, { signal });
   if (!r.ok) { if (note) note.refused = true; return null; }
   return oiRelative((await r.json()) as never, tfMs);
