@@ -3252,7 +3252,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const meets = (y: number) => taken.some((o) => x < o.x + o.w + 6 && o.x < x + tw + 6 && y - CH < o.y + o.h + 4 && o.y < y + 4);
               const tries: number[] = [];
               for (let k = 0; k < 6; k++) { tries.push(hi.y - 8 - k * (CH + 4)); tries.push(lo.y + 8 + CH + k * (CH + 4)); }
-              const y = tries.find((t) => t - CH >= 2 && t <= paneH - 2 && !meets(t)) ?? Math.min(paneH - 2, Math.max(CH + 2, hi.y - 8));
+              const inPane = (t: number) => t - CH >= 2 && t <= paneH - 2;
+              /* A SECOND ROUND AT THE SAME x (PM 1 Jan 2027), only when none of the 12 places is free, as when the span is as high as the pane: right under
+                 and right over every box in the way, with meets' own 4 px gap and one pixel more so a candidate never fails on its own box by rounding; the one
+                 nearest its home wins. The name may then lie inside the shape, which beats one nobody can read. Only if none is free, the home place. */
+              const second = () => taken
+                .flatMap((o) => [o.y + o.h + 4 + CH + 1, o.y - 4 - 1])
+                .filter((t) => inPane(t) && !meets(t))
+                .sort((p, q) => Math.abs(p - (hi.y - 8)) - Math.abs(q - (hi.y - 8)))[0];
+              const y = tries.find((t) => inPane(t) && !meets(t)) ?? second() ?? Math.min(paneH - 2, Math.max(CH + 2, hi.y - 8));
               figs.push({
                 type: 'text', attrs: { x, y, text: d.name, align: 'left', baseline: 'bottom' },
                 styles: {
