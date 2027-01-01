@@ -577,6 +577,18 @@ const srTagPricesByChart = new WeakMap<object, { current: number[] }>();
 const patternLevelBoxesByChart = new WeakMap<object, PaneBox[]>();
 /** The widest level word as the painter measures it (textFigureBox), per chart, for the room the chart keeps right of the last candle. */
 const patternLevelWordWByChart = new WeakMap<object, number>();
+/** HTML drawn over the chart that a shape's name must not sit under (row 359): the price-alert chips at the top left, as pane-pixel boxes; none without chips. */
+const chartHtmlBlocksByChart = new WeakMap<object, PaneBox[]>();
+/** A horizontal line at `y` from x0 to x1, cut where it would run through a Draw Structure level word, so the word keeps its ground (row 359). */
+function lineAroundLevelWords(chart: unknown, y: number, x0: number, x1: number): Array<[number, number]> {
+  const words = (chart && typeof chart === 'object' ? patternLevelBoxesByChart.get(chart) : undefined) ?? [];
+  const cuts = words.filter((b) => y >= b.y && y <= b.y + b.h).map((b) => [b.x, b.x + b.w] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const out: Array<[number, number]> = [];
+  let from = x0;
+  for (const [a, b] of cuts) { if (a > from) out.push([from, Math.min(a, x1)]); from = Math.max(from, b); }
+  if (from < x1) out.push([from, x1]);
+  return out;
+}
 /** The levels' geometry right of the last candle: gap, dash (short below 600 px of pane), gap, word; and the least distance between two words. */
 const PATTERN_LEVEL_GAP = 6, PATTERN_DASH = 46, PATTERN_DASH_NARROW = 12, PATTERN_WORD_ROW = 17;
 const srTagsOf = (chart: unknown): number[] => (chart && typeof chart === 'object' ? srTagPricesByChart.get(chart)?.current : undefined) ?? [];
@@ -2286,11 +2298,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const rightX = (bounding?.width ?? 9999);
             const labelY = y - 3 - (labelYOffset ?? 0);
             return [
-              {
+              /* cut at a Draw Structure level word: this line paints after the words, so it would run through them (row 359) */
+              ...lineAroundLevelWords(chart, y, 0, rightX).map(([a, b]) => ({
                 type: 'line',
-                attrs: { coordinates: [{ x: 0, y }, { x: rightX, y }] },
+                attrs: { coordinates: [{ x: a, y }, { x: b, y }] },
                 styles: { style: 'dashed', color, size: 1, dashedValue: [2, 4] },
-              },
+              })),
               {
                 type: 'text',
                 attrs: { x: 6, y: labelY, text: `${label} ${px ?? '$'}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
@@ -3235,7 +3248,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const x = Math.max(6, Math.min(hi.x, W - tw - 6));
               /* the other shapes' names and the strategy texts as last painted; this shape's own boxes are not in its way */
               const own = drawnTexts.get(chart)?.get(String(overlay.id)) ?? [];
-              const taken = drawnStrategyTexts(chart).filter((o) => !own.includes(o));
+              const taken = [...drawnStrategyTexts(chart).filter((o) => !own.includes(o)), ...(chartHtmlBlocksByChart.get(chart) ?? [])];
               const meets = (y: number) => taken.some((o) => x < o.x + o.w + 6 && o.x < x + tw + 6 && y - CH < o.y + o.h + 4 && o.y < y + 4);
               const tries: number[] = [];
               for (let k = 0; k < 6; k++) { tries.push(hi.y - 8 - k * (CH + 4)); tries.push(lo.y + 8 + CH + k * (CH + 4)); }
@@ -5032,7 +5045,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* Row 219: the channel setup box was left out because its stop is too close to cover trading costs; the Draw structure menu says so, so the button never seems to do nothing. */
   const proposalIds = useRef<string[]>([]);
   /** The right offset set for the Draw Structure levels, and the one before it, so Clear can give it back (row 359). */
-  const levelRoomRef = useRef<{ before: number; set: number } | null>(null);
+  const levelRoomRef = useRef<{ before: number; set: number; moved: boolean; off: () => void } | null>(null);
 
   /* THE DRAW STRUCTURE MENU HAS AN OPEN STATE (#1263). It used to render whenever there was something to
      show - proposals, an error or "none" - and its only control was Clear, which also deletes the lines. So
@@ -5080,7 +5093,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* the room kept for the levels goes back, unless the reader has scrolled or zoomed since it was set */
     const room = levelRoomRef.current;
     levelRoomRef.current = null;
-    if (chart && room && Math.abs((chart.getOffsetRightDistance?.() ?? -1) - room.set) < 1) chart.setOffsetRightDistance(room.before);
+    if (room) room.off();
+    /* GIVEN BACK UNLESS THE READER MOVED THE CHART: their own scroll or zoom is what is looked for (klinecharts onScroll / onZoom), not an equal offset.
+       An equal offset failed on a phone, where the offset changes without any move by the reader; a resize or the Layers list does not count as one. */
+    if (chart && room && !room.moved) chart.setOffsetRightDistance(room.before);
     proposalIds.current = [];
     setProposals(prev => (prev.length === 0 ? prev : []));
     setDsClicked(prev => (prev === false ? prev : false));
@@ -5095,6 +5111,25 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      built from meaningless, so they go rather than being redrawn against candles they were
      never fitted to. */
   useEffect(() => { clearProposals(); }, [coin, tf, clearProposals]);
+
+  /* ROW 359: WHERE THE PRICE-ALERT CHIPS STAND, in pane pixels, so a shape's name is not placed under them (they are HTML over the chart's top left).
+     Measured when the chips change or resize; no box when there are none. A shape on the chart is painted again so its name takes the next place. */
+  useEffect(() => {
+    const chart = chartRef.current, root = containerRef.current;
+    if (!chart || !root) return;
+    const chipsEl = () => wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-alert-chips"]') ?? null;
+    const measure = () => {
+      const el = chipsEl();
+      const r = el?.getBoundingClientRect(), o = root.getBoundingClientRect();
+      chartHtmlBlocksByChart.set(chart, r && r.width > 0 && r.height > 0 ? [{ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }] : []);
+      for (const id of proposalIds.current) chart.overrideOverlay({ id });
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const el = chipsEl();
+    if (ro) { ro.observe(root); if (el) ro.observe(el); }
+    return () => ro?.disconnect();
+  }, [chartAlerts, chartReady]);
 
   /* ONE NAME, TWO SURFACES: the chip on the chart and the menu row, so the two cannot drift. A direction belongs to the name only where the
      pattern itself has one (a bullish or bearish rectangle, pennant, flag or trend continuation); a wedge says whether it reverses or continues. */
@@ -5220,7 +5255,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const tagW = narrow ? 0 : Math.max(0, ...srTagsOf(c).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
             const needed = Math.ceil((c.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (narrow ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP + wordW + 4 + tagW);
             const before = c.getOffsetRightDistance?.() ?? 0;
-            if (before < needed) { c.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: c.getOffsetRightDistance?.() ?? needed }; }
+            if (before < needed) {
+              c.setOffsetRightDistance(needed);
+              const room = { before, set: c.getOffsetRightDistance?.() ?? needed, moved: false, off: (): void => undefined };
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const onMove = (d: any) => { if ((typeof d?.distance === 'number' && d.distance !== 0) || (typeof d?.scale === 'number' && d.scale !== 1)) room.moved = true; };
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const ca = c as any;
+              ca.subscribeAction?.('onScroll', onMove); ca.subscribeAction?.('onZoom', onMove);
+              room.off = () => { ca.unsubscribeAction?.('onScroll', onMove); ca.unsubscribeAction?.('onZoom', onMove); };
+              levelRoomRef.current = room;
+            }
           }
         }, 60);
       }
