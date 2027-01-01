@@ -4182,7 +4182,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                      within the 12 s of the whole backfill, and none after a coin or timeframe switch. The live frames stay held until the last try ends. */
                   const total = deadlineSignal(12_000);
                   let got: (string | number)[][] | null = null;
-                  for (let attempt = 0; attempt < 3 && !cancelled && !total.aborted && got === null; attempt++) {
+                  for (let attempt = 0; attempt < 1 && !cancelled && !total.aborted && got === null; attempt++) {
                     if (attempt > 0) await new Promise(res => setTimeout(res, attempt === 1 ? 500 : 1500));
                     if (cancelled || total.aborted) break;
                     try {
