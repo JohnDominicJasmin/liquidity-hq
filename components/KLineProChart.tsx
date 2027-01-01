@@ -3593,9 +3593,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               // data refer to. That argues for showing futures ALONGSIDE, not
               // for silently joining futures history to a spot stream, which is
               // what this used to do.
-              const tryFetch = async (url: string): Promise<{ data: (string | number)[][]; viaBybitFallback: boolean } | null> => {
+              const tryFetch = async (url: string, budgetMs = HISTORY_ATTEMPT_TIMEOUT_MS): Promise<{ data: (string | number)[][]; viaBybitFallback: boolean } | null> => {
                 try {
-                  const res = await fetch(url, { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) }); // #1572: a hung request fails over to the next source
+                  const res = await fetch(url, { signal: deadlineSignal(budgetMs) }); // #1572: a hung request fails over to the next source
                   if (!res.ok) return null;
                   const j = await res.json();
                   if (!Array.isArray(j) || !j.length) return null;
@@ -3608,7 +3608,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               /* THE PERPETUAL, AT MOST 1000 CANDLES (row 366). #359 had put spot first so the history matched a spot live stream; the chart is on the
                  perpetual now, history and live, like its marks and the alerts (see the note at the top of getBars). 1000 is Binance futures' cheaper weight
                  step for one call; older pages load on scroll. A refusal here goes to Bybit linear below (the same market). */
-              const result = await tryFetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${iv}&limit=1000`);
+              /* THE FIRST VENUE GETS THE FIRST-PAGE BUDGET (row 346, now Binance's): with nothing on screen for this coin and timeframe and a Bybit pair
+                 to fall back to, a hanging Binance answer gives way after BYBIT_FIRST_PAGE_BUDGET_MS, not the full attempt time, and Bybit linear starts. */
+              const keptNow = lastGoodRef.current;
+              const nothingOnScreen = !(keptNow && keptNow.key === loadKey && keptNow.bars.length);
+              const result = await tryFetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${iv}&limit=1000`, nothingOnScreen && bybitSym ? BYBIT_FIRST_PAGE_BUDGET_MS : HISTORY_ATTEMPT_TIMEOUT_MS);
               const src: 'binance' | 'binance-futures' = 'binance-futures';
               let raw = result?.data ?? [];
               if (stale()) return; // superseded by a newer switch - drop it
