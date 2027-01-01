@@ -10,6 +10,7 @@
  *
  * The qa and staging links point at Whop's sandbox, so the API host follows the configured checkout link. */
 import { whopCheckoutBase } from './checkout.ts';
+import { BILLING_STATUSES, ENDED_STATUSES } from './whopStatuses.ts';
 
 const API_VERSION_DATE = '2026-12-08-1';
 const TIMEOUT_MS = 15_000;
@@ -73,8 +74,11 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return { ok: false, ended: [400, 404, 409, 422].includes(res.status), status: res.status };
+    const body = (await res.json().catch(() => null)) as { cancel_at_period_end?: unknown; status?: unknown } | null;
+    /* ENDED AT ONCE IS DONE (row 362): Whop ends a past-due membership immediately on this call instead of at the period end, and answers with
+       a status it can no longer bill in and cancel_at_period_end false. For a cancel, that is what was asked: nothing more will be charged. */
+    if (cancel && typeof body?.status === 'string' && ENDED_STATUSES.includes(body.status)) return { ok: true };
     // A 2xx that says the opposite of what was asked is not a success.
-    const body = (await res.json().catch(() => null)) as { cancel_at_period_end?: unknown } | null;
     if (typeof body?.cancel_at_period_end === 'boolean' && body.cancel_at_period_end !== cancel) return { ok: false, ended: false, status: res.status };
     return { ok: true };
   } catch {
@@ -82,8 +86,6 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
   }
 }
 
-/** Statuses in which Whop can still take money for a membership. */
-const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'scheduled', 'unresolved'];
 
 /** Whether Whop can still charge one membership, asked of Whop itself (GET /memberships/{id}), for a cancel that Whop answered with a 4xx.
  *  'over': 404, a status Whop cannot bill in, or cancel_at_period_end already true. 'billing': Whop says it can still charge it. 'unknown': no key, test

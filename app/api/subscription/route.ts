@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { planKindOfRow, PLAN_ROW_COLUMNS } from '@/lib/paidPeriod';
-import { membershipsForAccount } from '@/lib/whopGrant';
-import { canCancelHere, whopTestMode } from '@/lib/whopCancel';
+import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
+import { canCancelHere, whopMembershipBillingState, whopTestMode } from '@/lib/whopCancel';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
@@ -85,7 +85,18 @@ export async function GET(req: NextRequest) {
            stop the other one); the panel says "cancelled" only when ALL of them are. Plan, renewal and failure come from the newest open one, else the
            newest. A failed read is null: the renewing view, as before. */
         const all = await membershipsForAccount(db, userId);
-        const open = (all ?? []).filter((m) => !m.cancelAtPeriodEnd);
+        let open = (all ?? []).filter((m) => !m.cancelAtPeriodEnd);
+        /* A LAPSED ACCOUNT WITH AN UNPAID RENEWAL ASKS WHOP ONCE (row 362): Whop retries a declined renewal for a few days and then ends the
+           membership itself, and nothing tells us. So only in this state, and for the one membership the notice is about, Whop is asked whether it
+           can still charge it (a short timeout). Over: recorded as stopped, and the panel no longer says the subscription is still open. Billing
+           or no answer: as before. */
+        if (lapsedPaid && open[0] && paymentFailureOpen(open[0].paymentFailedAt, currentPeriodEnd)
+          && (await whopMembershipBillingState(open[0].membershipId, process.env, 2_500)) === 'over') {
+          const closed = open[0];
+          await recordCancelState(db, closed.membershipId, true);
+          closed.cancelAtPeriodEnd = true;
+          open = open.slice(1);
+        }
         const state = all && all.length > 0 ? (open[0] ?? all[0]) : null;
         cancelAtPeriodEnd = state !== null && open.length === 0;
         canceledAt = cancelAtPeriodEnd ? state?.canceledAt ?? null : null;
