@@ -130,7 +130,7 @@ export async function fetchFundingHistory(coin: string, signal?: AbortSignal, no
       if ((e as { name?: string })?.name === 'AbortError') throw e;
     }
   }
-  if (note && tries.length && !answered) note.refused = true;
+  if (note && tries.length && answered) note.refused = true;
   return null;
 }
 
