@@ -1,7 +1,8 @@
 -- NOT YET APPLIED TO ANY DATABASE. Held with the next release (row 359, PM 1 Jan 2027); PM applies it after reading. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- Draw Structure's own pattern finder: the shape names, "finished", the three level words, the one line about the levels and the sentence for too few
--- candles, in en, ko, zh and ru. New keys only; upsert, so a second run changes nothing.
--- 136 rows. md5 of each value (key locale md5), for the read-back:
+-- candles, in en, ko, zh and ru (new keys). Also two existing texts: the menu title, and the weekly and monthly note beside the Arena's signal
+-- panel (the strategies and Draw Structure now work there). Upsert, so a second run changes nothing; the way back is kept outside the repository.
+-- 144 rows. md5 of each value (key locale md5), for the read-back:
 --   DRAW_STRUCTURE_KIND_DOUBLE_TOP en 52cce7684d5b18d408662093b1f1e10b
 --   DRAW_STRUCTURE_KIND_DOUBLE_TOP ko 11f7eaaff0a4b664d9a1d9509e8a17a4
 --   DRAW_STRUCTURE_KIND_DOUBLE_TOP zh 919302ed56a5a47a0262ce3f3424883d
@@ -138,6 +139,14 @@
 --   DRAW_STRUCTURE_TOO_FEW ko 2e72d57ff8cc8d73d7f8e821faf977ce
 --   DRAW_STRUCTURE_TOO_FEW zh a6905e90e0818778b34d85f505a2c2e5
 --   DRAW_STRUCTURE_TOO_FEW ru 19cea4e047fd10de05ecdacc65bf1ef2
+--   EMA_SIGNAL_ABOVE_CEILING en b3bf1c149744b7daa5f51d6cd31bc6b6
+--   EMA_SIGNAL_ABOVE_CEILING ko 6434e811ff43aaded9dac678772807d9
+--   EMA_SIGNAL_ABOVE_CEILING zh 42bffc08a04b3307fc4d89cdbccd6865
+--   EMA_SIGNAL_ABOVE_CEILING ru fdadb1915ee16da24f02e7b468af6906
+--   DRAW_STRUCTURE_PANEL_TITLE en 7bfccc06ec96149606df2c292d7e366c
+--   DRAW_STRUCTURE_PANEL_TITLE ko 8d856f973980cf308c36edb38680bf90
+--   DRAW_STRUCTURE_PANEL_TITLE zh d66ab4abffad3c70dac7c5dd6375b812
+--   DRAW_STRUCTURE_PANEL_TITLE ru c2d4223669381e69f5672323c8581067
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -276,7 +285,15 @@ insert into lhq_labels (key, locale, value) values
   ('DRAW_STRUCTURE_TOO_FEW','en','This coin has too few candles at this timeframe for a read.'),
   ('DRAW_STRUCTURE_TOO_FEW','ko','이 코인은 이 시간 프레임에서 분석할 캔들이 너무 적습니다.'),
   ('DRAW_STRUCTURE_TOO_FEW','zh','该币种在此周期的K线太少，无法分析。'),
-  ('DRAW_STRUCTURE_TOO_FEW','ru','У этой монеты слишком мало свечей на этом таймфрейме для анализа.')
+  ('DRAW_STRUCTURE_TOO_FEW','ru','У этой монеты слишком мало свечей на этом таймфрейме для анализа.'),
+  ('EMA_SIGNAL_ABOVE_CEILING','en','This panel and the AI read cover up to the 1D chart. On {tf} the strategies and Draw Structure still work on the chart.'),
+  ('EMA_SIGNAL_ABOVE_CEILING','ko','이 패널과 AI 분석은 1D 차트까지 지원합니다. {tf}에서도 전략과 구조 그리기는 차트에서 작동합니다.'),
+  ('EMA_SIGNAL_ABOVE_CEILING','zh','此面板和 AI 解读最高支持 1D 图表。在 {tf} 上，策略和绘制结构仍可在图表上使用。'),
+  ('EMA_SIGNAL_ABOVE_CEILING','ru','Эта панель и ИИ-разбор работают на графиках до 1D. На {tf} стратегии и построение структуры по-прежнему работают на графике.'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','en','On this chart'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','ko','이 차트에 표시됨'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','zh','本图表上'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','ru','На этом графике')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -416,5 +433,13 @@ insert into lhq_dev_labels (key, locale, value) values
   ('DRAW_STRUCTURE_TOO_FEW','en','This coin has too few candles at this timeframe for a read.'),
   ('DRAW_STRUCTURE_TOO_FEW','ko','이 코인은 이 시간 프레임에서 분석할 캔들이 너무 적습니다.'),
   ('DRAW_STRUCTURE_TOO_FEW','zh','该币种在此周期的K线太少，无法分析。'),
-  ('DRAW_STRUCTURE_TOO_FEW','ru','У этой монеты слишком мало свечей на этом таймфрейме для анализа.')
+  ('DRAW_STRUCTURE_TOO_FEW','ru','У этой монеты слишком мало свечей на этом таймфрейме для анализа.'),
+  ('EMA_SIGNAL_ABOVE_CEILING','en','This panel and the AI read cover up to the 1D chart. On {tf} the strategies and Draw Structure still work on the chart.'),
+  ('EMA_SIGNAL_ABOVE_CEILING','ko','이 패널과 AI 분석은 1D 차트까지 지원합니다. {tf}에서도 전략과 구조 그리기는 차트에서 작동합니다.'),
+  ('EMA_SIGNAL_ABOVE_CEILING','zh','此面板和 AI 解读最高支持 1D 图表。在 {tf} 上，策略和绘制结构仍可在图表上使用。'),
+  ('EMA_SIGNAL_ABOVE_CEILING','ru','Эта панель и ИИ-разбор работают на графиках до 1D. На {tf} стратегии и построение структуры по-прежнему работают на графике.'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','en','On this chart'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','ko','이 차트에 표시됨'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','zh','本图表上'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','ru','На этом графике')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
