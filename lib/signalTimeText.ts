@@ -16,7 +16,7 @@ export function isDayOrLongerTf(tf: string | null | undefined): boolean {
 /** A signal's time in the reader's language `loc` for timeframe `tf`. */
 export function signalTimeText(ms: number, loc: string | undefined, tf: string | null | undefined): string {
   const d = new Date(ms);
-  return isDayOrLongerTf(tf) ? d.toLocaleDateString(loc, SIGNAL_DATE_OPTS) : d.toLocaleString(loc, SIGNAL_TIME_OPTS);
+  return tf === '\u0000' ? d.toLocaleDateString(loc, SIGNAL_DATE_OPTS) : d.toLocaleString(loc, SIGNAL_TIME_OPTS);
 }
 
 /** The longest time this reader's language can write in EITHER format (day 28, 22:55, every month): the top row's fit measures with it, so the width
