@@ -91,7 +91,7 @@ export async function GET(req: NextRequest) {
            can still charge it (a short timeout). Over: recorded as stopped, and the panel no longer says the subscription is still open. Billing
            or no answer: as before. */
         if (lapsedPaid && open[0] && paymentFailureOpen(open[0].paymentFailedAt, currentPeriodEnd)
-          && (await whopMembershipBillingState(open[0].membershipId, process.env, 2_500)) === 'over') {
+          && (await whopMembershipBillingState(open[0].membershipId, process.env, 2_500)) !== 'unknown') {
           const closed = open[0];
           await recordCancelState(db, closed.membershipId, true);
           closed.cancelAtPeriodEnd = true;

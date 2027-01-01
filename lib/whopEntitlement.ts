@@ -486,7 +486,7 @@ export function decideWhopMembership(
    * the notice for that carries an ended status with cancel_at_period_end false or absent. Read as "renewing again" it would clear a stop. Any
    * other status, a missing one or an unknown string: exactly as before. */
   const ended = typeof m.status === 'string' && ENDED_STATUSES.includes(m.status);
-  if (m.cancelAtPeriodEnd === null && !ended) return { kind: 'ignore', reason: 'membership_event_never_grants_or_revokes' };
+  if (m.cancelAtPeriodEnd === null) return { kind: 'ignore', reason: 'membership_event_never_grants_or_revokes' };
   // A cancel state we cannot attach to a membership is worth a person's attention: it is the one case where the customer HAS acted and
   // the product will not show it.
   if (!m.membershipId) return { kind: 'review', reason: 'membership_has_no_id' };
