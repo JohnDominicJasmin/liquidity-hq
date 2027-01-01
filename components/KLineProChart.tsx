@@ -3193,7 +3193,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         /* ONE DRAW STRUCTURE SHAPE (row 359, the owner's approved pictures, 1 Jan 2027): its lines, its swing path with a dot on each turning point,
            its name in a chip clear of the candles and of the other names, and, on the one shape that has them, the levels right of the last candle
            with the one line about them. A finished shape is pale. Points, in order: the path, the line ends, the span's high and low at its start
-           (for the name), then one point per level at the last candle. Colours are read per paint, so both themes follow. */
+           and its high at its end (for the name), then one point per level at the last candle. Colours are read per paint, so both themes follow. */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'patternShape',
@@ -3215,8 +3215,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             if (path.length >= 2) figs.push({ type: 'line', attrs: { coordinates: path }, styles: { color: pathInk, size: 1.5 } });
             for (const q of path) figs.push({ type: 'circle', attrs: { x: q.x, y: q.y, r: 3 }, styles: { style: 'fill', color: pathInk } });
             /* THE NAME: above the span's highest candle, or below its lowest, whichever is nearer and free of the other names; never off the pane. */
-            const hi = coordinates[d.boxAt], lo = coordinates[d.boxAt + 1];
-            if (ok(hi) && ok(lo)) {
+            /* ONLY WHILE A PART OF THE SPAN IS IN THE PANE: a shape scrolled wholly out to one side has no name over candles it has nothing to do with. */
+            const hi = coordinates[d.boxAt], lo = coordinates[d.boxAt + 1], spanEnd = coordinates[d.boxAt + 2];
+            if (ok(hi) && ok(lo) && ok(spanEnd) && spanEnd.x >= 0 && hi.x <= W) {
               const CH = 21, tw = textW(d.name, 12) + 14;
               const x = Math.max(6, Math.min(hi.x, W - tw - 6));
               /* the other shapes' names and the strategy texts as last painted; this shape's own boxes are not in its way */
@@ -3238,7 +3239,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             /* THE LEVELS, right of the last candle, their words never on each other; and the one line about them. */
             const marks = d.levels
               .map((lv, k) => ({ lv, c: coordinates[d.levelAt + k] }))
-              .filter((m): m is { lv: PatternShapeData['levels'][number]; c: { x: number; y: number } } => ok(m.c))
+              /* only while the last candle is in the pane: levels beside candles of months ago would read as theirs */
+              .filter((m): m is { lv: PatternShapeData['levels'][number]; c: { x: number; y: number } } => ok(m.c) && m.c.x >= 0 && m.c.x <= W)
               .sort((a, b) => a.c.y - b.c.y);
             let lastY = -Infinity;
             for (const m of marks) {
@@ -5073,7 +5075,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       /* THE WINDOW THE USER IS LOOKING AT, sent rather than re-fetched server-side: the chart may be on rescaled Bybit bars, and the shapes must
          land on these candles. The route validates it, drops the forming candle and sends every point back as a timestamp. */
       const data0 = chart.getDataList();
-      const candles = data0.map(d => ({
+      /* THE LAST 600 ONLY (PM, 1 Jan 2027): every scroll to the left loads more candles, and the route reads the last 500 closed ones and refuses
+         more than 1500, so a trader who scrolled back would otherwise be told the chart could not be read. */
+      const candles = data0.slice(-600).map(d => ({
         timestamp: d.timestamp, open: d.open, high: d.high, low: d.low, close: d.close,
       }));
       const res = await fetch('/api/draw-structure', {
@@ -5122,7 +5126,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           segs.push([points.length - 2, points.length - 1]);
         }
         const boxAt = points.length;
-        points.push({ timestamp: t0, value: hi }, { timestamp: t0, value: lo });
+        points.push({ timestamp: t0, value: hi }, { timestamp: t0, value: lo }, { timestamp: t1, value: hi });
         const levelAt = points.length;
         const levels: PatternShapeData['levels'] = [];
         if (lastTs != null) {
