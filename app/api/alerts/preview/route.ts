@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
 
   await Promise.all(coins.flatMap(coin => tfs.map(async tf => {
     try {
-      const candles = await fetchRibbonCandles(coin, tf, Date.now(), BASE_SET_LIMIT, 'visitor');   // row 366: the same whole set as the alert pass; a visitor's read
+      const candles = await fetchRibbonCandles(coin, tf, Date.now(), BASE_SET_LIMIT - 1, 'visitor');   // row 366: the same whole set as the alert pass; a visitor's read
       if (candles.length < 55) return;   // same runway the chart's own hook needs
       const lastTs = candles[candles.length - 1].time;
       const barMs = candles.length > 1 ? lastTs - candles[candles.length - 2].time : 0;

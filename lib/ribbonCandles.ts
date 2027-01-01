@@ -330,7 +330,11 @@ function wantsUpgrade(hit: CandleEntry, tf: EMASignalTF, needLong: boolean, nowM
    jobs read, so the alert pass always reads its own. A visitor's answer from the coin's first venue is the jobs' answer too, and is kept as the set. */
 const VISITOR_CACHE = new Map<string, CandleEntry>();
 /** At most this many visitor fallback sets in memory, oldest out; one per coin and timeframe (an older candle's is dropped when a newer one is held). */
-export const VISITOR_SETS_MAX = 40;
+export const VISITOR_SETS_MAX = 120;
+/* A VISITOR READ THAT GOT NOTHING IS NOT ASKED AGAIN AT ONCE (row 366): every venue failed or refused, so for VISITOR_FAIL_HOLD_MS a visitor's
+   read of that coin and timeframe answers from what is held (or nothing) without going upstream. A job's read is never held back by it. */
+export const VISITOR_FAIL_HOLD_MS = 30_000;
+const VISITOR_FAIL = new Map<string, number>();
 function storeVisitor(key: string, coin: string, tf: EMASignalTF, e: CandleEntry): void {
   const prefix = `${coin}|${tf}|`;
   for (const k of VISITOR_CACHE.keys()) if (k.startsWith(prefix)) VISITOR_CACHE.delete(k);
@@ -384,6 +388,7 @@ async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limi
     if (caller === 'visitor') {
       const v = VISITOR_CACHE.get(key);
       if (v && settled(v, nowMs) && (!needLong || v.asked >= longSetLimit(tf))) return v;
+      if ((VISITOR_FAIL.get(key) ?? 0) > Date.now()) return hit ?? v ?? null;
     }
     const running = CANDLE_INFLIGHT.get(flight);
     if (running) {
@@ -394,7 +399,14 @@ async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limi
     }
     const mine = loadEntry(key, coin, tf, nowMs, needLong, caller);
     CANDLE_INFLIGHT.set(flight, mine);
-    try { return await mine; } finally { CANDLE_INFLIGHT.delete(flight); }
+    try {
+      const e = await mine;
+      if (caller === 'visitor') {
+        /* Nothing new came back (no set, or the held one because the longer read was refused): hold further visitor reads of it. */
+        if (!e || (needLong && e.asked < longSetLimit(tf))) { if (VISITOR_FAIL.size > 500) VISITOR_FAIL.clear(); VISITOR_FAIL.set(key, Date.now() + VISITOR_FAIL_HOLD_MS); }
+      }
+      return e;
+    } finally { CANDLE_INFLIGHT.delete(flight); }
   }
 }
 
@@ -434,6 +446,7 @@ export function clearCandleCache(): void {
   CANDLE_CACHE.clear();
   CANDLE_INFLIGHT.clear();
   VISITOR_CACHE.clear();
+  VISITOR_FAIL.clear();
 }
 
 /** The candles of the chart the reader is looking at, forming candle included (#1263). NEVER CACHED, so the last close is the exchange's
@@ -456,7 +469,7 @@ async function fetchRibbonCandlesUncached(coin: string, tf: EMASignalTF, limit =
     try {
       const res = await exchangeFetch(
         `${BINANCE_KLINE_URL[source]}?symbol=${bnSym}&interval=${tf}&limit=${limit}`,
-        { cache: 'no-store', signal: deadlineSignal(9_000) }
+        { cache: 'no-store', signal: deadlineSignal(9_000), caller: 'visitor' }   // row 366: only the AI read's chart reads this path
       );
       if (res.ok) {
         const raw = await res.json() as Array<(string | number)[]>;

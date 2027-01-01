@@ -109,7 +109,7 @@ const TF_MS: Record<EMASignalTF, number> = {
 /** THE ONE SHARED SET (lib/ribbonCandles.ts getClosedCandles): the same closed array the track record and the alerts read for this coin and timeframe; it also says whether the coin has no older history (`historyEnded`). */
 async function setFor(coin: string, tf: EMASignalTF, limit = 300): Promise<Awaited<ReturnType<typeof getClosedCandles>>> {
   try {
-    return await getClosedCandles({ coin, tf, limit });
+    return await getClosedCandles({ coin, tf, limit, caller: 'visitor' });   // row 366: an AI read is a visitor's read
   } catch {
     return null;
   }
@@ -123,7 +123,7 @@ async function takerFor(coin: string, tf: EMASignalTF, limit = 300): Promise<Str
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return undefined;
   try {
-    const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: deadlineSignal(9_000) });
+    const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: deadlineSignal(9_000), caller: 'visitor' });
     if (!res.ok) return undefined;
     const raw = (await res.json()) as (string | number)[][];
     if (!Array.isArray(raw)) return undefined;
