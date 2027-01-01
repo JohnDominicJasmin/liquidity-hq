@@ -73,10 +73,12 @@ async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): P
       const r = def.detect(candles.slice(Math.max(0, k + 1 - wanted)), ctxAt(k));
       if (r.verdict === 'wait' || r.signalTimestamp == null || !r.signalDir) continue;
       const sig = { ts: r.signalTimestamp, dir: r.signalDir };
-      const key = `${def.id}|${inp.coin}|${inp.tf}|${candles[k].time}|${sig.dir}:${sig.ts}`;
+      /* row 376: the venue is in both keys (this read's answer and the walk's kept answers), so an answer on another venue's candles is never reused */
+      const venue = `${inp.venue ?? '?'}${wantsBtc ? `+btc:${inp.btcVenue ?? '?'}` : ''}`;
+      const key = `${def.id}|${inp.coin}|${inp.tf}|${venue}|${candles[k].time}|${sig.dir}:${sig.ts}`;
       if (Date.now() > deadline) break;   // past this read's deadline: no further walk is started for it
       const repeated = await repeatedOnce(key, deadline, async budgetEnd => {
-        const r = await shownResult(def, candles, sig, { window: wanted, ctxAt, cache: sharedRawCache(def.id, inp.coin, inp.tf), isCancelled: () => Date.now() > budgetEnd() });
+        const r = await shownResult(def, candles, sig, { window: wanted, ctxAt, cache: sharedRawCache(def.id, inp.coin, inp.tf, venue), isCancelled: () => Date.now() > budgetEnd() });
         return { repeated: !r.shown, final: !r.cancelled };
       });
       if (repeated) out.add(def.id);
@@ -113,9 +115,6 @@ async function setFor(coin: string, tf: EMASignalTF, limit = 300): Promise<Await
   } catch {
     return null;
   }
-}
-async function closedFor(coin: string, tf: EMASignalTF, limit = 300): Promise<StrategyInputs['candles']> {
-  return (await setFor(coin, tf, limit))?.candles ?? null;
 }
 
 /** Per-candle taker buy / sell volume from Binance futures klines (index 9 = taker buy base volume), the fire log's source. Undefined when unreadable. */
@@ -214,14 +213,15 @@ export async function serverStrategyRead(coin: string, tf: string, strategyId: s
     const needsBtc = coin !== 'btc' && defs.some(d => d.needsBtc);
     /* the longest own window of the strategies asked for, plus the walk back of the alternation (lib/strategyAlternate.ts) */
     const wanted = Math.max(300, ...defs.map(d => candlesWanted(d, TF_MS[stf], Date.now()))) + ALTERNATE_LOOKBACK;
-    const [set, btcCandles, taker, live] = await Promise.all([
+    const [set, btcSet, taker, live] = await Promise.all([
       setFor(coin, stf, wanted),
-      needsBtc ? closedFor('btc', stf, wanted) : Promise.resolve(undefined),
+      needsBtc ? setFor('btc', stf, wanted) : Promise.resolve(undefined),
       defs.some(d => d.needsTaker) ? takerFor(coin, stf, Math.min(1500, wanted)) : Promise.resolve(undefined),
       defs.some(d => d.needsLive) ? liveFor(coin, stf) : Promise.resolve({}),
     ]);
     const candles = set?.candles ? inArenaUnit(coin, set.candles) : null;   // T3: the strategies read and quote prices in the chart's unit
-    Object.assign(inputs, { candles, btcCandles, taker, ...(set ? { historyComplete: set.historyEnded } : {}) }, live);
+    const btcCandles = needsBtc ? btcSet?.candles ?? null : undefined;
+    Object.assign(inputs, { candles, btcCandles, taker, ...(set ? { historyComplete: set.historyEnded, venue: set.venue } : {}), ...(btcSet ? { btcVenue: btcSet.venue } : {}) }, live);
     inputs.repeated = await repeatedIds(defs, inputs);
   }
   return arenaStrategyRead(strategyId, selection, inputs, tEn);
