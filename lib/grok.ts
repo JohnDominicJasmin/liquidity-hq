@@ -412,7 +412,7 @@ export interface GrokContext {
   perpSpot: string;
   /* EMA Ribbon Strategy (Triple EMA 9/20/50, 4H) */
   emaStrategy: string;
-  /* Anti-chop filters - ATR(14) buffer + EMA50 slope + EMA9/20 spread */
+  /* Context beside the ribbon signal (row 364): ATR(14) and the EMA50 slope; neither decides the signal */
   emaATR:      string;
   ema50Slope:  string;
   /* WaveTrend (Cipher B) confirming layer - cross-from-extreme or divergence */
@@ -478,10 +478,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '  • FREEZE → ribbon is in consolidation. Prefer FLAT unless one side counts 4+ signals.',
     `EMA50 Slope (last 5 bars): ${ctx.ema50Slope}`,
     `ATR(14) buffer: ${ctx.emaATR}`,
-    '(Anti-chop filters - ALL THREE must pass before treating any EMA signal as valid:',
-    '  1. Slope: EMA50 must be sloping in the signal direction ≥ 0.1% over 5 bars. FLAT slope = ranging market = ignore the cross, call FREEZE.',
-    '  2. ATR buffer: price must close beyond EMA50 by ≥ 35% of ATR(14). A 1-tick graze of EMA50 is noise. If the buffer is not cleared, the confirmation is rejected - do NOT call BULLISH/BEARISH on marginal EMA50 touches.',
-    '  3. Ribbon spread: EMA9 and EMA20 must be ≥ 0.3% of price apart at signal confirmation. Tangled EMAs (tight spread) = chop = no signal. If the ribbon is visually overlapping, the cross is noise - do NOT call BULLISH/BEARISH, call FREEZE.)',
+    '(BUY / SELL SIGNAL RULE - the one the chart draws, so never contradict a mark it shows: a Buy is a closed candle above the EMA 9 and the EMA 20, with the EMA 9 higher than it was 2 candles earlier and the EMA 9 or the close at least 0.3 x ATR(14) above the EMA 20; a Sell is the mirror. EMA 50, EMA 100 and MA 200 show the larger trend and do not decide the signal. A signal is left off the chart when the close is more than 4 x ATR(14) past the low (a Sell: high) of the last 12 candles. With the trader\'s stricter setting the close must also be beyond the EMA 50, with the EMA 9 beyond the EMA 20. The EMA50 slope and the ATR lines above are context: a flat EMA 50, a small margin past it or a narrow EMA 9/20 gap is not a reason to reject a signal.)',
     `WaveTrend (Cipher B momentum): ${ctx.waveTrend}`,
     '(WaveTrend is a confirming layer, NOT a 4th mandatory anti-chop filter - it checks for a bullish/bearish divergence or a cross-from-oversold/overbought agreeing with the EMA signal direction. If it confirms, say so. If it does not confirm, do not downgrade - just note the momentum oscillator has not caught up yet.)',
     `Market Structure (4H): ${ctx.marketStructure}`,
