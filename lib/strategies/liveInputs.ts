@@ -185,11 +185,12 @@ export async function fetchOiChange6(coin: string, tf: string, tfMs: number, sig
   return oiChange6((await r.json()) as never, tfMs);
 }
 
-/** Taker buy / sell volume by candle open time, from Binance futures klines (index 9 is the taker buy base volume). Undefined for a coin Binance does not list. */
+/** Taker buy / sell volume by candle open time, from Binance futures klines (index 9 is the taker buy base volume). Undefined for a coin Binance does not list,
+ *  and when the read is refused. `taker=1` (row 374) asks the route for the full rows: the shared candle set has no volume split. */
 export async function fetchTakerMap(coin: string, bnInterval: string, limit: number, signal?: AbortSignal, note?: ReadNote): Promise<StrategyContext['taker']> {
   const sym = binanceFuturesSymbol(coin);
   if (!sym) return undefined;
-  const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${sym}&interval=${bnInterval}&limit=${limit}&closed=1`, { signal });
+  const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${sym}&interval=${bnInterval}&limit=${limit}&closed=1&taker=1`, { signal });
   if (!r.ok) { if (note) note.refused = true; return undefined; }
   const raw = (await r.json()) as (string | number)[][];
   if (!Array.isArray(raw)) return undefined;
