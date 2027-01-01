@@ -6,15 +6,10 @@
  * oracle on random series. There are four copies (lib/grok.ts calcEMA, lib/strategyCore.ts emaArr, app/api/signal-accuracy emaArr,
  * components/KLineProChart computeEmaSeries); M3 fails when a fifth appears, so it is added here before it can drift.
  *
- * THE SIGNAL ORACLE is the rule as lib/strategyCore.ts states it in prose (DEFAULT mode, which the chart and the default alert use): an
- * EMA9/20 cross arms a direction; while the ribbon stays crossed, the first candle that CLOSES beyond EMA50, with EMA50's 5-candle slope
- * not falling (long) or rising (short) by 0.1% or more, confirms it at once; directions alternate; the stop is EMA50 -/+ 0.5% at the
- * confirming candle and the target 2R from that close. S1 re-derives every signal on 40 random 300-candle series with an implementation
- * written from that text and compares each with detectEMASignals. NO CHASED SIGNAL (#3659, PM 2026-12-26): a confirmed signal whose close is more than 3 ATR(14)
- * above the lowest low of the 12 candles ending at it (below the highest high for a sell), the ATR taken at the candle just before those 12, is not drawn;
- * it still COUNTS AS GIVEN, so the direction alternation and every other signal are exactly as without the rule. The oracle states that rule here from the words,
- * with its own ATR; it is not read off lib/chaseGuard.ts. S2 pins that the alert cron, the alert preview, the chart hook and the
- * backtest all call that one function.
+ * THE SIGNAL ORACLE (MOVED 1 Jan 2027 for #3793, row 364) is the rule from its words, DEFAULT mode, which the chart and the default alert use: the first close above the EMA 9 and the EMA 20 with the EMA 9 higher than two candles before, and the EMA 9 or the close at least 0.3 ATR(14) above the EMA 20 is a Buy (a Sell the mirror); from the 60th candle on;
+ * a Buy comes only when the last SHOWN signal was a Sell (or none); NO CHASED SIGNAL: a signal whose close is more than 4 ATR(14) above the lowest low of the 12 candles ending at it (below the highest high for a sell), the ATR taken at the candle just before those 12, is not shown and is NOT counted as given
+ * (the next candle that meets the rule can be the signal); the mark stands on the candle that meets the rule; the stop is the lowest low of the last 6 candles (a Sell: the highest high) and the target 2R from that close. S1 re-derives every signal on 60 random 300-candle series with an implementation written from that text and
+ * compares each with detectEMASignals. The oracle has its own EMA and its own ATR; it is not read off lib/chaseGuard.ts. S2 pins that the alert cron, the alert preview, the chart hook and the backtest all call that one function.
  *
  * WHAT IT CANNOT PROVE: the STRICT (Anti-Chop) mode (ATR clearance, spread and hold), that exchange candles equal TradingView's, or that
  * TradingView seeds its EMA the same way (with 300 candles the seed's weight on EMA50 is below 0.001%, so the lines agree in practice). */
@@ -136,7 +131,7 @@ test('M3. the EMA smoothing factor 2 / (N + 1) is computed in exactly the five f
 
 /* ── the BUY/SELL signal ───────────────────────────────────────────────── */
 
-type Sig = { dir: 'long' | 'short'; armIndex: number; index: number; sl: number; tp: number; chased: boolean };
+type Sig = { dir: 'long' | 'short'; index: number; sl: number; tp: number };
 
 /** ATR(14) AT candle `at` (Wilder: the first value is the mean of the first 14 true ranges, then (previous * 13 + TR) / 14); null while fewer than 14 candles are behind it. Written here, not taken from the app. */
 function oracleAtr(c: OHLCV[], at: number): number | null {
@@ -146,68 +141,55 @@ function oracleAtr(c: OHLCV[], at: number): number | null {
   for (let i = 14; i <= at; i++) a = (a * 13 + tr(i)) / 14;
   return a;
 }
-/** The skip rule from its words: 12 candles ending at the signal's candle; the extreme of their lows (buy) or highs (sell) to the close, in ATR taken before the run; skipped when MORE than 3 (exactly 3 is kept). */
-function oracleChased(c: OHLCV[], k: number, dir: 'long' | 'short'): boolean {
+/** The skip rule from its words: 12 candles ending at the signal's candle; the extreme of their lows (buy) or highs (sell) to the close, in ATR taken before the run; skipped when MORE than `limit` (exactly the limit is kept). */
+function oracleChased(c: OHLCV[], k: number, dir: 'long' | 'short', limit: number): boolean {
   const a = oracleAtr(c, k - 12); if (a == null || !(a > 0)) return false;
   let ext = dir === 'long' ? Infinity : -Infinity; for (let j = k - 11; j <= k; j++) ext = dir === 'long' ? Math.min(ext, c[j].low) : Math.max(ext, c[j].high);
-  return (dir === 'long' ? c[k].close - ext : ext - c[k].close) / a > 3;
+  return (dir === 'long' ? c[k].close - ext : ext - c[k].close) / a > limit;
 }
 
-/** The DEFAULT-mode rule, written from lib/strategyCore.ts's prose (see the header), on the oracle EMA. */
-function oracleSignals(c: OHLCV[]): Sig[] {
+/** The DEFAULT-mode rule, written from its words (see the header), on the oracle EMA and the oracle ATR. Returns the shown signals and how many were hidden by the chase rule. */
+function oracleSignals(c: OHLCV[]): { shown: Sig[]; hidden: number } {
   const cl = c.map((x) => x.close);
-  const e9 = oracleEma(cl, 9), e20 = oracleEma(cl, 20), e50 = oracleEma(cl, 50);
-  const slopeOK = (k: number, dir: 'long' | 'short') => {
-    if (k < 5 || Number.isNaN(e50[k - 5])) return true;
-    const s = (e50[k] - e50[k - 5]) / e50[k - 5];
-    return dir === 'long' ? s > -0.001 : s < 0.001;
-  };
-  const out: Sig[] = [];
+  const e9 = oracleEma(cl, 9), e20 = oracleEma(cl, 20);
+  const out: Sig[] = []; let hidden = 0;
   let last: 'long' | 'short' | null = null;
-  for (let i = 1; i < c.length; i++) {
-    if (Number.isNaN(e9[i]) || Number.isNaN(e20[i])) continue;
+  for (let k = 60; k < c.length; k++) {
+    const a = oracleAtr(c, k) as number;
     for (const dir of ['long', 'short'] as const) {
-      const up = dir === 'long';
-      const crossed = up ? e9[i] > e20[i] && e9[i - 1] <= e20[i - 1] : e9[i] < e20[i] && e9[i - 1] >= e20[i - 1];
-      if (!crossed || last === dir) continue;
-      for (let k = i; k < c.length; k++) {
-        if (up ? e9[k] < e20[k] : e9[k] > e20[k]) break;
-        if (Number.isNaN(e50[k])) continue;
-        if ((up ? cl[k] > e50[k] : cl[k] < e50[k]) && slopeOK(k, dir)) {
-          const sl = up ? e50[k] * 0.995 : e50[k] * 1.005;
-          out.push({ dir, armIndex: i, index: k, sl, tp: cl[k] + (cl[k] - sl) * 2, chased: oracleChased(c, k, dir) });
-          last = dir;
-          break;
-        }
-      }
+      const d = dir === 'long' ? 1 : -1;
+      if (dir === last) continue;
+      const beyond = d * cl[k] > d * e9[k] && d * cl[k] > d * e20[k] && d * (e9[k] - e9[k - 2]) > 0 && (d * (e9[k] - e20[k]) >= 0.3 * a || d * (cl[k] - e20[k]) >= 0.3 * a);
+      if (!beyond) continue;
+      if (oracleChased(c, k, dir, 4)) { hidden++; continue; }   /* hidden, and not counted as given */
+      let sl = dir === 'long' ? Infinity : -Infinity; for (let j = k - 5; j <= k; j++) sl = dir === 'long' ? Math.min(sl, c[j].low) : Math.max(sl, c[j].high);
+      out.push({ dir, index: k, sl, tp: cl[k] + (cl[k] - sl) * 2 });
+      last = dir;
+      break;
     }
   }
-  return out;
+  return { shown: out, hidden };
 }
 
-test('S1. detectEMASignals (DEFAULT mode) gives exactly the oracle\'s signals on 40 random series: same candles, direction, stop and target', () => {
-  let total = 0, skipped = 0, repeatsHidden = 0;
-  for (let s = 1; s <= 40; s++) {
+test('S1. detectEMASignals (DEFAULT mode) gives exactly the oracle\'s signals on 60 random series: same candles, direction, stop and target', () => {
+  let total = 0, hiddenTotal = 0;
+  for (let s = 1; s <= 60; s++) {
     const c = candles(300, 1000 + s);
     const { signalLongs, signalShorts } = detectEMASignals(c, '1h', DEFAULT_FILTER_PARAMS);
-    const got = [...signalLongs, ...signalShorts].sort((a, b) => a.armIndex - b.armIndex || a.index - b.index);
-    const given = oracleSignals(c).sort((a, b) => a.armIndex - b.armIndex || a.index - b.index);
-    /* BUY AND SELL ALTERNATE ON THE RIBBON TOO (owner's order 2026-12-28, the strategies' 500-candle rule; PM's list A): among the signals that are given (the chased ones are hidden and the rest stand), one whose PREVIOUS given signal, within 500 candles, has the same direction is not shown. Written here from those words: the previous one is the previous drawn signal, shown or not, so a chain of three in one direction shows only the first. It can only happen when a chased signal was hidden between two of one direction. */
-    const drawn = given.filter((s) => !s.chased).sort((a, b) => a.index - b.index);
-    const want = drawn.filter((s, j) => !(j > 0 && drawn[j - 1].dir === s.dir && s.index - drawn[j - 1].index <= 500)); skipped += given.length - want.length; repeatsHidden += drawn.length - want.length;
+    const got = [...signalLongs, ...signalShorts].sort((a, b) => a.index - b.index);
+    const { shown: want, hidden } = oracleSignals(c); hiddenTotal += hidden;
     assert.equal(got.length, want.length, `seed ${1000 + s}: ${got.length} signals, the rule gives ${want.length}`);
     want.forEach((w, j) => {
       const g = got[j];
-      assert.deepEqual([g.dir, g.armIndex, g.index, g.pending], [w.dir, w.armIndex, w.index, false], `seed ${1000 + s} signal ${j}`);
-      assert.equal(g.timestamp, c[w.armIndex].time, 'the marker sits on the arming cross');
+      assert.deepEqual([g.dir, g.index, g.fillIndex, g.armIndex, g.pending], [w.dir, w.index, w.index, w.index, false], `seed ${1000 + s} signal ${j}`);
+      assert.equal(g.timestamp, c[w.index].time, 'the marker sits on the candle that meets the rule');
       assert.ok(Math.abs(g.sl - w.sl) <= 1e-9 * w.sl && Math.abs(g.tp - w.tp) <= 1e-9 * Math.abs(w.tp), `seed ${1000 + s} signal ${j}: stop/target`);
     });
-    for (let j = 1; j < given.length; j++) assert.notEqual(given[j].dir, given[j - 1].dir, `seed ${1000 + s}: two ${given[j].dir} signals GIVEN in a row (a skipped signal still counts)`);
+    for (let j = 1; j < want.length; j++) assert.notEqual(want[j].dir, want[j - 1].dir, `seed ${1000 + s}: two ${want[j].dir} signals SHOWN in a row`);
     total += got.length;
   }
-  assert.ok(total >= 40, `only ${total} signals drawn over 40 series: the generator no longer exercises the rule`);
-  assert.ok(repeatsHidden >= 1, `CONTROL: no repeated direction was hidden over 40 series (${total} drawn): the alternation of the ribbon is not exercised`);
-  assert.ok(skipped >= 3, `CONTROL: only ${skipped} chased signals (${total} drawn) over 40 series: the skip rule is not exercised`);
+  assert.ok(total >= 100, `only ${total} signals drawn over 60 series: the generator no longer exercises the rule`);
+  assert.ok(hiddenTotal >= 1, `CONTROL: no signal was hidden by the chase rule over 60 series (${total} drawn): the skip rule is not exercised`);
 });
 
 test('S2. one signal: the alert cron, the alert preview, the chart hook and the backtest all call detectEMASignals', () => {
