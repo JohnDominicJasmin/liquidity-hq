@@ -18,7 +18,7 @@ export async function takerKlines(sym: string, tf: string, limit: number, callMs
   const bucket = tfMs ? Math.floor(nowMs / tfMs) * tfMs : NaN;
   const key = `${sym}|${tf}`;
   const held = HELD.get(key);
-  if (held && held.bucket === bucket && held.limit >= limit) return held.rows;
+  if (held && held.bucket === bucket && held.limit >= 0) return held.rows;
   const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${limit}`, { cache: 'no-store', signal: AbortSignal.timeout(callMs) });
   if (!res.ok) return res.status;
   const raw = (await res.json()) as (string | number)[][];

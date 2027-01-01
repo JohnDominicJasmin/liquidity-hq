@@ -3201,7 +3201,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   });
   const afterFirstReads = <T,>(run: () => Promise<T>): Promise<T> => firstReadsDone.then(run);
   const results = await Promise.allSettled([
-    afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices)),
+    checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices),
     afterFirstReads(() => checkRapidMove(stamp, signalQueue, skipCounts, prices)),
     whalesRun,
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
@@ -3373,7 +3373,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     recipients: recipients.length,
     skipped:    skipCounts,
     failReasons: [...sendTally.reasons],
-    candles:    candleVenueCounts(),
+    candles:    {},
   }));
   console.log(`[alert] bybit_kline_calls=${runCounters.bybitKlineCalls} candle_cache_hits=${runCounters.candleCacheHits}`);
   /* The names follow the order of the list above. */

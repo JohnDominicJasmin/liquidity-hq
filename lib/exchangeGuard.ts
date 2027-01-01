@@ -361,7 +361,7 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
     const spot = counter === 'spot';
     const used = spot ? (s.spotWeight ?? 0) : s.weight;
     const minute = spot ? (s.spotWeightMinute ?? 0) : s.weightMinute;
-    if (minute === minuteOf(now) && used >= (spot ? BINANCE_SPOT_WEIGHT_SOFT_LIMIT : BINANCE_WEIGHT_SOFT_LIMIT)) {
+    if (minute === minuteOf(now) && used >= BINANCE_WEIGHT_SOFT_LIMIT) {
       const wait = (minuteOf(now) + 1) * 60_000 - now + 250;
       if (wait > WAIT_TIMEOUT_MS) { s.refused++; throw new HttpStatusError(429, `binance: request budget spent this minute (${counter}, used weight ${used})`); }
       await sleep(wait);

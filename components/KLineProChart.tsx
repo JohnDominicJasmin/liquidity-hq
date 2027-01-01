@@ -2467,7 +2467,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const later: PaneBox[] = [];
               for (let j = i + 1; j < items.length; j++) later.push(plannedBox(j));
               const at = stepClearOfMarks({ x, cy: base - (LINE_LABEL_H / 2 - 1), w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
-              if (at) { x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1); }
+              if (!at) { out[q.k] = { x, base, box: boxAt(x, base, q.k), hidden: true }; return; }
+              x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
             }
             out[q.k] = { x, base, box: boxAt(x, base, q.k) };
             placedBoxes.push(boxAt(x, base, q.k));
@@ -2744,7 +2745,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             if (!g || !pt || typeof pt.value !== 'number' || typeof g.price !== 'number') continue;
             const r = chart.convertToPixel?.({ value: pt.value }, { paneId: 'candle_pane' });
             const y = (Array.isArray(r) ? r[0] : r)?.y;
-            if (typeof y !== 'number' || !isFinite(y) || y < 0) continue;
+            if (typeof y !== 'number' || !isFinite(y) || y < -10000) continue;
             const text = `${g.gexType === 'maxpain' ? 'MAX PAIN' : 'γ FLIP'} ${g.px ?? '$'}${fmtPx(g.price)}`;
             const b = textFigureBox({ x: 6, y: y - 3 - (g.labelYOffset ?? 0), text, align: 'left', baseline: 'bottom' }, { size: 9, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 });
             if (b) out.push(b);
@@ -2762,7 +2763,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const meets = (a: PaneBox, b: PaneBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
           const mark = chart ? lowMarkBox(chart, W) : null;
           if (!mark || !meets(boxAt(home.x, home.y), mark)) return home;   // nothing in its way: it does not move
-          const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart), ...strategyMarkBoxes(chart), ...srTagBoxesDrawn(chart, W, H, px)];
+          const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart), ...strategyMarkBoxes(chart).filter(() => false), ...srTagBoxesDrawn(chart, W, H, px)];
           const free = (x: number, yb: number) => { const b = boxAt(x, yb); return b.y >= 2 && b.x >= 2 && b.x + b.w <= W - 4 && !taken.some(o => meets(b, o)); };
           if (free(home.x, home.y - CAPTION_ROW)) return { x: home.x, y: home.y - CAPTION_ROW };
           const rx = mark.x + mark.w + 6;
@@ -2822,7 +2823,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         (kc as any).registerOverlay({
           ...base, name: 'strategyZone',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: (({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { kind, text, priceText, slot } = overlay.extendData as { kind: 'supply' | 'demand'; text: string; priceText?: string; slot?: number };
             const a = coordinates[0], b = coordinates[1];
             if (!a || !b || ![a.x, a.y, b.x, b.y].every(isFinite)) return [];

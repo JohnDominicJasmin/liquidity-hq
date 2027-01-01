@@ -236,7 +236,7 @@ export const en: LandingDict = {
       signIn: 'Sign In', createAccount: 'Create Account', pricing: 'Pricing', about: 'About', disclaimer: 'Disclaimer',
       terms: 'Terms of Use', privacy: 'Privacy Policy', contact: 'Contact',
     },
-    copyright: '© {year} LiquidityHQ · Educational content only, not financial advice ·',
+    copyright: '© 2026 LiquidityHQ · Educational content only, not financial advice ·',
     fullDisclaimer: 'Full disclaimer',
     riskTitle: 'Risk disclosure',
     disclosureHeads: { educational: "Educational Use", risk: "Trading Risk", advice: "No Investment Advice", ai: "AI Analysis", sources: "Data Sources", affiliation: "No Affiliation" },
