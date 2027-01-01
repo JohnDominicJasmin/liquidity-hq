@@ -6,7 +6,7 @@ import type { PaneBox } from './lineLabelPlacement.ts';
    mark that meets nothing stays exactly where it was. Pure: no chart, no canvas. */
 
 /** Free space kept between a moved mark and the mark it gives way to, px. */
-export const MARK_CLEAR_GAP = 2;
+export const MARK_CLEAR_GAP = 0;
 
 /** True when two drawn boxes overlap, or come within `gap` px of each other, in x AND y. */
 export const boxesMeet = (a: PaneBox, b: PaneBox, gap = MARK_CLEAR_GAP): boolean =>
