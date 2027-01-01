@@ -56,8 +56,8 @@ function world(answer: (chat: string) => Answer, retryDelay: (attempt: number) =
     if (a.status >= 200 && a.status < 300) sentTo.push(chat);
     return new Response(JSON.stringify(a.body ?? { ok: a.status < 300 }), { status: a.status });
   };
-  const tg = build<(token: string, chatId: string | string[], text: string) => Promise<{ sent: number; failed: number; delivered: string[]; notReceived: string[] }>>('tg', ['PRE_SEND_CODES', 'failedBeforeSend', 'sendWithRetry', 'sendErrorReason'], {
-    fetch: fakeFetch, isFeatureEnabled: async () => true, sendTally: tally, CHAT_TZ: new Map(), CHAT_LANG: new Map(), TG_LABELS: new Map(), TIME_TOKEN: '__ALERT_TIME__', ALERT_AT_RE: /__ALERT_AT_(\d+)__/g, alertTimeIn: () => '12:00', localizeTelegram, localizeKeyboard,
+  const tg = build<(token: string, chatId: string | string[], text: string) => Promise<{ sent: number; failed: number; delivered: string[]; notReceived: string[] }>>('tg', ['PRE_SEND_CODES', 'failedBeforeSend', 'sendWithRetry', 'sendErrorReason', 'tgSend'], {   /* ROW 354: tg is the gate, tgSend the old body */
+    sendAllowed: () => true, trackSend: (p: unknown) => p, fetch: fakeFetch, isFeatureEnabled: async () => true, sendTally: tally, CHAT_TZ: new Map(), CHAT_LANG: new Map(), TG_LABELS: new Map(), TIME_TOKEN: '__ALERT_TIME__', ALERT_AT_RE: /__ALERT_AT_(\d+)__/g, alertTimeIn: () => '12:00', localizeTelegram, localizeKeyboard,
     tgRetryDelayMs: retryDelay, healthError: (e: unknown) => String(e), isDeadChatReason, noteChatRevoked: (c: string) => revoked.push(c), getSupabaseAdmin: () => ({ from: () => ({ update: () => ({ in: async () => ({ error: null }) }) }) }), T: { user_settings: 'user_settings' },
   });
   return { tg, sentTo, revoked, tally, attempts };
