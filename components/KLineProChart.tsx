@@ -404,6 +404,7 @@ const OVERLAY_INK = {
     structLabel:       '#e8e9ea',  // chip text, dark: 13.9:1 on #16191b (#1263)
     structLabelBg:     '#16191b',  // the chart's own crosshair-label ground, dark
     structLabelBorder: '#3a3f45',  // a quiet border, not klinecharts' #1677FF
+    patternLine:       '#1a7aff',  // Draw Structure lines and Entry (row 359): 5.27:1 on #000000, 4.94:1 on #0a0b0c
   },
   light: {
     alertLine:   '#8F4508',   // 5.76 on #E8EAED
@@ -415,6 +416,7 @@ const OVERLAY_INK = {
     structLabel:       '#1A1916',  // chip text, light: 13.3:1 on #E8EAED (#1263)
     structLabelBg:     '#E8EAED',  // the chart's own light ground
     structLabelBorder: '#B9BDC4',  // a quiet border, not klinecharts' #1677FF
+    patternLine:       '#1D4ED8',  // Draw Structure lines and Entry (row 359): 5.56:1 on #E8EAED, 5.53:1 on #ebe9e6
   },
 } as const;
 
@@ -571,6 +573,10 @@ const TF_LONG_KEYS: Record<string, LabelKey> = { '30m': 'CHART_TF_30M_LONG', '2h
    first visit's coin ("$" on a HK coin, "HK$" on BTC). */
 /** The S/R tag prices of each chart, so the label stack (srTagCenters) reads the chart it is drawing on. Holds the chart's own ref object. */
 const srTagPricesByChart = new WeakMap<object, { current: number[] }>();
+/** ROW 359: where the Draw Structure levels' words were last painted, per chart, so an S/R tag that would meet one is not painted (placedSrTags). */
+const patternLevelBoxesByChart = new WeakMap<object, PaneBox[]>();
+/** The levels' geometry right of the last candle: gap, dash (short below 600 px of pane), gap, word; and the least distance between two words. */
+const PATTERN_LEVEL_GAP = 6, PATTERN_DASH = 46, PATTERN_DASH_NARROW = 12, PATTERN_WORD_ROW = 17;
 const srTagsOf = (chart: unknown): number[] => (chart && typeof chart === 'object' ? srTagPricesByChart.get(chart)?.current : undefined) ?? [];
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
@@ -807,15 +813,19 @@ function placedSrTags(chart: any, paneW: number, paneH: number, px: string, meas
   const out = new Map<number, PaneBox | null>();
   const widthOf = (p: number) => Math.max(measure(`R ${px}${fmtPx(p)}`), measure(`S ${px}${fmtPx(p)}`)) + 10;
   const natural = [...srTagLayout(chart, srTagsOf(chart)).entries()].map(([p, base]) => { const w = widthOf(p); return { p, box: { x: paneW - 6 - w, y: base - SR_TAG_H, w, h: SR_TAG_H } as PaneBox }; });   // bottom of the screen first
+  /* ROW 359: a tag that would meet a Draw Structure level word is not painted; its line stays. */
+  const levelWords: PaneBox[] = (chart && patternLevelBoxesByChart.get(chart)) || [];
+  const onLevelWord = (b: PaneBox) => levelWords.some((o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
   const fixed = fixedPlacesOf ? fixedPlacesOf(chart, paneW, paneH, false) : [];
-  if (!fixed.length) { for (const n of natural) out.set(n.p, n.box); return out; }
+  if (!fixed.length) { for (const n of natural) out.set(n.p, onLevelWord(n.box) ? null : n.box); return out; }
   const placed: PaneBox[] = [];
   natural.forEach(({ p, box }, i) => {
     const o = chart?.convertToPixel?.({ value: p }, { paneId: 'candle_pane' }) as { y?: number } | Array<{ y?: number }> | undefined;
     const oy = Array.isArray(o) ? o[0]?.y : o?.y;
     const lineY = typeof oy === 'number' ? oy : box.y + box.h;
     const at = stepClearOfFixed({ x: box.x, cy: box.y + box.h / 2, w: box.w, h: box.h, lineY: () => lineY, minX: 1 }, fixed, [...placed, ...natural.slice(i + 1).map(n => n.box)], paneW, paneH);
-    const b = at ? { x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h } : null;
+    const stepped = at ? { x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h } : null;
+    const b = stepped && !onLevelWord(stepped) ? stepped : null;
     if (b) placed.push(b);
     out.set(p, b);
   });
@@ -3204,7 +3214,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const W = bounding?.width ?? 9999, paneH = bounding?.height ?? 300;
             const ok = (q: { x: number; y: number } | undefined): q is { x: number; y: number } => !!q && isFinite(q.x) && isFinite(q.y);
             const op = d.finished ? 0.38 : 1;
-            const lineInk = withAlpha(resolveCssColor('var(--accent)'), op);
+            /* blue as on the approved pictures, per theme (OVERLAY_INK.patternLine): the design's accent is gold in both themes, and beside the amber Stop the two could not be told apart */
+            const lineInk = withAlpha(overlayInk.patternLine, op);
             const pathInk = withAlpha(overlayInk.structLabel, 0.85 * op);
             const figs: Array<Record<string, unknown>> = [];
             for (const [i, j] of d.segs) {
@@ -3236,21 +3247,36 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 },
               });
             }
-            /* THE LEVELS, right of the last candle, their words never on each other; and the one line about them. */
+            /* THE LEVELS, right of the last candle on free ground (PM 1 Jan 2027, against the approved pictures): a short gap after the candle, the dash,
+               then the word; the words at least a row apart. Drawn only while the last candle is in the pane and every word fits before the pane's right
+               edge, so no dash or word ever lies on a candle; the chart keeps that room free while levels are shown (requestStructures). S/R tags that
+               would meet a word are not painted (placedSrTags reads the boxes noted here; their lines stay). Up to 600 px of pane a short dash. */
             const marks = d.levels
               .map((lv, k) => ({ lv, c: coordinates[d.levelAt + k] }))
-              /* only while the last candle is in the pane: levels beside candles of months ago would read as theirs */
-              .filter((m): m is { lv: PatternShapeData['levels'][number]; c: { x: number; y: number } } => ok(m.c) && m.c.x >= 0 && m.c.x <= W)
+              .filter((m): m is { lv: PatternShapeData['levels'][number]; c: { x: number; y: number } } => ok(m.c))
               .sort((a, b) => a.c.y - b.c.y);
-            let lastY = -Infinity;
-            for (const m of marks) {
-              const ink = resolveCssColor(m.lv.tone === 'entry' ? 'var(--accent)' : m.lv.tone === 'stop' ? 'var(--amber)' : m.lv.tone === 'target_long' ? 'var(--green-fg)' : 'var(--red)');
-              const x0 = Math.min(m.c.x + 10, W - 150), x1 = x0 + 46;
-              const ty = Math.max(m.c.y, lastY + 17); lastY = ty;
-              figs.push({ type: 'line', attrs: { coordinates: [{ x: x0, y: m.c.y }, { x: x1, y: m.c.y }] }, styles: { color: ink, size: 2 } });
-              figs.push({ type: 'text', attrs: { x: x1 + 6, y: ty, text: m.lv.text, align: 'left', baseline: 'middle' }, styles: { ...groundTextStyle(), color: ink, size: 11, weight: '700' } });
+            const levelBoxes: PaneBox[] = [];
+            const lastX = marks[0]?.c.x;
+            if (marks.length && typeof lastX === 'number' && lastX >= 0 && lastX <= W) {
+              const half = chart?.getBarSpace?.()?.halfBar ?? 3;
+              const x0 = lastX + half + PATTERN_LEVEL_GAP, x1 = x0 + (W < 600 ? PATTERN_DASH_NARROW : PATTERN_DASH), tx = x1 + PATTERN_LEVEL_GAP;
+              let lastY = -Infinity;
+              const rows = marks.map((m) => {
+                const ink = m.lv.tone === 'entry' ? overlayInk.patternLine : resolveCssColor(m.lv.tone === 'stop' ? 'var(--amber)' : m.lv.tone === 'target_long' ? 'var(--green-fg)' : 'var(--red)');
+                const ty = Math.max(m.c.y, lastY + PATTERN_WORD_ROW); lastY = ty;
+                const text = { type: 'text', attrs: { x: tx, y: ty, text: m.lv.text, align: 'left', baseline: 'middle' }, styles: { ...groundTextStyle(), color: ink, size: 11, weight: '700' } };
+                return { m, ink, text, box: textFigureBox(text.attrs, text.styles) };
+              });
+              if (rows.every((r) => r.box && r.box.x + r.box.w <= W - 2)) {
+                for (const r of rows) {
+                  figs.push({ type: 'line', attrs: { coordinates: [{ x: x0, y: r.m.c.y }, { x: x1, y: r.m.c.y }] }, styles: { color: r.ink, size: 2 } });
+                  figs.push(r.text);
+                  if (r.box) levelBoxes.push(r.box);
+                }
+              }
             }
-            if (d.note && marks.length) {
+            if (chart) patternLevelBoxesByChart.set(chart, levelBoxes);
+            if (d.note && levelBoxes.length) {
               figs.push({ type: 'text', attrs: { x: 6, y: paneH - 6, text: d.note, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: resolveCssColor('var(--txt2)'), size: 11, weight: '400' } });
             }
             return figs;
@@ -4989,6 +5015,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   const [dsTooFew, setDsTooFew] = useState(false);
   /* Row 219: the channel setup box was left out because its stop is too close to cover trading costs; the Draw structure menu says so, so the button never seems to do nothing. */
   const proposalIds = useRef<string[]>([]);
+  /** The right offset set for the Draw Structure levels, and the one before it, so Clear can give it back (row 359). */
+  const levelRoomRef = useRef<{ before: number; set: number } | null>(null);
 
   /* THE DRAW STRUCTURE MENU HAS AN OPEN STATE (#1263). It used to render whenever there was something to
      show - proposals, an error or "none" - and its only control was Clear, which also deletes the lines. So
@@ -5032,6 +5060,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   const clearProposals = useCallback(() => {
     const chart = chartRef.current;
     if (chart) chart.removeOverlay({ groupId: PROPOSAL_GROUP });
+    if (chart) patternLevelBoxesByChart.delete(chart);
+    /* the room kept for the levels goes back, unless the reader has scrolled or zoomed since it was set */
+    const room = levelRoomRef.current;
+    levelRoomRef.current = null;
+    if (chart && room && Math.abs((chart.getOffsetRightDistance?.() ?? -1) - room.set) < 1) chart.setOffsetRightDistance(room.before);
     proposalIds.current = [];
     setProposals(prev => (prev.length === 0 ? prev : []));
     setDsClicked(prev => (prev === false ? prev : false));
@@ -5107,8 +5140,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches;
       const list = phone ? all.slice(0, 2) : all;
       const lastTs = data0.length ? data0[data0.length - 1].timestamp : null;
-      /* the chart's own price precision, as its axis shows it */
-      const prec = chart.getSymbol?.()?.pricePrecision ?? COIN_DEC[coinAtClick] ?? 2;
+      const px = currencyPrefix(coinAtClick);
+      let maxLevelText = 0;
       const ids: string[] = [];
       for (const s of list) {
         /* The span's highest high and lowest low, so the name sits clear of the candles under it. */
@@ -5130,10 +5163,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         const levelAt = points.length;
         const levels: PatternShapeData['levels'] = [];
         if (lastTs != null) {
+          /* THE NUMBER FORM OF THE S/R TAGS BESIDE THEM (fmtPx with the coin's prefix), one more digit where two levels would read alike */
+          const nums = fmtDistinctPx(s.levels.flatMap((lv) => [lv.entry, ...(lv.stop != null ? [lv.stop] : []), lv.target]));
+          let k = 0;
           for (const lv of s.levels) {
             const add = (price: number, tone: PatternShapeData['levels'][number]['tone'], key: 'DRAW_STRUCTURE_LEVEL_ENTRY' | 'DRAW_STRUCTURE_LEVEL_STOP' | 'DRAW_STRUCTURE_LEVEL_TARGET') => {
               points.push({ timestamp: lastTs, value: price });
-              levels.push({ tone, text: tl(key, { price: price.toFixed(prec) }) });
+              levels.push({ tone, text: tl(key, { price: px + nums[k++] }) });
+              maxLevelText = Math.max(maxLevelText, levels[levels.length - 1].text.length);
             };
             add(lv.entry, 'entry', 'DRAW_STRUCTURE_LEVEL_ENTRY');
             if (lv.stop != null) add(lv.stop, 'stop', 'DRAW_STRUCTURE_LEVEL_STOP');
@@ -5149,6 +5186,20 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         if (typeof id === 'string') ids.push(id);
       }
       proposalIds.current = ids;
+      /* ROOM FOR THE LEVELS (PM 1 Jan 2027): while a shape with levels is shown and the newest candle is in view, the chart keeps free ground right of the
+         last candle for the gap, the dash, the longest word and the S/R tag column, moved ONCE here. clearProposals gives it back, only if the reader has not
+         scrolled or zoomed since (the offset is still the one set here). Widths are estimated from the characters (11 px bold words, 9 px tags). */
+      if (maxLevelText > 0) {
+        const vr = chart.getVisibleRange?.();
+        if (vr && vr.realTo >= data0.length - 1) {
+          const paneW = containerRef.current?.clientWidth ?? 800;
+          const tagW = Math.max(0, ...srTagsOf(chart).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
+          const needed = Math.ceil((chart.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (paneW < 600 ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP
+            + maxLevelText * 11 * 0.66 + 2 * BOX_TEXT_PAD_X + 8 + tagW);
+          const before = chart.getOffsetRightDistance?.() ?? 0;
+          if (before < needed) { chart.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: chart.getOffsetRightDistance?.() ?? needed }; }
+        }
+      }
       setProposals(list);
       /* AFTER clearProposals(), which has just set this back to false: no shape on this window is a real answer. */
       setDsNone(list.length === 0);
@@ -6017,6 +6068,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 // 0.0000271 as "$0.00003" - a level chip that rounds away the level. Same
 // rounding-floor family as the structure card's "$0"; significant digits fix
 // both without a per-coin table.
+/** fmtPx for a set of levels, with one more significant digit at a time (up to 10) while two different prices would read as the same number. */
+function fmtDistinctPx(prices: number[]): string[] {
+  const clash = (xs: string[]) => xs.some((x, i) => xs.some((y, j) => j > i && y === x && prices[i] !== prices[j]));
+  let out = prices.map(fmtPx);
+  for (let d = 5; clash(out) && d <= 10; d++) out = prices.map((p) => (p >= 10000 ? p.toLocaleString('en-US', { maximumSignificantDigits: d }) : p.toLocaleString('en-US', { maximumSignificantDigits: d, useGrouping: false })));
+  return out;
+}
 function fmtPx(n: number): string {
   if (n >= 10000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
   if (n >= 100)   return n.toFixed(2);
