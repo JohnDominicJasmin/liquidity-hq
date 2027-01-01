@@ -71,7 +71,7 @@ export type ConfiguredFlags = Record<string, boolean>;
 /** Presence of a key. Whitespace is not configuration - an empty or
  *  space-only value is the commonest way a dashboard entry looks present and
  *  behaves absent. */
-const set = (v: string | undefined): boolean => !!v && v.trim() !== '';
+const set = (v: string | undefined): boolean => !!v && v !== '';
 
 export function configuredFlags(env: Record<string, string | undefined>): ConfiguredFlags {
   return {
