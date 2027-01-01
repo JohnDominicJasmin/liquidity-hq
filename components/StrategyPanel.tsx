@@ -95,6 +95,8 @@ interface Props {
   onStrategyPick: (id: string) => void;
   /** The picked strategy's live call (closed candles), shown in the call box under the menu. */
   strategyState: StrategySignalState;
+  /** Row 370: opens the plan's lock (the upgrade sheet, or sign-in when signed out), as the page's other locked controls do. */
+  onCoinLockOpen?: () => void;
 }
 
 function ParamRow({ spec, value, readOnly, onChange }: {
@@ -184,7 +186,7 @@ function LayerChip({ name, on, unavailable, locked = false, forced = false, onTo
   );
 }
 
-export default function StrategyPanel({ lastReadTf = null, trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ lastReadTf = null, trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, onCoinLockOpen, coin, tf }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -305,7 +307,7 @@ export default function StrategyPanel({ lastReadTf = null, trendNode = null, pla
         {/* THE CALL BOX'S HOST. A visitor whose saved strategy is stored on this browser has this box's whole height reserved from the FIRST paint (`html[data-strat="1"]`, set before paint by
             components/RootDocument.tsx, sized in globals.css), because the saved strategy arrives from settings 1-2 s later and the box mounted then, pushing the Indicators section 256 px (QA gate, IN+SAVED 1280). */}
         <div className="strat-call-host">
-          {pickedStrategy && <StrategyCallBox def={pickedStrategy} state={strategyState} coin={coin} tf={tf} />}
+          {pickedStrategy && <StrategyCallBox def={pickedStrategy} state={strategyState} coin={coin} tf={tf} onCoinLockOpen={onCoinLockOpen} />}
         </div>
         {/* THE HIGHER-TIMEFRAME TREND, in the panel from 981 px (the card in the right column that repeated the strategy's verdict is not drawn there). */}
         {trendNode && <div className="strat-trend">{trendNode}</div>}
