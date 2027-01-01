@@ -9,6 +9,7 @@ import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted, historyEnds } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP } from '../../lib/strategies/chartDrawings.ts';
+import { shownResult, ALTERNATE_LOOKBACK } from '../../lib/strategyAlternate.ts';
 /* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
 const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
 const levelsProblem = (id: string, verdict: string, overlay: { levels?: Array<{ role?: string; price?: number; labelKey?: string }> } | undefined, boxExp: boolean): string | null => (verdict === 'wait' ? null : SEVEN_NO_BOX.has(id) ? (overlay?.levels?.some((l) => l.role === 'invalid') ? null : `s${String(IDS.indexOf(id) + 1).padStart(2, '0')} says ${verdict} without a "wrong if" line (role invalid)`) : boxExp || callTooClose(overlay as never) ? null : `s${String(IDS.indexOf(id) + 1).padStart(2, '0')} says ${verdict} without an entry and a stop`)   /* row 219: a stop too close to the entry gives no trade box, by design */;
@@ -73,10 +74,16 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const btcClosed = def.needsBtc && coin !== 'btc' ? dropForming(candles(REC.BTCUSDT[tf].slice(-1000)), tfMs, Date.now() - CLOSE_SKEW_MS) : undefined;
         const cx = { coin, tf, tfMs, btcCandles: btcClosed } as never;
         const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx);
-        const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
+        let liveExp: string[] = [];   /* set below: a repeat of the direction of the signal before it is not drawn (the owner's alternation rule of 28 Dec) */
         /* THE PAST MARKS, AS THE APP DRAWS THEM SINCE 26 DEC (f45f1d0c0, 14e8eeff6): worked out over every loaded candle (the chart loads about 1000), each on the strategy's own window of candles ending at it (lib/useStrategySignal.ts, pastSignals with window), newest first, capped. The old expectation (recentSignals, 160 bars back from the newest) is another rule; a mark the page draws must also be a signal of the plain detector on its own window (checked below, by running def.detect, not by the same function). */
         const wantedN = candlesWanted(def, tfMs, Date.now()); const fetchN = Math.max(wantedN, PAST_MARKS_CANDLES);
         const loadedAll = dropForming(candles(REC[sym][tf].slice(-fetchN)), tfMs, Date.now() - CLOSE_SKEW_MS);
+        { const mk = read.overlay?.marker; if (mk && held.has(mk.ts)) {
+            /* the page keeps a live call only when the app's own walk (lib/strategyAlternate.ts shownResult) says it is shown: the strategy's own window, the walk back over the candles the page loads */
+            const walkFrom = dropForming(candles(REC[sym][tf].slice(-Math.max(wantedN + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES))), tfMs, Date.now() - CLOSE_SKEW_MS);
+            const ctxAt = (i: number) => ({ ...cx, historyComplete: false, btcCandles: btcClosed?.filter((x) => x.time <= walkFrom[i].time) }) as never;
+            const sh = await shownResult(def, walkFrom, { ts: mk.ts, dir: mk.dir }, { window: wantedN, ctxAt, isCancelled: () => false });
+            if (sh.shown) liveExp = [`${mk.dir}:${mk.ts}`]; else console.log(`[A1] ${tag}: the detector's call (${mk.dir}) repeats the direction of the signal before it: not drawn, by the alternation rule`); } }
         const pastAll = (await pastSignals(def, loadedAll, cx, { window: wantedN, historyComplete: historyEnds(loadedAll.length, fetchN) })).slice(0, PAST_MARKS_CAP).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
         const idxOf = new Map(loadedAll.map((c, i) => [c.time, i] as const));
         const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
