@@ -30,7 +30,7 @@ function whopPlanOf(raw: string | undefined): { whopPlanId: string; environment:
   if (!s) return null;
   try {
     const u = new URL(s);
-    if (u.protocol !== 'https:') return null;
+    if (u.protocol !== 'https:' || u.hostname.startsWith('sandbox.')) return null;
     const id = u.pathname.match(/\/(plan_[A-Za-z0-9]+)(?:\/|$)/)?.[1];
     return id ? { whopPlanId: id, environment: u.hostname === 'sandbox.whop.com' ? 'sandbox' : 'production' } : null;
   } catch { return null; }
