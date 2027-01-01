@@ -65,6 +65,12 @@ import UsageMeter, { UsageInline, UsageUsedUpLine, useUsedUpText } from '@/compo
 import ArenaSoundLink from '@/components/ArenaSoundLink';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
+import { useChartPrice } from '@/lib/chartLastPrice';
+
+/* ROW 366: THE TOP PRICE IS THE CHART'S OWN LAST PRICE (the same market and moment as the candle on screen); the market store's price until the chart has one. */
+function ChartHeadPrice({ coin, price, locale }: { coin: string; price: number; locale?: string }) {
+  return <>{fmtPrice(useChartPrice(coin, price), locale)}</>;
+}
 import { computeDistributionScore, distributionColor, DistributionInputs } from '@/lib/distribution';
 import { maxPainExpiryText } from '@/lib/maxPainExpiry';
 import { cvdSourceExists, cvdUsdText, cvdDivergenceText } from '@/lib/cvdRule';
@@ -87,7 +93,7 @@ import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
 import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
-import { arenaPriceUnit, binanceKlineSource, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
+import { arenaPriceUnit, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
 import { reportShownError } from '@/lib/shownErrors';
 import { GATED_TFS as LIMIT_GATED_TFS, FREE_FALLBACK_TF as LIMIT_FREE_FALLBACK_TF, CHART_TFS, ARENA_TFS } from '@/lib/limits';
 import { decideOpeningTf, readPlanMemo, writePlanMemo, OPENING_PLAN_WAIT_MS, type OpeningPlan } from '@/lib/arenaOpeningTf';
@@ -2198,11 +2204,12 @@ function ArenaContent() {
       if (binanceSym) {
         /* A BAD BINANCE ANSWER TRIES BYBIT BEFORE GIVING UP (audit A4, owner's feature-freeze order): the chart and the EMA card already fall back across venues; the read used to throw "Binance data unavailable" with a working Bybit symbol on hand. */
         try {
-          const r = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
-          if (!r.ok) throw Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: binanceKlineSource(selectedCoin) });
+          /* ROW 366: the coin's one market, the perpetual (lib/candleMarket.ts), the candles the chart, its marks and the alerts read. */
+          const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
+          if (!r.ok) throw Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: 'binance-futures' });
           let bodyTimer; // plain JavaScript on purpose: readBybitFallback2679 runs this block as it is written
           try {
-            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: binanceKlineSource(selectedCoin) })), 12_000); })]);
+            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: 'binance-futures' })), 12_000); })]);
           } finally { clearTimeout(bodyTimer); }
         } catch (e) {
           if (!bybitSym) throw e;
@@ -2244,7 +2251,7 @@ function ArenaContent() {
       try {
         if (binanceSym) {
           // #1626 C: 120 daily candles (Wilder needs the history), CLOSED ones only (Binance rows carry their close time at index 6).
-          const dr = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=1d&limit=120`, { signal: deadlineSignal(20_000) });
+          const dr = await fetch(`/api/market/klines?source=binance-futures&symbol=${binanceSym}&interval=1d&limit=120`, { signal: deadlineSignal(20_000) });
           const dd = await dr.json() as (string|number)[][];
           const nowMs = Date.now();
           const dc = dd.filter(k => Number(k[6]) < nowMs).map(k => Number(k[4]));
@@ -2882,7 +2889,7 @@ function ArenaContent() {
             return (
               <span className="arena-head-px">
                 {/* A PRICE IN HONG KONG DOLLARS SAYS SO (PM, 2026-12-23): HK0700 and the other Hong Kong listings are quoted in HK$, and a bare number reads as US dollars. Every other coin stays as in the approved picture, with no sign. */}
-                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price, dateLocale(locale))}</span>
+                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}<ChartHeadPrice coin={selectedCoin} price={d0.price} locale={dateLocale(locale)} /></span>
                 <span className="arena-head-chg" data-dir={d0.change >= 0 ? 'up' : 'down'}>{`${d0.change >= 0 ? '+' : ''}${d0.change.toFixed(1)}%`}</span>
               </span>
             );

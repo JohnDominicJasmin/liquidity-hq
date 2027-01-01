@@ -11,6 +11,10 @@ import { COIN_DEC, CoinId, useMarket, computeSqueezeScore, venueSymbols } from '
 import { liftClearOfLevels } from '@/lib/chartLabelOffsets';
 import { chartDisplaySymbol, currencyPrefix } from '@/lib/coins';
 import { toUnitOf } from '@/lib/candleUnit';
+import { publishChartPrice } from '@/lib/chartLastPrice';
+
+/** Row 366: how often the last-resort live feed reads the chart's market from our server (its 1m candles, folded into the forming candle). */
+const SERVER_LIVE_STEP_MS = 15_000;
 import { stackLabelYs } from '@/lib/lineLabelStack';
 import type { CombinedResult } from '@/lib/grok';
 import type { StrategySignal } from '@/lib/useEMAStrategy';
@@ -1188,6 +1192,34 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* Which feed produced the chart's history. The gap backfill reads it so a
      recovery never mixes feeds - see the note at the getBars fallback (#359). */
   const histSourceRef  = useRef<'binance' | 'binance-futures' | 'bybit'>('bybit');
+  /* ROW 366: the live candle is coming from a fallback (Bybit linear for a Binance futures chart, or our server). While it is, every closed candle it
+     drew is replaced by the candle the marks' own read gives for that time (emaSignal.closedTail), so no closed candle stays from another venue. */
+  const liveFallbackRef = useRef(false);
+  /* The subscribeBar callback of the series on screen: re-applying its newest bar repaints the chart and its indicators after closed bars were replaced. */
+  const liveCbRef = useRef<((bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void) | null>(null);
+  /* A candle more than 5 % off the one on screen is left alone: a wrong unit must never be written over a right one. The marks' candles are in the
+     Arena's unit, which is the chart's. */
+  const closedTail = emaSignalIn?.closedTail;
+  useEffect(() => {
+    if (!liveFallbackRef.current || !closedTail?.length) return;
+    const list = chartRef.current?.getDataList();
+    if (!list || list.length < 2) return;
+    let changed = false;
+    for (const t of closedTail) {
+      let i = list.length - 2;
+      while (i >= 0 && list[i].timestamp > t.time) i--;
+      if (i < 0 || list[i].timestamp !== t.time) continue;
+      const b = list[i];
+      if (!(b.close > 0) || Math.abs(t.close / b.close - 1) > 0.05) continue;
+      if (b.open === t.open && b.high === t.high && b.low === t.low && b.close === t.close) continue;
+      b.open = t.open; b.high = t.high; b.low = t.low; b.close = t.close; b.volume = t.volume;
+      const e = emaBarsRef.current.find(x => x.timestamp === t.time);
+      if (e) e.close = t.close;
+      changed = true;
+    }
+    const last = list[list.length - 1];
+    if (changed && last) liveCbRef.current?.({ timestamp: last.timestamp, open: last.open, high: last.high, low: last.low, close: last.close, volume: last.volume ?? 0 });   // re-applying the newest bar repaints the candles and recalculates the indicators
+  }, [closedTail]);
   const [srLevels, setSrLevels]   = useState<SRLevel[]>([]);
   /* The prices the chart currently draws S/R tags for (none when the S/R layer is off): the strategy and box labels read it to stay clear of the tags. */
   const srTagPricesRef = useRef<number[]>([]);
@@ -3243,7 +3275,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               } else if (bnSym) {
                 const bnSource = histSrc === 'binance' ? 'binance' : 'binance-futures';   // spot answers at most 1000 rows, futures 1500
                 const res = await fetch(
-                  `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=${bnSource === 'binance' ? 1000 : 1500}&end=${endMs}`,
+                  `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1000&end=${endMs}`,
                   { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
                 );
                 if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
@@ -3301,10 +3333,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              superseded load could leave it on Binance while the candles on screen were Bybit's, and the gap backfill then read the wrong venue. */
           const applyBars = (bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[], src: 'binance' | 'binance-futures' | 'bybit') => {
             /* ROW 346: nothing delivered means no venue was used; the live stream then opens on this coin's own first venue (Bybit when it has a pair), never the previous coin's */
-            histSourceRef.current = bars.length ? src : (bybitSym ? 'bybit' : src);
+            histSourceRef.current = bars.length ? src : (bnSym ? 'binance-futures' : 'bybit');
             if (bars.length) lastGoodRef.current = { key: loadKey, bars, src };
             if (bars.length) {
               lastCloseRef.current = bars[bars.length - 1].close;
+              publishChartPrice(c, bars[bars.length - 1].close);   // row 366: the Arena top price starts at the chart's last close
               srSetRef.current(computeSRLevels(bars, bars[bars.length - 1].close));
               // Cap at the most recent few: a long window can hold a dozen
               // structure breaks, and older ones are history rather than
@@ -3326,19 +3359,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           markHistoryFailed(false); // clear any previous coin's failure banner immediately
           setHistoryViaServerBybitFallback(false); // same - clear the previous coin's label immediately
           try {
-            /* #1059: Bybit primary, Binance fallback - reversed from
-               Binance-primary. Measured against staging directly: Binance
-               futures was rate-limiting/blocking this server's egress IP
-               (502, HTTP 418) while Bybit answered normally from the same
-               IP. `fet` is the one coin genuinely absent from Bybit's linear
-               perps (lib/coins.ts BYBIT_SYMS comment) - everything else
-               reaches this branch. */
+            /* ROW 366: THE COIN'S ONE MARKET (lib/candleMarket.ts), the perpetual: Binance futures first, then Bybit linear; Bybit first only for a coin
+               Binance does not list. The marks, the alerts and the signal log read the same order, so a candle on the chart is the candle they judged.
+               #1059 had put Bybit first because Binance futures refused this server's address then; a refusal now goes to Bybit at once (the exchange
+               guard, lib/exchangeGuard.ts), so the order can follow the market again. Spot is not used for candles: on many coins the spot market has long
+               runs of candles with no trade on the short timeframes, which turn the chart into dashes and empty the ATR the signal rules read. */
             let handled = false;
             let bybitCut = false;   // ROW 346: the first-page budget stopped the Bybit attempts (Bybit is asked again if Binance refuses too)
             const bybitBars = (j: Awaited<ReturnType<typeof fetchBybitKlinesRetry>>) => [...(j?.result?.list ?? [])].reverse().map(k => ({
               timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]), low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
             }));
-            if (bybitSym) {
+            if (bybitSym && !bnSym) {
               const iv = periodToBybitInterval(period);
               // #1073/#1080: retry lives in lib/bybitKlines.ts, shared with
               // every other Bybit-klines caller rather than a private copy -
@@ -3389,7 +3420,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 
             if (!handled && bnSym) {
               const iv = periodToBnInterval(period);
-              // Futures FIRST, then spot.
+              // THE PERPETUAL (row 366; the reasoning below is the history of this branch).
               //
               // This used to hit api.binance.com (spot) only, with no fallback,
               // and a `catch` that silently called back with an empty array. If
@@ -3429,26 +3460,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   return { data: j as (string | number)[][], viaBybitFallback: res.headers.get('X-Data-Source') === 'bybit-fallback' };
                 } catch { return null; }
               };
-              /* SPOT FIRST (#359). The live stream is spot - wss://stream.binance.com
-                 - so futures history joined to it produced a chart whose bars
-                 changed feed partway along, invisibly. Measured at 4.4bp on BTC
-                 (~$28) and ~9bp on ETH: small, permanent, and in the one place a
-                 user reads price. Owner's decision: spot throughout.
-                 Futures stays as the FALLBACK rather than being deleted - it is
-                 a different host, and it is the reason a Binance-spot outage or
-                 block does not blank the chart. Ordering changed; resilience
-                 kept. */
-              let result = await tryFetch(`/api/market/klines?source=binance&symbol=${bnSym}&interval=${iv}&limit=1500`);
-              let src: 'binance' | 'binance-futures' = 'binance';
-              if (!result) {
-                result = await tryFetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${iv}&limit=1500`);
-                /* Remember WHICH feed the history came from, so the gap backfill
-                   (#313) refills from the same one. Without this, a spot outage
-                   would give futures history and a spot backfill - the exact
-                   mismatch #359 is about, re-created in the recovery path and
-                   only on the day something else was already broken. */
-                if (result) src = 'binance-futures';
-              }
+              /* THE PERPETUAL, AT MOST 1000 CANDLES (row 366). #359 had put spot first so the history matched a spot live stream; the chart is on the
+                 perpetual now, history and live, like its marks and the alerts (see the note at the top of getBars). 1000 is Binance futures' cheaper weight
+                 step for one call; older pages load on scroll. A refusal here goes to Bybit linear below (the same market). */
+              const result = await tryFetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${iv}&limit=1000`);
+              const src: 'binance' | 'binance-futures' = 'binance-futures';
               let raw = result?.data ?? [];
               if (stale()) return; // superseded by a newer switch - drop it
               // Set only for the load that wins the race above (#1244 fix):
@@ -3480,7 +3496,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                  the failure line shows. */
               let finalBars = bars;
               let finalSrc: 'binance' | 'binance-futures' | 'bybit' = src;
-              if (!bars.length && bybitCut && bybitSym) {
+              if (!bars.length && bybitSym && (bybitCut || !!bnSym)) {   // row 366: Bybit linear is the second venue of a Binance futures chart
                 const again = await fetchBybitKlinesRetry(bybitSym, periodToBybitInterval(period), 1000, { isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS });
                 if (stale()) return;
                 const bb = bybitBars(again);
@@ -3488,16 +3504,18 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               }
               if (finalBars.length === 0 && keepLastGood()) { /* last good candles kept: no failure line */ } else { if (finalBars.length === 0) markHistoryFailed(true); applyBars(finalBars, finalSrc); }
             } else if (!handled) {
-              applyBars([], bybitSym ? 'bybit' : 'binance');   // ROW 346: this coin's own venue, not the previous coin's
+              applyBars([], bnSym ? 'binance-futures' : 'bybit');   // ROW 346 / 366: this coin's own first venue, not the previous coin's
             }
             endFade();
             setLoadingTf(null);
             setBarsTick(n => n + 1);
-          } catch { if (!stale()) { if (!keepLastGood()) { markHistoryFailed(true); histSourceRef.current = bybitSym ? 'bybit' : 'binance'; deliveredGenRef.current = myGen; callback([], false); } endFade(); setLoadingTf(null); } }
+          } catch { if (!stale()) { if (!keepLastGood()) { markHistoryFailed(true); histSourceRef.current = bnSym ? 'binance-futures' : 'bybit'; deliveredGenRef.current = myGen; callback([], false); } endFade(); setLoadingTf(null); } }
           void symbol; // suppress unused
         },
 
-        subscribeBar: ({ period, callback }) => {
+        subscribeBar: ({ period, callback: rawCallback }) => {
+          /* Row 366: every live bar also sets the Arena's top price (lib/chartLastPrice.ts), the chart's own last price. */
+          const callback = (bar: Parameters<typeof rawCallback>[0]) => { publishChartPrice(c, bar.close); rawCallback(bar); };
           const c        = coinRef.current;
           /* venueSymbols, not the editorial maps: Arena offers the whole universe (#1263). */
           const { binance: bnSym, bybit: bybitSym } = venueSymbols(c);
@@ -3507,9 +3525,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              streamed yet - getBars owns it", which both backfills already honour. */
           lastBarTsRef.current = 0;
 
-          /* #1059: Bybit primary, Binance fallback - matching getBars above,
-             per #359 (history and live ticks must come from the same
-             exchange, or the chart's feed silently changes mid-session).
+          /* The live stream follows the history's venue (row 346, #359: history and live ticks must come from the same venue, or the chart's feed
+             silently changes mid-session). Row 366: Binance futures first, Bybit linear as its fallback (see getBars).
              This used to be a 5s REST poll (Bybit had no WebSocket client
              here yet) while Binance got a real WS - the one visible
              asymmetry a straight primary/fallback flip would have shipped
@@ -3520,8 +3537,48 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              other), reconnect with the same exponential backoff and
              `online`-listener shortcut this file's own Binance branch
              already established for #306. */
+          /* ROW 366: THE LAST-RESORT LIVE FEED, when no stream gives a candle: the chart's own market (Binance futures) from our server at a slower step.
+             It reads the 1m candles (a short, shared cache entry per coin) and folds the newest into the forming candle of this timeframe. Each candle
+             it draws is replaced by the marks' read once it closes (liveFallbackRef). */
+          const startServerFeed = () => {
+            const ms = TF_MS[tf];
+            if (!bnSym || !ms) return;
+            liveFallbackRef.current = true;
+            let stopped = false;
+            const step = async () => {
+              try {
+                const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=1m&limit=2`, { signal: deadlineSignal(10_000) });
+                if (stopped || !r.ok) return;
+                const rows = await r.json() as (string | number)[][];
+                const k = Array.isArray(rows) ? rows[rows.length - 1] : null;
+                if (!k || !liveFrameAllowed()) return;
+                const m = toUnitOf({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }, bnSym, bybitSym ?? bnSym);
+                const bucket = Math.floor(m.timestamp / ms) * ms;
+                const last = chartRef.current?.getDataList()?.at(-1);
+                if (last && last.timestamp > bucket) return;
+                const bar = last && last.timestamp === bucket
+                  ? { ...last, high: Math.max(last.high, m.high), low: Math.min(last.low, m.low), close: m.close }
+                  : { timestamp: bucket, open: m.open, high: m.high, low: m.low, close: m.close, volume: 0 };
+                lastCloseRef.current = bar.close;
+                lastBarTsRef.current = bar.timestamp;
+                upsertEmaBar(bar);
+                callback(bar);
+                setWsStatus('live');
+              } catch { /* the next step tries again */ }
+            };
+            void step();
+            const h = setInterval(() => { void step(); }, SERVER_LIVE_STEP_MS);
+            wsRef.current = { close: () => { stopped = true; clearInterval(h); } };
+          };
           const startBybit = (bybitSym: string) => {
             const iv = periodToBybitInterval(period);
+            /* ROW 366: a Bybit stream standing in for Binance futures that gives no candle in BINANCE_LIVE_FIRST_FRAME_MS: our server's feed. */
+            let gotBybitFrame = false;
+            const noFrameTimer = bnSym ? setTimeout(() => {
+              if (gotBybitFrame) return;
+              wsRef.current?.close();
+              startServerFeed();
+            }, BINANCE_LIVE_FIRST_FRAME_MS) : null;
 
             let attempt = 0;
             /* Host alternation persists across reconnects independent of the
@@ -3660,6 +3717,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                     timestamp: Number(k.start), open: Number(k.open), high: Number(k.high),
                     low: Number(k.low), close: Number(k.close), volume: Number(k.volume),
                   };
+                  gotBybitFrame = true;
                   if (!liveFrameAllowed()) return; // no history for this load yet, or it failed and the chart is empty: no lone live candle
                   if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                   lastCloseRef.current = bar.close;
@@ -3718,6 +3776,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             wsRef.current = {
               close: () => {
                 cancelled = true;
+                if (noFrameTimer) clearTimeout(noFrameTimer);
                 wsKickRef.current = null;
                 clearInterval(watchdog);
                 stopPing();
@@ -3732,11 +3791,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             /* ROW 346: a coin with a Bybit pair on Binance history falls back to the Bybit stream, as before, when the Binance stream gives no candle
                frame within BINANCE_LIVE_FIRST_FRAME_MS (blocked in some browsers): live candles from the other venue beat no live candles. */
             let gotFrame = false;
-            const firstFrameTimer = bybitSym ? setTimeout(() => {
+            const firstFrameTimer = setTimeout(() => {
               if (cancelled || gotFrame) return;
               wsRef.current?.close();
-              startBybit(bybitSym);
-            }, BINANCE_LIVE_FIRST_FRAME_MS) : null;
+              liveFallbackRef.current = true;   // row 366: closed candles it draws are replaced by the marks' read
+              if (bybitSym) startBybit(bybitSym); else startServerFeed();
+            }, BINANCE_LIVE_FIRST_FRAME_MS);
 
             /* RECONNECT (#306).
              *
@@ -3962,6 +4022,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           };
           /* ROW 346: the live stream is the HISTORY'S venue (histSourceRef, set when getBars delivered the candles; klinecharts calls subscribeBar from that
              delivery). It read "has a Bybit pair", so a Bybit coin whose history came from Binance got Bybit live ticks on Binance candles. */
+          liveCbRef.current = callback;
+          /* ROW 366: history from the second venue means the live stream is a fallback too: its closed candles are replaced by the marks' read. */
+          liveFallbackRef.current = histSourceRef.current === 'bybit' && !!bnSym;
           if (bybitSym && histSourceRef.current === 'bybit') startBybit(bybitSym);
           else if (bnSym) startBinance(bnSym);
           else if (bybitSym) startBybit(bybitSym);
