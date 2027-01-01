@@ -303,7 +303,7 @@ export async function pastSignals(
   };
   let spent = 0;
   let k = n - 2;
-  const full = () => runs > PAST_MARKS_CAP;
+  const full = () => out.length >= PAST_MARKS_CAP;
   /* the oldest run of a walk that stopped early may not start where it was cut off: it is left out (its first candle is not known) */
   const finish = () => (k >= floor && runs > 0 ? out.slice(0, runStart) : out);
   while (k >= floor && !full() && spent < PAST_MARKS_BUDGET_MS) {
