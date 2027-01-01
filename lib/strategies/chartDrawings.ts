@@ -297,6 +297,7 @@ export async function pastSignals(
     if (sig.ts === candles[n - 1].time) return;   // the current call is drawn by its own marker
     const idx = indexOf.get(sig.ts);
     if (idx == null) return;
+    if (sig.dir === prevDir && prevIdx - idx < 3) return;
     if (sig.dir !== prevDir || prevIdx - idx > ALTERNATE_LOOKBACK) { runs++; runStart = out.length; }
     prevDir = sig.dir; prevIdx = idx;
     out.push(sig);
