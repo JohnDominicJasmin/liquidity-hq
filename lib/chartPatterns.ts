@@ -5,7 +5,7 @@
  * (lib/chartStructures.ts findSwingPivots, fitLine, lineValueAt), the ATR of lib/strategyCore.ts, the stop-too-close rule of
  * lib/strategies/shared.ts and the reached rule of the position box (lib/readOnChart.ts callStatus).
  *
- * Pure: candles in, shapes out. Indices are into the candle array passed in. Trend lines and horizontal levels are not made here; they stay as today.
+ * Pure: candles in, shapes out. Indices are into the candle array passed in. Trend lines and horizontal levels (findLines) only fill the places the shapes leave under MAX_SHAPES.
  */
 import { findSwingPivots, fitLine, lineValueAt, type StructureCandle, type SwingPivot } from './chartStructures.ts';
 import { atrArr, type OHLCV } from './strategyCore.ts';
@@ -18,7 +18,9 @@ export type PatternKind =
   | 'ascending_triangle' | 'descending_triangle' | 'symmetrical_triangle'
   | 'horizontal_channel' | 'rectangle' | 'ascending_channel' | 'descending_channel'
   | 'rising_wedge' | 'falling_wedge' | 'pennant' | 'flag'
-  | 'trend_continuation' | 'trend_change_up' | 'trend_change_down';
+  | 'trend_continuation' | 'trend_change_up' | 'trend_change_down'
+  /** Not patterns: single lines (PM 1 Jan, so nothing the customer had before disappears). They only fill places a shape left. */
+  | 'trend_line' | 'horizontal_level';
 
 export interface PatternPoint { index: number; price: number }
 export interface PatternSegment { role: 'upper' | 'lower' | 'neckline'; a: PatternPoint; b: PatternPoint }
@@ -427,6 +429,7 @@ function touchesNeeded(kind: PatternKind): number {
   if (kind === 'double_top' || kind === 'double_bottom') return 3;
   if (kind === 'head_shoulders' || kind === 'inverse_head_shoulders') return 5;
   if (kind === 'trend_continuation') return R.TREND_POINTS;
+  if (kind === 'trend_line' || kind === 'horizontal_level') return R.LINE_MIN_TOUCHES;
   if (kind === 'trend_change_up' || kind === 'trend_change_down') return 2 * (R.TREND_CHANGE_STEPS + 1) + 2;
   return R.MIN_TURNS;
 }
@@ -454,6 +457,104 @@ export function findAllPatterns(candles: readonly StructureCandle[], timeframe: 
     }
   });
   return { patterns: found, tooFew: false };
+}
+
+/* ── trend lines and horizontal levels ──────────────────────────────────────── */
+
+/** One line through the highs (`upper`) or the lows (`lower`) at one swing size: at least LINE_MIN_TOUCHES turning points within T of it, no
+ *  close more than T through it between its first and last touch, the last touch within RECENT_CANDLES of the last candle. Flat by the flat rule
+ *  (it moves less than FLAT_ATR over its touches) makes it a horizontal level, drawn at the mean of its touches. */
+function linesAt(c: Ctx, piv: readonly SwingPivot[], side: 'upper' | 'lower'): FoundPattern[] {
+  const want = side === 'upper' ? 'high' : 'low';
+  const lastOk = c.n - 1 - R.RECENT_CANDLES;
+  const ps = piv.filter((p) => p.kind === want && p.index >= lastOk - c.maxSpan);
+  const out: FoundPattern[] = [];
+  /* T at each candle's own ATR: on a weekly chart today's ATR is many times the ATR of two years ago. */
+  const T = (i: number) => R.TOUCH_ATR * atrAt(c, i);
+  const through = (i: number, v: number) => (side === 'upper' ? c.candles[i].close > v + T(i) : c.candles[i].close < v - T(i));
+  /* The touches of a candidate line, or null when a close crosses it by more than T between its first and last touch. */
+  const touchesOf = (at: (i: number) => number, first: number): SwingPivot[] | null => {
+    const ts = ps.filter((p) => p.index >= first && fin(T(p.index)) && Math.abs(p.price - at(p.index)) <= T(p.index));
+    if (ts.length < R.LINE_MIN_TOUCHES) return null;
+    for (let i = ts[0].index; i <= ts[ts.length - 1].index; i++) if (!fin(T(i)) || through(i, at(i))) return null;
+    return ts;
+  };
+  for (let a = 0; a < ps.length; a++) {
+    for (let b = a + 1; b < ps.length; b++) {
+      const pa = ps[a], pb = ps[b];
+      if (pb.index - pa.index < 2) continue;
+      const slope = (pb.price - pa.price) / (pb.index - pa.index);
+      const pair = (i: number) => pa.price + slope * (i - pa.index);
+      let ts = touchesOf(pair, pa.index);
+      if (!ts) continue;
+      const last = ts[ts.length - 1];
+      if (last.index < lastOk) continue;
+      const span = last.index - ts[0].index;
+      if (span < R.MIN_SPAN || span > c.maxSpan) continue;
+      /* Refit through all its touches; kept only when the refit still has every touch and no close through it. */
+      let at = pair;
+      const f = fitLine(ts.map((p) => ({ index: p.index, price: p.price })));
+      if (f) { const g = (i: number) => lineValueAt(f, i); const t2 = touchesOf(g, ts[0].index); if (t2 && t2.length >= ts.length) { at = g; ts = t2; } }
+      const a0 = atrAt(c, ts[ts.length - 1].index);
+      const flat = Math.abs(at(ts[ts.length - 1].index) - at(ts[0].index)) < R.FLAT_ATR * a0;
+      if (flat) {
+        const mean = ts.reduce((x, p) => x + p.price, 0) / ts.length;
+        const t3 = touchesOf(() => mean, ts[0].index);
+        if (!t3) continue;
+        at = () => mean; ts = t3;
+      }
+      const first = ts[0], lastT = ts[ts.length - 1];
+      const br = firstCloseThrough(c, lastT.index, (i) => at(i) + (side === 'upper' ? 1 : -1) * T(i), side === 'upper' ? 'up' : 'down');
+      const end = br ?? c.n - 1;
+      out.push({
+        kind: flat ? 'horizontal_level' : 'trend_line', dir: 'neutral', variant: null, finished: false, start: first.index, end,
+        path: [], turns: ts.map((p) => p.index),
+        lines: [{ role: side, a: { index: first.index, price: at(first.index) }, b: { index: end, price: at(end) } }],
+        levels: [], touches: ts.length, size: lastT.index - first.index, fit: f?.r2 ?? 0, strength: c.strength,
+      });
+    }
+  }
+  return out;
+}
+
+/** Two lines are the same line when they share two touches, or when one lies within T of the other at both of its ends. */
+function sameLine(c: Ctx, a: FoundPattern, b: FoundPattern): boolean {
+  if (a.turns.filter((i) => b.turns.includes(i)).length >= 2) return true;
+  const T = R.TOUCH_ATR * atrAt(c, c.n - 1);
+  const la = a.lines[0];
+  return b.lines.some((lb) => {
+    const at = (s: PatternSegment, i: number) => s.a.price + (s.b.price - s.a.price) * (s.b.index === s.a.index ? 0 : (i - s.a.index) / (s.b.index - s.a.index));
+    const lo = Math.max(la.a.index, lb.a.index), hi = Math.min(la.b.index, lb.b.index);
+    return hi > lo && Math.abs(at(la, lo) - at(lb, lo)) <= T && Math.abs(at(la, hi) - at(lb, hi)) <= T;
+  });
+}
+
+/** Trend lines and levels that fill the places `shown` leaves under MAX_SHAPES: ranked by touches, then the latest last touch, then span; none
+ *  the same line as a shown shape's line or as a kept line. */
+export function findLines(candles: readonly StructureCandle[], timeframe: string, shown: readonly FoundPattern[] = []): FoundPattern[] {
+  const room = R.MAX_SHAPES - shown.length;
+  if (room <= 0 || candles.length < (R.MIN_CANDLES[timeframe] ?? 100)) return [];
+  const n = candles.length;
+  const atr = atrArr(candles.map((k) => ({ time: k.timestamp, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume ?? 0 })) as OHLCV[], R.PATTERN_ATR_PERIOD);
+  const strengths = timeframe === '1w' || timeframe === '1M' ? R.PIVOT_STRENGTHS_LONG : R.PIVOT_STRENGTHS_SHORT;
+  const found: FoundPattern[] = [];
+  /* T and ATR are read at the last candle, which is the same at every swing size. */
+  const c0: Ctx = { candles, n, atr, strength: strengths[0], maxSpan: R.MAX_SPAN_SMALL };
+  strengths.forEach((strength, si) => {
+    const c: Ctx = { candles, n, atr, strength, maxSpan: si === 0 ? R.MAX_SPAN_SMALL : R.MAX_SPAN_LARGE };
+    const piv = findSwingPivots(candles, strength, strength);
+    const all = [...piv.highs, ...piv.lows].sort((a, b) => a.index - b.index);
+    found.push(...linesAt(c, all, 'upper'), ...linesAt(c, all, 'lower'));
+  });
+  const ranked = found.sort((a, b) => b.touches - a.touches || b.turns[b.turns.length - 1] - a.turns[a.turns.length - 1] || b.size - a.size || b.fit - a.fit);
+  const kept: FoundPattern[] = [];
+  for (const l of ranked) {
+    if (kept.length >= room) break;
+    if (shown.some((s) => s.lines.length ? sameLine(c0, l, s) : l.turns.filter((i) => s.turns.includes(i)).length >= 2)) continue;
+    if (kept.some((k) => sameLine(c0, l, k))) continue;
+    kept.push(l);
+  }
+  return kept;
 }
 
 /** Picks from ranked shapes: no more than `max`, none overlapping a kept one by more than OVERLAP_MAX or sharing a turning point with it; on such a
@@ -488,5 +589,6 @@ export function findPatterns(candles: readonly StructureCandle[], timeframe: str
     if (p.levels.length && !levelsGiven) { levelsGiven = true; return p; }
     return p.levels.length ? { ...p, levels: [] } : p;
   });
-  return { patterns: [...withLevels, ...finishedShown], tooFew: false };
+  const shapes = [...withLevels, ...finishedShown];
+  return { patterns: [...shapes, ...findLines(candles, timeframe, shapes)], tooFew: false };
 }

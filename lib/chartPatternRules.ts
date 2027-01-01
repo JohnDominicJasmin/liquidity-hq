@@ -94,6 +94,9 @@ export const FINISHED_WITHIN = 150;
  *  point, with a kept one is left out; at equal touches above need the more specific name wins (SPECIFICITY, higher first). Levels are drawn for one shape
  *  only: the highest ranked that has them. */
 export const MAX_SHAPES = 3;
+/** A trend line or horizontal level: at least LINE_MIN_TOUCHES turning points within T, no close more than T through it between its first and last
+ *  touch, its last touch within RECENT_CANDLES; a level is flat by the flat rule (less than FLAT_ATR over its touches). Only in places the shapes leave. */
+export const LINE_MIN_TOUCHES = 3;
 export const OVERLAP_MAX = 0.5;
 export const SPECIFICITY: Record<string, number> = {
   head_shoulders: 9, inverse_head_shoulders: 9, pennant: 8, flag: 8, rectangle: 7, double_top: 6, double_bottom: 6,
