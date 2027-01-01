@@ -266,8 +266,20 @@ async function readVenue(venue: CandleVenue, coin: string, tf: EMASignalTF, limi
   return [];
 }
 
-/** One set of `limit` candles from the first of `venues` that is READY for this candle; when none is, the one with the NEWEST bar (the first in the order on a tie): final after the grace, held BAR_RETRY_MS before it. */
-async function readSet(coin: string, tf: EMASignalTF, nowMs: number, limit: number, venues: readonly CandleVenue[], caller: ExchangeCaller = 'job'): Promise<CandleEntry | null> {
+/* ROW 376: A VISITOR'S FIRST READ OF A NEW CANDLE WAITS FOR BINANCE FUTURES TO ROLL OVER (PM, 2 Jan 2027, measured on 1m closes of six coins, request
+   time included: Bybit shows the new bar 0.8 to 1.7 s after the close, Binance futures 2.1 to 7.1 s). A visitor's fresh read (nothing held for this
+   candle, the coin's first venue Binance futures) that comes before the candle's start + VISITOR_FIRST_READ_AFTER_MS waits until then, inside the
+   single-flight, so every visitor waits on one read. While Binance futures ANSWERS without the new bar, it is asked again every
+   VISITOR_NOT_ROLLED_RETRY_MS, at most VISITOR_NOT_ROLLED_TRIES more times (at 7 s and 9 s), before the next venue gets its turn. A refusal or a
+   timeout goes to the next venue at once, as before, with no further try. The jobs' reads are unchanged. */
+export const VISITOR_FIRST_READ_AFTER_MS = 5_000;
+export const VISITOR_NOT_ROLLED_RETRY_MS = 2_000;
+export const VISITOR_NOT_ROLLED_TRIES = 2;
+const sleepMs = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+/** One set of `limit` candles from the first of `venues` that is READY for this candle; when none is, the one with the NEWEST bar (the first in the order on a tie): final after the grace, held BAR_RETRY_MS before it.
+ *  `waitForFirst` (row 376, a visitor's fresh read): a first venue that answered but has not rolled over is asked again, up to VISITOR_NOT_ROLLED_TRIES times, before the next one. */
+async function readSet(coin: string, tf: EMASignalTF, nowMs: number, limit: number, venues: readonly CandleVenue[], caller: ExchangeCaller = 'job', waitForFirst = false): Promise<CandleEntry | null> {
   const bucket = bucketOf(tf, nowMs);
   const expectedLast = bucket - TF_MS[tf];
   const graceOver = nowMs - bucket >= Math.min(BAR_GRACE_MAX_MS, TF_MS[tf] / 2);
@@ -275,7 +287,13 @@ async function readSet(coin: string, tf: EMASignalTF, nowMs: number, limit: numb
   for (const venue of venues) {
     /* OKX is the last resort for a venue that ANSWERED nothing: when Binance or Bybit gave candles (even ones that lag) it is not asked. */
     if (venue === 'okx' && best) break;
-    const candles = await readVenue(venue, coin, tf, limit, caller);
+    let candles = await readVenue(venue, coin, tf, limit, caller);
+    for (let t = 0; waitForFirst && venue === venues[0] && t < VISITOR_NOT_ROLLED_TRIES && candles.length > 0 && !candles.some(c => c.time >= bucket); t++) {
+      await sleepMs(VISITOR_NOT_ROLLED_RETRY_MS);
+      const again = await readVenue(venue, coin, tf, limit, caller);
+      if (again.length === 0) break;   // refused or timed out: the next venue, no further try
+      candles = again;
+    }
     if (candles.length === 0) continue;
     /* THE VENUE HAS ROLLED OVER when it also shows the NEW forming bar: until then its newest closed bar (by our clock) is still its forming bar, with the last trades possibly missing. OKX sends closed bars only. */
     const rolled = venue === 'okx' || candles.some(c => c.time >= bucket);
@@ -340,9 +358,9 @@ export const VISITOR_FAIL_HOLD_MS = 30_000;
 const VISITOR_FAIL = new Map<string, number>();
 /* ROW 376: A VISITOR'S STAND-IN IS HELD ABOUT A MINUTE, NOT THE WHOLE CANDLE. When the visitors' read got its set from the second venue (Binance futures
    refused the visitors' share, was slower than VISITOR_CANDLE_READ_MS, or had not rolled over at the close while Bybit had), that set is served for
-   VISITOR_STANDIN_HOLD_MS; then the FIRST venue is asked again, once, within the visitors' share. Its ready answer becomes the set for everybody; a
+   VISITOR_STANDIN_HOLD_MS (40 s); then the FIRST venue is asked again, once, within the visitors' share. Its ready answer becomes the set for everybody; a
    refusal keeps the stand-in for another hold. Only for a coin Binance futures lists: a coin whose first venue is Bybit keeps its answer as before. */
-export const VISITOR_STANDIN_HOLD_MS = 60_000;
+export const VISITOR_STANDIN_HOLD_MS = 40_000;   // under the page's 45 s re-read, so that re-read meets the re-ask's answer
 /** No re-ask in this long after a full hour (the alert pass's minute). */
 export const VISITOR_NO_RECHECK_AFTER_HOUR_MS = 60_000;
 const VISITOR_RECHECK = new Map<string, number>();
@@ -380,7 +398,10 @@ async function loadEntry(key: string, coin: string, tf: EMASignalTF, nowMs: numb
     hit.noLongUntil = nowMs + (hit.venue === 'okx' ? BAR_RETRY_MS : LONG_RETRY_MS);   /* nobody could give a longer read: the held set stays, and it is not asked for again at once */
     return hit;
   }
-  const fresh = await readSet(coin, tf, nowMs, needLong ? longSetLimit(tf) : BASE_SET_LIMIT, candleVenues(coin), caller);
+  const venues = candleVenues(coin);
+  const visitorFirstRead = caller === 'visitor' && !hit && venues[0] === 'binance-futures';
+  if (visitorFirstRead) { const until = bucketOf(tf, nowMs) + VISITOR_FIRST_READ_AFTER_MS; if (Date.now() < until) await sleepMs(until - Date.now()); }
+  const fresh = await readSet(coin, tf, nowMs, needLong ? longSetLimit(tf) : BASE_SET_LIMIT, venues, caller, visitorFirstRead);
   /* A FAILED FETCH IS NEVER CACHED (an empty answer would turn one upstream blip into a whole candle of silence). */
   if (!fresh) return hit ?? null;
   put(fresh);
@@ -407,7 +428,14 @@ async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limi
         if (VISITOR_RECHECK.size > 500) VISITOR_RECHECK.clear();
         VISITOR_RECHECK.set(key, Date.now() + VISITOR_STANDIN_HOLD_MS);
         const again = await readSet(coin, tf, nowMs, v.asked, [first], 'visitor').catch(() => null);
-        if (again && again.ready) { VISITOR_CACHE.delete(key); VISITOR_RECHECK.delete(key); if (!CANDLE_CACHE.get(key)) store(key, coin, tf, again); return CANDLE_CACHE.get(key) ?? again; }
+        if (again && again.ready) {
+          /* loadEntry's own rule: the answer is stored when nothing is held, when the held set is not settled, or when it is ready and longer than the held
+             one; otherwise the held set stays. The caller always gets the longer of the two, so a visitor who needed the long set never gets a shorter one back. */
+          const held = CANDLE_CACHE.get(key);
+          VISITOR_CACHE.delete(key); VISITOR_RECHECK.delete(key);
+          if (!held || !settled(held, nowMs) || again.candles.length > held.candles.length) { store(key, coin, tf, again); return again; }
+          return held;
+        }
         return v;
       }
       if ((VISITOR_FAIL.get(key) ?? 0) > Date.now()) return hit ?? v ?? null;
@@ -468,6 +496,7 @@ export function clearCandleCache(): void {
   CANDLE_CACHE.clear();
   CANDLE_INFLIGHT.clear();
   VISITOR_CACHE.clear();
+  VISITOR_RECHECK.clear();
   VISITOR_FAIL.clear();
 }
 
