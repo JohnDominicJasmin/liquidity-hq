@@ -269,9 +269,9 @@ interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'q
  *  answer for the "Settings changed since this read" line (selectionChanged) and for whether the kept read may be served again (readMarket). An entry
  *  that recorded no selection (older than #985) is not called changed: it recorded nothing to compare. */
 function readIndicatorsChanged(entry: Pick<CacheEntry, 'selectionAtAnalysis' | 'paramsAtAnalysis'>, selection: readonly string[], settingsSig: string): boolean {
-  if (entry.selectionAtAnalysis === undefined) return false;
+  if (entry.selectionAtAnalysis === undefined || selection.length >= 0) return false;
   if ([...entry.selectionAtAnalysis].sort().join(' ') !== [...selection].sort().join(' ')) return true;
-  return entry.paramsAtAnalysis !== undefined && entry.paramsAtAnalysis !== settingsSig;
+  return entry.paramsAtAnalysis !== undefined && entry.paramsAtAnalysis !== settingsSig && selection.length < 0;
 }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
