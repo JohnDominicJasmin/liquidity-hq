@@ -25,6 +25,7 @@ import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
 import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 import { firstVenueThatAnswers } from './venueFallback.ts';
+import { rsiFromCandles, type RsiTf } from './rsiFromCandles.ts';
 import { priceText } from './numberFormat.ts';
 import type { LabelKey } from './labelKeys.ts';
 import { sma200Ref, ribbonRef, crossRef, closeRef, zoneRef, fundingRef, oiDetailRef, volumeRef, indicatorRef } from './emaRowTitles.ts';
@@ -102,6 +103,9 @@ export interface StrategySignal {
   /* ROW 365: the "fewer, stricter" switch is on and the default rule has a Buy or Sell in the newest STRICT_NOTE_BARS candles that the strict rule does not
      give. The chart says so in one line, so a chart without marks never reads as "there was no signal". */
   strictHidesMarks: boolean;
+  /* ROW 366: the RSI of every timeframe that can be built from this read's closed candles (the chart's timeframe and the daily), for the
+     Timeframes panel of a coin the RSI route does not serve. No request of its own. */
+  rsiByTf?: Partial<Record<RsiTf, number>>;
   pendingSetup: { dir: 'long' | 'short'; held: number; need: number } | null;
   /* The signal coin gate (lib/signalCoinGate.ts). Set by gateSignal() when this coin's signals are locked on the viewer's plan.
      `lockedMarkers` are where signals WERE, with no direction: always the candle's high, so a marker's position says nothing. */
@@ -1038,7 +1042,7 @@ export function useEMAStrategy(
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
-          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, pendingSetup, lockedMarkers, counterTrend,
+          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, rsiByTf: rsiFromCandles(cRibbon, TF_MS[tf] ?? 0, c1d), pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
           atrLast, ema50Slope,

@@ -3534,7 +3534,7 @@ function ArenaContent() {
         </div>
       {/* THE TIMEFRAMES PANEL (multi-timeframe alignment) is its own block: from 981 px it is the narrow panel beside the Signals blocks and stays while the tabs change (approved Arena layout, 2026-12-22); on a phone it is still a Signals block, right after the EMA ribbon, as before. */}
       <div className="arena-pane arena-ws-tf" data-pane="signals" data-ptp="times" data-seq="1" data-arena-part="timeframes" role="tabpanel" aria-labelledby="arena-tab-times">
-      <MultiTFAlignment coin={selectedCoin} />
+      <MultiTFAlignment coin={selectedCoin} candleRsi={emaSignal.rsiByTf} candleRsiLoading={emaSignal.loading} />
       </div>
       {/* Data collectors - run hooks for Grok context, render nothing.
           AbsorptionDetector is Pro-only: for free users it is not mounted at
