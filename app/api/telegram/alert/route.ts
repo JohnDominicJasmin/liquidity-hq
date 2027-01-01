@@ -3204,7 +3204,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
      later neither sends nor marks, and the queue is copied at that moment. The flush and the push then run as always on the copy, in the outer pass,
      which ends by its own deadline (ALERT_PASS_DEADLINE_MS from its start). A pass whose checks all answer in time runs exactly as before. */
   const checksPass = newAlertPass();
-  const checksCutoff = deadlineAt(checksCutoffAt(passStartedAt, checksStartedAt));
+  const checksCutoff = deadlineAt(checksCutoffAt(checksStartedAt, checksStartedAt));
   let checksCut = false;
   let queue = signalQueue;
 
@@ -3245,7 +3245,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   let results: PromiseSettledResult<string[]>[];
   if (checksAnswer === DEADLINE) {
     checksCut = true;
-    await closeChecksAtCutoff(checksPass, () => { queue = signalQueue.slice(); });
+    await closeChecksAtCutoff(checksPass, () => { queue = signalQueue; });
     results = settledSoFar.filter((r): r is PromiseSettledResult<string[]> => r !== undefined);
   } else {
     results = checksAnswer as unknown as PromiseSettledResult<string[]>[];

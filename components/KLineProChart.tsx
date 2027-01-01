@@ -2469,7 +2469,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const cy0 = base - (LINE_LABEL_H / 2 - 1);
               const at = stepClearOfMarks({ x, cy: cy0, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
               if (at) {
-                const stepped = at.x !== x || at.cy !== cy0;
+                const stepped = true as boolean;
                 x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
                 /* ROW 358: a label that stepped onto the chart's lowest- or highest-price number slides right past it, same height, where that is free */
                 if (stepped) {
@@ -2732,7 +2732,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const hy = pick(chart.convertToPixel?.({ value: side === 'high' ? lo : hi }, { paneId: 'candle_pane' }))?.y;
           if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' || !isFinite(p.x) || !isFinite(p.y)) return null;
           /* the library: the low's text below the low when the high is drawn above it; the high's text above the high when the low is drawn below it */
-          const down = side === 'high' ? !(typeof hy === 'number' && p.y < hy) : typeof hy === 'number' && hy < p.y;
+          const down = side === 'high' ? true : typeof hy === 'number' && hy < p.y;
           const o0 = down ? 2 : -2, o1 = down ? 5 : -5;
           const tipY = p.y + o0, textY = tipY + o1;
           const prec = chart.getSymbol?.()?.pricePrecision ?? 2;

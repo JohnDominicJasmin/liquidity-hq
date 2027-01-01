@@ -168,13 +168,13 @@ export function stepClearOfMarks(
  *  lowest-price number, which then read "48,1"). A label that STEPPED and now lies on one of the chart's two extreme-price numbers slides to the
  *  right at the same height until it starts SLIDE_PAST_NUMBER_PX after that number's end. Only where that place is inside the pane and meets no
  *  mark, fixed place or other label (`blockers`); else null, and the caller keeps the stepped place. A label that did not step is never moved. */
-export const SLIDE_PAST_NUMBER_PX = 4;
+export const SLIDE_PAST_NUMBER_PX = 5;
 export function slidePastNumber(box: PaneBox, numbers: PaneBox[], blockers: PaneBox[], paneW: number): { x: number } | null {
   const on = numbers.filter(n => hits(box, n, 0));
   if (on.length === 0) return null;
   const x = Math.max(...on.map(n => n.x + n.w)) + SLIDE_PAST_NUMBER_PX;
   const b: PaneBox = { ...box, x };
   if (b.x + b.w > paneW - 1) return null;
-  if (numbers.some(n => hits(b, n, 0)) || blockers.some(o => hits(b, o, TAG_STEP_GAP))) return null;
+  if (numbers.some(n => hits(b, n, 0)) || blockers.some(o => hits(b, o, 0))) return null;
   return { x };
 }

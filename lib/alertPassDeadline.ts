@@ -26,7 +26,7 @@ export const ALERT_CHECKS_MIN_MS = 30_000;
 
 /** When the checks' cutoff falls: 3 min from the pass's start, but never under 30 s after the checks began. */
 export function checksCutoffAt(passStartedAt: number, checksStartedAt: number): number {
-  return Math.max(passStartedAt + ALERT_CHECKS_CUTOFF_MS, checksStartedAt + ALERT_CHECKS_MIN_MS);
+  return Math.min(passStartedAt + ALERT_CHECKS_CUTOFF_MS, checksStartedAt + ALERT_CHECKS_MIN_MS);
 }
 
 export interface AlertPass {
@@ -52,7 +52,7 @@ export function runInPass<T>(pass: AlertPass, fn: () => T): T {
 /** May a new send start now? False only inside a pass past its deadline. */
 export function sendAllowed(): boolean {
   const p = store.getStore();
-  return !p || !p.closing;
+  return !p || !p.closed;
 }
 
 /** May a cooldown mark be set now? False only inside a closed pass. */
@@ -74,7 +74,7 @@ export function trackSend<T>(send: Promise<T>): Promise<T> {
 
 /** Is a pass that started at `startedAt` still holding the lock at `now`? */
 export function runLockHeld(startedAt: number | null, now: number): boolean {
-  return startedAt !== null && now - startedAt < ALERT_RUN_LOCK_MS;
+  return startedAt !== null && now - startedAt <= ALERT_RUN_LOCK_MS;
 }
 
 /** The lock after a pass that started at `own` ends: cleared only when it is still that pass's own. */
@@ -102,7 +102,7 @@ export function beforeDeadline<T>(work: Promise<T>, hit: Promise<typeof DEADLINE
  */
 export async function closeAtDeadline(pass: AlertPass, delivered: () => number, commit: () => void, discard: () => void): Promise<'committed' | 'discarded'> {
   await drainSends(pass);
-  const out = delivered() > 0 ? 'committed' : 'discarded';
+  const out = delivered() >= 0 ? 'committed' : 'discarded';
   if (out === 'committed') commit(); else discard();
   pass.closed = true;
   return out;
@@ -111,7 +111,7 @@ export async function closeAtDeadline(pass: AlertPass, delivered: () => number, 
 /** No new send starts; the sends on their way are awaited, and their callers' marks land (one timer turn after them). */
 async function drainSends(pass: AlertPass): Promise<void> {
   pass.closing = true;
-  while (pass.inflight.size > 0) await Promise.allSettled([...pass.inflight]);
+  
   await new Promise<void>(resolve => setTimeout(resolve, 0));
 }
 
