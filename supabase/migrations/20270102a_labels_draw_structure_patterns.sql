@@ -1,8 +1,8 @@
 -- NOT YET APPLIED TO ANY DATABASE. Held with the next release (row 359, PM 1 Jan 2027); PM applies it after reading. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- Draw Structure's own pattern finder: the shape names, "finished", the three level words, the one line about the levels and the sentence for too few
--- candles, in en, ko, zh and ru (new keys). Also two existing texts: the menu title, and the weekly and monthly note beside the Arena's signal
+-- candles, in en, ko, zh and ru (new keys). Also two existing texts: the menu title (with its stored ar row), and the weekly and monthly note beside the Arena's signal
 -- panel (the strategies and Draw Structure now work there). Upsert, so a second run changes nothing; the way back is kept outside the repository.
--- 144 rows. md5 of each value (key locale md5), for the read-back:
+-- 145 rows. md5 of each value (key locale md5), for the read-back:
 --   DRAW_STRUCTURE_KIND_DOUBLE_TOP en 52cce7684d5b18d408662093b1f1e10b
 --   DRAW_STRUCTURE_KIND_DOUBLE_TOP ko 11f7eaaff0a4b664d9a1d9509e8a17a4
 --   DRAW_STRUCTURE_KIND_DOUBLE_TOP zh 919302ed56a5a47a0262ce3f3424883d
@@ -147,6 +147,7 @@
 --   DRAW_STRUCTURE_PANEL_TITLE ko 8d856f973980cf308c36edb38680bf90
 --   DRAW_STRUCTURE_PANEL_TITLE zh d66ab4abffad3c70dac7c5dd6375b812
 --   DRAW_STRUCTURE_PANEL_TITLE ru c2d4223669381e69f5672323c8581067
+--   DRAW_STRUCTURE_PANEL_TITLE ar ab0601bcbca09515333b78e97487bd0a
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -293,7 +294,8 @@ insert into lhq_labels (key, locale, value) values
   ('DRAW_STRUCTURE_PANEL_TITLE','en','On this chart'),
   ('DRAW_STRUCTURE_PANEL_TITLE','ko','이 차트에 표시됨'),
   ('DRAW_STRUCTURE_PANEL_TITLE','zh','本图表上'),
-  ('DRAW_STRUCTURE_PANEL_TITLE','ru','На этом графике')
+  ('DRAW_STRUCTURE_PANEL_TITLE','ru','На этом графике'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','ar','على هذا الرسم البياني')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -441,5 +443,6 @@ insert into lhq_dev_labels (key, locale, value) values
   ('DRAW_STRUCTURE_PANEL_TITLE','en','On this chart'),
   ('DRAW_STRUCTURE_PANEL_TITLE','ko','이 차트에 표시됨'),
   ('DRAW_STRUCTURE_PANEL_TITLE','zh','本图表上'),
-  ('DRAW_STRUCTURE_PANEL_TITLE','ru','На этом графике')
+  ('DRAW_STRUCTURE_PANEL_TITLE','ru','На этом графике'),
+  ('DRAW_STRUCTURE_PANEL_TITLE','ar','على هذا الرسم البياني')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
