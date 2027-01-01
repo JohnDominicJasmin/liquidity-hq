@@ -2,9 +2,9 @@
  *   L1  the line table: the same five lines (EMA 9, 20, 50, 100, MA 200) for every timeframe of the picker and for none; the ribbon lengths are 9, 20, 50, 100
  *   L2  the drawn lines on real BTC candles at several cut-offs and timeframes: five lines in order, labels EMA 9/20/50/100 and MA 200, each EMA equals an EMA written here (SMA-seeded), the 200 equals the plain mean of the last 200 closes
  *   L3  no EMA 200 is drawn on any timeframe; the old 4h-only constant and the 4h name are gone from code and labels
- *   L4  one name on every timeframe (strategyForTf keeps the name key, only the 4h description and tip differ); the English name is "EMA 9/20/50/100 + MA 200"
+ *   L4  one name on every timeframe and one description (strategyForTf changes nothing on 4h since #3793, row 364); the English name is "EMA 9/20/50/100 + MA 200"
  *   L5  the Arena narrows the chart's ribbon to the EMA lengths only while the EMA stack is picked, on every timeframe; no strategy picked: null (the user's own ribbon stays)
- *   L6  too few candles (the 1W and 1M case): the detector answers wait without throwing, and the line stubs label the 200 as MA
+ *   L6  too few candles: under 60 the detector answers wait without throwing (from 60 a signal is possible, 1W and 1M included since #3793), and the line stubs label the 200 as MA
  *   L7  a saved pick "ema_stack" still resolves to the strategy
  * WHAT IT CANNOT PROVE: the picture (before/after pictures do that), the signal rule of commit 2 (its own cells). */
 import test from 'node:test';
@@ -57,7 +57,7 @@ test('L3. no EMA 200 line anywhere; the 4h-only constant and the 4h name are gon
 
 test('L4. one name on every timeframe; the English name is "EMA 9/20/50/100 + MA 200"', () => {
   for (const tf of [...TFS, null, undefined] as Array<string | null | undefined>) assert.equal(strategyForTf(EMA_STACK, tf as string).nameKey, EMA_STACK.nameKey, `name key on ${String(tf)}`);
-  assert.notEqual(strategyForTf(EMA_STACK, '4h').descKey, EMA_STACK.descKey, 'CONTROL: the 4h description is meant to differ');
+  assert.equal(strategyForTf(EMA_STACK, '4h').descKey, EMA_STACK.descKey, 'the 4h description must be the one of every timeframe (one rule, row 364)');
   const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>; assert.equal(en.STRAT_EMASTACK_NAME, 'EMA 9/20/50/100 + MA 200');
   assert.ok(!/200 stack|EMA 200/.test(en.STRAT_EMASTACK_NAME), 'the name still says EMA 200');
 });
@@ -69,7 +69,7 @@ test('L5. the Arena narrows the ribbon only while the EMA stack is picked, on ev
 });
 
 test('L6. too few candles: wait without throwing; the stubs label the 200 as MA', () => {
-  for (const tf of ['1w', '1M', '1d']) for (const n of [0, 1, 50, 199, 300, 600]) { const r = detectEmaStack(candles.slice(0, n), ctx(tf)); assert.equal(r.verdict, 'wait', `${tf} with ${n} candles`); assert.ok(!r.signalDir, `${tf} with ${n} candles carries a direction`); }
+  for (const tf of ['1w', '1M', '1d']) { for (const n of [0, 1, 20, 50, 59]) { const r = detectEmaStack(candles.slice(0, n), ctx(tf)); assert.equal(r.verdict, 'wait', `${tf} with ${n} candles`); assert.ok(!r.signalDir, `${tf} with ${n} candles carries a direction`); } for (const n of [60, 100, 199, 300, 600]) assert.doesNotThrow(() => detectEmaStack(candles.slice(0, n), ctx(tf)), `${tf} with ${n} candles throws`); }
   assert.match(read('lib/useStrategySignal.ts'), /def\.lineOnlyMa\?\.includes\(n\) \? 'STRAT_OV_MA' as const : 'STRAT_OV_EMA' as const/, 'the stubs do not label the MA 200 as MA');
 });
 

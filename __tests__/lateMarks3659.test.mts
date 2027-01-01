@@ -1,6 +1,6 @@
 /* QA, #3659 (no chased signal, more of the strategy's own past marks). Pure cells; nothing is sent, nothing is fetched.
- *   C1  the ribbon: with the rule on, the marks are EXACTLY the old marks (4th argument Infinity) minus the chased ones, on fixed 5m, 15m, 1h and 4h series;
- *       "chased" is worked out here from the rule's words (12-candle extreme to the signal's close, in ATR(14) taken before the run, more than 3), not by calling the app's check
+ *   C1  the ribbon (MOVED 1 Jan 2027 for #3793, row 364: the limit is 4 ATR for Buys and Sells, and a hidden signal is NOT counted as given, so the marks are no longer "the old marks minus the chased ones"): with the rule on, no drawn mark is a chased one, the marks alternate, and the chase-off series does hold chased signals, on fixed 5m, 15m, 1h and 4h series;
+ *       "chased" is worked out here from the rule's words (12-candle extreme to the signal's close, in ATR(14) taken before the run, more than 4), not by calling the app's check; the exact marks are pinned in emaSignals3793.test.mts and emaSignalOracle.test.mts
  *   C2  the boundary: exactly at the limit is kept, just above is dropped, for 3 ATR (ribbon and strategies) and 4 ATR (liq_sweep_mss, bb_squeeze, ny_open_breakout), Buy and Sell
  *   C3  no later data: changing a candle after the signal never changes its move
  *   C4  no old signal comes back: a call that lives several candles, newest chased, answers WAIT chased on each of them; VWAP's "ended" call of a chased Buy gives the plain wait reason
@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { closedCandles } from '../lib/ribbonCandles.ts';
 import { detectEMASignals, type OHLCV } from '../lib/strategyCore.ts';
-import { chaseMoveAtr, isChased, CHASE_LIMIT_ATR, ribbonChaseLimit } from '../lib/chaseGuard.ts';
+import { chaseMoveAtr, isChased, CHASE_LIMIT_ATR, RIBBON_CHASE_LIMIT_ATR, ribbonChaseLimit } from '../lib/chaseGuard.ts';
 import { chaseChecked, strategyChaseLimit, withChaseGuard, STRATEGY_CHASE_LIMIT } from '../lib/strategies/chaseGate.ts';
 import { STRATEGIES } from '../lib/strategies/index.ts';
 import { pastSignals, PAST_MARKS_CAP, PAST_MARKS_MIN_GAP, type PastSignal, type PastSignalCache } from '../lib/strategies/chartDrawings.ts';
@@ -53,23 +53,18 @@ function moveRef(c: OHLCV[], k: number, dir: 'long' | 'short'): number | null {
 }
 const keyOf = (s: { dir: string; timestamp: number; index: number; pending: boolean }) => `${s.dir}:${s.timestamp}:${s.index}:${s.pending}`;
 
-test('C1. the ribbon: marks with the rule = old marks minus the chased ones, on 5m, 15m, 1h and 4h', () => {
-  assert.equal(CHASE_LIMIT_ATR, 3); for (const tf of Object.keys(TF_MS)) assert.equal(ribbonChaseLimit(tf), 3, `the ribbon's limit on ${tf}`);
+test('C1. the ribbon: no drawn mark is a chased one (more than 4 ATR), the marks alternate, and the chase-off series holds chased signals, on 5m, 15m, 1h and 4h', () => {
+  assert.equal(CHASE_LIMIT_ATR, 3); assert.equal(RIBBON_CHASE_LIMIT_ATR, 4); for (const tf of Object.keys(TF_MS)) assert.equal(ribbonChaseLimit(tf), 4, `the ribbon's limit on ${tf}`);
   const seen = { chased: 0, kept: 0, perTf: {} as Record<string, number> };
   for (const tf of Object.keys(TF_MS)) {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const c = series(seed * 97 + tf.length, TF_MS[tf]);
       const old = detectEMASignals(c, tf, undefined, Infinity); const now = detectEMASignals(c, tf);
-      /* THE RIBBON ALTERNATES TOO (PM, 28 Dec): a mark is kept when the raw mark before it (the old marks minus the chased ones, both directions together) has the other direction or is more than 500 candles older; the first one is always kept. Written out here. */
-      const rawKept = (['long', 'short'] as const).flatMap((d) => (d === 'long' ? old.signalLongs : old.signalShorts).filter((s) => { const m = moveRef(c, s.index, d); return !(m != null && m > 3); }).map((s) => ({ s, d }))).sort((a, b) => a.s.index - b.s.index);
-      const shownRaw = rawKept.filter((r, i) => i === 0 || rawKept[i - 1].d !== r.d || r.s.index - rawKept[i - 1].s.index > 500);
-      for (const dir of ['long', 'short'] as const) {
-        const o = dir === 'long' ? old.signalLongs : old.signalShorts; const n = dir === 'long' ? now.signalLongs : now.signalShorts;
-        const expected = shownRaw.filter((r) => r.d === dir).map((r) => r.s);
-        const rawOfDir = rawKept.filter((r) => r.d === dir).length; seen.chased += o.length - rawOfDir; seen.kept += expected.length; seen.perTf[tf] = (seen.perTf[tf] ?? 0) + (o.length - rawOfDir);
-        assert.deepEqual(n.map(keyOf), expected.map(keyOf), `${tf} seed ${seed} ${dir}: the marks are not the old marks minus the chased ones, alternated`);
-        assert.deepEqual(n, expected, `${tf} seed ${seed} ${dir}: a kept mark changed (levels, fill, pending)`);
-      }
+      const drawn = [...now.signalLongs.map((s) => ({ s, d: 'long' as const })), ...now.signalShorts.map((s) => ({ s, d: 'short' as const }))].sort((x, y) => x.s.index - y.s.index);
+      for (const { s, d } of drawn) { const m = moveRef(c, s.index, d); assert.ok(!(m != null && m > 4), `${tf} seed ${seed}: a chased ${d} mark is drawn at ${s.index} (${m} ATR)`); }
+      for (let i = 1; i < drawn.length; i++) assert.notEqual(drawn[i].d, drawn[i - 1].d, `${tf} seed ${seed}: two ${drawn[i].d} marks in a row at ${drawn[i].s.index}`);
+      const chasedOld = [...old.signalLongs.map((s) => moveRef(c, s.index, 'long')), ...old.signalShorts.map((s) => moveRef(c, s.index, 'short'))].filter((m) => m != null && m > 4).length;
+      seen.chased += chasedOld; seen.kept += drawn.length; seen.perTf[tf] = (seen.perTf[tf] ?? 0) + chasedOld;
     }
   }
   assert.ok(seen.kept > 20, `CONTROL: the series hold kept marks (${seen.kept})`);
@@ -95,7 +90,7 @@ test('C2. the boundary: exactly at the limit is kept, just above is dropped (3 a
     }
   }
   /* the limits per strategy, through the registry's own wrapper */
-  const four = ['liq_sweep_mss', 'bb_squeeze', 'ny_open_breakout'];
+  const four = ['liq_sweep_mss', 'bb_squeeze', 'ny_open_breakout', 'ema_stack'];   /* 1 Jan 2027 (#3793): the EMA stack takes the ribbon's 4 ATR */
   assert.deepEqual(Object.keys(STRATEGY_CHASE_LIMIT).sort(), [...four].sort()); for (const id of four) assert.equal(strategyChaseLimit(id), 4, id);
   for (const s of STRATEGIES) if (!four.includes(s.id)) assert.equal(strategyChaseLimit(s.id), 3, `${s.id} keeps 3`);
   for (const id of ['range_bounce', ...four]) {   /* range_bounce stands for the strategies that keep the 12-candle gate (the gate-free five are below) */
@@ -111,7 +106,7 @@ test('C2. the boundary: exactly at the limit is kept, just above is dropped (3 a
   const sAt = sellHigh(106), sAbove = sellHigh(106.01);
   assert.equal(chaseChecked({ id: 'range_bounce' }, callAt('short', 40), sAt).verdict, 'sell'); assert.equal(chaseChecked({ id: 'range_bounce' }, callAt('short', 40), sAbove).verdict, 'wait');
   /* THE GATE-FREE FIVE (PM, 28 Dec), written out here and NOT read from the app: a sixth added by mistake turns this red. They are never measured from the 12-candle extreme: a call far beyond what the gate allows is kept; every other strategy still has the gate. */
-  const GATE_FREE = ['ema_stack', 'ema_cross', 'sr_flip', 'fvg'];   /* 28 Dec (PM, after the 2026 table): the new CVD rule is out, today's cvd_absorption keeps its 12-candle chase gate; the gate-free four are the stack, the cross, the S/R flip and the gap */
+  const GATE_FREE = ['ema_cross', 'sr_flip', 'fvg'];   /* 1 Jan 2027 (#3793): the EMA stack left this list: it has the gate at the ribbon's 4 ATR */   /* 28 Dec (PM, after the 2026 table): the new CVD rule is out, today's cvd_absorption keeps its 12-candle chase gate; the gate-free four are the stack, the cross, the S/R flip and the gap */
   for (const id of GATE_FREE) { assert.equal(chaseChecked({ id }, callAt('long', 40), buyLow(100 - 2 * 3 - 4)).verdict, 'buy', `${id}: no 12-candle gate, a long run before the call keeps it`); assert.equal(chaseChecked({ id }, callAt('short', 40), sellHigh(106 + 4)).verdict, 'sell', `${id}: the Sell too`); }
   for (const s of STRATEGIES) if (!GATE_FREE.includes(s.id)) { const lim = strategyChaseLimit(s.id); assert.equal(chaseChecked({ id: s.id }, callAt('long', 40), buyLow(100 - 2 * lim - 0.01)).verdict, 'wait', `${s.id}: keeps the 12-candle gate`); }
   /* too little history to measure: kept */

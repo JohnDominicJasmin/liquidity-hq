@@ -17,7 +17,8 @@ test('J1. chased and BTC-unknown waits say so in their own words', () => {
   assert.ok(gate.includes('params: { ...r.params, chased: true }'), 'the wrapped strategies lose the chased mark');
   assert.ok(/r\.params\.repeat === true \? 'STRAT_WAIT_REPEAT' : r\.params\.chased === true \? 'STRAT_WAIT_CHASED'/.test(gate), 'chased no longer reads STRAT_WAIT_CHASED (after repeat)');
   assert.ok(cross.includes('return far.v ? { ...wait, params: { chased: true } } : wait;'), 'EMA cross: a plain wait must not be marked chased, only one refused by the distance limit');
-  assert.ok(stack.includes('...(!found && far.v ? { chased: true } : {})'), 'EMA stack: chased only when no signal was found and the distance limit refused');
+  /* 1 Jan 2027 (#3793): the stack no longer judges distance itself; a chased call is a wait the chase wrapper marks, with the ribbon's limit; the stack is not outside the gate */
+  assert.ok(!stack.includes('far.v'), 'EMA stack: it judges no distance of its own any more'); assert.ok(gate.includes('ema_stack: RIBBON_CHASE_LIMIT_ATR'), 'EMA stack: the ribbon\'s limit'); assert.ok(!/NO_CHASE_GATE[^;]*'ema_stack'/.test(gate), 'EMA stack: it is inside the chase gate');
   assert.ok(sd.includes("params: { ...params, btcUnknown: true }") && sd.includes("r.params.btcUnknown === true ? 'STRAT_SD_WAIT_BTC_UNKNOWN'"), 'supply/demand: BTC unknown has lost its own reason');
   assert.ok(/r\.params\.btcBlocked === true \? 'STRAT_SD_WAIT_BTC' : r\.params\.btcUnknown === true/.test(sd), 'a BTC block still comes before BTC unknown');
   for (const k of ['STRAT_WAIT_CHASED', 'STRAT_SD_WAIT_BTC_UNKNOWN']) { assert.ok(KEYS.includes(`'${k}'`), `${k} is not registered`); assert.ok((EN[k] ?? '').length > 10, `${k} has no English text`); }
