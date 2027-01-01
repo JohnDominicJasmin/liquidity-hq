@@ -28,10 +28,6 @@ export function emaStackLines(tf?: string | null): readonly EmaStackLine[] { ret
 export function emaStackRibbonLengths(tf?: string | null): readonly number[] { return emaStackLines(tf).filter(l => !l.ma).map(l => l.n); }
 export const CANDLE_LIMIT = 1000;
 const EMA_BARS = 120; // how many of the latest bars each drawn EMA line covers
-/* The OLD rule's two numbers, no longer read by the rule. Kept exported only so __tests__/strategy3EmaStack.test.mts (QA's, pinning the old rule) still
-   compiles until QA replaces it; remove both with that test. */
-export const FRESH_BARS = 3;
-export const MIN_UNSTACKED = 10;
 
 type Dir = 1 | -1;
 
