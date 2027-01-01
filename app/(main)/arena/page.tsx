@@ -709,7 +709,7 @@ function ArenaContent() {
   const deferredStrategySelection = useDeferredValue(strategySelection);
   const rawEmaSignal = useEMAStrategy(
     selectedCoin,
-    !tfReady ? '' : aboveAnalysisCeiling ? '1d' : readTf,   // '' = no candles read until the timeframe is decided (item U)
+    !tfReady ? '' : readTf,   // '' = no candles read until the timeframe is decided (item U); row 368: the ribbon runs on 1W and 1M too, on that chart's own candles
     store.coins[selectedCoin]?.fundingRate ?? null,
     oi1h.coin === selectedCoin ? oi1h.pct : null,
     filterParams,
@@ -718,14 +718,9 @@ function ArenaContent() {
     strategyParams,
   );
   const gatedEmaSignal = useMemo(() => gateSignal(rawEmaSignal, signalPlan, selectedCoin), [rawEmaSignal, signalPlan, selectedCoin]);
-  /* No markers above the ceiling: the signal is not operating at this timeframe, so the chart shows
-     none and the panel says so. Empty marker arrays rather than a loading flag, so nothing spins. */
-  const emaSignal = useMemo(
-    () => (aboveAnalysisCeiling
-      ? { ...gatedEmaSignal, loading: false, signalLongs: [], signalShorts: [], formingFrom: undefined, lockedMarkers: [], reversalWarnings: [], signalLock: null }
-      : gatedEmaSignal),
-    [gatedEmaSignal, aboveAnalysisCeiling],
-  );
+  /* ROW 368 (owner: signals on every timeframe): the EMA ribbon's marks, its card and its status field work on 1W and 1M as on the others, read from
+     that chart's own candles. Quick and Deep Research, the Confluence Score and the alerts stay at 1D and below (aboveAnalysisCeiling). */
+  const emaSignal = gatedEmaSignal;
   /* THE SIGNAL THE ARENA ANSWERS TO (owner sweep, 2026-12-10): when a strategy is picked its verdict is the call on screen, so the sound ping and the higher-timeframe badge follow IT; with none picked they follow the EMA
      ribbon signal as before. Before this the ping ignored the picked strategy. */
   const signalStrategyId = findStrategy(arenaStrategy)?.id ?? null;
@@ -734,7 +729,8 @@ function ArenaContent() {
     : emaSignal), [signalStrategyId, strategyState, emaSignal]);
   /* ARENA SOUND ALERTS (owner, 2026-11-14): on only after the visitor said yes (settings.arena_sound === true, saved with the account). The hook pings a NEW buy or sell from the strategy panel's own signal (`emaSignal`) and, once per candle, a big move with big volume from the chart's live bars. */
   const soundPrefs = useMemo(() => normaliseSoundPrefs(settings.arena_sound_prefs), [settings.arena_sound_prefs]);
-  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
+  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true && !aboveAnalysisCeiling,   // row 368: no alerts on 1W and 1M
+    coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
   /* #1613's feedGraceOver moved above the useEMAStrategy call (#1651) - a hook call reading it has to come after its declaration. */
   const [readLoading, setReadLoading] = useState(false);
   // #1309 item 24: state, not a ref, updates asynchronously - two clicks
@@ -3218,7 +3214,7 @@ function ArenaContent() {
           })(),
           ema: (() => {
             const w = emaVerdictWords(emaSignal.verdict, t);
-            return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
+            return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: false, text: w.text, tone: w.tone };   // row 368: the ribbon runs on 1W and 1M
           })(),
           strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), VERDICT_TIME_OPTS) },
         }}
@@ -3339,7 +3335,7 @@ function ArenaContent() {
           four sections down. */}
       <div className="arena-pane" data-pane="signals" data-ptp="ribbon" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-ribbon">
       <div data-arena-part="ema-ribbon" id="arena-panel-ema">
-      <EMASignal signal={emaSignal} tf={tfReady ? readTf : ''} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} pullbackWarning={pullbackLine} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
+      <EMASignal signal={emaSignal} tf={tfReady ? readTf : ''} coin={selectedCoin} pullbackWarning={pullbackLine} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
       </div>
       </div>
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}

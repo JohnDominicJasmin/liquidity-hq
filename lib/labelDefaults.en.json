@@ -197,6 +197,7 @@
   "STRAT_TF_UNAVAILABLE": "Not available on this timeframe. Use 1m-1d.",
   "STRAT_LINES_ONLY_MISSING": "On {tf} only the lines are drawn, with no buy or sell call. Not drawn yet: {missing}. {need} {tf} candles are needed; {have} loaded.",
   "STRAT_LINES_ONLY_OK": "On {tf} only the lines are drawn, with no buy or sell call.",
+  "STRAT_LINES_MISSING": "Not drawn yet on {tf}: {missing}. {need} {tf} candles are needed; {have} loaded.",
   "DASH_SELECTED_COIN_NO_SIGNAL": "No signal",
   "LOGIN_CAPTCHA_STUCK": "The security check did not load. Check your connection or ad blocker, then try again.",
   "LOGIN_CAPTCHA_STUCK_GOOGLE": "You can also use Continue with Google above. It does not need this check.",

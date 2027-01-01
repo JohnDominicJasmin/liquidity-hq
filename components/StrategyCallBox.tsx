@@ -23,9 +23,11 @@ interface Props {
   state: StrategySignalState;
   /** The coin the call is for: its prices carry ITS currency sign (HK$ on a Hong Kong listing), not a bare "$". */
   coin?: string;
+  /** The chart's timeframe: on 1w / 1M a strategy with callOnLongTf may name its missing lines on the levels line, so the block reserves room for it at once. */
+  tf?: string;
 }
 
-export default function StrategyCallBox({ def, state, coin }: Props) {
+export default function StrategyCallBox({ def, state, coin, tf }: Props) {
   const { t, locale } = useLabels();
   /* priceText writes "$". On a coin quoted in another currency (the Hong Kong rows, "HK$") that is the wrong currency, so every price this box prints goes through here: for a dollar coin it is the same string, untouched. */
   const sign = currencyPrefix(coin);
@@ -49,7 +51,7 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
   /* FLAT, ANSWER FIRST (owner, 2026-11-15, PM distill pass): no card inside the panel's card and no name heading (the dropdown above already shows it). Order: the call (verdict, reason, invalidation) in the
      reserved .strat-call-dyn block, then the one-line description with its Expand / Collapse link, then "Signals, not predictions" directly after it. Spare reserved height falls at the bottom of the call block. */
   return (
-    <div data-testid="strategy-call-box" data-strategy={def.id} aria-live="polite" className="strat-call-box" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+    <div data-testid="strategy-call-box" data-strategy={def.id} data-long-tf={def.callOnLongTf && (tf === '1w' || tf === '1M') ? '' : undefined} aria-live="polite" className="strat-call-box" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div className="strat-call-dyn" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {state.unavailable ? (
         <>
@@ -105,7 +107,9 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
           <p data-testid="strategy-call-reason" title={reason} className={open ? undefined : 'strat-call-reason-clamp'} style={{ margin: 0, fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4 }}>{reason}</p>
           {/* THE LEVELS ARE ALWAYS VISIBLE (PM): "wrong if" and the levels watched are what a trader acts on, so they are ONE line under the reason, never behind the chevron. Closed, the reason is clamped to two lines and this line ends in an
               ellipsis if it is long; open, both show in full. The call block's reserve is exactly verdict + 2 reason lines + this line (globals.css --strat-call-dyn). */}
-          {(watched.length > 0 || (r.verdict !== 'wait' && typeof r.params.inv === 'number')) && (
+          {/* ROW 368: on 1w / 1M the lines that lack the history to be drawn there are named on this same line (after the levels), so the call block keeps
+              its reserved height (--strat-call-dyn) and nothing below moves when the read arrives. */}
+          {(watched.length > 0 || (r.verdict !== 'wait' && typeof r.params.inv === 'number') || state.linesMissing) && (
             <p className={open ? undefined : 'strat-call-levels'} style={{ margin: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.35 }}>
               {r.verdict !== 'wait' && typeof r.params.inv === 'number' && (stopTooClose(r.params.entry, r.params.stop ?? r.params.inv)
                 /* row 219: no trade box for this call, so no levels either; the sentence takes the place of "Wrong if beyond" */
@@ -118,6 +122,10 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
                   <span style={{ fontWeight: 600 }}>{t('STRAT_WATCHING')}: </span>
                   {watched.map(l => `${t(l.labelKey, l.labelParams)} ${money(l.price)}`).join(', ')}
                 </span>
+              )}
+              {state.linesMissing && ((r.verdict !== 'wait' && typeof r.params.inv === 'number') || watched.length > 0) && ' · '}
+              {state.linesMissing && (
+                <span data-testid="strategy-call-lines-missing">{t('STRAT_LINES_MISSING', { tf: state.linesMissing.tf, missing: state.linesMissing.missingNames.join(', '), need: state.linesMissing.need, have: state.linesMissing.have })}</span>
               )}
             </p>
           )}

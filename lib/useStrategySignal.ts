@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoinId } from './marketStore.ts';
-import { fetchOHLCV, TF_BN, TF_BY } from './useEMAStrategy.ts';
+import { fetchOHLCV, TF_BN, TF_BY, LONG_TFS, closedLong } from './useEMAStrategy.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
 import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts';
@@ -22,6 +22,8 @@ export interface StrategySignalState {
   unsupportedTf?: boolean;
   /** 1w and 1M: no call, only the strategy's moving-average lines (drawn by the chart from the bars it holds). `have` is the closed candles loaded; `missing` the periods that need more. */
   linesOnly?: { tf: string; have: number; missing: number[]; need: number; missingNames?: string[] };
+  /** Row 368: on 1w / 1M with a call, the strategy's lines that lack the history to be drawn there, named under the call. */
+  linesMissing?: { tf: string; have: number; need: number; missingNames: string[] };
   /** A tokenized stock read while the US cash session is closed (lib/marketHours.ts): the call box adds one line with the last close. Absent for every other coin and while the market is open. */
   marketClosed?: { lastClose: number };
   /** The picked strategy cannot run on this coin or timeframe BY DESIGN (lib/strategies/availability.ts): the call box says why in one line; nothing is fetched. Not an error and not a quiet WAIT. */
@@ -86,7 +88,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
     /* 1w AND 1M: NO CALL, THE LINES ONLY (PM, 2026-12-10, from QA's Arena matrix: the EMA stack and the cross drew nothing there). Analysis stays on 1d and below, so there is no verdict; but the
        strategy's averages are drawn for as much history as the chart holds (the chart recomputes them from its own bars), and the panel says which ones need more. Counted from one read of the
        closed candles; a failed read leaves the lines drawn and the count out. */
-    if (def?.lineOnlyPeriods && (tf === '1w' || tf === '1M')) {
+    if (def?.lineOnlyPeriods && !def.callOnLongTf && (tf === '1w' || tf === '1M')) {
       const periods = def.lineOnlyPeriods;
       const stubs = periods.map(n => ({ points: [], role: 'ref' as const, labelKey: def.lineOnlyMa?.includes(n) ? 'STRAT_OV_MA' as const : 'STRAT_OV_EMA' as const, labelParams: { n: String(n) } }));
       const result: StrategyResult = { verdict: 'wait', signalTimestamp: null, signalDir: null, params: {}, overlay: { levels: [], zones: [], lines: stubs, marker: null } };
@@ -103,7 +105,10 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       }).catch(() => { /* the lines stay drawn; the count is simply not shown */ });
       return () => { gone = true; };
     }
-    const tfMs = TF_MS[tf];
+    /* ROW 368: 1w AND 1M (a strategy with callOnLongTf): weeks open on Monday and months are 28 to 31 days, so the fixed-step timing is not used; a
+       weekly candle is closed 7 days after it opened, a monthly one when the next UTC month has begun (closedLong), and the read repeats hourly. */
+    const longTf = LONG_TFS.has(tf);
+    const tfMs = longTf ? (tf === '1w' ? 7 : 30) * 86_400_000 : TF_MS[tf];
     if (!def || !tfMs || !TF_BN[tf]) { setState({ result: null, loading: false, error: false, unsupportedTf: !!def }); return; }
     const na = strategyUnavailable(def.id, coin, tfMs);
     if (na) { setState({ result: null, loading: false, error: false, unavailable: na }); return; }
@@ -147,10 +152,11 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         /* CLOSED MEANS CLOSED IN THE CACHE TOO (PM's review, 2026-12-25): the closed-candle cache turns over CLOSE_SKEW_MS after a boundary, so a candle that ended less than that ago may still be
            an unfinished copy. It counts as forming until then, and the reload below waits past the turnover. */
         const cutoff = requestedAt - CLOSE_SKEW_MS;   // row 216: the request's own moment; `late` below still compares with now, so a stale answer is read again soon
-        const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, cutoff) : undefined;
-        const loaded = dropForming(raw, tfMs, cutoff);
+        const closedOf = <T extends { time: number }>(c: readonly T[]) => (longTf ? closedLong(c, tf, cutoff) : dropForming(c, tfMs, cutoff));
+        const btcCandles = btcRaw ? closedOf(btcRaw) : undefined;
+        const loaded = closedOf(raw);
         const closed = loaded.length > wanted ? loaded.slice(-wanted) : loaded;   // the call's own window, as before
-        late = endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
+        late = !longTf && endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
         /* NO CANDLES AT ALL IS A FAILED READ, NOT "THE COIN HAS 0" (QA drawings audit #1263: BTC 1d said "BTC has 0"): the catch below keeps the last good call or shows the retry state. */
@@ -206,7 +212,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
              (this effect's first setState), and only marks on candles the new read still holds, before its newest one. */
           const newest = closed[closed.length - 1].time, oldest = loaded[0].time;
           const carried = drawnHistory.filter(h => h.ts >= oldest && h.ts < newest);
-          setState({ result: carried.length ? { ...first, overlay: { ...first.overlay, history: carried } } : first, loading: false, error: false, ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) });
+          /* ROW 368: on 1w / 1M, the strategy's lines without the history to be drawn there are named under the call (a line needs one candle more than its
+             length), as the lines-only note names them. */
+          const periods = longTf ? def.lineOnlyPeriods ?? [] : [];
+          const short = periods.filter(n => n >= loaded.length);
+          const linesMissing = short.length ? { tf, have: loaded.length, need: Math.max(...short) + 1, missingNames: short.map(n => `${def.lineOnlyMa?.includes(n) ? 'MA' : 'EMA'} ${n}`) } : undefined;
+          setState({ result: carried.length ? { ...first, overlay: { ...first.overlay, history: carried } } : first, loading: false, error: false, ...(linesMissing ? { linesMissing } : {}), ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) });
           /* The past marks over every loaded candle (chartDrawings.ts pastSignals), in slices: each slice that found more is drawn at once, so the
              newest arrows come first and the page never waits for the oldest. */
           /* MERGED, NOT REPLACED (PM): the carried marks stand for the part of the chart not yet worked out again (older than `workedFrom`), so a candle close
@@ -291,7 +302,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       }
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
       if (!cancelled) {
-        const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
         dueAt = Date.now() + wait;
         timer = setTimeout(run, wait);
       }
@@ -302,7 +313,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        until it lands, a call whose candle is no longer the newest closed one answers loading (no box, no marks), like a switch (S3). */
     const offWake = wakeWhenOverdue(() => dueAt, () => {
       if (running || cancelled) return;
-      if (newerCandleClosed(lastClosedOpen, tfMs, Date.now())) setState(prev => (prev.result ? { ...prev, outdated: true } : prev));
+      if (!longTf && newerCandleClosed(lastClosedOpen, tfMs, Date.now())) setState(prev => (prev.result ? { ...prev, outdated: true } : prev));
       void run();
     });
     return () => { cancelled = true; offWake(); if (timer) clearTimeout(timer); };
