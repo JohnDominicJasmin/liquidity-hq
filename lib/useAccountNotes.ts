@@ -56,15 +56,6 @@ export function mergeNotes<N extends { id: string }>(base: readonly N[], local: 
   return out;
 }
 
-/** This tab's list after the save's read of the account. Only an answer that really holds a list (an empty one too) can change it: no row, a run-out session
- *  (row level security answers "no rows", not an error), no client or a failed read say nothing about the account, and this tab's list stays (PM, 2 Jan 2027). */
-export function listAfterRead<N extends { id: string }>(base: readonly N[] | null, local: N[], seen: ReadonlySet<string>, answer: { data: unknown; error: unknown }): N[] {
-  const held = !answer.error && Array.isArray((answer.data as { data?: unknown } | null)?.data);
-  if (!held) return local;
-  const remote = (answer.data as { data: N[] }).data.filter(n => n && typeof n.id === 'string');
-  return base ? mergeNotes(base, local, remote) : joinById(local, remote.filter(n => !seen.has(n.id)));
-}
-
 /** Entries kept outside the account until now are joined into this browser's copy and marked unsent, so the next sync adds them to the account's list without replacing it. */
 export function adoptIntoAccount<N extends { id: string }>(kind: NotesKind, cacheName: string, userId: string, entries: N[]): void {
   if (entries.length === 0) return;
@@ -106,10 +97,11 @@ export function useAccountNotes<N extends { id: string }>(kind: NotesKind, cache
     try {
       const db = getSupabase();
       const { data, error } = db ? await db.from(T.journal_notes).select('data').eq('user_id', forUser).eq('kind', kind).maybeSingle() : { data: null, error: null };
-      if (owner.current === forUser && mine === writes.current) {
+      const remote = !error && Array.isArray((data as { data?: unknown } | null)?.data) ? (data as { data: N[] }).data.filter(n => n && typeof n.id === 'string') : [];
+      if (!error && owner.current === forUser && mine === writes.current) {
         /* with what this tab knew of the list, another device's deletes and edits are kept (mergeNotes); without it (never read), entries this tab never saw are added, as before */
-        const next = listAfterRead(base.current, latest.current, seen.current, { data, error });
-        if (next !== latest.current && JSON.stringify(next) !== JSON.stringify(latest.current)) show(next);
+        const next = base.current ? mergeNotes(base.current, latest.current, remote) : joinById(latest.current, remote.filter(n => !seen.current.has(n.id)));
+        if (JSON.stringify(next) !== JSON.stringify(latest.current)) show(next);
       }
     } catch { /* save this tab's list */ }
     const sent = latest.current;
@@ -131,7 +123,7 @@ export function useAccountNotes<N extends { id: string }>(kind: NotesKind, cache
     }
     ready.current = true;
     const remote = data && Array.isArray(data.data) ? data.data as N[] : null;
-    if (remote) base.current = remote;   // what the account holds now, for the next save's merge; no row says nothing, so it is not a base
+    base.current = remote ?? [];   // what the account holds now, for the next save's merge
     const unsent = getFlag(flag('unsent', kind, forUser));
     const synced = getFlag(flag('synced', kind, forUser));
     if (remote && !unsent) {
