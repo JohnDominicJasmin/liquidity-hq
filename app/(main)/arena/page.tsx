@@ -3233,7 +3233,7 @@ function ArenaContent() {
           strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && (strategySelection.length > 0 || customPicked), locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
         }}
       />
-      <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />
+      <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} pickKnown={selectionSeeded || settingsLoadStatus === 'error' || (!authLoading && !user)} />
       </div>
 
       {/* ── TRADFI NOTE: what this instrument is, and the one fact that is easy to get wrong ──
