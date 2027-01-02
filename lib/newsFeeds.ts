@@ -196,8 +196,8 @@ export function fmtWait(ms: number): string {
 /* AN UNCHANGED FEED IS NOT DOWNLOADED AGAIN. Each feed's own validators (ETag, Last-Modified) from its last good answer are sent on the next read
    (If-None-Match, If-Modified-Since); a feed with nothing new answers 304 without a body, which counts as a good read with no new items. The validators
    of a run are kept only after that run stored its stories (keepFeedValidators, called by the ingest job), so a run that failed to store reads its
-   feeds in full again and no story is skipped. */
-export interface FeedValidator { url: string; etag: string | null; lastModified: string | null }
+   feeds in full again and no story is skipped. After a restart none are kept, so the first run reads every feed in full. */
+export interface FeedValidator { url: string; source: string; etag: string | null; lastModified: string | null }
 const feedValidators: Map<string, FeedValidator> = ((globalThis as { __lhqFeedValidators?: Map<string, FeedValidator> }).__lhqFeedValidators ??= new Map());
 export function keepFeedValidators(list: readonly FeedValidator[]): void { for (const v of list) feedValidators.set(v.url, v); }
 /** Test seam: forget every kept validator. */
@@ -247,7 +247,7 @@ export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items
         const parsed = parseRSS(xml, source, cat as RSSItem['cat']);
         if (parsed.length > 0) feedCooldowns.delete(url);   // a good read clears the cool-down
         const etag = res.headers?.get?.('etag') ?? null, lastModified = res.headers?.get?.('last-modified') ?? null;   // an answer without headers keeps no validator
-        if (parsed.length > 0 && (etag || lastModified)) validators.push({ url, etag, lastModified });
+        if (parsed.length > 0 && (etag || lastModified)) validators.push({ url, source, etag, lastModified });
         all.push(...parsed);
         outcomes.push(
           parsed.length > 0
