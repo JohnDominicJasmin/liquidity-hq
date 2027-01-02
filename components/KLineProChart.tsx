@@ -3893,13 +3893,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             liveFallbackRef.current = true;
             let stopped = false;
             let lastGoodAt: number | null = null;
+            /* THE LIVE DOT FOLLOWS THE FEED: two steps in a row without a fresh candle (about 30 s) say "connecting" instead of "live", so an old price is never
+               shown as live; the next good step says live again. A step held back by the chart itself (liveFrameAllowed) is not a failure. */
+            let fails = 0;
+            const failed = () => { fails += 1; if (fails >= 2 && !stopped) setWsStatus('connecting'); };
             const step = async () => {
               try {
                 const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=1m&limit=2`, { signal: deadlineSignal(10_000) });
-                if (stopped || !r.ok) return;
+                if (stopped) return;
+                if (!r.ok) { failed(); return; }
                 const rows = await r.json() as (string | number)[][];
                 const k = Array.isArray(rows) ? rows[rows.length - 1] : null;
-                if (!k || !liveFrameAllowed()) return;
+                if (!k) { failed(); return; }
+                if (!liveFrameAllowed()) return;
                 const m = toUnitOf({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }, bnSym, bybitSym ?? bnSym);
                 const bucket = Math.floor(m.timestamp / ms) * ms;
                 const last = chartRef.current?.getDataList()?.at(-1);
@@ -3924,8 +3930,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 upsertEmaBar(bar);
                 callback(bar);
                 lastGoodAt = Date.now();
+                fails = 0;
                 setWsStatus('live');
-              } catch { /* the next step tries again */ }
+              } catch { if (!stopped) failed(); /* the next step tries again */ }
             };
             void step();
             const h = setInterval(() => { void step(); }, SERVER_LIVE_STEP_MS);
