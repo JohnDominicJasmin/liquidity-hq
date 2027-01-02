@@ -105,7 +105,7 @@ test('M2b. three marks close together: only the newest has its word; moved apart
 /* ---------- M3: strategyMarkShape (row 344: what a mark draws, one answer; the line names keep off the same box) ---------- */
 const shFn = chartSrc.indexOf('function strategyMarkShape('), shEnd = chartSrc.indexOf("/** A strategy mark's point in pane pixels", shFn);   /* 1 Jan 2027 (#3800): the slice now holds strategyMarkShape and its helpers (MARK_REACH_X, paneHeightOf, rivalPixel, markMemoOf, newestOf, sortedByTs, strategyRivalBox, ribbonMarkBox) */
 assert.ok(shFn > mFn && shEnd > shFn, 'CONTROL: strategyMarkShape was not found in the chart file');
-type Shape = { kind: 'word' | 'arrow'; w?: number; h?: number; tip?: number; half?: number; depth?: number; gap?: number; box: { x: number; y: number; w: number; h: number } };
+type Shape = { kind: 'word' | 'arrow'; dy?: number; w?: number; h?: number; tip?: number; half?: number; depth?: number; gap?: number; box: { x: number; y: number; w: number; h: number } };
 type MarkData = { past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: Array<{ ts: number; value: number; past: boolean }> };
 const shapes = new Function('markShiftClear', 'boxesMeet', 'MARK_CLEAR_GAP', `${stripTypeScriptTypes(chartSrc.slice(mStart, mEnd))}\n${stripTypeScriptTypes(chartSrc.slice(shFn, shEnd))}\nreturn { strategyMarkShape, markWordSize };`)(MP.markShiftClear, MP.boxesMeet, MP.MARK_CLEAR_GAP) as { strategyMarkShape: (chart: unknown, c: { x: number; y: number }, d: MarkData) => Shape; markWordSize: (past: boolean) => { w: number; h: number; tip: number } };
 const at = (q: unknown) => ({ convertToPixel: () => q });
@@ -117,7 +117,14 @@ test('M3. which marks draw their word: the newest always; an older one only wher
   for (const past of [true, false]) {
     const tag = past ? 'past' : 'live';
     assert.equal(shapes.strategyMarkShape(near, C0, { past, word: 'Buy', always: true, rivals: [meets] }).kind, 'word', `${tag}: the newest keeps its word even where a rival meets it`);
-    assert.equal(shapes.strategyMarkShape(near, C0, { past, word: 'Buy', always: false, rivals: [meets] }).kind, 'arrow', `${tag}: an older mark that a newer box meets is the plain arrow`);
+    /* ROW 383 (2 Jan 2027): an older word that a newer box meets MOVES (at most two word heights) and keeps its word; the plain arrow only comes when moving is not enough (M3d) */
+    const mv = shapes.strategyMarkShape(near, C0, { past, word: 'Buy', always: false, rivals: [meets] }); const hMax = 2 * 2 * shapes.markWordSize(past).h;
+    assert.equal(mv.kind, 'word', `${tag}: an older word that a newer box meets keeps its word (moved)`);
+    assert.ok(mv.dy !== undefined && mv.dy !== 0 && Math.abs(mv.dy) <= hMax, `${tag}: the word moved by ${mv.dy}, which must be a real move of at most ${hMax} px`);
+    /* the newer mark is a LIVE one: its drawn word box is 50 x 18 at (612, 303): x 562..612, y 294..312; the word is just clear of it (2 px) on the side its own price lies on (up: its price 300 is above the rival's centre 303): a past word (h 14) ends at 292 so it moves 15, a live word (h 18) ends at 292 so it moves 17 */
+    assert.equal(mv.dy, past ? -15 : -17, `${tag}: the word moves up to stand just clear of the newer box`);
+    assert.equal(shapes.strategyMarkShape(near, C0, { past, word: 'Buy', always: true, rivals: [meets] }).dy, undefined, `${tag}: the newest never moves`);
+    assert.ok(!shapes.strategyMarkShape(near, C0, { past, forming: true, word: 'Buy', always: false, rivals: [meets] }).dy, `${tag}: a forming mark never moves`);
     assert.equal(shapes.strategyMarkShape(far, C0, { past, word: 'Buy', always: false, rivals: [apart] }).kind, 'word', `${tag}: an older mark with its rival apart keeps its word`);
     assert.equal(shapes.strategyMarkShape(far, C0, { past, word: 'Buy', rivals: [] }).kind, 'word', `${tag}: no rival: the word`);
     assert.equal(shapes.strategyMarkShape(far, C0, { past, always: true, rivals: [] }).kind, 'arrow', `${tag}: no word to draw: the arrow`);
@@ -149,6 +156,60 @@ test('M3c. the box the line names keep off is the box that is DRAWN: for the wor
 });
 
 /* ---------- S1: the top row ---------- */
+
+/* ---------- M3d / M3e / M3f (row 383, 2 Jan 2027): THE WORD MOVES BEFORE IT IS DROPPED; row 382: a moved ARROW sits on the chart's own ground ---------- */
+const atBy = (m: Record<number, { x: number; y: number }>) => ({ convertToPixel: (p: { timestamp: number }) => m[p.timestamp] });
+const stack = (n: number) => atBy({ 1: { x: 612, y: 290 }, 2: { x: 612, y: 310 }, 3: { x: 612, y: 330 } }) as unknown;   /* live words 50 x 18: y 281..299, 301..319, 321..339, each exactly 2 px clear of the next */
+const riv = (ts: number) => ({ ts, value: 1, past: false });
+test('M3d. a word moves while the move is at most two word heights, else it is the arrow: one, two and three newer boxes stacked just apart', () => {
+  /* newer live boxes 50 x 18 at y 281..299, 301..319, 321..339 (each 2 px clear of the next), x 562..612; the word (past, 600,300) is 293..307 */
+  const one = shapes.strategyMarkShape(stack(1), C0, { past: true, word: 'Buy', always: false, rivals: [riv(1)] });
+  assert.equal(one.kind, 'word', 'one newer box: the word moves'); assert.equal(one.dy, 8, 'one newer box (281..299): down to 301, a move of 8');
+  const two = shapes.strategyMarkShape(stack(2), C0, { past: true, word: 'Buy', always: false, rivals: [riv(1), riv(2)] });
+  assert.equal(two.kind, 'word', 'two newer boxes: the word still moves'); assert.equal(two.dy, 28, 'two newer boxes: down to 321, a move of 28: exactly two word heights, still a word');
+  const three = shapes.strategyMarkShape(stack(3), C0, { past: true, word: 'Buy', always: false, rivals: [riv(1), riv(2), riv(3)] });
+  assert.equal(three.kind, 'arrow', 'three newer boxes: the move would be 48, over 28 px: the arrow'); assert.ok(Math.abs(three.dy ?? 0) > 0, 'the arrow itself stands clear of the newer boxes (moved)');
+  /* a word with no word to draw stays an arrow, as before */
+  assert.equal(shapes.strategyMarkShape(stack(1), C0, { past: true, always: false, rivals: [riv(1)] }).kind, 'arrow', 'no word: the arrow');
+});
+test('M3g. five marks on ten candles at one price (a candle is 16 px): every one is drawn as a word or an arrow, none lies on another, and the newest is not moved', () => {
+  const X = (i: number) => 500 + 16 * 2 * i, Y = 300;   /* five marks, two candles apart: ten candles in all; all at one price */
+  const pix: Record<number, { x: number; y: number }> = {}; for (let i = 0; i < 5; i++) pix[i + 1] = { x: X(i), y: Y };
+  const chart = atBy(pix) as unknown; const marks = [1, 2, 3, 4, 5].map((ts) => ({ ts, value: 1, past: true }));
+  const out = marks.map((m, i) => ({ ts: m.ts, shape: shapes.strategyMarkShape(chart, { x: X(i), y: Y }, { past: true, word: i % 2 ? 'Sell' : 'Buy', always: m.ts === 5, rivals: marks.filter((o) => o.ts > m.ts) }) }));
+  console.log('[M3g] ' + out.map((o) => o.shape.kind + (o.shape.dy ? '(' + o.shape.dy + ')' : '')).join(', '));
+  for (const o of out) assert.ok(o.shape.kind === 'word' || o.shape.kind === 'arrow', 'ts ' + o.ts + ' is drawn');
+  assert.equal(out[4].shape.dy, undefined, 'the newest is not moved'); assert.equal(out[4].shape.kind, 'word', 'the newest keeps its word');
+  /* what is drawn as a mark: a word's polygon (its box without the short line back to its candle, which may pass a neighbour's edge) or the arrow's box */
+  const solid = out.map((o, i) => { const sh = o.shape; const c = { x: X(i), y: Y }; return sh.kind === 'word' ? { x: c.x - sh.w!, y: c.y + (sh.dy ?? 0) - sh.h!, w: sh.w! - sh.tip!, h: 2 * sh.h! } : sh.box; });
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) assert.ok(!MP.boxesMeet(solid[i], solid[j], 0), 'marks ' + out[i].ts + ' and ' + out[j].ts + ' lie on each other: ' + JSON.stringify([solid[i], solid[j]]));
+});
+
+const figureOf = () => {
+  const start = chartSrc.indexOf("...base, name: 'strategyMarker',"), cp = chartSrc.indexOf('createPointFigures:', start), end = chartSrc.indexOf('\n          },\n        });', cp);
+  assert.ok(start > 0 && cp > start && end > cp, 'CONTROL: the strategyMarker figure was not found');
+  return new Function('strategyMarkShape', 'resolveCssColor', 'inkOnFill', 'withAlpha', `${stripTypeScriptTypes('const f = ' + chartSrc.slice(cp + 'createPointFigures:'.length, end + '\n          }'.length) + ';')}\nreturn f;`)(shapes.strategyMarkShape, (v: string) => v, () => '#000', (v: string) => v) as (a: { chart: unknown; overlay: { extendData: Record<string, unknown> }; coordinates: Array<{ x: number; y: number }> }) => Array<{ type: string; attrs: { coordinates?: Array<{ x: number; y: number }>; x?: number; y?: number; width?: number; height?: number; text?: string }; styles?: { color?: string; style?: string } }>;
+};
+test('M3e. a moved word is drawn where it was moved to: its line runs from the moved tip back to the candle and price, its polygon and its text stand at the moved height', () => {
+  const near = at({ x: 612, y: 303 }); const d = { dir: 'long', past: true, word: 'Buy', always: false, rivals: [{ ts: 1, value: 1, past: false }] };
+  const sh = shapes.strategyMarkShape(near, C0, d as unknown as MarkData); assert.equal(sh.kind, 'word'); const dy = sh.dy!; assert.notEqual(dy, 0);
+  const figs = figureOf()({ chart: near, overlay: { extendData: d as unknown as Record<string, unknown> }, coordinates: [C0] }); const line = figs.find((x) => x.type === 'line')!, poly = figs.find((x) => x.type === 'polygon')!, text = figs.find((x) => x.type === 'text')!;
+  assert.deepEqual(line.attrs.coordinates, [{ x: C0.x - 8, y: C0.y + dy }, { x: C0.x, y: C0.y }], 'the line runs from the moved tip to the candle and its price');
+  assert.deepEqual(poly.attrs.coordinates![0], { x: C0.x - 8, y: C0.y + dy }, 'the polygon starts at the moved tip'); assert.equal(text.attrs.y, C0.y + dy, 'the text is at the moved height');
+  /* not moved: the figure is as it always was */
+  const still = figureOf()({ chart: at({ x: 900, y: 300 }), overlay: { extendData: { dir: 'long', past: true, word: 'Buy' } }, coordinates: [C0] }); assert.deepEqual(still.find((x) => x.type === 'line')!.attrs.coordinates, [{ x: C0.x - 8, y: C0.y }, { x: C0.x, y: C0.y }], 'a word in its own place is unchanged');
+});
+test('M3f. row 382: a past arrow that was MOVED clear of a newer mark sits on the chart\'s own ground, 1 px around the arrow; an arrow in its own place, a live arrow and a word have none', () => {
+  const d = { dir: 'long', past: true, word: 'Buy', always: false, rivals: [riv(1), riv(2), riv(3)] };
+  const sh = shapes.strategyMarkShape(stack(3), C0, d as unknown as MarkData); assert.equal(sh.kind, 'arrow'); const dy = sh.dy!; assert.notEqual(dy, 0);
+  const figs = figureOf()({ chart: stack(3), overlay: { extendData: d as unknown as Record<string, unknown> }, coordinates: [C0] });
+  assert.equal(figs[0].type, 'rect', 'the figures begin with the backing rect'); const half = sh.half!, depth = sh.depth!, gap = sh.gap!;
+  assert.deepEqual(figs[0].attrs, { x: C0.x - depth - 1, y: C0.y + dy - half - 1, width: depth - gap + 2, height: 2 * half + 2 }, 'the backing is 1 px around the moved arrow');
+  assert.equal(figs[0].styles?.style, 'fill'); assert.equal(figs[0].styles?.color, 'var(--bg)', 'filled with the chart ground colour');
+  assert.equal(figs.filter((x) => x.type === 'rect').length, 1, 'exactly one backing');
+  const own = figureOf()({ chart: at({ x: 900, y: 300 }), overlay: { extendData: { dir: 'long', past: true } }, coordinates: [C0] }); assert.equal(own.filter((x) => x.type === 'rect').length, 0, 'an arrow in its own place has no backing');
+  const live = figureOf()({ chart: stack(3), overlay: { extendData: { dir: 'short', rivals: [riv(1), riv(2), riv(3)] } }, coordinates: [C0] }); assert.equal(live.filter((x) => x.type === 'rect').length, 0, 'a live arrow has no backing');
+});
 const sStart = read('components/ArenaPhoneControls.tsx').indexOf('export function sideOfStrategy('); const phoneSrc = read('components/ArenaPhoneControls.tsx'); const sEnd = phoneSrc.indexOf('\n}\n', sStart) + 3;
 assert.ok(sStart > 0 && sEnd > sStart, 'CONTROL: sideOfStrategy was not found');
 const side = new Function(`${stripTypeScriptTypes(phoneSrc.slice(sStart, sEnd).replace('export function', 'function'))}\nreturn sideOfStrategy;`)() as (s: Record<string, unknown>) => string | null;
