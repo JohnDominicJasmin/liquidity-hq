@@ -70,9 +70,12 @@ export function ghostWords(t: TV, id: CellId, time?: string): string[] {
   }), ...(id === 'strategy' ? waitLast(t, time) : [])];
 }
 
-function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null) { fitHeadPure(ghost, ghostP, HEAD_FIT); }
+function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null): boolean { return fitHeadPure(ghost, ghostP, HEAD_FIT); }
 
-export default function ArenaHeadFit({ strategyPicked = false }: { strategyPicked?: boolean }) {
+/* `pickKnown`: whether the saved strategy is known yet (the account's settings answered, or nobody is signed in). Until then a browser whose cached settings hold a
+ * saved strategy (html[data-strat="1"], the pre-paint hint in components/RootDocument.tsx) counts the Strategy cell's "Wait, last Buy <time>" from the first paint
+ * (data-wp, drawn by globals.css), so the header does not change shape when the pick arrives with the settings (PM, 2 Jan 2027). */
+export default function ArenaHeadFit({ strategyPicked = false, pickKnown = true }: { strategyPicked?: boolean; pickKnown?: boolean }) {
   const { t, loading, locale } = useLabels();
   const ghostRef = useRef<HTMLDivElement>(null);
   const ghostPRef = useRef<HTMLDivElement>(null);
@@ -84,24 +87,26 @@ export default function ArenaHeadFit({ strategyPicked = false }: { strategyPicke
   useLayoutEffect(() => {
     const ghost = ghostRef.current; if (!ghost) return;
     const head = ghost.closest<HTMLElement>('.arena-head'); if (!head) return;
-    const run = () => { if (loadingRef.current) return; head.setAttribute('data-hfit-live', '1'); fitHead(ghost, ghostPRef.current); };
+    /* the first-paint script stops once data-hfit-live is set, so it is set only after a fit that measured (lib/arenaHeadFit.ts fitHeadPure returns false when nothing had a size) */
+    const run = () => { if (loadingRef.current) return; if (fitHead(ghost, ghostPRef.current)) head.setAttribute('data-hfit-live', '1'); };
     run();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(run) : null;
     ro?.observe(head); ro?.observe(ghost); if (ghostPRef.current) ro?.observe(ghostPRef.current);
     const row = head.querySelector<HTMLElement>('.arena-verdicts'); if (row) ro?.observe(row);
     window.addEventListener('resize', run); window.addEventListener('arena-headfit', run);
     return () => { ro?.disconnect(); window.removeEventListener('resize', run); window.removeEventListener('arena-headfit', run); };
-  }, [loading, locale, strategyPicked]);
+  }, [loading, locale, strategyPicked, pickKnown]);
   useLayoutEffect(() => {
     const head = ghostRef.current?.closest<HTMLElement>('.arena-head'); const row = head?.querySelector<HTMLElement>('.arena-verdicts');
     return () => { head?.removeAttribute('data-hfit'); head?.style.removeProperty('--vgap'); row?.removeAttribute('data-vfit'); };
   }, []);
-  const time = strategyPicked ? longestVerdictTime(dateLocale(locale)) : undefined;
+  const longest = longestVerdictTime(dateLocale(locale));
+  const time = strategyPicked ? longest : undefined;
   /* the words are in data attributes (drawn by CSS), not in the DOM text: nothing that looks for a word on the page can find the ghost */
   return (
     <>
       <div className="arena-vghost" aria-hidden="true" ref={ghostRef}>
-        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id, time).join('\n')} />)}
+        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id, time).join('\n')} data-wp={id === 'strategy' && !pickKnown && !strategyPicked ? ghostWords(t, id, longest).join('\n') : undefined} />)}
       </div>
       <div className="arena-vghost-p" aria-hidden="true" ref={ghostPRef}>
         {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])}><span className="arena-vghost-ps">{phoneWords(t, id).map((w, i) => <span key={i} className="arena-vghost-pw" data-m={w} />)}</span></span>)}
