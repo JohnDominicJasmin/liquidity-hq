@@ -92,6 +92,9 @@ function chgStr(chg: number) {
 /* `wide`: the card in the Dashboard's main column (the owner, 2 Jan 2027). The readings stand in one row when they fit (the same cells), and the text keeps a readable
    line length instead of running the width of the column. Nothing else changes. */
 const WIDE_GRID = 'repeat(auto-fit, minmax(96px, 1fr))';
+/* THE AI'S CODE WORDS ARE NOT SHOWN (PM, 2 Jan 2027): a read can say "points squarely to RISK_OFF". In the analysis and the implications they read "risk off" and "risk on",
+   at display time, so a copy stored before this reads right too. The signal line above keeps its own label. */
+const plainSignals = (text: string) => text.replace(/\bRISK_OFF\b/g, 'risk off').replace(/\bRISK_ON\b/g, 'risk on');
 const WIDE_TEXT: React.CSSProperties = { maxWidth: '72ch' };
 export default function GlobalMacroContext({ frame = false, wide = false }: { frame?: boolean; wide?: boolean } = {}) {
   const { t, locale } = useLabels();
@@ -390,7 +393,7 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
             {/* Analysis */}
             {d.analysis && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, marginBottom: 6, ...(wide ? WIDE_TEXT : {}) }}>
-                {d.analysis}
+                {plainSignals(d.analysis)}
               </div>
             )}
 
@@ -398,7 +401,7 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
             {d.implications && (
               <div style={{ borderTop: '0.5px solid var(--bdr)', paddingTop: 5, marginBottom: 5 }}>
                 <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 3 }}>{t('GLOBAL_MACRO_CONTEXT_IMPLICATIONS_TITLE')}</div>
-                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap', ...(wide ? WIDE_TEXT : {}) }}>{d.implications}</div>
+                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap', ...(wide ? WIDE_TEXT : {}) }}>{plainSignals(d.implications)}</div>
               </div>
             )}
             </div>
@@ -423,6 +426,7 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
     </div>
   );
   /* data-state: which of its states the card is in, so the page can keep the card's place from the first paint (globals.css, .macro-main-card) */
-  const stateKind = state === 'loading' || state === 'locked' ? state : 'ready';
+  /* `numbers`: the early numbers stand (a Pro or trial reader): not the placeholder, so the not-known-as-Pro clip to the locked height does not apply */
+  const stateKind = early ? 'numbers' : state === 'loading' || state === 'locked' ? state : 'ready';
   return frame ? <div className={wide ? 'macro-rail-card macro-main-card' : 'macro-rail-card'} data-state={wide ? stateKind : undefined}>{body}</div> : body;
 }
