@@ -19,7 +19,7 @@ const sideOf = (d: string) => (/long|buy|bull/i.test(d) ? 'Buy' : /short|sell|be
 const table: string[] = []; const problems: string[] = [];
 const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
 function expected(candles: Candle[], tf: string, strict: boolean, from: number): Set<string> {
-  const closed = candles.slice(0, -1).map((c) => ({ timestamp: c.timestamp, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume ?? 0 }));
+  const closed = candles.slice(0, -1).map((c) => ({ time: c.timestamp, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume ?? 0 }));
   const d = detectEMASignals(closed as never, tf, strict ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS);
   return new Set([...d.signalLongs, ...d.signalShorts].filter((s) => s.timestamp >= from).map((s) => `${s.timestamp}:${s.dir}`));
 }
@@ -27,7 +27,7 @@ const chartMarks = (s: Snap, from: number, last: number): Set<string> => new Set
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 for (const coin of COINS) test(`R. ${coin.toUpperCase()}: ${TFS.length} timeframes, ${MODE === 'ema' ? 'the EMA strategy' : 'no strategy'}, the strict switch on real candles`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
-  const page = await ctx.newPage(); await installPaidAiFence(page); const sw = () => page.getByRole('switch', { name: /fewer, stricter signals/i }).first();
+  const page = await ctx.newPage(); await installPaidAiFence(page); const sw = () => page.getByRole('switch', { name: /fewer, stricter (EMA )?signals/i }).filter({ visible: true }).first();
   try {
     for (const tf of TFS) {
       const label = `${coin.toUpperCase()} ${tf}`;

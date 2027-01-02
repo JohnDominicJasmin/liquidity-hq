@@ -19,7 +19,9 @@ for (const width of [1280, 390]) test(`N. /news ${width}: every tab's number equ
       const badge = await btn.locator('.ntab-count').count() ? Number((await btn.locator('.ntab-count').first().innerText()).replace(/\D/g, '')) : null;
       await btn.click({ timeout: 8000 }).catch(() => undefined); await page.waitForTimeout(2500);
       const cards = await page.locator('article.ncard-grid').count();
-      table.push(`${width} ${name}: number ${badge ?? '(none)'}, cards shown ${cards}`);
+      const geoCards = name.toLowerCase().includes('top') ? await page.locator('article.ncard-grid').filter({ hasText: /\b(war|missile|strike|sanction|tariff|ceasefire|NATO|Iran|Russia|Ukrain|China|Taiwan|Israel|election|conflict|military|Hormuz)/i }).count() : -1;
+      table.push(`${width} ${name}: number ${badge ?? '(none)'}, cards shown ${cards}${geoCards >= 0 ? `, of which war and politics cards ${geoCards}` : ''}`);
+      if (name.toLowerCase().includes('top') && badge == null) problems.push(`${width} "${name}": Top stories carries NO number (the test database has stories; its count is the fault this cell exists for)`);
       if (badge != null) { numbered++; if (badge !== cards) problems.push(`${width} "${name}": the tab says ${badge} and shows ${cards} card(s)`); }
     }
     if (n === 0) problems.push(`${width}: no tabs on /news`); if (numbered === 0) problems.push(`${width}: NO tab carried a number and no card was shown (nothing to compare): the cell proves nothing on a build with no stories; run it where real stories are (the qa site after the promotion)`);   /* PM, 2 Jan 2027: a cell that compared nothing must fail, not pass */
