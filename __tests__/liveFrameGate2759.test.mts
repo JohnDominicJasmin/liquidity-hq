@@ -46,7 +46,7 @@ test('G2. markHistoryFailed mirrors the flag into the ref and the state; nothing
 });
 
 test('G3. both live handlers ask the gate before they touch lastCloseRef / the EMA bar / callback(bar)', () => {
-  assert.equal(count(src, 'if (!liveFrameAllowed()) return;'), 2, 'expected exactly two gates (Bybit and Binance handlers)');
+  assert.equal(count(src, 'if (!liveFrameAllowed()) return;'), 3, 'expected exactly three gates (Bybit handler, Binance handler and the server-feed step; the live-dot change split the server step check into its own line)');   /* 2 Jan 2027: was two */
   for (const [name, marker] of [['Bybit', "if (!msg.topic?.startsWith('kline.')"], ['Binance', 'const { k } = JSON.parse(e.data as string)']] as const) {
     const at = src.indexOf(marker); assert.ok(at > 0, `${name}: handler not found`); const block = src.slice(at, at + 1400);
     const g = block.indexOf('if (!liveFrameAllowed()) return;'), c = block.indexOf('callback(bar);'), l = block.indexOf('lastCloseRef.current = bar.close;'), u = block.indexOf('upsertEmaBar(bar);');
