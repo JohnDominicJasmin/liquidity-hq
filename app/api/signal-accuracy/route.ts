@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
+import { fetchRibbonCandles } from '@/lib/ribbonCandles';
 import { apiError } from '@/lib/apiError';
 import { cached } from '@/lib/apiCache';
 import { wilderRsiSeries } from '@/lib/rsi';
-import { exchangeFetch } from '@/lib/exchangeGuard';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 
 function emaArr(closes: number[], period: number): number[] {
@@ -40,18 +40,11 @@ export interface SignalStat {
 const SIGNAL_ACCURACY_TTL = 10 * 60_000;
 
 async function computeSignalAccuracy(): Promise<{ stats: SignalStat[]; candles: number }> {
-    const r = await exchangeFetch(
-      'https://api.bybit.com/v5/market/kline?category=linear&symbol=BTCUSDT&interval=240&limit=300',
-      { next: { revalidate: 600 } }
-    );
-    if (!r.ok) throw new Error(`Bybit ${r.status}`);
-    const json = await r.json();
-    const raw: string[][] = json.result?.list ?? [];
-    if (raw.length < 60) throw new Error('insufficient data');
-
-    // Bybit returns newest first - reverse to chronological
-    const candles = [...raw].reverse();
-    const closes  = candles.map(c => parseFloat(c[4]));
+    /* ROW 366: BTC's one market (lib/candleMarket.ts), the shared candle set the chart, its marks and the alerts read, oldest first. */
+    const set = await fetchRibbonCandles('btc', '4h', Date.now(), 300, 'visitor');
+    if (set.length < 60) throw new Error('insufficient data');
+    const candles = set;
+    const closes  = candles.map(c => c.close);
 
     const e9  = emaArr(closes, 9);
     const e20 = emaArr(closes, 20);

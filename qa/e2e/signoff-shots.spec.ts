@@ -16,6 +16,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
+import { fulfillDrawAnswer, DRAW_NAMES } from './_drawStructureAnswer';
 
 const DIR = 'qa/.shots';
 const themes = ['dark', 'light'] as const;
@@ -95,9 +96,13 @@ test.describe('sign-off shots', () => {
          Structure cover up to 1D; above it the chart is context only. Three claims: the note is
          visible, it says so, and Quick and Deep cannot be run (title "Covers up to the 1D chart ...",
          arena/page.tsx:218). */
-      const note = p.getByTestId('signal-above-ceiling').first();
-      await expect(note, `the above-1D note (data-testid=signal-above-ceiling) is not visible on ${label}`).toBeVisible({ timeout: 15_000 });
-      await expect(note, 'the note should say the features cover up to the 1D chart').toContainText(/cover up to the 1D chart/i);
+      /* 2 Jan 2027 (row 368, PM): the ribbon RUNS on 1W and 1M, so the ceiling note is gone on purpose. What stands: no note, the ribbon's cell of the top row has a reading or its honest "not enough candles" words (never empty, never loading for ever), and Quick and Deep stay disabled (they cover up to 1D). */
+      const note = p.getByTestId('signal-above-ceiling');
+      await expect(note, `the above-1D note is on ${label}: it is gone on purpose since row 368`).toHaveCount(0);
+      const ribbonCell = p.locator('[data-arena-part="verdict-row"] [data-verdict="ema"] .arena-verdict-text').first();
+      await expect.poll(async () => ((await ribbonCell.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim(), { timeout: 30_000, intervals: [1_000], message: `the ribbon's cell of the top row on ${label} stays empty or on loading` }).not.toMatch(/^\s*$|^\s*(loading|…|\.\.\.)/i);
+      const ribbonText = ((await ribbonCell.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim(); console.log(`[chart ${label}] the ribbon's cell says ${JSON.stringify(ribbonText)}`);
+      expect(ribbonText, `the ribbon's cell on ${label} still says loading`).not.toMatch(/^(loading|…|\.\.\.)/i);
       await expect(p.locator('button.arena-quick-btn').first(), `Quick must be disabled on ${label}`).toBeDisabled();
       await expect(p.getByRole('button', { name: /Deep Research/i }).first(), `Deep must be disabled on ${label}`).toBeDisabled();
       await shot(p, `chart-${label.toLowerCase()}`);
@@ -114,24 +119,8 @@ test.describe('sign-off shots', () => {
       let intercepted = 0;
       await p.route('**/api/draw-structure', async (route) => {
         intercepted += 1;
-        /* THE REAL SHAPE (qa/e2e/draw-structure-labels-render.spec.ts, from lib/drawStructure.ts): every
-           proposal needs `side` and `touchTimestamps`, or the route's validator drops it and the panel
-           says "Could not read the chart" - which is what the first version of this shot showed, because
-           it sent only type/touches/from/to. Timestamps are hour-aligned and inside the last ~200 bars
-           so the lines actually land on the 1h chart. */
-        const HOUR = 3_600_000;
-        const t0 = Math.floor(Date.now() / HOUR) * HOUR - 120 * HOUR;
-        await route.fulfill({
-          status: 200, contentType: 'application/json',
-          body: JSON.stringify({
-            structures: ['trendline', 'channel', 'horizontal'].map((type, n) => ({
-              type, side: n % 2 ? 'high' : 'low',
-              touchTimestamps: [t0 + n * 10 * HOUR, t0 + (n * 10 + 30) * HOUR, t0 + (n * 10 + 60) * HOUR],
-              from: { timestamp: t0 + n * 10 * HOUR, price: 100 + n },
-              to: { timestamp: t0 + (n * 10 + 60) * HOUR, price: 110 + n },
-            })),
-          }),
-        });
+        /* row 359: the answer is { shapes, tooFew, coin, tf }, built from the candles the chart sent (qa/e2e/_drawStructureAnswer.ts) */
+        await fulfillDrawAnswer(route);
       });
       await gotoSignedIn(p, '/arena');
       await p.waitForTimeout(6_000);
@@ -147,13 +136,13 @@ test.describe('sign-off shots', () => {
          #2165: "Could not read the chart" is a different state wearing the same screenshot. */
       /* AT 640 PX AND BELOW THE TOOLBAR'S OWN COPY OF THE ITEMS IS HIDDEN (#3502/#3570): the visible rows are in the Layers list (.klc-pmenu); .first() on the whole page found the hidden one (25 Dec, PM read the picture: "Trend line, 3 touches" was on screen). */
       const itemSel = width <= 640 ? '.klc-pmenu .klc-draw-item' : '.klc-draw-item';
-      await expect(p.locator(itemSel, { hasText: /Trend line/i }).first(),
+      await expect(p.locator(itemSel, { hasText: new RegExp(Object.values(DRAW_NAMES).join('|'), 'i') }).first(),
         'no structure label rendered - the stub was rejected (see the response shape) or the call never fired').toBeVisible({ timeout: 15_000 });
       if (width <= 640) {
-        /* all three lines and Clear can be REACHED in the list: scrolled to, each one lies inside the window */
+        /* the proposed lines (the stub answers two shapes: Double top and Bullish rectangle, row 359) and Clear can be REACHED in the list: scrolled to, each one lies inside the window */
         const rows = p.locator('.klc-pmenu .klc-draw-item'); const n = await rows.count();
-        expect(n, 'the Layers list shows fewer than the three proposed lines').toBeGreaterThanOrEqual(3);
-        for (let i = 0; i < 3; i++) { await rows.nth(i).scrollIntoViewIfNeeded({ timeout: 5_000 }); const b = await rows.nth(i).boundingBox(); expect(b && b.y >= 0 && b.y + b.height <= 844, `line ${i + 1} of the list cannot be reached on the phone (box ${JSON.stringify(b)})`).toBe(true); }
+        expect(n, 'the Layers list shows fewer than the proposed lines').toBeGreaterThanOrEqual(Object.keys(DRAW_NAMES).length);
+        for (let i = 0; i < Object.keys(DRAW_NAMES).length; i++) { await rows.nth(i).scrollIntoViewIfNeeded({ timeout: 5_000 }); const b = await rows.nth(i).boundingBox(); expect(b && b.y >= 0 && b.y + b.height <= 844, `line ${i + 1} of the list cannot be reached on the phone (box ${JSON.stringify(b)})`).toBe(true); }
         const clear = p.locator('.klc-pmenu').getByRole('button', { name: /clear/i }).first(); await clear.scrollIntoViewIfNeeded({ timeout: 5_000 }); const cb = await clear.boundingBox();
         expect(cb && cb.y >= 0 && cb.y + cb.height <= 844, `Clear cannot be reached in the list (box ${JSON.stringify(cb)})`).toBe(true);
       }

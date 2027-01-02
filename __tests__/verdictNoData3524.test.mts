@@ -19,7 +19,7 @@ const load = (rel: string, mocks: Record<string, unknown>) => { const m: { expor
 
 type Entry = { coin: string; state: 'ready' | 'loading' | 'unavailable'; text: string; tone?: string; short?: string };
 type Cell = { id: string; label: string; text: string; short?: string };
-const row = load('components/ArenaVerdictRow.tsx', { 'react/jsx-runtime': { jsx: () => null, jsxs: () => null }, /* 29 Dec (#3706 a6e44139f): the row imports useLayoutEffect (the phone fit); a stand-in that does nothing, the pure functions under test do not use it */ react: { useLayoutEffect: () => undefined }, '@/lib/arenaVerdicts': { useVerdict: () => null } }) as { buildVerdictCells: (i: Record<string, unknown>) => Cell[] };
+const row = load('components/ArenaVerdictRow.tsx', { 'react/jsx-runtime': { jsx: () => null, jsxs: () => null }, /* 29 Dec (#3706 a6e44139f): the row imports useLayoutEffect (the phone fit); a stand-in that does nothing, the pure functions under test do not use it */ react: { useLayoutEffect: () => undefined }, '@/lib/arenaVerdicts': { useVerdict: () => null }, /* 1 Jan 2027 (#3802, row 373): the REAL signalTimeText, not an empty stand-in */ '@/lib/signalTimeText': load('lib/signalTimeText.ts', {}) }) as { buildVerdictCells: (i: Record<string, unknown>) => Cell[] };
 const base = () => ({
   t, signedIn: true, authLoading: false, planLoading: false, entitled: true, planUnknown: false,
   ai: { loading: false, error: false, text: null as string | null, tone: 'neutral' },

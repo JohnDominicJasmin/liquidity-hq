@@ -46,13 +46,13 @@ test('K2. every klines URL built from the futures symbol map takes its source fr
     e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${d}/${e.name}`] : []);
   const files = ['app', 'components', 'lib'].flatMap(walk);
   const literal = files.filter((f) => /\/api\/market\/klines\?source=binance&/.test(code(read(f)))).sort();
-  assert.deepEqual(literal, ['components/KLineProChart.tsx', 'components/VolatilityRegime.tsx'],
-    'a caller builds a klines URL with a hard-coded spot source: a futures-only coin is a 400 there. KLineProChart (spot first, then futures) and VolatilityRegime (a fixed symbol) are the only intended ones');
+  assert.deepEqual(literal, ['components/VolatilityRegime.tsx'],
+    'a caller builds a klines URL with a hard-coded spot source: a futures-only coin is a 400 there. VolatilityRegime (a fixed symbol) is the only intended one since #3794: the chart reads source=binance-futures (the perpetual, for every coin)');
   const viaHelper = files.filter((f) => /\/api\/market\/klines\?source=\$\{binanceKlineSource\(/.test(code(read(f)))).sort();
   assert.ok(viaHelper.length >= 5, `only ${viaHelper.length} files use the helper in a klines URL: ${viaHelper.join(', ')}`);
   for (const f of ['components/AbsorptionDetector.tsx', 'components/GrokChat.tsx', 'components/MarketStructure.tsx', 'lib/sparklineData.ts']) assert.ok(viaHelper.includes(f), `${f} lost the helper`);
   const arena = code(read(appPath('app/arena/page.tsx')));
-  assert.ok((arena.match(/source=\$\{binanceKlineSource\(selectedCoin\)\}/g) ?? []).length >= 2, 'the Arena page lost the helper on one of its two reads');
+  assert.ok((arena.match(/klines\?source=binance-futures&symbol=/g) ?? []).length >= 2, 'the Arena page lost the perpetual on one of its two reads (1 Jan 2027, #3794: the coin\'s one market, the perpetual, for every coin, no longer binanceKlineSource)');
   assert.match(code(read('components/CorrelationTerminal.tsx')), /const binSource = binanceKlineSource\(id\);/, 'the correlation page lost the helper (the 400 QA saw)');
 });
 

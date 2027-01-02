@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useMarket } from '@/lib/marketStore';
+import { COINS } from '@/lib/coins';
+import type { RsiTf } from '@/lib/rsiFromCandles';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { useAuth } from '@/components/AuthProvider';
@@ -158,7 +160,9 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
   );
 }
 
-export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) {
+/* ROW 366: a coin outside the curated list has no reading from /api/market/rsi. Its RSI comes from the candles the Arena already read for it
+   (`candleRsi`, lib/rsiFromCandles.ts): no wait for a reading that is not coming, and no request of its own. */
+export default function MultiTFAlignment({ coin: coinProp, candleRsi, candleRsiLoading = false }: { coin?: string; candleRsi?: Partial<Record<RsiTf, number>>; candleRsiLoading?: boolean }) {
   const { t } = useLabels();
   const { store } = useMarket();
   /* Same `entitled` the rest of the app gates on - Pro OR active trial - so this
@@ -179,14 +183,16 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
   const locked = (tf: string) => !authLoading && !(!!user && entitlementsLoading) && entitlementStatus !== 'entitled' && isGatedTf(tf);
   const coin = (coinProp ?? store.selectedCoin) as ReturnType<typeof useMarket>['store']['selectedCoin'];
   const d = store.coins[coin];
+  const fromCandles = !(COINS as readonly string[]).includes(coin);
+  const cr = fromCandles ? candleRsi ?? {} : null;
 
-  const rsi5m     = d?.rsi5m ?? null;
-  const rsi14     = d?.rsi14 ?? null;
-  const rsi1h     = d?.rsi1h ?? null;
-  const rsi4h     = d?.rsi4h ?? null;
-  const rsiDaily  = d?.rsiDaily ?? null;
-  const rsiWeekly = d?.rsiWeekly ?? null;
-  const rsiMonthly = d?.rsiMonthly ?? null;
+  const rsi5m     = cr ? cr['5m'] ?? null : d?.rsi5m ?? null;
+  const rsi14     = cr ? cr['15m'] ?? null : d?.rsi14 ?? null;
+  const rsi1h     = cr ? cr['1h'] ?? null : d?.rsi1h ?? null;
+  const rsi4h     = cr ? cr['4h'] ?? null : d?.rsi4h ?? null;
+  const rsiDaily  = cr ? cr['1d'] ?? null : d?.rsiDaily ?? null;
+  const rsiWeekly = cr ? cr['1w'] ?? null : d?.rsiWeekly ?? null;
+  const rsiMonthly = cr ? cr['1M'] ?? null : d?.rsiMonthly ?? null;
 
   const bias5m     = getBias(rsi5m);
   const bias14     = getBias(rsi14);
@@ -225,7 +231,8 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
     const id = setTimeout(() => setGraceOver(true), 20_000);
     return () => clearTimeout(id);
   }, [noData, coin]);
-  const noDataShown = noData && (graceOver || store.pricesFailed);
+  /* A coin read from its own candles waits only for that read (row 366), never for the route's grace. */
+  const noDataShown = noData && (fromCandles ? !candleRsiLoading : graceOver || store.pricesFailed);
   const loadingState = noData && !noDataShown;
 
   /* ALIGNED MEANS NONE AGAINST (row 241, PM 2026-12-28): a majority with even one timeframe the other way is "Conflicting", not Bullish or Bearish - the same rule

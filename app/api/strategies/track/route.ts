@@ -1,4 +1,4 @@
-import { exchangeFetch } from '@/lib/exchangeGuard';
+import { takerKlines } from '@/lib/takerKlines';
 import { NextResponse } from 'next/server';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { reportHealth } from '@/lib/apiHealth';
@@ -86,7 +86,10 @@ export async function GET(req: Request) {
       const closed = set?.candles ?? [];
       /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL': counted as a failure of the pass, so the health row cannot read healthy on a silent venue. */
       if (closed.length < def.minCandles) { errors.push(`${def.id}/${coin}/${tf}: only ${closed.length} candles`); return; }
-      const btcAll = def.needsBtc && coin !== 'btc' ? (await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `btc ${tf} (for ${coin})`))?.candles : undefined;
+      const btcSet = def.needsBtc && coin !== 'btc' ? await withinLimit(getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF, limit: wanted + ALTERNATE_LOOKBACK }), `btc ${tf} (for ${coin})`) : undefined;
+      const btcAll = btcSet?.candles;
+      /* row 376: the walk's kept answers are per venue (the coin's set, and BTC's beside it) */
+      const walkVenue = `${set?.venue ?? '?'}${btcSet !== undefined ? `+btc:${btcSet?.venue ?? '?'}` : ''}`;
       /* NO BTC READ IS UNKNOWN, NOT 'NO SIGNAL': a strategy that needs BTC is not evaluated for this coin when BTC came back short. */
       if (def.needsBtc && coin !== 'btc' && (btcAll?.length ?? 0) < 60) { errors.push(`${def.id}/${coin}/${tf}: no BTC candles`); return; }
       /* A strategy that reads taker volume gets it from Binance futures klines for the coin (the split exists only there); a coin without it is skipped, not counted as 'no signal'. */
@@ -94,14 +97,10 @@ export async function GET(req: Request) {
       if (def.needsTaker) {
         const sym = (BINANCE_SYMS as Record<string, string | undefined>)[coin];
         if (!sym) return;
-        /* Its own read, not the shared set: the same limit, and the request itself is cut a second after it so nothing is left hanging. */
-        const raw = await withinLimit((async () => {
-          const res = await exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${Math.min(1500, wanted + ALTERNATE_LOOKBACK)}`, { cache: 'no-store', signal: AbortSignal.timeout(UNIT_READ_LIMIT_MS + 1_000) });
-          if (!res.ok) return res.status;
-          return (await res.json()) as (string | number)[][];
-        })(), `taker ${coin} ${tf}`);
+        /* Its own read, not the shared set: the same limit, and the request itself is cut a second after it so nothing is left hanging. Held until its candle closes (lib/takerKlines.ts). */
+        const raw = await withinLimit(takerKlines(sym, tf, Math.min(1500, wanted + ALTERNATE_LOOKBACK), UNIT_READ_LIMIT_MS + 1_000), `taker ${coin} ${tf}`);
         if (typeof raw === 'number') { errors.push(`${def.id}/${coin}/${tf}: taker klines ${raw}`); return; }
-        taker = new Map(raw.map(k => [+k[0], { buy: +k[9], sell: +k[5] - +k[9] }] as const));
+        taker = raw;
         /* A TAKER READ THAT DOES NOT COVER THE CANDLES IS A FAILED READ (PM, 2026-12-28): fewer rows than candles, or none for the first candle a walk can need,
            would read as "no data" on the older candles, which ends a walk early and could let a repeat look new. The unit is skipped in this run. */
         if (taker.size < closed.length || !taker.has(closed[0].time)) { errors.push(`${def.id}/${coin}/${tf}: taker klines cover ${taker.size} of ${closed.length} candles`); return; }
@@ -146,7 +145,7 @@ export async function GET(req: Request) {
         return;
       }
       let walk: WalkOptions | null = null;   // made only when a signal needs a walk (its kept answers too)
-      const walkFor = (): WalkOptions => (walk ??= { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf), isCancelled: () => Date.now() - startedAt > BUDGET_MS });
+      const walkFor = (): WalkOptions => (walk ??= { window: wanted, ctxAt, cache: sharedRawCache(def.id, coin, tf, walkVenue), isCancelled: () => Date.now() - startedAt > BUDGET_MS });
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
         const upTo = closed.slice(Math.max(0, k + 1 - wanted), k + 1);
         const at = closed[k].time;

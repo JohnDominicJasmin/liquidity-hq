@@ -35,9 +35,25 @@ export function medianBarStepMs(timestamps: number[], sample = 12): number | nul
  *  fallback never started and the chart kept the previous timeframe's candles for as long as the request took. */
 export const HISTORY_ATTEMPT_TIMEOUT_MS = 12_000;
 
+/** ROW 346 (PM, 31 Dec 2026, live at 13:00Z): the WHOLE Bybit part of a chart's first page, when nothing is on screen for that coin and timeframe and the
+ *  coin has a Binance pair. Bybit refused three times in a row (5 s pauses), the route waited out one pause per call and
+ *  the chart tried three times, so the Binance fallback started after 15 s or more. Past this budget the Bybit attempts stop (no extra call) and the
+ *  existing Binance path runs, so candles show within about 8 s. 6 s, not 5 (PM): the route waits out one pause of up to 5 s plus 0.1 to 0.6 s and then
+ *  reads again, and that answer must not be cut off. If Binance refuses as well, Bybit is asked again with the full retry, as before. */
+export const FIRST_PAGE_BUDGET_MS = 6_000;
+export const BYBIT_FIRST_PAGE_BUDGET_MS = FIRST_PAGE_BUDGET_MS;
+/** The longest a VISITOR's read of the shared candle set waits for Binance futures before its next venue answers (row 366, PM 1 Jan 2027): the chart's
+ *  own first-page budget, one number for both. The jobs keep their longer deadline. */
+export const VISITOR_CANDLE_READ_MS = FIRST_PAGE_BUDGET_MS;
+
+/** ROW 346: a coin with a Bybit pair whose history came from Binance opens the Binance stream; if it has given no candle frame this long after the
+ *  subscription (the Binance stream is blocked in some countries' browsers), the Bybit stream is opened instead, as before: a chart without live candles
+ *  is worse than one whose live candles come from the other venue. */
+export const BINANCE_LIVE_FIRST_FRAME_MS = 10_000;
+
 /** How long the load for the current timeframe may stay unanswered before it is treated as lost and started again. The slowest honest
- *  chain is 3 Bybit attempts of HISTORY_ATTEMPT_TIMEOUT_MS with their 2 s of waiting, then Binance spot and futures at the same budget:
- *  about 62 s. This sits past that, so the check never restarts a load that is still legitimately working through its fallbacks. */
+ *  chain (row 346) is the first page's Bybit budget (BYBIT_FIRST_PAGE_BUDGET_MS, 6 s), then Binance spot and futures at HISTORY_ATTEMPT_TIMEOUT_MS
+ *  each (24 s), then Bybit again with 3 attempts of HISTORY_ATTEMPT_TIMEOUT_MS and their 2 s of waiting (38 s): about 68 s. This sits past that, so the check never restarts a load that is still legitimately working through its fallbacks. */
 export const STALE_LOAD_MS = 75_000;
 
 export type ChartCheck =

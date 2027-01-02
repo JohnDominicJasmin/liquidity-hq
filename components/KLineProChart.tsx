@@ -2,7 +2,8 @@
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
-import { stepClearOfTags, stepClearOfFixed, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
+import { stepClearOfTags, stepClearOfFixed, stepClearOfMarks, slidePastNumber, polylineYAt, type PaneBox, type StackLabel } from '@/lib/lineLabelPlacement';
+import { markShiftClear, boxesMeet, MARK_CLEAR_GAP } from '@/lib/markPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId, useMemo } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -11,6 +12,12 @@ import { COIN_DEC, CoinId, useMarket, computeSqueezeScore, venueSymbols } from '
 import { liftClearOfLevels } from '@/lib/chartLabelOffsets';
 import { chartDisplaySymbol, currencyPrefix } from '@/lib/coins';
 import { toUnitOf } from '@/lib/candleUnit';
+import { publishChartPrice } from '@/lib/chartLastPrice';
+
+/** Row 366: how often the last-resort live feed reads the chart's market from our server (its 1m candles, folded into the forming candle). */
+const SERVER_LIVE_STEP_MS = 15_000;
+/** Row 379: one try of the gap read after a dropped connection; three tries fit in the backfill's 12 s (0 to 4 s, 4.5 to 8.5 s, 10 to 12 s). */
+const GAP_ATTEMPT_TIMEOUT_MS = 4_000;
 import { stackLabelYs } from '@/lib/lineLabelStack';
 import type { CombinedResult } from '@/lib/grok';
 import type { StrategySignal } from '@/lib/useEMAStrategy';
@@ -23,7 +30,7 @@ import { reportShownError, reportShownHttp } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useAuth } from '@/components/AuthProvider';
 import { getAuthToken } from '@/lib/supabase';
-import { drawStructureAvailable, DRAW_STRUCTURE_NOISY_TFS, type DrawableStructure } from '@/lib/drawStructure';
+import { drawStructureAvailable, DRAW_STRUCTURE_NOISY_TFS, type DrawnShape } from '@/lib/drawStructure';
 import { computeSRLevels, type SRLevel } from '@/lib/srLevels';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import type { FormingSignal } from '@/lib/formingMarker';
@@ -33,7 +40,7 @@ import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
 import { isStreamStalled, STREAM_WATCH_EVERY_MS, BYBIT_PING_EVERY_MS, STREAM_SUSPECT_MS } from '@/lib/streamWatch';
-import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, periodMs } from '@/lib/chartSync';
+import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, BYBIT_FIRST_PAGE_BUDGET_MS, BINANCE_LIVE_FIRST_FRAME_MS, periodMs } from '@/lib/chartSync';
 import { afterPartFailure, partLoaded } from '@/lib/lazyPart';
 import { resumeAction } from '@/lib/chartResume';
 import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
@@ -165,6 +172,19 @@ const DRAWING_GROUP = 'user_drawing';
  * pressed-move (see the emaRibbonLine note below), so a locked proposal can still be hovered
  * but not dragged into something the model never proposed. */
 const PROPOSAL_GROUP = 'structure_proposals';
+/** What one Draw Structure shape overlay ('patternShape') carries: see its registration for the order of its points. */
+interface PatternShapeData {
+  name: string;
+  /** Row 367: a plain trend line or level (no body): its name stands beside the line, or nowhere on the chart. */
+  line?: boolean;
+  finished: boolean;
+  nPath: number;
+  segs: Array<[number, number]>;
+  boxAt: number;
+  levelAt: number;
+  levels: Array<{ text: string; tone: 'entry' | 'stop' | 'target_long' | 'target_short' }>;
+  note: string | null;
+}
 const drawingsKey = (coin: CoinId) => `lhq_chart_drawings_${coin}`;
 
 interface PersistedOverlay {
@@ -393,6 +413,7 @@ const OVERLAY_INK = {
     structLabel:       '#e8e9ea',  // chip text, dark: 13.9:1 on #16191b (#1263)
     structLabelBg:     '#16191b',  // the chart's own crosshair-label ground, dark
     structLabelBorder: '#3a3f45',  // a quiet border, not klinecharts' #1677FF
+    patternLine:       '#1a7aff',  // Draw Structure lines and Entry (row 359): 5.27:1 on #000000, 4.94:1 on #0a0b0c
   },
   light: {
     alertLine:   '#8F4508',   // 5.76 on #E8EAED
@@ -404,6 +425,7 @@ const OVERLAY_INK = {
     structLabel:       '#1A1916',  // chip text, light: 13.3:1 on #E8EAED (#1263)
     structLabelBg:     '#E8EAED',  // the chart's own light ground
     structLabelBorder: '#B9BDC4',  // a quiet border, not klinecharts' #1677FF
+    patternLine:       '#1D4ED8',  // Draw Structure lines and Entry (row 359): 5.56:1 on #E8EAED, 5.53:1 on #ebe9e6
   },
 } as const;
 
@@ -560,6 +582,24 @@ const TF_LONG_KEYS: Record<string, LabelKey> = { '30m': 'CHART_TF_30M_LONG', '2h
    first visit's coin ("$" on a HK coin, "HK$" on BTC). */
 /** The S/R tag prices of each chart, so the label stack (srTagCenters) reads the chart it is drawing on. Holds the chart's own ref object. */
 const srTagPricesByChart = new WeakMap<object, { current: number[] }>();
+/** ROW 359: where the Draw Structure levels' words were last painted, per chart, so an S/R tag that would meet one is not painted (placedSrTags). */
+const patternLevelBoxesByChart = new WeakMap<object, PaneBox[]>();
+/** The widest level word as the painter measures it (textFigureBox), per chart, for the room the chart keeps right of the last candle. */
+const patternLevelWordWByChart = new WeakMap<object, number>();
+/** HTML drawn over the chart that a shape's name must not sit under (row 359): the price-alert chips at the top left, as pane-pixel boxes; none without chips. */
+const chartHtmlBlocksByChart = new WeakMap<object, PaneBox[]>();
+/** A horizontal line at `y` from x0 to x1, cut where it would run through a Draw Structure level word, so the word keeps its ground (row 359). */
+function lineAroundLevelWords(chart: unknown, y: number, x0: number, x1: number): Array<[number, number]> {
+  const words = (chart && typeof chart === 'object' ? patternLevelBoxesByChart.get(chart) : undefined) ?? [];
+  const cuts = words.filter((b) => y >= b.y && y <= b.y + b.h).map((b) => [b.x, b.x + b.w] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const out: Array<[number, number]> = [];
+  let from = x0;
+  for (const [a, b] of cuts) { if (a > from) out.push([from, Math.min(a, x1)]); from = Math.max(from, b); }
+  if (from < x1) out.push([from, x1]);
+  return out;
+}
+/** The levels' geometry right of the last candle: gap, dash (short below 600 px of pane), gap, word; and the least distance between two words. */
+const PATTERN_LEVEL_GAP = 6, PATTERN_DASH = 46, PATTERN_DASH_NARROW = 12, PATTERN_WORD_ROW = 17;
 const srTagsOf = (chart: unknown): number[] => (chart && typeof chart === 'object' ? srTagPricesByChart.get(chart)?.current : undefined) ?? [];
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
@@ -796,15 +836,19 @@ function placedSrTags(chart: any, paneW: number, paneH: number, px: string, meas
   const out = new Map<number, PaneBox | null>();
   const widthOf = (p: number) => Math.max(measure(`R ${px}${fmtPx(p)}`), measure(`S ${px}${fmtPx(p)}`)) + 10;
   const natural = [...srTagLayout(chart, srTagsOf(chart)).entries()].map(([p, base]) => { const w = widthOf(p); return { p, box: { x: paneW - 6 - w, y: base - SR_TAG_H, w, h: SR_TAG_H } as PaneBox }; });   // bottom of the screen first
+  /* ROW 359: a tag that would meet a Draw Structure level word is not painted; its line stays. */
+  const levelWords: PaneBox[] = (chart && patternLevelBoxesByChart.get(chart)) || [];
+  const onLevelWord = (b: PaneBox) => levelWords.some((o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
   const fixed = fixedPlacesOf ? fixedPlacesOf(chart, paneW, paneH, false) : [];
-  if (!fixed.length) { for (const n of natural) out.set(n.p, n.box); return out; }
+  if (!fixed.length) { for (const n of natural) out.set(n.p, onLevelWord(n.box) ? null : n.box); return out; }
   const placed: PaneBox[] = [];
   natural.forEach(({ p, box }, i) => {
     const o = chart?.convertToPixel?.({ value: p }, { paneId: 'candle_pane' }) as { y?: number } | Array<{ y?: number }> | undefined;
     const oy = Array.isArray(o) ? o[0]?.y : o?.y;
     const lineY = typeof oy === 'number' ? oy : box.y + box.h;
     const at = stepClearOfFixed({ x: box.x, cy: box.y + box.h / 2, w: box.w, h: box.h, lineY: () => lineY, minX: 1 }, fixed, [...placed, ...natural.slice(i + 1).map(n => n.box)], paneW, paneH);
-    const b = at ? { x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h } : null;
+    const stepped = at ? { x: at.x, y: at.cy - box.h / 2, w: box.w, h: box.h } : null;
+    const b = stepped && !onLevelWord(stepped) ? stepped : null;
     if (b) placed.push(b);
     out.set(p, b);
   });
@@ -893,15 +937,166 @@ function qaForcedChartFailure(): QaChartFailMode | null {
 }
 
 /** A mark another mark's word must not run into (ROW 337): its candle, the price it points at, and whether it is a past (smaller) mark. */
-type MarkRival = { ts: number; value: number; past: boolean };
+type MarkRival = { ts: number; value: number; past: boolean; /** Row 372: the forming mark on the live candle (the newest; it never moves). */ forming?: boolean };
 /** True when this mark's label box (to the LEFT of its candle: w x 2h, see strategyMarker) and the rival's box overlap in x AND y on screen, with 2 px to spare. */
 function markBoxesMeet(chart: unknown, c: { x: number; y: number }, past: boolean, r: MarkRival): boolean {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const o = (chart as any)?.convertToPixel?.({ timestamp: r.ts, value: r.value }, { paneId: 'candle_pane' });
   const q = (Array.isArray(o) ? o[0] : o) as { x?: number; y?: number } | undefined;
   if (!q || typeof q.x !== 'number' || typeof q.y !== 'number' || !isFinite(q.x) || !isFinite(q.y)) return false;
-  const w1 = past ? 40 : 50, h1 = past ? 7 : 9, w2 = r.past ? 40 : 50, h2 = r.past ? 7 : 9, m = 2;
+  const { w: w1, h: h1 } = markWordSize(past), { w: w2, h: h2 } = markWordSize(r.past), m = 2;
   return c.x - w1 - m < q.x && q.x - w2 - m < c.x && c.y - h1 - m < q.y + h2 && q.y - h2 - m < c.y + h1;
+}
+
+/** The size of a strategy mark's word label: width, half height and the tip before it (CC6: a past mark is smaller). */
+function markWordSize(past: boolean): { w: number; h: number; tip: number } {
+  return past ? { w: 40, h: 7, tip: 8 } : { w: 50, h: 9, tip: 10 };
+}
+
+/** What a strategy mark's extendData says about its drawing (row 337): past or forming, its word, and whether its word always shows or yields to newer marks. */
+type StrategyMarkData = { past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: MarkRival[] };
+type StrategyMarkShape =
+  | { kind: 'word'; w: number; h: number; tip: number; /** Row 383: how far the word is moved up (-) or down (+) to stay clear of a newer mark; 0 or absent = not moved. */ dy?: number; box: PaneBox }
+  | { kind: 'arrow'; half: number; depth: number; gap: number; /** Row 372: how far the arrow is moved up (-) or down (+) to stay clear of a newer mark; 0 = not moved. */ dy: number; box: PaneBox };
+
+/** ONE ANSWER FOR WHAT A STRATEGY MARK DRAWS AND WHERE (PM, 31 Dec, row 344). The strategyMarker figure draws from it, and the line names keep off the
+ *  same box (strategyMarkBoxes, liveMarkBoxes), so the two can never disagree. The word, w x 2h left of the candle, when the mark has one and it fits by the
+ *  row 337 rule (the newest always; another only where its box would not meet a newer mark's); else the plain arrow, depth x 2 half. `c` is the mark's
+ *  point in pane pixels at this paint, so a zoom or a drag gives the new answer. */
+function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: StrategyMarkData, memoIn?: Map<string, PaneBox | null>): StrategyMarkShape {
+  const past = d.past === true;
+  const { w, h, tip } = markWordSize(past);
+  const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;   // CC6: in step with the word marks
+  const wordBox: PaneBox = { x: c.x - w, y: c.y - h, w, h: 2 * h };
+  const arrowBox: PaneBox = { x: c.x - depth, y: c.y - half, w: depth, h: 2 * half };
+  if (d.always === true || !d.rivals?.length) return d.word ? { kind: 'word', w, h, tip, box: wordBox } : { kind: 'arrow', half, depth, gap, dy: 0, box: arrowBox };
+  /* ROW 372: the newer marks AS DRAWN. Only a mark within reach sideways (two word widths and the gap) can meet this one, so its pixel is read first and
+     its drawn box worked out only then (strategyRivalBox). The live call and the forming mark never move and keep their word box (markBoxesMeet is
+     their exact test); a past mark may have lost its word or moved, so its drawn box is used. */
+  const memo = memoIn ?? markMemoOf(chart, newestOf(d.rivals));
+  const drawn: PaneBox[] = [];
+  let wordMeets = false;
+  for (const r of d.rivals) {
+    const p = rivalPixel(chart, r);
+    if (p && p.x - c.x >= MARK_REACH_X && sortedByTs(d.rivals)) break;   // the rivals come in time order (the builders sort them): the rest are further right
+    if (!p || Math.abs(p.x - c.x) >= MARK_REACH_X) continue;
+    if (r.forming || !r.past) { if (markBoxesMeet(chart, c, past, r)) wordMeets = true; const s2 = markWordSize(r.past); drawn.push({ x: p.x - s2.w, y: p.y - s2.h, w: s2.w, h: 2 * s2.h }); continue; }
+    const b = strategyRivalBox(chart, r, p, d.rivals, memo);
+    if (b) { drawn.push(b); if (boxesMeet(wordBox, b)) wordMeets = true; }
+  }
+  if (d.word && !wordMeets) return { kind: 'word', w, h, tip, box: wordBox };
+  /* ROW 383 (PM, 2 Jan 2027): THE WORD MOVES BEFORE IT IS DROPPED. A past word that meets a newer mark's drawn box moves up or down until it is just
+     clear of it, by at most WORD_SHIFT_MAX_WORDS word heights and inside the pane, with the short line from its tip back to its own candle and price.
+     Only beyond that it becomes the arrow. Dropping the word at once turned a Buy three candles before a Sell into a dim arrow on candles of its own
+     colour, so the chart read Buy, Sell, Buy, Sell, Sell. The forming mark never moves. */
+  if (d.word && d.forming !== true && drawn.length) {
+    const paneH = paneHeightOf(chart);
+    const dyW = markShiftClear(wordBox, drawn, c.y, paneH);
+    const moved: PaneBox = { ...wordBox, y: wordBox.y + dyW };
+    if (dyW !== 0 && Math.abs(dyW) <= WORD_SHIFT_MAX_WORDS * 2 * h && moved.y >= 1 && moved.y + moved.h <= paneH - 1 && !drawn.some(b => boxesMeet(moved, b))) {
+      const top = Math.min(moved.y, c.y), bottom = Math.max(moved.y + moved.h, c.y);
+      return { kind: 'word', w, h, tip, dy: dyW, box: { x: moved.x, y: top, w, h: bottom - top } };
+    }
+  }
+  /* ROW 372: an arrow that still meets a newer mark's drawn box moves up or down until it is just clear of it (lib/markPlacement.ts); the forming mark
+     is the newest of the others and never moves. */
+  const dy = d.forming === true || !drawn.length ? 0 : markShiftClear(arrowBox, drawn, c.y, paneHeightOf(chart));
+  /* the box is what is DRAWN: the moved arrow and its short line back to the candle's price, so the names and the older marks keep off both */
+  const top = Math.min(arrowBox.y + dy, c.y), bottom = Math.max(arrowBox.y + dy + arrowBox.h, c.y);
+  return { kind: 'arrow', half, depth, gap, dy, box: { x: arrowBox.x, y: top, w: depth, h: bottom - top } };
+}
+
+/** Row 383: a past mark's word moves at most this many word heights (2 x its half height) to stay clear of a newer mark; past that it becomes the arrow. */
+const WORD_SHIFT_MAX_WORDS = 2;
+
+/** Row 372: how far sideways (px) a newer mark can stand and still meet a mark: the two widest word boxes and the gap. */
+const MARK_REACH_X = 50 + 50 + MARK_CLEAR_GAP;
+
+/* ROW 372: ONE MEMO PER PAINT. A mark's drawn box depends on the marks to its right, so each figure working the chain out again would cost the square of
+   the marks on screen at every paint. The boxes are kept per chart for as long as nothing that places them changes: the visible range, the pane's height,
+   the pixels of one reference point (pan, zoom and the price scale) and the newest mark (new marks). Any change starts a fresh memo, and the marks'
+   drawing effects drop them all whenever they draw the marks again. One slot per newest mark, so the forming mark (whose newest rival is the live call)
+   and the others do not throw each other's memo away. */
+const markMemos = new WeakMap<object, Map<string, { key: string; map: Map<string, PaneBox | null> }>>();
+function markMemoOf(chart: unknown, newest: MarkRival | undefined): Map<string, PaneBox | null> {
+  if (!chart || typeof chart !== 'object' || !newest) return new Map();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ch = chart as any;
+  const vr = ch.getVisibleRange?.() as { from?: number; to?: number } | undefined;
+  const r0 = rivalPixel(chart, { ts: newest.ts, value: 0 }), r1 = rivalPixel(chart, { ts: newest.ts, value: 1 });
+  const key = [vr?.from, vr?.to, paneHeightOf(chart), r0?.x, r0?.y, r1?.y, newest.ts, newest.value].join('|');
+  let slots = markMemos.get(ch);
+  if (!slots) { slots = new Map(); markMemos.set(ch, slots); }
+  const slot = `${newest.forming ? 'f' : ''}${newest.ts}`, hit = slots.get(slot);
+  if (hit && hit.key === key) return hit.map;
+  const map = new Map<string, PaneBox | null>();
+  if (slots.size > 8) slots.clear();
+  slots.set(slot, { key, map });
+  return map;
+}
+/** True when the rivals are in time order, oldest first (the mark builders sort them); only then may a walk stop at the first one out of reach. */
+const sortedCache = new WeakMap<readonly MarkRival[], boolean>();
+function sortedByTs(rivals: readonly MarkRival[]): boolean {
+  let v = sortedCache.get(rivals);
+  if (v === undefined) { v = rivals.every((r, i) => i === 0 || rivals[i - 1].ts <= r.ts); sortedCache.set(rivals, v); }
+  return v;
+}
+const newestOf = (rivals: readonly MarkRival[]): MarkRival | undefined => rivals.reduce<MarkRival | undefined>((a, r) => (!a || r.ts > a.ts ? r : a), undefined);
+
+/** The height of the candle pane in pixels, or Infinity when the chart cannot say (then no edge is assumed). */
+function paneHeightOf(chart: unknown): number {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const s = (chart as any)?.getSize?.('candle_pane') as { height?: number } | null | undefined;
+  return typeof s?.height === 'number' && s.height > 0 ? s.height : Infinity;
+}
+
+/** A mark's point in pane pixels from its candle and price, or null where it is not drawn. */
+function rivalPixel(chart: unknown, r: { ts: number; value: number }): { x: number; y: number } | null {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const o = (chart as any)?.convertToPixel?.({ timestamp: r.ts, value: r.value }, { paneId: 'candle_pane' });
+  const q = (Array.isArray(o) ? o[0] : o) as { x?: number; y?: number } | undefined;
+  return q && typeof q.x === 'number' && typeof q.y === 'number' && isFinite(q.x) && isFinite(q.y) && q.y >= 0 ? { x: q.x, y: q.y } : null;
+}
+
+/** Row 372: where a newer PAST strategy mark is drawn, worked out the way its own figure works it out: its rivals are the marks newer than it, and it
+ *  always keeps its word when it is the newest and there is no live call. Kept in `memo` for the one paint of the asking mark. */
+function strategyRivalBox(chart: unknown, r: MarkRival, p: { x: number; y: number }, all: readonly MarkRival[], memo: Map<string, PaneBox | null>): PaneBox | null {
+  const key = `s${r.ts}`;
+  if (memo.has(key)) return memo.get(key)!;
+  const hasLive = all.some(o => !o.past && !o.forming);
+  const always = !hasLive && r.ts === Math.max(...all.filter(o => o.past).map(o => o.ts));
+  const out = strategyMarkShape(chart, p, { past: true, word: 'w', always, rivals: always ? [] : all.filter(o => o.ts > r.ts) }, memo).box;
+  memo.set(key, out);
+  return out;
+}
+
+/** Row 372: the EMA ribbon's mark box as drawn (50 x 18, left of its candle), moved up or down to stay clear of the newer ribbon marks' drawn boxes
+ *  (`rivals`; the newest and the forming one never move). Only a mark within reach sideways is worked out. The drawing and the phone tap both read it. */
+function ribbonMarkBox(chart: unknown, c: { x: number; y: number }, rivals: readonly MarkRival[] | undefined, memoIn?: Map<string, PaneBox | null>): { box: PaneBox; dy: number } {
+  const box: PaneBox = { x: c.x - 50, y: c.y - 9, w: 50, h: 18 };
+  if (!rivals?.length) return { box, dy: 0 };
+  const memo = memoIn ?? markMemoOf(chart, newestOf(rivals));
+  const drawn: PaneBox[] = [];
+  for (const r of rivals) {
+    const p = rivalPixel(chart, r);
+    if (p && p.x - c.x >= 50 + MARK_CLEAR_GAP && sortedByTs(rivals)) break;   // in time order: the rest are further right
+    if (!p || Math.abs(p.x - c.x) >= 50 + MARK_CLEAR_GAP) continue;
+    const key = r.forming ? `rf${r.ts}` : `r${r.ts}`;
+    let b = memo.get(key);
+    if (b === undefined) { b = r.forming ? { x: p.x - 50, y: p.y - 9, w: 50, h: 18 } : ribbonMarkBox(chart, p, rivals.filter(o => o.ts > r.ts), memo).box; memo.set(key, b); }
+    if (b) drawn.push(b);
+  }
+  const dy = drawn.length ? markShiftClear(box, drawn, c.y, paneHeightOf(chart)) : 0;
+  return { box: { ...box, y: box.y + dy }, dy };
+}
+
+/** A strategy mark's point in pane pixels, or null where the figure draws nothing (the same test as the strategyMarker figure). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function strategyMarkPixel(chart: any, o: any): { x: number; y: number } | null {
+  const r = chart?.convertToPixel?.(o?.points?.[0], { paneId: 'candle_pane' });
+  const c = (Array.isArray(r) ? r[0] : r) as { x?: number; y?: number } | undefined;
+  if (!c || typeof c.x !== 'number' || typeof c.y !== 'number' || !isFinite(c.x) || !isFinite(c.y) || c.y < 0) return null;
+  return { x: c.x, y: c.y };
 }
 
 export default function KLineProChart({ hold = false, ribbonMarks = true, ribbonOnlyLengths = null, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
@@ -912,7 +1107,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      touched. Until 2026-12-28 (S1, #1413) the padlocks and the reversal circles were kept. */
   const emaSignal = useMemo(() => (ribbonMarks || !emaSignalIn
     ? emaSignalIn
-    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false, reversalWarnings: [], lockedMarkers: [] }), [ribbonMarks, emaSignalIn]);
+    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false, strictHidesMarks: false, reversalWarnings: [], lockedMarkers: [] }), [ribbonMarks, emaSignalIn]);
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -1006,7 +1201,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      Same close rules as the Draw menu: Escape (focus back to the button) or a press outside. */
   const [legendOpen, setLegendOpen] = useState(false);
   /* THE PHONE TOOLBAR'S TWO LISTS (picture 11, owner-approved 2026-12-25). The arrow beside the six timeframes opens "More timeframes" (30m, 2h, 1w, 1M with their long names); the stacked
-     sheets open "Show on the chart": a switch per layer (the same handlers, saved settings and plan locks as the Strategy panel's switches), Draw structure (4h and 1d), and the chart labels
+     sheets open "Show on the chart": a switch per layer (the same handlers, saved settings and plan locks as the Strategy panel's switches), Draw structure (the timeframes of lib/drawStructure.ts), and the chart labels
      as the last line. One list at a time, on the chart under the toolbar, never wider than the screen. Both close on a tap outside, Escape and the phone's Back; the timeframe list also on a
      pick; focus goes into the list and back to its button. */
   const [phoneMenu, setPhoneMenu] = useState<null | 'tf' | 'layers'>(null);
@@ -1155,6 +1350,34 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* Which feed produced the chart's history. The gap backfill reads it so a
      recovery never mixes feeds - see the note at the getBars fallback (#359). */
   const histSourceRef  = useRef<'binance' | 'binance-futures' | 'bybit'>('bybit');
+  /* ROW 366: the live candle is coming from a fallback (Bybit linear for a Binance futures chart, or our server). While it is, every closed candle it
+     drew is replaced by the candle the marks' own read gives for that time (emaSignal.closedTail), so no closed candle stays from another venue. */
+  const liveFallbackRef = useRef(false);
+  /* The subscribeBar callback of the series on screen: re-applying its newest bar repaints the chart and its indicators after closed bars were replaced. */
+  const liveCbRef = useRef<((bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void) | null>(null);
+  /* A candle more than 5 % off the one on screen is left alone: a wrong unit must never be written over a right one. The marks' candles are in the
+     Arena's unit, which is the chart's. */
+  const closedTail = emaSignalIn?.closedTail;
+  useEffect(() => {
+    if (!liveFallbackRef.current || !closedTail?.length) return;
+    const list = chartRef.current?.getDataList();
+    if (!list || list.length < 2) return;
+    let changed = false;
+    for (const t of closedTail) {
+      let i = list.length - 2;
+      while (i >= 0 && list[i].timestamp > t.time) i--;
+      if (i < 0 || list[i].timestamp !== t.time) continue;
+      const b = list[i];
+      if (!(b.close > 0) || Math.abs(t.close / b.close - 1) > 0.05) continue;
+      if (b.open === t.open && b.high === t.high && b.low === t.low && b.close === t.close) continue;
+      b.open = t.open; b.high = t.high; b.low = t.low; b.close = t.close; b.volume = t.volume;
+      const e = emaBarsRef.current.find(x => x.timestamp === t.time);
+      if (e) e.close = t.close;
+      changed = true;
+    }
+    const last = list[list.length - 1];
+    if (changed && last) liveCbRef.current?.({ timestamp: last.timestamp, open: last.open, high: last.high, low: last.low, close: last.close, volume: last.volume ?? 0 });   // re-applying the newest bar repaints the candles and recalculates the indicators
+  }, [closedTail]);
   const [srLevels, setSrLevels]   = useState<SRLevel[]>([]);
   /* The prices the chart currently draws S/R tags for (none when the S/R layer is off): the strategy and box labels read it to stay clear of the tags. */
   const srTagPricesRef = useRef<number[]>([]);
@@ -1187,6 +1410,88 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const left = rwTooltip.x - w / 2, right = rwTooltip.x + w / 2;
     setRwShift(w + 2 * M >= vw ? M - left : left < M ? M - left : right > vw - M ? vw - M - right : 0);
   }, [rwTooltip]);
+  /* ROW 342 (PM, 31 Dec): A TAP OPENS THE REVERSAL WARNING'S TEXT. It opened on mouse movement only, and on a tap the chart library cancels the mouse
+     events a phone sends after a touch (its tap handler calls preventDefault on touchend), so on a phone it never opened. Pointer events still arrive:
+     a touch that lifts without moving, within 22 px of a marker (a finger is wider than the cursor's 14 px), opens the same text. A tap elsewhere, a
+     drag, a second finger, or a change of coin or timeframe closes it. The mouse works as before; the mouse events a browser may still send just after
+     a touch are ignored, so they cannot close what the tap opened. */
+  const RW_MOUSE_REACH = 14, RW_TOUCH_REACH = 22, RW_AFTER_TOUCH_MS = 800, RW_TAP_SLOP = 10;
+  const rwWrapRef = useRef<HTMLDivElement | null>(null);
+  const rwTouch = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const rwTouchAt = useRef(0);
+  /* ROW 343 (PM, 31 Dec): A TAP ON A BUY OR SELL MARKER SHOWS ITS FIRED PRICE, the tag the mouse shows on hover (the emaSignal overlay's onMouseEnter),
+     same look, nothing new drawn. A tap reaches a marker within 10 px of its arrow box, the same reach beyond the drawn shape as a reversal marker's
+     22 px from its centre (its ring is 12 px). When both are within reach the nearer one opens, and only one. The tapped marker is kept by its candle
+     and direction, because the markers are drawn again on every new bar and a new drawing must keep the price showing. A tap elsewhere, a drag, a
+     second finger, or a change of coin or timeframe hides it. */
+  const RW_RING = 12, MARK_TOUCH_SLACK = RW_TOUCH_REACH - RW_RING;
+  const [tapMark, setTapMark] = useState<{ ts: number; dir: 'long' | 'short' } | null>(null);
+  const tapMarkRef = useRef(tapMark);
+  tapMarkRef.current = tapMark;   // read by the marker drawing below, which must not draw again only because a tap changed
+  const tapMarkShown = useRef<{ ts: number; dir: 'long' | 'short' } | null>(null);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const is = (o: any, k: { ts: number; dir: string } | null) => !!k && o?.points?.[0]?.timestamp === k.ts && o?.extendData?.dir === k.dir;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const o of ((chart as any).getOverlays?.({ name: 'emaSignal' }) ?? []) as any[]) {
+      const on = is(o, tapMark), was = is(o, tapMarkShown.current);
+      if (on !== was) chart.overrideOverlay({ id: o.id, extendData: { ...o.extendData, hovered: on } });
+    }
+    tapMarkShown.current = tapMark;
+  }, [tapMark]);
+  const closeTapped = () => { setRwTooltip(null); setTapMark(null); };
+  useEffect(() => { rwTouch.current = null; setRwTooltip(null); setTapMark(null); }, [coin, tf]);
+  useEffect(() => {
+    if (!rwTooltip && !tapMark) return;
+    const away = (ev: PointerEvent) => { if (!rwWrapRef.current?.contains(ev.target as Node)) { setRwTooltip(null); setTapMark(null); } };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [rwTooltip, tapMark]);
+  /** the Buy or Sell marker nearest this point of the window, by the distance from the point to its arrow box, if that is at most `slack` px */
+  const markerAt = (clientX: number, clientY: number, slack: number): { ts: number; dir: 'long' | 'short'; d: number } | null => {
+    const chart = chartRef.current;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!chart || !rect) return null;
+    const mx = clientX - rect.left, my = clientY - rect.top;
+    let best: { ts: number; dir: 'long' | 'short'; d: number } | null = null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const o of ((chart as any).getOverlays?.({ name: 'emaSignal' }) ?? []) as any[]) {
+      const ed = o?.extendData as { dir?: string; price?: number } | undefined, p = o?.points?.[0];
+      if (!ed || (ed.dir !== 'long' && ed.dir !== 'short') || ed.price == null || !isFinite(ed.price) || !p) continue;   // a padlock has no price
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const c = (chart as any).convertToPixel?.({ timestamp: p.timestamp, value: p.value }, { paneId: 'candle_pane' }) as { x: number; y: number } | null;
+      if (!c || !isFinite(c.x) || !isFinite(c.y) || c.x < 0 || c.y < 0) continue;   // the same test as the drawing: not drawn, not tappable
+      /* the arrow box as drawn (emaSignal createPointFigures): x - 50 to x - 10, y - 9 to y + 9, moved clear of a newer mark as drawn (row 372) */
+      const by = c.y + ribbonMarkBox(chart, c, (o?.extendData as { rivals?: MarkRival[] } | undefined)?.rivals).dy;
+      const dx = Math.max(c.x - 50 - mx, 0, mx - (c.x - 10)), dy = Math.max(by - 9 - my, 0, my - (by + 9));
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d <= slack && (!best || d < best.d)) best = { ts: p.timestamp, dir: ed.dir, d };
+    }
+    return best;
+  };
+  /** the reversal marker nearest this point of the window, with its distance from the marker's centre, if that is at most `reach` px */
+  const reversalAt = (clientX: number, clientY: number, reach: number): { dir: 'bullish' | 'bearish'; d: number } | null => {
+    const chart = chartRef.current;
+    const warnings = emaSignal?.reversalWarnings;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!chart || !warnings?.length || !rect) return null;
+    const mx = clientX - rect.left, my = clientY - rect.top;
+    let best: { dir: 'bullish' | 'bearish'; d: number } | null = null;
+    for (const w of warnings) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const coord = (chart as any).convertToPixel?.(
+        { timestamp: w.timestamp, value: w.anchorPrice },
+        { paneId: 'candle_pane' },
+      ) as { x: number; y: number } | null;
+      if (!coord || !isFinite(coord.x) || !isFinite(coord.y)) continue;
+      const cy = w.dir === 'bearish' ? coord.y - 24 : coord.y + 24;
+      const d = Math.sqrt((mx - coord.x) ** 2 + (my - cy) ** 2);
+      if (d <= reach && (!best || d < best.d)) best = { dir: w.dir, d };
+    }
+    return best;
+  };
 
   // User-adjustable chart height (drag handle below the canvas), persisted.
   // null = follow the responsive CSS default (taller-than-wide on mobile);
@@ -1876,9 +2181,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               e.chart?.overrideOverlay({ id: e.overlay.id, extendData: e.overlay.extendData });
             }
           },
-          createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, pending, price, hovered, word, px } = overlay.extendData as {
-              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string; px?: string;
+          createPointFigures: ({ chart, overlay, coordinates }: { chart?: unknown; overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
+            const { dir, pending, price, hovered, word, px, rivals } = overlay.extendData as {
+              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string; px?: string; rivals?: MarkRival[];
             };
             /* HOLLOW UNTIL THE RULE CONFIRMS (owner, 2026-12-15, #1263; it replaces the 2026-10-22 "solid, identical" choice): a signal still forming on the live candle, or
                still holding its persistence check, is an outline; it turns solid when confirmed and goes away if it fails. */
@@ -1898,27 +2203,30 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             // Sits on the far side of the marker from the candle - below a Buy,
             // above a Sell - so it never lands on top of the price action.
             const col = dir === 'long' ? '#22c55e' : '#ef4444';
+            /* ROW 372: the box moves up or down, just clear of a newer ribbon mark it would lie under (ribbonMarkBox); its short line still runs to its
+               own candle and price. `yb` is the box's middle. */
+            const yb = y + ribbonMarkBox(chart, coord, rivals).dy;
             const priceTag = (): any[] => {
               if (!hovered || price == null || !isFinite(price)) return [];
               return [{
                 type: 'text',
                 // Trailing zeros stripped: an alt priced at 0.00001234 and BTC at 67000 cannot share a fixed precision.
-                attrs: { x: x - 33, y: dir === 'long' ? y + 22 : y - 22, text: (px ?? '$') + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
+                attrs: { x: x - 33, y: dir === 'long' ? yb + 22 : yb - 22, text: (px ?? '$') + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
                 styles: { color: '#ffffff', size: 12, weight: 'bold', paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4, borderRadius: 3, backgroundColor: col },
               }];
             };
             /* The arrow points at the fired price, with a short line from its tip to the candle. CC6 (owner 2026-12-30): about 25 % larger than before
                (box 50 x 18, word 11 px, price tag in step), still beside the candle and never on it. */
             return [
-              { type: 'line', attrs: { coordinates: [{ x: x - 10, y }, { x, y }] }, styles: { color: col, size: 1.5 } },
+              { type: 'line', attrs: { coordinates: [{ x: x - 10, y: yb }, { x, y }] }, styles: { color: col, size: 1.5 } },
               {
                 type: 'polygon',
-                attrs: { coordinates: [{ x: x - 10, y }, { x: x - 19, y: y - 9 }, { x: x - 50, y: y - 9 }, { x: x - 50, y: y + 9 }, { x: x - 19, y: y + 9 }] },
+                attrs: { coordinates: [{ x: x - 10, y: yb }, { x: x - 19, y: yb - 9 }, { x: x - 50, y: yb - 9 }, { x: x - 50, y: yb + 9 }, { x: x - 19, y: yb + 9 }] },
                 styles: pending ? { style: 'stroke', borderColor: col, borderSize: 1.5 } : { style: 'fill', color: col },
               },
               {
                 type: 'text',
-                attrs: { x: x - 33, y, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
+                attrs: { x: x - 33, y: yb, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
                 styles: { color: pending ? col : '#ffffff', size: 11, weight: 'bold', backgroundColor: 'transparent' },
               },
               ...priceTag(),
@@ -2149,11 +2457,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const rightX = (bounding?.width ?? 9999);
             const labelY = y - 3 - (labelYOffset ?? 0);
             return [
-              {
+              /* cut at a Draw Structure level word: this line paints after the words, so it would run through them (row 359) */
+              ...lineAroundLevelWords(chart, y, 0, rightX).map(([a, b]) => ({
                 type: 'line',
-                attrs: { coordinates: [{ x: 0, y }, { x: rightX, y }] },
+                attrs: { coordinates: [{ x: a, y }, { x: b, y }] },
                 styles: { style: 'dashed', color, size: 1, dashedValue: [2, 4] },
-              },
+              })),
               {
                 type: 'text',
                 attrs: { x: 6, y: labelY, text: `${label} ${px ?? '$'}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
@@ -2303,13 +2612,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const levelLabelLayout = (chart: any, lv: { prices: number[]; fromTss: number[]; texts: string[] } | undefined, paneH: number, W: number, px: string): Array<{ x: number; base: number; box: PaneBox; hidden?: boolean } | null> => {
           if (!lv || !chart) return [];
-          const GAP = 15, LO = 10, HI = paneH - 4;
+          /* A NAME NEVER HANGS HALF OFF THE PANE (PM, 1 Jan 2027: the AI read's "Cancels" level a few pixels under the top edge had its name cut in half).
+             A line with no room above it for its name gets the name below it; near the bottom edge the name above the line has room. LO is the lowest
+             baseline whose whole label is inside the pane. */
+          const GAP = 15, LO = LINE_LABEL_H + 1, HI = paneH - 4;
           const items: Array<{ k: number; y: number; oy: number; ox: number }> = [];
           for (let k = 0; k < lv.prices.length; k++) {
             const o = chart.convertToPixel?.({ timestamp: lv.fromTss[k], value: lv.prices[k] }, { paneId: 'candle_pane' });
             const q = Array.isArray(o) ? o[0] : o;
             if (!q || typeof q.y !== 'number' || !isFinite(q.y) || q.y < 0 || q.y > paneH) continue;
-            items.push({ k, y: q.y - 3, oy: q.y, ox: typeof q.x === 'number' && isFinite(q.x) ? Math.max(0, q.x) : 0 });
+            const below = q.y - 3 < LO;   // no room above the line: the name goes under it
+            items.push({ k, y: below ? Math.min(paneH - 4, q.y + 3 + LINE_LABEL_H - 1) : q.y - 3, oy: q.y, ox: typeof q.x === 'number' && isFinite(q.x) ? Math.max(0, q.x) : 0 });
           }
           items.sort((p1, p2) => p1.y - p2.y || p1.k - p2.k);
           for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
@@ -2329,16 +2642,41 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           const steps = tagC.length ? stepClearOfTags(stack, drawnTags, paneH) : null;
           /* CC fault 1: then the fixed places (the live mark, the box's words and the box itself): up, down or left of them, else the label is left out */
           const fixed = fixedPlacesOf ? fixedPlacesOf(chart, W, paneH, true) : [];
+          /* ROW 353 (PM, 1 Jan): then the other drawn marks, past and forming (strategyMarkBoxes; the live one is already a fixed place): up, down or
+             along its own line, else it stays where it was. A past mark never takes a label away. The labels after this one are counted at their
+             places from the steps above, so a label never steps onto a neighbour's place when levels lie close together. */
+          const marks = strategyMarkBoxes(chart);
+          const plannedBox = (j: number): PaneBox => {
+            const sj = steps?.[j];
+            return sj && sj.moved !== 'kept' ? boxAt(sj.x, sj.cy + (LINE_LABEL_H / 2 - 1), items[j].k) : boxAt(stack[j].x, items[j].y, items[j].k);
+          };
           const placedBoxes: PaneBox[] = [];
           items.forEach((q, i) => {
             const st = steps?.[i];
             const moved = st && st.moved !== 'kept';
             let x = moved ? st.x : stack[i].x, base = moved ? st.cy + (LINE_LABEL_H / 2 - 1) : q.y;
+            const w = lineLabelW(lv.texts[q.k] ?? '');
             if (fixed.length) {
-              const w = lineLabelW(lv.texts[q.k] ?? ''), cy = base - (LINE_LABEL_H / 2 - 1);
+              const cy = base - (LINE_LABEL_H / 2 - 1);
               const at = stepClearOfFixed({ x, cy, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: 1 }, fixed, [...placedBoxes, ...drawnTags], W, paneH);
               if (!at) { out[q.k] = { x, base, box: boxAt(x, base, q.k), hidden: true }; return; }
               x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
+            }
+            if (marks.length) {
+              const later: PaneBox[] = [];
+              for (let j = i + 1; j < items.length; j++) later.push(plannedBox(j));
+              const cy0 = base - (LINE_LABEL_H / 2 - 1);
+              const at = stepClearOfMarks({ x, cy: cy0, w, h: LINE_LABEL_H, lineY: () => q.oy, minX: q.ox }, marks, fixed, [...placedBoxes, ...later, ...drawnTags], W, paneH);
+              if (at) {
+                const stepped = at.x !== x || at.cy !== cy0;
+                x = at.x; base = at.cy + (LINE_LABEL_H / 2 - 1);
+                /* ROW 358: a label that stepped onto the chart's lowest- or highest-price number slides right past it, same height, where that is free */
+                if (stepped) {
+                  const numbers = [lowMarkBox(chart, W, 'low'), lowMarkBox(chart, W, 'high')].filter((b): b is PaneBox => b !== null);
+                  const past = numbers.length ? slidePastNumber(boxAt(x, base, q.k), numbers, [...marks, ...fixed, ...placedBoxes, ...later, ...drawnTags], W) : null;
+                  if (past) x = past.x;
+                }
+              }
             }
             out[q.k] = { x, base, box: boxAt(x, base, q.k) };
             placedBoxes.push(boxAt(x, base, q.k));
@@ -2480,12 +2818,23 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         const liveMarkBoxes = (chart: any): PaneBox[] => {
           const out: PaneBox[] = [];
           for (const o of chart?.getOverlays?.({ groupId: 'strategy_overlay', name: 'strategyMarker' }) ?? []) {
-            const d = o.extendData as { past?: boolean; forming?: boolean; word?: string } | undefined;
+            const d = o.extendData as StrategyMarkData | undefined;
             if (!d || d.past || d.forming) continue;
-            const r = chart.convertToPixel(o.points?.[0], { paneId: 'candle_pane' });
-            const c = (Array.isArray(r) ? r[0] : r) as { x?: number; y?: number } | undefined;
-            if (!c || typeof c.x !== 'number' || typeof c.y !== 'number' || !isFinite(c.x) || !isFinite(c.y)) continue;
-            out.push(d.word ? { x: c.x - 50, y: c.y - 9, w: 50, h: 18 } : { x: c.x - 20, y: c.y - 7, w: 20, h: 14 });
+            const c = strategyMarkPixel(chart, o);
+            if (c) out.push(strategyMarkShape(chart, c, d).box);
+          }
+          return out;
+        };
+        /* ROW 344 (PM, 31 Dec, BTC 4h at 1440: "EMA 100" lay 16 x 7 px under the "Sell" word of a past mark, so it read "E..00"): EVERY strategy mark's drawn
+           shape, live, forming or past, for the line names to keep off, from strategyMarkShape: the same function the strategyMarker figure draws from. The
+           marks never move; the names do. */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const strategyMarkBoxes = (chart: any): PaneBox[] => {
+          const out: PaneBox[] = [];
+          for (const o of chart?.getOverlays?.({ groupId: 'strategy_overlay', name: 'strategyMarker' }) ?? []) {
+            const d = o.extendData as StrategyMarkData | undefined;
+            const c = d ? strategyMarkPixel(chart, o) : null;   // null: the figure draws nothing there either
+            if (d && c) out.push(strategyMarkShape(chart, c, d).box);
           }
           return out;
         };
@@ -2512,12 +2861,134 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         fixedPlacesOf = (chart: any, W: number, H: number, withBoxArea: boolean): PaneBox[] => [
           ...liveMarkBoxes(chart), ...strategyBoxLabelBoxes(chart, W, H), ...(withBoxArea ? boxAreas(chart, W, H) : []),
         ];
+        /* ROW 350 (PM 31 Dec, QA picture label-gap-true-1a-signal-390): the box's caption (bottom left) lay over the number of the chart's lowest price on a phone.
+           The caption gives way to that number only. Three parts:
+             1. where each strategy line's name, level label, zone label and the read band's label is DRAWN, noted by the overlay that draws it at every paint (noteDrawnTexts): their
+                places come out of long per-line steps, so the caption reads the answer instead of working it out again. The box paints last (BOX_Z_LEVEL), so
+                in one paint the names are already noted;
+             2. the lowest-price number's WHOLE drawn box (lowMarkBox): klinecharts draws it itself, at the lowest low of the visible candles, its arrow and
+                its 10 px text to the right of the candle on the left half of the chart and to the left of it on the right half;
+             3. the caption's place (captionPlace): where it always was, unless its box meets the number's; then one row up, else to the right of the number,
+                each only where it meets no line name, no label of the box (Stop among them), no status word, no GEX tag, no Buy / Sell mark, no S/R tag
+                and not the number; else where it always was. */
+        const drawnTexts = new WeakMap<object, Map<string, PaneBox[]>>();
+        /* the drawn box of a text figure, as klinecharts measures it (getTextRect: padding + text + padding wide, padding + size + padding tall) and its border */
+        const textFigureBox = (attrs: Record<string, unknown>, styles: Record<string, unknown> | undefined): PaneBox | null => {
+          const s = styles ?? {};
+          const num = (v: unknown, dflt: number) => (typeof v === 'number' && isFinite(v) ? v : dflt);
+          const x = num(attrs.x, NaN), y = num(attrs.y, NaN), text = typeof attrs.text === 'string' ? attrs.text : '';
+          if (!isFinite(x) || !isFinite(y) || !text) return null;
+          const size = num(s.size, 12), bd = num(s.borderSize, 0);
+          const w = num(s.paddingLeft, 0) + textW(text, size) + num(s.paddingRight, 0) + 2 * bd;
+          const h = num(s.paddingTop, 0) + size + num(s.paddingBottom, 0) + 2 * bd;
+          const align = attrs.align, baseline = attrs.baseline;
+          const bx = align === 'right' || align === 'end' ? x - w : align === 'center' ? x - w / 2 : x;
+          const by = baseline === 'bottom' ? y - h : baseline === 'middle' ? y - h / 2 : y;
+          return { x: bx, y: by, w, h };
+        };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const noteDrawnTexts = <A extends { chart: any; overlay: any }>(draw: (a: A) => Array<Record<string, unknown>>) => (a: A): Array<Record<string, unknown>> => {
+          const figs = draw(a);
+          if (a.chart && a.overlay?.id != null) {
+            let m = drawnTexts.get(a.chart);
+            if (!m) { m = new Map(); drawnTexts.set(a.chart, m); }
+            m.set(String(a.overlay.id), figs.flatMap((f) => { const b = f.type === 'text' ? textFigureBox((f.attrs ?? {}) as Record<string, unknown>, f.styles as Record<string, unknown> | undefined) : null; return b ? [b] : []; }));
+          }
+          return figs;
+        };
+        /* the noted boxes of the strategy overlays that still exist and show (an overlay removed since its last paint is forgotten) */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const drawnStrategyTexts = (chart: any): PaneBox[] => {
+          const m = chart ? drawnTexts.get(chart) : undefined;
+          if (!m) return [];
+          const live = new Set<string>();
+          for (const name of ['strategyPolyline', 'strategyLevelLine', 'strategyZone', 'readBand', 'patternShape']) for (const o of chart.getOverlays?.({ name }) ?? []) if (o?.visible !== false) live.add(String(o.id));
+          for (const id of [...m.keys()]) if (!live.has(id)) m.delete(id);
+          return [...m.values()].flat();
+        };
+        /* the lowest-price number klinecharts draws (CandleHighLowPriceView): arrow, bent line and text, from the same candles, styles and formatting */
+        /* ROW 358: the same for the highest-price number (side 'high'), as the library draws it: at the first highest high, its text above the high when
+           the low is drawn below it. The low's answer is unchanged. */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const lowMarkBox = (chart: any, W: number, side: 'low' | 'high' = 'low'): PaneBox | null => {
+          const pm = chart?.getStyles?.()?.candle?.priceMark;
+          const ps = side === 'high' ? pm?.high : pm?.low;
+          if (!pm?.show || !ps?.show) return null;
+          const list = chart.getDataList?.() ?? [];
+          const vr = chart.getVisibleRange?.();
+          if (!vr || !list.length) return null;
+          let hi = -Infinity, lo = Infinity, li = -1, hiI = -1;
+          for (let i = Math.max(0, vr.realFrom ?? vr.from ?? 0); i < Math.min(list.length, vr.realTo ?? vr.to ?? 0); i++) {
+            const k = list[i];
+            if (!k || !isFinite(k.high) || !isFinite(k.low)) continue;
+            if (k.high > hi) { hi = k.high; hiI = i; }   // the first highest candle, as the library keeps it
+            if (k.low < lo) { lo = k.low; li = i; }   // the first lowest candle, as the library keeps it
+          }
+          if (li < 0) return null;
+          const pick = (r: unknown) => (Array.isArray(r) ? r[0] : r) as { x?: number; y?: number } | undefined;
+          const own = side === 'high' ? { i: hiI, v: hi } : { i: li, v: lo };
+          const p = pick(chart.convertToPixel?.({ dataIndex: own.i, value: own.v }, { paneId: 'candle_pane' }));
+          const hy = pick(chart.convertToPixel?.({ value: side === 'high' ? lo : hi }, { paneId: 'candle_pane' }))?.y;
+          if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' || !isFinite(p.x) || !isFinite(p.y)) return null;
+          /* the library: the low's text below the low when the high is drawn above it; the high's text above the high when the low is drawn below it */
+          const down = side === 'high' ? !(typeof hy === 'number' && p.y < hy) : typeof hy === 'number' && hy < p.y;
+          const o0 = down ? 2 : -2, o1 = down ? 5 : -5;
+          const tipY = p.y + o0, textY = tipY + o1;
+          const prec = chart.getSymbol?.()?.pricePrecision ?? 2;
+          const sep = chart.getThousandsSeparator?.(), fold = chart.getDecimalFold?.();
+          const raw = own.v.toFixed(prec);
+          const txt = fold?.format ? fold.format(sep?.format ? sep.format(raw) : raw) : (sep?.format ? sep.format(raw) : raw);
+          const size = typeof ps.textSize === 'number' ? ps.textSize : 12, off = typeof ps.textOffset === 'number' ? ps.textOffset : 5;
+          const tw = textW(txt, size);
+          const right = p.x > W / 2;
+          const tx0 = right ? p.x - 5 - off - tw : p.x + 5 + off;
+          const x0 = Math.min(tx0, p.x - 2), x1 = Math.max(tx0 + tw, p.x + 2);
+          const y0 = Math.min(tipY, tipY + o0, textY - size / 2), y1 = Math.max(tipY, tipY + o0, textY + size / 2);
+          return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        };
+        /* the MAX PAIN and flip tags of gexLevelLine, as that overlay draws them: at the left edge (x 6), 3 px (plus its labelYOffset) above its line, baseline bottom,
+           9 px text with 5 / 2 px padding; a line above the pane draws nothing */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const gexTagBoxes = (chart: any): PaneBox[] => {
+          const out: PaneBox[] = [];
+          for (const o of chart?.getOverlays?.({ name: 'gexLevelLine' }) ?? []) {
+            if (o?.visible === false) continue;
+            const g = o.extendData as { gexType?: 'maxpain' | 'flip'; price?: number; labelYOffset?: number; px?: string } | undefined;
+            const pt = (o.points as Array<{ timestamp?: number; value?: number }> | undefined)?.[0];
+            if (!g || !pt || typeof pt.value !== 'number' || typeof g.price !== 'number') continue;
+            const r = chart.convertToPixel?.({ value: pt.value }, { paneId: 'candle_pane' });
+            const y = (Array.isArray(r) ? r[0] : r)?.y;
+            if (typeof y !== 'number' || !isFinite(y) || y < 0) continue;
+            const text = `${g.gexType === 'maxpain' ? 'MAX PAIN' : 'γ FLIP'} ${g.px ?? '$'}${fmtPx(g.price)}`;
+            const b = textFigureBox({ x: 6, y: y - 3 - (g.labelYOffset ?? 0), text, align: 'left', baseline: 'bottom' }, { size: 9, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 });
+            if (b) out.push(b);
+          }
+          return out;
+        };
+        const CAPTION_ROW = 14;   // the status word's row above the caption (y H - 20 against H - 6)
+        /* a place must not meet: the number, the box's labels and status word (`others`), the strategy's line names and level, zone and band labels, the GEX
+           tags (MAX PAIN, flip), every Buy / Sell mark of the strategy (past ones too) and the S/R tags where they are drawn */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const captionPlace = (chart: any, text: string, W: number, H: number, others: PaneBox[], px: string): { x: number; y: number } => {
+          const home = { x: 6, y: H - 6 };
+          const th = BOX_GLYPH_H + 2 * BOX_TEXT_PAD, cw = textW(text, 10) + 2 * BOX_TEXT_PAD_X;
+          const boxAt = (x: number, yb: number): PaneBox => ({ x, y: yb - th, w: cw, h: th });
+          const meets = (a: PaneBox, b: PaneBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+          const mark = chart ? lowMarkBox(chart, W) : null;
+          if (!mark || !meets(boxAt(home.x, home.y), mark)) return home;   // nothing in its way: it does not move
+          const taken = [mark, ...others, ...drawnStrategyTexts(chart), ...gexTagBoxes(chart), ...strategyMarkBoxes(chart), ...srTagBoxesDrawn(chart, W, H, px)];
+          const free = (x: number, yb: number) => { const b = boxAt(x, yb); return b.y >= 2 && b.x >= 2 && b.x + b.w <= W - 4 && !taken.some(o => meets(b, o)); };
+          if (free(home.x, home.y - CAPTION_ROW)) return { x: home.x, y: home.y - CAPTION_ROW };
+          const rx = mark.x + mark.w + 6;
+          if (free(rx, home.y)) return { x: rx, y: home.y };
+          return home;   // both places taken: it stays where it is
+        };
         const base = { totalStep: 1, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'strategyLevelLine',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { role, text, prices, rank, slotBase, fromTss, texts, px } = overlay.extendData as { role: string; text: string; prices?: number[]; rank?: number; slotBase?: number; fromTss?: number[]; texts?: string[]; px?: string };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y)) return [];
@@ -2539,7 +3010,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }
             /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
                pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
-            let labelBase = c.y - 3;
+            /* the same edge rule as levelLabelLayout: no room above the line for its name, the name stands below it */
+            let labelBase = c.y - 3 < LINE_LABEL_H + 1 ? Math.min(paneH - 4, c.y + 3 + LINE_LABEL_H - 1) : c.y - 3;
             let keptApart = false;
             let noLabel = false;
             const x0 = Math.max(0, c.x), x1 = bounding?.width ?? 9999;
@@ -2559,13 +3031,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               lineFig,
               { type: 'text', attrs: { x: labelX, y: keptApart ? labelBase : clearOfSrTags(labelBase, -BOX_HALF_H, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
             ];
-          },
+          }),
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'strategyZone',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { kind, text, priceText, slot } = overlay.extendData as { kind: 'supply' | 'demand'; text: string; priceText?: string; slot?: number };
             const a = coordinates[0], b = coordinates[1];
             if (!a || !b || ![a.x, a.y, b.x, b.y].every(isFinite)) return [];
@@ -2593,10 +3065,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             /* CC (QA 31 Dec, supply/demand BTC 15m: "Supply" touched "Stop $49,428"): the zone's word takes the same last step as the other labels, up, down or
                left of the live mark and the box's words, else it is left out (the zone stays) */
             let zx = x1 - 4, zy = demand ? y0 + Math.max(h, 1) + 3 : y0 - 3, zShow = !!text;
+            const zw = text ? textW(text, 10) + 2 * BOX_TEXT_PAD_X : 0;
+            /* A NAME WIDER THAN ITS ZONE (row 361, PM 1 Jan 2027: a 15 px fair value gap on BTC 4h had its name run 60 px left over the candles): it starts at
+               the zone's left edge and runs right, where the zone ends at the last candle and the space is free, if it fits before the pane's right edge;
+               else it stays right-aligned as before. The step clear of the fixed labels below still follows. Kept as the text's right end, so the figure is unchanged. */
+            if (text && zw > x1 - x0 && x0 + 2 + zw <= (bounding?.width ?? 9999) - 2) zx = x0 + 2 + zw;
             if (text && chart && fixedPlacesOf) {
               const fixed = fixedPlacesOf(chart, bounding?.width ?? 9999, paneH, false);
               if (fixed.length) {
-                const zw = textW(text, 10) + 2 * BOX_TEXT_PAD_X, zh = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
+                const zh = BOX_GLYPH_H + 2 * BOX_TEXT_PAD;
                 const cy = demand ? zy + zh / 2 : zy - zh / 2, edgeY = demand ? y0 + Math.max(h, 1) : y0;
                 const at = stepClearOfFixed({ x: zx - zw, cy, w: zw, h: zh, lineY: () => edgeY, minX: Math.max(1, x0) }, fixed, [], bounding?.width ?? 9999, paneH);
                 if (!at) zShow = false; else { zx = at.x + zw; zy = demand ? at.cy - zh / 2 : at.cy + zh / 2; }
@@ -2607,14 +3084,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               /* NO TEXT FIGURE FOR AN UNLABELLED ZONE (the Draw Structure box's S/R bands are created with text ''): an empty text was drawn anyway, and klinecharts gave it its default blue chip, an 8 x 18 px blue bar at the right end of every band (PM 2026-12-24, seen left of the box labels in the SELL picture). */
               ...(text && zShow ? [{ type: 'text', attrs: { x: zx, y: zy, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }] : []),
             ];
-          },
+          }),
         });
         /* THE LIQUIDITY BAND A READ NAMES (owner 2026-12-21): a light amber band across the pane between the two prices of the read's own "where liquidations cluster" text, labelled at its left edge. Two points: its high and its low. */
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, totalStep: 2, name: 'readBand',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { text } = overlay.extendData as { text: string };
             const a = coordinates[0], b = coordinates[1];
             if (!a || !b || ![a.y, b.y].every(isFinite)) return [];
@@ -2626,13 +3103,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               { type: 'rect', attrs: { x: 0, y: top, width: w, height: Math.max(bot - top, 1) }, styles: { style: 'stroke_fill', color: withAlpha(amber, 0.14), borderColor: withAlpha(amber, 0.45), borderSize: 1 } },
               { type: 'text', attrs: { x: 6, y: Math.min(paneH - 4, bot - 3), text, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: amber, size: 10, weight: '700' } },
             ];
-          },
+          }),
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'strategyPolyline',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
             const { role, text, slot, ends, idx, series, texts, px, levels } = overlay.extendData as { role: string; text: string; slot?: number; ends?: number[]; idx?: number; series?: Array<Array<{ timestamp: number; value: number }>>; texts?: string[]; px?: string; levels?: { prices: number[]; fromTss: number[]; texts: string[] } };
             const pts = coordinates.filter(c => c && isFinite(c.x) && isFinite(c.y));
             if (pts.length < 1) return [];
@@ -2642,12 +3119,60 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const wholeAbove = pts.every(q => q.y < 0), wholeBelow = pts.every(q => q.y > paneH);
             /* A LINE WHOLLY LEFT OF THE VISIBLE CANDLES STILL SHOWS (QA drawings audit R4 #1263: XAU 1h at 390 px, the channel's and the RSI divergence's swing lines lay left of the 307 px pane; AAPL's last-session VWAP too): its label sits at the left edge at the line's height, with an arrow. */
             const wholeLeft = pts.every(q => q.x < 0);
+            /* ROW 341 (PM, 31 Dec: at 390 px "MA 200" stood above "EMA 100" at the lower edge, though the EMA 100 is nearer the price). The names of the lines
+               whose end is beyond one edge of the pane are put in rows by price: the line farthest beyond the edge takes the row at the edge, and a name that
+               would overlap names already placed goes one row past all of them. So pinned names keep the order of their prices at both edges, and every line
+               works out the same rows from the same ends. The rows stay below the number of lines beyond that edge, inside what the names in the pane keep clear. */
+            const edgeTextW = (txt: string) => txt.length * 6.5 + 14;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const toPx = (ser: Array<{ timestamp: number; value: number }>): Array<{ x: number; y: number }> => { const r = ser.length ? (chart as any)?.convertToPixel?.(ser, { paneId: 'candle_pane' }) : []; return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y)); };
+            /* the x where a line leaves the pane through that edge, from its last point inside the pane; null when it has none (wholly off the prices) */
+            const crossX = (q: Array<{ x: number; y: number }>, up: boolean): number | null => {
+              const edgeY = up ? 0 : paneH;
+              for (let a = q.length - 1; a > 0; a--) {
+                const p1 = q[a - 1], p2 = q[a];
+                const in1 = p1.y >= 0 && p1.y <= paneH, out2 = up ? p2.y < 0 : p2.y > paneH;
+                if (in1 && out2) return p1.x + (p2.x - p1.x) * ((edgeY - p1.y) / ((p2.y - p1.y) || 1));
+              }
+              return null;
+            };
+            /* the centre of a name at the edge: at the crossing, kept inside the pane, or right-aligned at the right end when there is no crossing */
+            const edgeCenterX = (x: number | null, txt: string): number => {
+              const w = bounding?.width ?? 9999;
+              return x != null ? Math.min(w - 6, Math.max(6 + edgeTextW(txt) / 2, x)) : w - 6 - edgeTextW(txt) / 2;
+            };
+            const edgeRow = (up: boolean, mineX: number | null): number => {
+              if (!(ends && idx != null && series && chart)) return slot ?? 0;
+              const cand: Array<{ k: number; y: number; x: number; w: number }> = [];
+              ends.forEach((v, k) => {
+                let y = NaN;
+                if (k === idx) y = pts[pts.length - 1].y;
+                else if (Number.isFinite(v)) {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const o = (chart as any).convertToPixel?.({ value: v }, { paneId: 'candle_pane' });
+                  const oy = Array.isArray(o) ? o[0]?.y : o?.y;
+                  if (typeof oy === 'number') y = oy;
+                }
+                if (!isFinite(y) || !(up ? y < 0 : y > paneH)) return;
+                const txt = k === idx ? text : texts?.[k] ?? '';
+                cand.push({ k, y, x: edgeCenterX(k === idx ? mineX : crossX(toPx(series[k] ?? []), up), txt), w: edgeTextW(txt) });
+              });
+              cand.sort((a, b) => (up ? a.y - b.y : b.y - a.y) || a.k - b.k);   // farthest beyond the edge first
+              const rows: number[] = [];
+              for (let c = 0; c < cand.length; c++) {
+                let r = 0;
+                for (let e = 0; e < c; e++) if (Math.abs(cand[e].x - cand[c].x) < (cand[e].w + cand[c].w) / 2) r = Math.max(r, rows[e] + 1);
+                rows.push(r);
+                if (cand[c].k === idx) return r;
+              }
+              return slot ?? 0;
+            };
             if (wholeLeft && !wholeAbove && !wholeBelow) {
               const ly = Math.min(paneH - 10, Math.max(10, pts[pts.length - 1].y));
               return [{ type: 'text', attrs: { x: 4, y: ly, text: `← ${text}`, align: 'left', baseline: 'middle' }, styles: labelStyles(roleInk(role)) }];
             }
             if (wholeAbove || wholeBelow) {
-              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
+              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + edgeRow(true, null) * 17 : paneH - 12 - edgeRow(false, null) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             const end = pts[pts.length - 1];
             /* A LINE WHOSE END IS ABOVE OR BELOW THE VISIBLE PRICES (row 222, QA matrix on #3673, 390 px: "EMA 50" on "EMA 100" in 7 cells). Its name goes to the
@@ -2660,39 +3185,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               /* CC5 (owner 2026-12-30): the name stands where its line LEAVES the pane, at that edge, not in a fixed row at the right end. Names of several
                  lines leaving on the same edge move down (or up) one row only when they would overlap. A line wholly off the pane keeps the edge rows above. */
               const W = bounding?.width ?? 9999, LH = 17;
-              const edgeY = up ? 0 : paneH;
-              const crossX = (q: Array<{ x: number; y: number }>): number | null => {
-                for (let a = q.length - 1; a > 0; a--) {
-                  const p1 = q[a - 1], p2 = q[a];
-                  const in1 = p1.y >= 0 && p1.y <= paneH, out2 = up ? p2.y < 0 : p2.y > paneH;
-                  if (in1 && out2) return p1.x + (p2.x - p1.x) * ((edgeY - p1.y) / ((p2.y - p1.y) || 1));
-                }
-                return null;
-              };
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const toPx = (ser: Array<{ timestamp: number; value: number }>): Array<{ x: number; y: number }> => { const r = ser.length ? (chart as any)?.convertToPixel?.(ser, { paneId: 'candle_pane' }) : []; return (Array.isArray(r) ? r : [r]).map((q: { x?: number; y?: number } | undefined) => ({ x: Number(q?.x), y: Number(q?.y) })).filter((q: { x: number; y: number }) => isFinite(q.x) && isFinite(q.y)); };
-              const mineX = crossX(pts);
-              const textW = (txt: string) => txt.length * 6.5 + 14;
-              let row = 0;
-              if (mineX != null && ends && idx != null && series && chart) {
-                const taken: Array<{ x: number; row: number; w: number }> = [];
-                for (let k = 0; k < idx; k++) {
-                  const e2 = ends[k];
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  const o2 = Number.isFinite(e2) ? (chart as any).convertToPixel?.({ value: e2 }, { paneId: 'candle_pane' }) : null;
-                  const y2 = Array.isArray(o2) ? o2[0]?.y : o2?.y;
-                  if (typeof y2 !== 'number' || !(up ? y2 < 0 : y2 > paneH)) continue;
-                  const x2 = crossX(toPx(series[k] ?? []));
-                  if (x2 == null) continue;
-                  const w2 = textW(texts?.[k] ?? ''); let r2 = 0;
-                  while (taken.some(t2 => t2.row === r2 && Math.abs(t2.x - x2) < (t2.w + w2) / 2)) r2++;
-                  taken.push({ x: x2, row: r2, w: w2 });
-                }
-                const wMine = textW(text);
-                while (taken.some(t2 => t2.row === row && Math.abs(t2.x - mineX) < (t2.w + wMine) / 2)) row++;
-              }
+              const mineX = crossX(pts, up);
+              const textW = edgeTextW;
+              const row = edgeRow(up, mineX);
               const lx = mineX != null ? Math.min(W - 6, Math.max(6 + textW(text) / 2, mineX)) : W - 6;
-              const ly = mineX != null ? (up ? 12 + row * LH : paneH - 12 - row * LH) : (up ? 12 + (slot ?? 0) * LH : paneH - 12 - (slot ?? 0) * LH);
+              const ly = up ? 12 + row * LH : paneH - 12 - row * LH;
               return [
                 ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
                 { type: 'text', attrs: { x: lx, y: ly, text: `${text} ${up ? '↑' : '↓'}`, align: mineX != null ? 'center' : 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
@@ -2700,7 +3197,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
             let labelY = end.y;
-            let otherNames: PaneBox[] = [];   // where the stack put the other lines' names, so the last step does not land this one on them
+            let otherNames: PaneBox[] = [];   // row 344: where the stack put the other lines' names, so the last step does not land this one on them
             let labelX = end.x + 4;
             if (ends && idx != null && ends.length > 1 && chart) {
               const LH = 17;
@@ -2730,7 +3227,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               if (mine >= 0) labelY = Math.min(pos[mine], hi);
               /* THE TAG STEP (PM 2026-12-27; it was: one 14 px hop per tag, then the clamp to the pane's foot, which put "Channel bottom" back on "S $66,382"). A label a tag reaches (the old hop's reach, at its stack place or after the clamp) keeps its place if its box is clear, else moves at most one label height up or down, else left along its own line, clear of the tags' width and the other labels. A label no tag reaches stays exactly where the stack put it. */
               /* the names give way to the price labels and to the trade box's labels, where each is drawn (levelLabelLayout, positionBoxLayout) */
-              const lvBoxes = mine >= 0 ? [...levelLabelLayout(chart, levels, paneH, bounding?.width ?? 9999, px ?? '$').flatMap(q => (q && !q.hidden ? [q.box] : [])), ...strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH), ...liveMarkBoxes(chart)] : [];   // and the live mark: the names keep off it here, with each other in view, rather than only in the last step
+              /* row 344: and to every strategy mark's drawn shape; the edge rows of the names whose lines leave the pane (row 341) are kept clear as bands */
+              const paneW = bounding?.width ?? 9999;
+              const edgeBands: PaneBox[] = [
+                ...(lo > 10 ? [{ x: 0, y: 0, w: paneW, h: lo - LH / 2 }] : []),
+                ...(hi < paneH - 10 ? [{ x: 0, y: hi + LH / 2, w: paneW, h: paneH - hi - LH / 2 }] : []),
+              ];
+              const lvBoxes = mine >= 0 ? [...levelLabelLayout(chart, levels, paneH, paneW, px ?? '$').flatMap(q => (q && !q.hidden ? [q.box] : [])), ...strategyBoxLabelBoxes(chart, paneW, paneH), ...strategyMarkBoxes(chart), ...edgeBands] : [];
               if (mine >= 0 && (tags.length || lvBoxes.length)) {
                 const W = bounding?.width ?? 9999;
                 const bars = chart.getDataList?.() ?? [];
@@ -2766,15 +3269,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
                 otherNames = placed.flatMap((p, r) => (r === mine ? [] : [{ x: p.x, y: p.cy - stack[r].h / 2, w: stack[r].w, h: stack[r].h }]));
               }
-            } else if (chart && srTagsOf(chart).length) {
-              /* A STRATEGY WITH ONE LINE has no stack, and had no tag step at all: its label printed on an S/R tag. The same tag step (PM 2026-12-27): it moves only when a tag reaches it or it is drawn on one. */
-              const tags = srTagCenters(chart, srTagsOf(chart));
-              const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x) }], srTagBoxesDrawn(chart, bounding?.width ?? 9999, paneH, px ?? '$'), paneH)[0];
-              if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
+            } else if (chart) {
+              /* A STRATEGY WITH ONE LINE has no stack, and had no tag step at all: its label printed on an S/R tag. The same tag step (PM 2026-12-27): it moves only when a tag reaches it or it is drawn on one.
+                 Row 344: the marks' drawn shapes are in the same step, so a single line's name keeps off them as well. */
+              const obstacles = [...(srTagsOf(chart).length ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, paneH, px ?? '$') : []), ...strategyMarkBoxes(chart)];
+              if (obstacles.length) {
+                const tags = srTagCenters(chart, srTagsOf(chart));
+                const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x) }], obstacles, paneH)[0];
+                if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
+              }
             }
             /* CC fault 1: last, the fixed places (the live mark and the box's words): up, down or left along its line, else the name is left out (its line stays) */
             let showName = true;
-            const fixedN = chart && fixedPlacesOf ? fixedPlacesOf(chart, bounding?.width ?? 9999, bounding?.height ?? 300, false) : [];
+            const fixedN = chart && fixedPlacesOf ? [...fixedPlacesOf(chart, bounding?.width ?? 9999, bounding?.height ?? 300, false), ...strategyMarkBoxes(chart)] : [];
             if (fixedN.length) {
               /* the drawn S/R tags are obstacles here too: a step away from the live mark must not land the name on a tag */
               const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, [...(chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : []), ...otherNames], bounding?.width ?? 9999, bounding?.height ?? 300);
@@ -2785,7 +3292,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
               ...(showName ? [{ type: 'text', attrs: { x: labelX, y: labelY, text, align: 'left', baseline: 'middle' }, styles: labelStyles(ink) }] : []),
             ];
-          },
+          }),
         });
         /* THE POSITION BOX (owner decision 2026-11-17, #1263: "box, no arrow"): from the entry candle, a green reward area between the entry and the target and a red risk area between the entry and the stop, with
            Target / Entry / Stop labels carrying the price and the percent distance, "R:R x.x" and ONE caption. Three points on the entry candle: the entry, the target (or the entry again when there is none) and the stop.
@@ -2816,8 +3323,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, fillA), borderColor: edge(red), borderSize: 1 } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
             for (const lb of L.labels) out.push({ type: 'text', attrs: { x: lb.x, y: lb.y, text: lb.text, align: lb.align, baseline: lb.baseline }, styles: { ...boxText, color: lb.color === 'green' ? green : lb.color === 'red' ? red : ink, size: 10, weight: '700' } });
-            out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
-            if (d.status) out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
+            /* row 350: the caption gives way to the lowest-price number (captionPlace); the box's labels and its status word are in its way like the line names */
+            const capH = bounding?.height ?? 300;
+            const statusFig = d.status ? { type: 'text', attrs: { x: 6, y: capH - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } } : null;
+            const statusBox = statusFig ? textFigureBox(statusFig.attrs, statusFig.styles) : null;
+            const cap = captionPlace(chart, d.caption, w, capH, [...L.labels.map(lb => lb.box), ...(statusBox ? [statusBox] : [])], (overlay.extendData as BoxData).px ?? '$');
+            out.push({ type: 'text', attrs: { x: cap.x, y: cap.y, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
+            if (statusFig) out.push(statusFig);
             /* THE BOX TAKES NO EVENTS (it is painted on top, zLevel BOX_Z_LEVEL): a figure with ignoreEvent is skipped by klinecharts' hit test, so a click, a hover or a drag on an alert line, a price line or the crosshair under the box still reaches it. The overlay is locked already (no drag); this also keeps its figures from consuming the click. */
             out.forEach((f) => { f.ignoreEvent = true; });
             return out;
@@ -2828,7 +3340,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           ...base, name: 'strategyMarker',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ chart, overlay, coordinates }: { chart?: unknown; overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, past, forming, word, always, rivals } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean; word?: string; always?: boolean; rivals?: MarkRival[] };
+            const { dir, past, forming, word } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean; word?: string };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y) || c.y < 0) return [];
             const solid = resolveCssColor(dir === 'long' ? 'var(--green)' : 'var(--red)');
@@ -2837,20 +3349,23 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                any other one loses it only when its label box would really overlap a newer mark's box (`rivals`), in x AND y, worked out here in pixels at
                every paint, so it follows zoom and pan. It was the sideways distance alone, so two marks four candles apart lost both words while they stood
                about 48 px apart in height. The position box's labels sit to the right of the signal candle and these to its left, so they do not meet. */
-            const w = past ? 40 : 50, h = past ? 7 : 9, tip = past ? 8 : 10;   // CC6: about 25 % larger, the past mark in step; the longest word (ru, 4 letters) fits both
-            const fits = always === true || !(rivals ?? []).some(r => markBoxesMeet(chart, c, past === true, r));
-            if (word && fits) {
+            /* word or arrow, and the sizes, from strategyMarkShape (row 344): the line names keep off the very same box. CC6: about 25 % larger, the past mark in
+               step; the longest word (ru, 4 letters) fits both. */
+            const shape = strategyMarkShape(chart, c, overlay.extendData as StrategyMarkData);
+            if (shape.kind === 'word') {
+              const { w, h, tip } = shape;
               const ink2 = inkOnFill(solid);
+              const wy = c.y + (shape.dy ?? 0);   // row 383: a moved word; its short line still runs to its own candle and price
               return [
-                { type: 'line', attrs: { coordinates: [{ x: c.x - tip, y: c.y }, { x: c.x, y: c.y }] }, styles: { color: solid, size: 1.5 } },
+                { type: 'line', attrs: { coordinates: [{ x: c.x - tip, y: wy }, { x: c.x, y: c.y }] }, styles: { color: solid, size: 1.5 } },
                 {
                   type: 'polygon',
-                  attrs: { coordinates: [{ x: c.x - tip, y: c.y }, { x: c.x - tip - h, y: c.y - h }, { x: c.x - w, y: c.y - h }, { x: c.x - w, y: c.y + h }, { x: c.x - tip - h, y: c.y + h }] },
+                  attrs: { coordinates: [{ x: c.x - tip, y: wy }, { x: c.x - tip - h, y: wy - h }, { x: c.x - w, y: wy - h }, { x: c.x - w, y: wy + h }, { x: c.x - tip - h, y: wy + h }] },
                   styles: forming ? { style: 'stroke', borderColor: solid, borderSize: 1.5 } : { style: 'fill', color: solid },
                 },
                 {
                   type: 'text',
-                  attrs: { x: c.x - (w + tip + h) / 2, y: c.y, text: word, align: 'center', baseline: 'middle' },
+                  attrs: { x: c.x - (w + tip + h) / 2, y: wy, text: word ?? '', align: 'center', baseline: 'middle' },
                   /* CC3 / CC4 (owner 2026-12-30): the word of a hollow (forming) mark and of a past mark sits on a backing in the chart's own ground, only as large
                      as the word (1 px padding), so the live-price line does not run through it and a same-colour candle under it does not swallow it. The live
                      call's solid mark is unchanged. */
@@ -2862,13 +3377,171 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }
             // a PAST signal's arrow is smaller and lighter than the live call's, so the one that is current still reads first (owner, 2026-11-19: a trader sees the strategy working on the candles)
             const ink = past ? withAlpha(solid, 0.6) : solid;
-            const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;   // CC6: in step with the word marks
+            const { half, gap, depth, dy } = shape;
+            const ay = c.y + dy;   // row 372: moved clear of a newer mark; the short line still runs to its own candle and price
             // an arrow pointing at the price the signal fired at, with a short line to the candle; hollow while it is only forming
+            /* ROW 382: A PAST ARROW MOVED CLEAR OF A NEWER MARK sits on the same backing as the words (CC3 / CC4): the chart's own ground, only as large as
+               the arrow (1 px padding), so the candles it now lies on do not swallow it. Same size and colour as before; an arrow in its own place is unchanged. */
+            const backing = past && dy !== 0
+              ? [{ type: 'rect', attrs: { x: c.x - depth - 1, y: ay - half - 1, width: depth - gap + 2, height: 2 * half + 2 }, styles: { style: 'fill', color: resolveCssColor('var(--bg)') } }]
+              : [];
             return [
-              { type: 'line', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x, y: c.y }] }, styles: { color: ink, size: 1.5 } },
-              { type: 'polygon', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x - depth, y: c.y - half }, { x: c.x - depth, y: c.y + half }] }, styles: forming ? { style: 'stroke', borderColor: ink, borderSize: 1.5 } : { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } },
+              ...backing,
+              { type: 'line', attrs: { coordinates: [{ x: c.x - gap, y: ay }, { x: c.x, y: c.y }] }, styles: { color: ink, size: 1.5 } },
+              { type: 'polygon', attrs: { coordinates: [{ x: c.x - gap, y: ay }, { x: c.x - depth, y: ay - half }, { x: c.x - depth, y: ay + half }] }, styles: forming ? { style: 'stroke', borderColor: ink, borderSize: 1.5 } : { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } },
             ];
           },
+        });
+        /* ONE DRAW STRUCTURE SHAPE (row 359, the owner's approved pictures, 1 Jan 2027): its lines, its swing path with a dot on each turning point,
+           its name in a chip clear of the candles and of the other names, and, on the one shape that has them, the levels right of the last candle
+           with the one line about them. A finished shape is pale. Points, in order: the path, the line ends, the span's high and low at its start
+           and its high at its end (for the name), then one point per level at the last candle. Colours are read per paint, so both themes follow. */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (kc as any).registerOverlay({
+          ...base, name: 'patternShape',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          createPointFigures: noteDrawnTexts(({ chart, overlay, coordinates, bounding }: { chart: any; overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+            const d = overlay.extendData as PatternShapeData | undefined;
+            if (!d) return [];
+            const W = bounding?.width ?? 9999, paneH = bounding?.height ?? 300;
+            const ok = (q: { x: number; y: number } | undefined): q is { x: number; y: number } => !!q && isFinite(q.x) && isFinite(q.y);
+            const op = d.finished ? 0.38 : 1;
+            /* blue as on the approved pictures, per theme (OVERLAY_INK.patternLine): the design's accent is gold in both themes, and beside the amber Stop the two could not be told apart */
+            const lineInk = withAlpha(overlayInk.patternLine, op);
+            const pathInk = withAlpha(overlayInk.structLabel, 0.85 * op);
+            const figs: Array<Record<string, unknown>> = [];
+            for (const [i, j] of d.segs) {
+              const a = coordinates[i], b = coordinates[j];
+              if (ok(a) && ok(b)) figs.push({ type: 'line', attrs: { coordinates: [a, b] }, styles: { color: lineInk, size: 2 } });
+            }
+            const path = coordinates.slice(0, d.nPath).filter(ok);
+            if (path.length >= 2) figs.push({ type: 'line', attrs: { coordinates: path }, styles: { color: pathInk, size: 1.5 } });
+            for (const q of path) figs.push({ type: 'circle', attrs: { x: q.x, y: q.y, r: 3 }, styles: { style: 'fill', color: pathInk } });
+            /* THE NAME: above the span's highest candle, or below its lowest, whichever is nearer and free of the other names; never off the pane. */
+            /* ONLY WHILE A PART OF THE SPAN IS IN THE PANE: a shape scrolled wholly out to one side has no name over candles it has nothing to do with. */
+            const hi = coordinates[d.boxAt], lo = coordinates[d.boxAt + 1], spanEnd = coordinates[d.boxAt + 2];
+            /* ROW 367: A TREND LINE'S NAME STANDS BESIDE THE LINE, at its right end or along it, 4 px off it (well inside 24), on free ground: no
+               candle, chip, level or other name under it. A line has no body, so a name above the candles would belong to nothing. If no such place
+               is free, the chart shows no name; the list still has it. */
+            const lineSeg = d.line && d.segs[0] ? [coordinates[d.segs[0][0]], coordinates[d.segs[0][1]]] : null;
+            if (d.line) { if (lineSeg && ok(lineSeg[0]) && ok(lineSeg[1])) {
+              const [A, B] = lineSeg[0].x <= lineSeg[1].x ? [lineSeg[0], lineSeg[1]] : [lineSeg[1], lineSeg[0]];
+              const x0 = Math.max(0, A.x), x1 = Math.min(W, B.x);
+              if (x1 - x0 > 20) {
+                const CH = 21, tw = textW(d.name, 12) + 14;
+                const yAt = (x: number) => B.x === A.x ? A.y : A.y + (B.y - A.y) * (x - A.x) / (B.x - A.x);
+                const own = drawnTexts.get(chart)?.get(String(overlay.id)) ?? [];
+                const taken = [...drawnStrategyTexts(chart).filter((o) => !own.includes(o)), ...(chartHtmlBlocksByChart.get(chart) ?? [])];
+                /* the candles on screen, as pixels: only those in the visible range (the same walk as lowMarkBox), so a long history scrolled
+                   back does not cost one conversion per loaded candle per paint. Not cut at the line's ends: a name wider than a short line reaches past
+                   them, and the pixel check below keeps only the candles near the line and its name. */
+                const bars: Array<{ x: number; top: number; bot: number }> = [];
+                const list = (chart.getDataList?.() ?? []) as Array<{ timestamp: number; high: number; low: number }>;
+                const vr = chart.getVisibleRange?.();
+                const inView: typeof list = [];
+                if (vr) for (let i = Math.max(0, vr.realFrom ?? vr.from ?? 0); i < Math.min(list.length, vr.realTo ?? vr.to ?? 0); i++) if (list[i]) inView.push(list[i]);
+                for (const k of inView) {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const r = (chart as any).convertToPixel?.([{ timestamp: k.timestamp, value: k.high }, { timestamp: k.timestamp, value: k.low }], { paneId: 'candle_pane' }) as Array<{ x: number; y: number }> | null;
+                  const p = Array.isArray(r) ? r : null;
+                  if (!p || !ok(p[0]) || !ok(p[1]) || p[0].x < x0 - tw - 8 || p[0].x > x1 + 8) continue;
+                  bars.push({ x: p[0].x, top: Math.min(p[0].y, p[1].y), bot: Math.max(p[0].y, p[1].y) });
+                }
+                const free = (x: number, y: number) => y - CH >= 2 && y <= paneH - 2 && x >= 4 && x + tw <= W - 4
+                  && !taken.some((o) => x < o.x + o.w + 6 && o.x < x + tw + 6 && y - CH < o.y + o.h + 4 && o.y < y + 4)
+                  && !bars.some((b) => b.x >= x - 4 && b.x <= x + tw + 4 && b.top < y + 2 && b.bot > y - CH - 2);
+                let spot: { x: number; y: number } | null = null;
+                for (const fr of [1, 0.8, 0.6, 0.4, 0.2]) {
+                  const px = x0 + (x1 - x0) * fr;
+                  const x = Math.max(6, Math.min(fr === 1 ? px - tw : px - tw / 2, W - tw - 6));
+                  const yA = yAt(x), yB = yAt(x + tw);
+                  for (const y of [Math.min(yA, yB) - 4, Math.max(yA, yB) + 4 + CH]) if (!spot && free(x, y)) spot = { x, y };
+                  if (spot) break;
+                }
+                if (spot) figs.push({
+                  type: 'text', attrs: { x: spot.x, y: spot.y, text: d.name, align: 'left', baseline: 'bottom' },
+                  styles: {
+                    color: withAlpha(overlayInk.structLabel, d.finished ? 0.6 : 1), size: 12, weight: '400',
+                    backgroundColor: overlayInk.structLabelBg, borderColor: withAlpha(overlayInk.structLabelBorder, d.finished ? 0.6 : 1), borderSize: 1, borderRadius: 2,
+                    paddingLeft: 7, paddingRight: 7, paddingTop: 4, paddingBottom: 4,
+                  },
+                });
+              }
+            } } else if (ok(hi) && ok(lo) && ok(spanEnd) && spanEnd.x >= 0 && hi.x <= W) {
+              const CH = 21, tw = textW(d.name, 12) + 14;
+              const x = Math.max(6, Math.min(hi.x, W - tw - 6));
+              /* the other shapes' names and the strategy texts as last painted; this shape's own boxes are not in its way */
+              const own = drawnTexts.get(chart)?.get(String(overlay.id)) ?? [];
+              const taken = [...drawnStrategyTexts(chart).filter((o) => !own.includes(o)), ...(chartHtmlBlocksByChart.get(chart) ?? [])];
+              const meets = (y: number) => taken.some((o) => x < o.x + o.w + 6 && o.x < x + tw + 6 && y - CH < o.y + o.h + 4 && o.y < y + 4);
+              const tries: number[] = [];
+              for (let k = 0; k < 6; k++) { tries.push(hi.y - 8 - k * (CH + 4)); tries.push(lo.y + 8 + CH + k * (CH + 4)); }
+              const inPane = (t: number) => t - CH >= 2 && t <= paneH - 2;
+              /* A SECOND ROUND AT THE SAME x (PM 1 Jan 2027), only when none of the 12 places is free, as when the span is as high as the pane: right under
+                 and right over every box in the way, with meets' own 4 px gap and one pixel more so a candidate never fails on its own box by rounding; the one
+                 nearest its home wins. The name may then lie inside the shape, which beats one nobody can read. Only if none is free, the home place. */
+              const second = () => taken
+                .flatMap((o) => [o.y + o.h + 4 + CH + 1, o.y - 4 - 1])
+                .filter((t) => inPane(t) && !meets(t))
+                .sort((p, q) => Math.abs(p - (hi.y - 8)) - Math.abs(q - (hi.y - 8)))[0];
+              const y = tries.find((t) => inPane(t) && !meets(t)) ?? second() ?? Math.min(paneH - 2, Math.max(CH + 2, hi.y - 8));
+              figs.push({
+                type: 'text', attrs: { x, y, text: d.name, align: 'left', baseline: 'bottom' },
+                styles: {
+                  color: withAlpha(overlayInk.structLabel, d.finished ? 0.6 : 1), size: 12, weight: '400',
+                  backgroundColor: overlayInk.structLabelBg, borderColor: withAlpha(overlayInk.structLabelBorder, d.finished ? 0.6 : 1), borderSize: 1, borderRadius: 2,
+                  paddingLeft: 7, paddingRight: 7, paddingTop: 4, paddingBottom: 4,
+                },
+              });
+            }
+            /* THE LEVELS, right of the last candle on free ground (PM 1 Jan 2027, against the approved pictures): a short gap after the candle, the dash,
+               then the word; the words at least a row apart. Drawn only while the last candle is in the pane and every word fits before the pane's right
+               edge, so no dash or word ever lies on a candle; the chart keeps that room free while levels are shown (requestStructures). S/R tags that
+               would meet a word are not painted (placedSrTags reads the boxes noted here; their lines stay). Up to 600 px of pane a short dash. */
+            const marks = d.levels
+              .map((lv, k) => ({ lv, c: coordinates[d.levelAt + k] }))
+              .filter((m): m is { lv: PatternShapeData['levels'][number]; c: { x: number; y: number } } => ok(m.c))
+              .sort((a, b) => a.c.y - b.c.y);
+            const levelBoxes: PaneBox[] = [];
+            /* THE NEWEST CANDLE AT PAINT TIME, not the one that was last when the button was pressed: on 1h a new candle opens within the hour and would
+               stand under the dash. The level points give only the y. */
+            const list = marks.length ? chart?.getDataList?.() : null;
+            const newest = list && list.length ? list[list.length - 1] : null;
+            const np = newest ? chart?.convertToPixel?.({ timestamp: newest.timestamp, value: newest.close }, { paneId: 'candle_pane' }) : null;
+            const lastX = Array.isArray(np) ? np[0]?.x : np?.x;
+            if (marks.length && typeof lastX === 'number' && isFinite(lastX) && lastX >= 0 && lastX <= W) {
+              const half = chart?.getBarSpace?.()?.halfBar ?? 3;
+              const x0 = lastX + half + PATTERN_LEVEL_GAP, x1 = x0 + (W < 600 ? PATTERN_DASH_NARROW : PATTERN_DASH), tx = x1 + PATTERN_LEVEL_GAP;
+              let lastY = -Infinity;
+              const rows = marks.map((m) => {
+                const ink = m.lv.tone === 'entry' ? overlayInk.patternLine : resolveCssColor(m.lv.tone === 'stop' ? 'var(--amber)' : m.lv.tone === 'target_long' ? 'var(--green-fg)' : 'var(--red)');
+                const ty = Math.max(m.c.y, lastY + PATTERN_WORD_ROW); lastY = ty;
+                const text = { type: 'text', attrs: { x: tx, y: ty, text: m.lv.text, align: 'left', baseline: 'middle' }, styles: { ...groundTextStyle(), color: ink, size: 11, weight: '700' } };
+                return { m, ink, text, box: textFigureBox(text.attrs, text.styles) };
+              });
+              if (chart) patternLevelWordWByChart.set(chart, Math.max(0, ...rows.map((r) => r.box?.w ?? 0)));
+              if (rows.every((r) => r.box && r.box.x + r.box.w <= W - 2)) {
+                for (const r of rows) {
+                  figs.push({ type: 'line', attrs: { coordinates: [{ x: x0, y: r.m.c.y }, { x: x1, y: r.m.c.y }] }, styles: { color: r.ink, size: 2 } });
+                  figs.push(r.text);
+                  if (r.box) levelBoxes.push(r.box);
+                }
+              }
+            }
+            /* only the one shape that has levels writes them: a finished shape or one without levels, painted after it, must not blank its boxes */
+            if (chart && d.levels.length > 0) {
+              /* ONE MORE PAINT WHEN THE BOXES CHANGE, never a loop: the S/R tags paint before this shape and read the boxes of the paint before, so when the
+                 words moved (the first paint, the room just kept, a scroll) they are painted once more with the new ones; the same boxes ask for nothing. */
+              const prev = patternLevelBoxesByChart.get(chart) ?? [];
+              const key = (bs: PaneBox[]) => bs.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)}`).join(';');
+              patternLevelBoxesByChart.set(chart, levelBoxes);
+              if (key(prev) !== key(levelBoxes)) { const id = overlay.id; setTimeout(() => chart.overrideOverlay?.({ id }), 60); }
+            }
+            if (d.note && levelBoxes.length) {
+              figs.push({ type: 'text', attrs: { x: 6, y: paneH - 6, text: d.note, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: resolveCssColor('var(--txt2)'), size: 11, weight: '400' } });
+            }
+            return figs;
+          }),
         });
       }
 
@@ -2934,7 +3607,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               } else if (bnSym) {
                 const bnSource = histSrc === 'binance' ? 'binance' : 'binance-futures';   // spot answers at most 1000 rows, futures 1500
                 const res = await fetch(
-                  `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=${bnSource === 'binance' ? 1000 : 1500}&end=${endMs}`,
+                  `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1000&end=${endMs}`,
                   { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
                 );
                 if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
@@ -2991,10 +3664,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           /* Row 158: the source is set HERE, when the candles are delivered, never before a stale() check: the Binance path used to set it first, so a
              superseded load could leave it on Binance while the candles on screen were Bybit's, and the gap backfill then read the wrong venue. */
           const applyBars = (bars: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }[], src: 'binance' | 'binance-futures' | 'bybit') => {
-            histSourceRef.current = src;
+            /* ROW 346: nothing delivered means no venue was used; the live stream then opens on this coin's own first venue (Bybit when it has a pair), never the previous coin's */
+            histSourceRef.current = bars.length ? src : (bnSym ? 'binance-futures' : 'bybit');
             if (bars.length) lastGoodRef.current = { key: loadKey, bars, src };
             if (bars.length) {
               lastCloseRef.current = bars[bars.length - 1].close;
+              publishChartPrice(c, bars[bars.length - 1].close);   // row 366: the Arena top price starts at the chart's last close
               srSetRef.current(computeSRLevels(bars, bars[bars.length - 1].close));
               // Cap at the most recent few: a long window can hold a dozen
               // structure breaks, and older ones are history rather than
@@ -3016,22 +3691,34 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           markHistoryFailed(false); // clear any previous coin's failure banner immediately
           setHistoryViaServerBybitFallback(false); // same - clear the previous coin's label immediately
           try {
-            /* #1059: Bybit primary, Binance fallback - reversed from
-               Binance-primary. Measured against staging directly: Binance
-               futures was rate-limiting/blocking this server's egress IP
-               (502, HTTP 418) while Bybit answered normally from the same
-               IP. `fet` is the one coin genuinely absent from Bybit's linear
-               perps (lib/coins.ts BYBIT_SYMS comment) - everything else
-               reaches this branch. */
+            /* ROW 366: THE COIN'S ONE MARKET (lib/candleMarket.ts), the perpetual: Binance futures first, then Bybit linear; Bybit first only for a coin
+               Binance does not list. The marks, the alerts and the signal log read the same order, so a candle on the chart is the candle they judged.
+               #1059 had put Bybit first because Binance futures refused this server's address then; a refusal now goes to Bybit at once (the exchange
+               guard, lib/exchangeGuard.ts), so the order can follow the market again. Spot is not used for candles: on many coins the spot market has long
+               runs of candles with no trade on the short timeframes, which turn the chart into dashes and empty the ATR the signal rules read. */
             let handled = false;
-            if (bybitSym) {
+            let bybitCut = false;   // ROW 346: the first-page budget stopped the Bybit attempts (Bybit is asked again if Binance refuses too)
+            const bybitBars = (j: Awaited<ReturnType<typeof fetchBybitKlinesRetry>>) => [...(j?.result?.list ?? [])].reverse().map(k => ({
+              timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]), low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
+            }));
+            if (bybitSym && !bnSym) {
               const iv = periodToBybitInterval(period);
               // #1073/#1080: retry lives in lib/bybitKlines.ts, shared with
               // every other Bybit-klines caller rather than a private copy -
               // see that file's own comment for why (#1079's whole defect
               // was the old 5s poll's incidental retry-through-repetition
               // going away with nothing replacing it).
-              const json = await fetchBybitKlinesRetry(bybitSym, iv, 1000, { isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS });
+              /* ROW 346: with nothing on screen for this coin and timeframe and a Binance pair to fall back to, the Bybit attempts together get one budget
+                 (BYBIT_FIRST_PAGE_BUDGET_MS) besides each attempt's own; when it runs out they stop and the Binance path below starts. Candles already on
+                 screen or kept for this load keep the full retry, as before. */
+              const kept0 = lastGoodRef.current;
+              const nothingShown = !(kept0 && kept0.key === loadKey && kept0.bars.length);
+              const budget = nothingShown && bnSym ? deadlineSignal(BYBIT_FIRST_PAGE_BUDGET_MS) : null;
+              const json = await fetchBybitKlinesRetry(bybitSym, iv, 1000, {
+                isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS,
+                ...(budget ? { signal: budget } : {}),
+              });
+              bybitCut = json === null && !!budget?.aborted;
               if (stale()) return; // superseded by a newer switch - drop it
               const list = [...(json?.result?.list ?? [])].reverse();
               // Raw contract price, NOT converted to per-token. See
@@ -3065,7 +3752,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 
             if (!handled && bnSym) {
               const iv = periodToBnInterval(period);
-              // Futures FIRST, then spot.
+              // THE PERPETUAL (row 366; the reasoning below is the history of this branch).
               //
               // This used to hit api.binance.com (spot) only, with no fallback,
               // and a `catch` that silently called back with an empty array. If
@@ -3093,9 +3780,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               // data refer to. That argues for showing futures ALONGSIDE, not
               // for silently joining futures history to a spot stream, which is
               // what this used to do.
-              const tryFetch = async (url: string): Promise<{ data: (string | number)[][]; viaBybitFallback: boolean } | null> => {
+              const tryFetch = async (url: string, budgetMs = HISTORY_ATTEMPT_TIMEOUT_MS): Promise<{ data: (string | number)[][]; viaBybitFallback: boolean } | null> => {
                 try {
-                  const res = await fetch(url, { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) }); // #1572: a hung request fails over to the next source
+                  const res = await fetch(url, { signal: deadlineSignal(budgetMs) }); // #1572: a hung request fails over to the next source
                   if (!res.ok) return null;
                   const j = await res.json();
                   if (!Array.isArray(j) || !j.length) return null;
@@ -3105,26 +3792,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   return { data: j as (string | number)[][], viaBybitFallback: res.headers.get('X-Data-Source') === 'bybit-fallback' };
                 } catch { return null; }
               };
-              /* SPOT FIRST (#359). The live stream is spot - wss://stream.binance.com
-                 - so futures history joined to it produced a chart whose bars
-                 changed feed partway along, invisibly. Measured at 4.4bp on BTC
-                 (~$28) and ~9bp on ETH: small, permanent, and in the one place a
-                 user reads price. Owner's decision: spot throughout.
-                 Futures stays as the FALLBACK rather than being deleted - it is
-                 a different host, and it is the reason a Binance-spot outage or
-                 block does not blank the chart. Ordering changed; resilience
-                 kept. */
-              let result = await tryFetch(`/api/market/klines?source=binance&symbol=${bnSym}&interval=${iv}&limit=1500`);
-              let src: 'binance' | 'binance-futures' = 'binance';
-              if (!result) {
-                result = await tryFetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${iv}&limit=1500`);
-                /* Remember WHICH feed the history came from, so the gap backfill
-                   (#313) refills from the same one. Without this, a spot outage
-                   would give futures history and a spot backfill - the exact
-                   mismatch #359 is about, re-created in the recovery path and
-                   only on the day something else was already broken. */
-                if (result) src = 'binance-futures';
-              }
+              /* THE PERPETUAL, AT MOST 1000 CANDLES (row 366). #359 had put spot first so the history matched a spot live stream; the chart is on the
+                 perpetual now, history and live, like its marks and the alerts (see the note at the top of getBars). 1000 is Binance futures' cheaper weight
+                 step for one call; older pages load on scroll. A refusal here goes to Bybit linear below (the same market). */
+              /* THE FIRST VENUE GETS THE FIRST-PAGE BUDGET (row 346, now Binance's): with nothing on screen for this coin and timeframe and a Bybit pair
+                 to fall back to, a hanging Binance answer gives way after BYBIT_FIRST_PAGE_BUDGET_MS, not the full attempt time, and Bybit linear starts. */
+              const keptNow = lastGoodRef.current;
+              const nothingOnScreen = !(keptNow && keptNow.key === loadKey && keptNow.bars.length);
+              const result = await tryFetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${iv}&limit=1000`, nothingOnScreen && bybitSym ? BYBIT_FIRST_PAGE_BUDGET_MS : HISTORY_ATTEMPT_TIMEOUT_MS);
+              const src: 'binance' | 'binance-futures' = 'binance-futures';
               let raw = result?.data ?? [];
               if (stale()) return; // superseded by a newer switch - drop it
               // Set only for the load that wins the race above (#1244 fix):
@@ -3152,18 +3828,30 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 // up empty - the same "silent blank chart" defect class, for a
                 // coin that DOES have a fallback. Surface it the same way.
               }
-              if (bars.length === 0 && keepLastGood()) { /* last good candles kept: no failure line */ } else { if (bars.length === 0) markHistoryFailed(true); applyBars(bars, src); }
+              /* ROW 346, never worse than before: when the first-page budget cut Bybit short and Binance refused as well, Bybit gets its full retry before
+                 the failure line shows. */
+              let finalBars = bars;
+              let finalSrc: 'binance' | 'binance-futures' | 'bybit' = src;
+              if (!bars.length && bybitSym && (bybitCut || !!bnSym)) {   // row 366: Bybit linear is the second venue of a Binance futures chart
+                const again = await fetchBybitKlinesRetry(bybitSym, periodToBybitInterval(period), 1000, { isStale: stale, attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS });
+                if (stale()) return;
+                const bb = bybitBars(again);
+                if (bb.length) { finalBars = bb; finalSrc = 'bybit'; }
+              }
+              if (finalBars.length === 0 && keepLastGood()) { /* last good candles kept: no failure line */ } else { if (finalBars.length === 0) markHistoryFailed(true); applyBars(finalBars, finalSrc); }
             } else if (!handled) {
-              applyBars([], histSourceRef.current);
+              applyBars([], bnSym ? 'binance-futures' : 'bybit');   // ROW 346 / 366: this coin's own first venue, not the previous coin's
             }
             endFade();
             setLoadingTf(null);
             setBarsTick(n => n + 1);
-          } catch { if (!stale()) { if (!keepLastGood()) { markHistoryFailed(true); deliveredGenRef.current = myGen; callback([], false); } endFade(); setLoadingTf(null); } }
+          } catch { if (!stale()) { if (!keepLastGood()) { markHistoryFailed(true); histSourceRef.current = bnSym ? 'binance-futures' : 'bybit'; deliveredGenRef.current = myGen; callback([], false); } endFade(); setLoadingTf(null); } }
           void symbol; // suppress unused
         },
 
-        subscribeBar: ({ period, callback }) => {
+        subscribeBar: ({ period, callback: rawCallback }) => {
+          /* Row 366: every live bar also sets the Arena's top price (lib/chartLastPrice.ts), the chart's own last price. */
+          const callback = (bar: Parameters<typeof rawCallback>[0]) => { publishChartPrice(c, bar.close); rawCallback(bar); };
           const c        = coinRef.current;
           /* venueSymbols, not the editorial maps: Arena offers the whole universe (#1263). */
           const { binance: bnSym, bybit: bybitSym } = venueSymbols(c);
@@ -3173,9 +3861,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              streamed yet - getBars owns it", which both backfills already honour. */
           lastBarTsRef.current = 0;
 
-          /* #1059: Bybit primary, Binance fallback - matching getBars above,
-             per #359 (history and live ticks must come from the same
-             exchange, or the chart's feed silently changes mid-session).
+          /* The live stream follows the history's venue (row 346, #359: history and live ticks must come from the same venue, or the chart's feed
+             silently changes mid-session). Row 366: Binance futures first, Bybit linear as its fallback (see getBars).
              This used to be a 5s REST poll (Bybit had no WebSocket client
              here yet) while Binance got a real WS - the one visible
              asymmetry a straight primary/fallback flip would have shipped
@@ -3186,8 +3873,51 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              other), reconnect with the same exponential backoff and
              `online`-listener shortcut this file's own Binance branch
              already established for #306. */
-          if (bybitSym) {
+          /* ROW 366: THE LAST-RESORT LIVE FEED, when no stream gives a candle: the chart's own market (Binance futures) from our server at a slower step.
+             It reads the 1m candles (a short, shared cache entry per coin) and folds the newest into the forming candle of this timeframe. Each candle
+             it draws is replaced by the marks' read once it closes (liveFallbackRef). */
+          /* Where our server's feed can run at all: a Binance futures symbol and a fixed step (TF_MS has no 1w or 1M). Elsewhere nothing hands over to it,
+             so the stream in use keeps reconnecting as before. */
+          const serverFeedCan = !!bnSym && !!TF_MS[tf];
+          const startServerFeed = () => {
+            const ms = TF_MS[tf];
+            if (!bnSym || !ms) return;
+            liveFallbackRef.current = true;
+            let stopped = false;
+            const step = async () => {
+              try {
+                const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=1m&limit=2`, { signal: deadlineSignal(10_000) });
+                if (stopped || !r.ok) return;
+                const rows = await r.json() as (string | number)[][];
+                const k = Array.isArray(rows) ? rows[rows.length - 1] : null;
+                if (!k || !liveFrameAllowed()) return;
+                const m = toUnitOf({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }, bnSym, bybitSym ?? bnSym);
+                const bucket = Math.floor(m.timestamp / ms) * ms;
+                const last = chartRef.current?.getDataList()?.at(-1);
+                if (last && last.timestamp > bucket) return;
+                const bar = last && last.timestamp === bucket
+                  ? { ...last, high: Math.max(last.high, m.high), low: Math.min(last.low, m.low), close: m.close }
+                  : { timestamp: bucket, open: m.open, high: m.high, low: m.low, close: m.close, volume: 0 };
+                lastCloseRef.current = bar.close;
+                lastBarTsRef.current = bar.timestamp;
+                upsertEmaBar(bar);
+                callback(bar);
+                setWsStatus('live');
+              } catch { /* the next step tries again */ }
+            };
+            void step();
+            const h = setInterval(() => { void step(); }, SERVER_LIVE_STEP_MS);
+            wsRef.current = { close: () => { stopped = true; clearInterval(h); } };
+          };
+          const startBybit = (bybitSym: string) => {
             const iv = periodToBybitInterval(period);
+            /* ROW 366: a Bybit stream standing in for Binance futures that gives no candle in BINANCE_LIVE_FIRST_FRAME_MS: our server's feed. */
+            let gotBybitFrame = false;
+            const noFrameTimer = serverFeedCan ? setTimeout(() => {
+              if (gotBybitFrame) return;
+              wsRef.current?.close();
+              startServerFeed();
+            }, BINANCE_LIVE_FIRST_FRAME_MS) : null;
 
             let attempt = 0;
             /* Host alternation persists across reconnects independent of the
@@ -3326,6 +4056,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                     timestamp: Number(k.start), open: Number(k.open), high: Number(k.high),
                     low: Number(k.low), close: Number(k.close), volume: Number(k.volume),
                   };
+                  gotBybitFrame = true;
                   if (!liveFrameAllowed()) return; // no history for this load yet, or it failed and the chart is empty: no lone live candle
                   if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                   lastCloseRef.current = bar.close;
@@ -3384,6 +4115,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             wsRef.current = {
               close: () => {
                 cancelled = true;
+                if (noFrameTimer) clearTimeout(noFrameTimer);
                 wsKickRef.current = null;
                 clearInterval(watchdog);
                 stopPing();
@@ -3392,8 +4124,18 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 live?.close();
               },
             };
-          } else if (bnSym) {
+          };
+          const startBinance = (bnSym: string) => {
             const iv = periodToBnInterval(period);
+            /* ROW 346: a coin with a Bybit pair on Binance history falls back to the Bybit stream, as before, when the Binance stream gives no candle
+               frame within BINANCE_LIVE_FIRST_FRAME_MS (blocked in some browsers): live candles from the other venue beat no live candles. */
+            let gotFrame = false;
+            const firstFrameTimer = setTimeout(() => {
+              if (cancelled || gotFrame || (!bybitSym && !serverFeedCan)) return;
+              wsRef.current?.close();
+              liveFallbackRef.current = true;   // row 366: closed candles it draws are replaced by the marks' read
+              if (bybitSym) startBybit(bybitSym); else startServerFeed();
+            }, BINANCE_LIVE_FIRST_FRAME_MS);
 
             /* RECONNECT (#306).
              *
@@ -3407,10 +4149,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              * short-circuits the wait: the browser knows the network returned
              * before any timer would have fired.
              *
-             * This branch is Binance-only now (#1059): every coin with a
-             * Bybit symbol takes the branch above instead. `fet` is the one
-             * coin on Binance with no Bybit linear perp (lib/coins.ts), so
-             * this path stays reachable rather than becoming dead code. */
+             * This is the main branch (rows 346 and 366): Binance futures is the
+             * first venue of every coin it lists, so nearly every chart streams
+             * here. The branch above is for a coin Binance does not list, and
+             * for the fallback when this stream gives no candle. */
             let attempt = 0;
             let timer: ReturnType<typeof setTimeout> | null = null;
             let cancelled = false;
@@ -3448,9 +4190,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 // it there, so this reconnect backfill can hit Bybit despite
                 // living inside the Binance WS reconnect block below -
                 // missed by the original sweep because the source came from
-                // a ref, not a literal "source=bybit" in the URL. Binance /
-                // binance-futures stay a single attempt: no shared retry
-                // helper exists for them yet (#1107).
+                // a ref, not a literal "source=bybit" in the URL. Row 379:
+                // Binance / binance-futures are read with the same three tries
+                // (at once, +500 ms, +1500 ms), each with its own time limit
+                // inside the 12 s for the whole backfill.
                 let rows: (string | number)[][];
                 if (histSourceRef.current === 'bybit') {
                   const d = await fetchBybitKlinesRetry(sym, interval, 500, {
@@ -3460,21 +4203,34 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   if (d === null || cancelled) return;
                   rows = [...(d.result?.list ?? [])].reverse();
                 } else {
-                  const r = await fetch(
-                    `/api/market/klines?source=${histSourceRef.current}&symbol=${sym}&interval=${interval}&limit=500`,
-                    { signal: deadlineSignal(12_000) },
-                  );
-                  if (!r.ok || cancelled) return;
-                  // #1077: same header this route sets on getBars' own
-                  // history load above - a reconnect backfill can hit the
-                  // server's Bybit fallback too, independent of whether the
-                  // initial load did.
-                  if (r.headers.get('X-Data-Source') === 'bybit-fallback') setHistoryViaServerBybitFallback(true);
-                  rows = await r.json();
-                  if (cancelled) return;
+                  /* ROW 379: THE MISSED CANDLES ARE READ AGAIN WHEN THE FIRST READ FAILS. One failed read (a 502, a timeout) left the gap for good (see the
+                     catch below), so the read gets the Bybit path's three tries: at once, +500 ms, +1500 ms, each within GAP_ATTEMPT_TIMEOUT_MS and all
+                     within the 12 s of the whole backfill, and none after a coin or timeframe switch. The live frames stay held until the last try ends. */
+                  const total = deadlineSignal(12_000);
+                  let got: (string | number)[][] | null = null;
+                  for (let attempt = 0; attempt < 3 && !cancelled && !total.aborted && got === null; attempt++) {
+                    if (attempt > 0) await new Promise(res => setTimeout(res, attempt === 1 ? 500 : 1500));
+                    if (cancelled || total.aborted) break;
+                    try {
+                      const attemptSignal = typeof AbortSignal.any === 'function' ? AbortSignal.any([total, deadlineSignal(GAP_ATTEMPT_TIMEOUT_MS)]) : total;
+                      const r = await fetch(`/api/market/klines?source=${histSourceRef.current}&symbol=${sym}&interval=${interval}&limit=500`, { signal: attemptSignal });
+                      if (!r.ok) continue;
+                      // #1077: same header this route sets on getBars' own
+                      // history load above - a reconnect backfill can hit the
+                      // server's Bybit fallback too, independent of whether the
+                      // initial load did.
+                      if (r.headers.get('X-Data-Source') === 'bybit-fallback') setHistoryViaServerBybitFallback(true);
+                      const body = await r.json();
+                      if (Array.isArray(body)) got = body as (string | number)[][];
+                    } catch { /* a timeout or a network error: the next try */ }
+                  }
+                  if (got === null || cancelled) return;
+                  rows = got;
                 }
+                /* ROW 346: Binance rows in the coin's one unit (row 158), as the first page and the older pages are; Bybit rows already are */
+                const fromBn = histSourceRef.current !== 'bybit';
                 const missed = barsFrom(
-                  rows.map(k => ({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })),
+                  rows.map(k => { const b = { timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }; return fromBn ? toUnitOf(b, bnSym, bybitSym ?? bnSym) : b; }),
                   since,
                 );
                 for (const bar of missed) {
@@ -3548,7 +4304,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 lastMsgAt = Date.now();
                 if (suspect) { suspect = false; setWsStatus('live'); }
                 const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
-                const bar = { timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) };
+                gotFrame = true;
+                /* ROW 346: in the coin's one unit, before it is held or applied (sats, tag, toshi, turbo are 10x or 1000x apart on the two venues) */
+                const bar = toUnitOf({ timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) }, bnSym, bybitSym ?? bnSym);
                 if (!liveFrameAllowed()) return; // same gate as the Bybit handler above
                 if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                 lastCloseRef.current = bar.close;
@@ -3608,10 +4366,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 clearInterval(watchdog);
                 window.removeEventListener('online', onOnline);
                 if (timer) clearTimeout(timer);
+                if (firstFrameTimer) clearTimeout(firstFrameTimer);
                 live?.close();
               },
             };
-          }
+          };
+          /* ROW 346: the live stream is the HISTORY'S venue (histSourceRef, set when getBars delivered the candles; klinecharts calls subscribeBar from that
+             delivery). It read "has a Bybit pair", so a Bybit coin whose history came from Binance got Bybit live ticks on Binance candles. */
+          liveCbRef.current = callback;
+          /* ROW 366: history from the second venue means the live stream is a fallback too: its closed candles are replaced by the marks' read. */
+          liveFallbackRef.current = histSourceRef.current === 'bybit' && !!bnSym;
+          if (bybitSym && histSourceRef.current === 'bybit') startBybit(bybitSym);
+          else if (bnSym) startBinance(bnSym);
+          else if (bybitSym) startBybit(bybitSym);
         },
 
         unsubscribeBar: () => {
@@ -3994,7 +4761,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* A SIGNAL SITS AT THE PRICE IT FIRED AT (owner, 2026-12-15, #1263): the close of the candle the rule fired on, read from the chart's own bars so a 1000x
        contract is in the chart's unit. A locked (direction-less) marker stays where it was. */
     const closeAt = new Map(chart.getDataList().map(b => [b.timestamp, b.close]));
-    const place = (dir: 'long' | 'short' | 'locked', ts: number, price: number, pending: boolean) => {
+    const place = (dir: 'long' | 'short' | 'locked', ts: number, price: number, pending: boolean, rivals?: MarkRival[]) => {
       chart.createOverlay({
         // lock stays on. In klinecharts it only gates mouse-down and
         // pressed-move (index.esm.js: `if (overlay.lock) return false` in
@@ -4006,17 +4773,25 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         // price is carried in extendData as well as in the point, because
         // createPointFigures only receives screen coordinates - by the time it
         // runs, the price behind the y pixel is gone.
-        extendData: { dir, pending, price, hovered: false, word: dir === 'long' ? markBuy : markSell, px: currencyPrefix(coinRef.current) },   // row 159: HK$ on a HK coin, not a bare $
+        extendData: { dir, pending, price, hovered: dir !== 'locked' && tapMarkRef.current?.ts === ts && tapMarkRef.current.dir === dir, word: dir === 'long' ? markBuy : markSell, px: currencyPrefix(coinRef.current), rivals },   // row 159: HK$ on a HK coin, not a bare $
         points: [{ timestamp: ts, value: price }],
       } as OverlayCreate);
     };
 
     /* Locked coin (lib/signalCoinGate.ts): the buy/sell markers are replaced by a direction-less padlock where each signal was. */
     for (const m of emaSignal.lockedMarkers ?? []) if (emaSignal.signalLock) place('locked', m.timestamp, m.anchorPrice, false);
-    const atFired = (dir: 'long' | 'short', ts: number, pending: boolean) => { const close = closeAt.get(ts); if (close !== undefined) place(dir, ts, close, pending); };
-    for (const sig of emaSignal.signalLongs)  atFired('long',  sig.firedAt ?? sig.timestamp, sig.pending ?? false);
-    for (const sig of emaSignal.signalShorts) atFired('short', sig.firedAt ?? sig.timestamp, sig.pending ?? false);
-    for (const f of forming.ema) atFired(f.dir, f.timestamp, true);
+    /* ROW 372: each Buy / Sell mark is handed the NEWER marks (the forming one on the live candle among them), so one that would lie under a newer mark's
+       box moves just clear of it (ribbonMarkBox). */
+    markMemos.delete(chart);   // row 372: the marks are drawn again
+    const all: Array<{ dir: 'long' | 'short'; ts: number; pending: boolean; forming: boolean }> = [
+      ...emaSignal.signalLongs.map(sig => ({ dir: 'long' as const, ts: sig.firedAt ?? sig.timestamp, pending: sig.pending ?? false, forming: false })),
+      ...emaSignal.signalShorts.map(sig => ({ dir: 'short' as const, ts: sig.firedAt ?? sig.timestamp, pending: sig.pending ?? false, forming: false })),
+      ...forming.ema.map(f => ({ dir: f.dir, ts: f.timestamp, pending: true, forming: true })),
+    ].filter(m => closeAt.has(m.ts)).sort((a, b) => a.ts - b.ts);
+    for (const m of all) {
+      const rivals: MarkRival[] = m.forming ? [] : all.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: closeAt.get(o.ts)!, past: false, forming: o.forming }));
+      place(m.dir, m.ts, closeAt.get(m.ts)!, m.pending, rivals);
+    }
   }, [emaSignal, chartReady, forming, barsTick, siteLocale, tl('CHART_EMA_MARK_BUY')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reversal warnings - RSI divergence, a leading heads-up distinct from the
@@ -4160,13 +4935,14 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* ROW 337: the newest mark (the live call, or else the latest past mark) always keeps its word; every other mark gives way only to a NEWER mark whose box
        it would really overlap (strategyMarker, in pixels), the forming mark on the live candle counted as the newest of the others. */
     const live = bars.length ? bars[bars.length - 1] : null;
-    const formingRival: MarkRival[] = strategyFormingShown && live ? [{ ts: live.timestamp, value: live.close, past: false }] : [];
+    markMemos.delete(chart);   // row 372: the marks are drawn again, so every kept box is worked out again
+    const formingRival: MarkRival[] = strategyFormingShown && live ? [{ ts: live.timestamp, value: live.close, past: false, forming: true }] : [];
     const newestTs = marks.length ? Math.max(...marks.map(m => m.ts)) : null;
     const hasLive = marks.some(m => !m.past);
     marks.forEach((m) => {
       const i = idxOf.get(m.ts)!;
       const always = !m.past || (!hasLive && m.ts === newestTs);
-      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival];
+      const rivals: MarkRival[] = always ? [] : [...marks.filter(o => o.ts > m.ts).map(o => ({ ts: o.ts, value: bars[idxOf.get(o.ts)!].close, past: o.past })), ...formingRival].sort((a, b) => a.ts - b.ts);
       add('strategyMarker', [{ timestamp: m.ts, value: bars[i].close }], { dir: m.dir, past: m.past, word: tl(m.dir === 'long' ? 'CHART_EMA_MARK_BUY' : 'CHART_EMA_MARK_SELL'), always, rivals });
     });
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -4245,6 +5021,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const ids: string[] = [];
     const bars = chart.getDataList();
     const idxOf = new Map(bars.map((b, i) => [b.timestamp, i]));
+    markMemos.delete(chart);   // row 372: the forming mark is drawn again
     /* ROW 337: the forming mark keeps its word unless its box would really overlap the live call's or a past mark's (strategyMarker, in pixels) */
     const others: MarkRival[] = [
       ...(strategyOverlay?.marker && idxOf.has(strategyOverlay.marker.ts) ? [{ ts: strategyOverlay.marker.ts, value: bars[idxOf.get(strategyOverlay.marker.ts)!].close, past: false }] : []),
@@ -4543,7 +5320,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   }, [coin, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Draw Structure (#1818 option D) ──────────────────────────────────
-  const [proposals, setProposals] = useState<DrawableStructure[]>([]);
+  const [proposals, setProposals] = useState<DrawnShape[]>([]);
   /* TRUE FROM THE CLICK ON DRAW STRUCTURE until the chart is cleared. (It also drew the Channel strategy's rails and risk box until that strategy was removed, 2026-12-28.) */
   const [dsClicked, setDsClicked] = useState(false);
   const [dsLoading, setDsLoading] = useState(false);
@@ -4555,8 +5332,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      of AI calls - was shown no difference between that and a click that did not register.
      `DRAW_STRUCTURE_NONE` was written for this and had no render site in the repository. */
   const [dsNone, setDsNone] = useState(false);
+  /* Too few closed candles at this timeframe for a read: an answer of its own, with its own sentence. */
+  const [dsTooFew, setDsTooFew] = useState(false);
   /* Row 219: the channel setup box was left out because its stop is too close to cover trading costs; the Draw structure menu says so, so the button never seems to do nothing. */
   const proposalIds = useRef<string[]>([]);
+  /** The right offset set for the Draw Structure levels, and the one before it, so Clear can give it back (row 359). */
+  const levelRoomRef = useRef<{ before: number; set: number } | null>(null);
 
   /* THE DRAW STRUCTURE MENU HAS AN OPEN STATE (#1263). It used to render whenever there was something to
      show - proposals, an error or "none" - and its only control was Clear, which also deletes the lines. So
@@ -4572,7 +5353,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      effect empty the content without touching it), and aria-expanded must describe the screen. */
   const [dsMenuOpen, setDsMenuOpen] = useState(false);
   const dsWrapRef = useRef<HTMLDivElement>(null);
-  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone);
+  const dsMenuShown = dsMenuOpen && (proposals.length > 0 || !!dsError || dsNone || dsTooFew);
   useEffect(() => {
     if (!dsMenuShown) return;
     const onKey = (e: KeyboardEvent) => {
@@ -4600,6 +5381,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   const clearProposals = useCallback(() => {
     const chart = chartRef.current;
     if (chart) chart.removeOverlay({ groupId: PROPOSAL_GROUP });
+    if (chart) { patternLevelBoxesByChart.delete(chart); patternLevelWordWByChart.delete(chart); }
+    /* the room kept for the levels goes back, unless the reader has scrolled or zoomed since it was set */
+    const room = levelRoomRef.current;
+    levelRoomRef.current = null;
+    if (chart && room && Math.abs((chart.getOffsetRightDistance?.() ?? -1) - room.set) < 1) chart.setOffsetRightDistance(room.before);
     proposalIds.current = [];
     setProposals(prev => (prev.length === 0 ? prev : []));
     setDsClicked(prev => (prev === false ? prev : false));
@@ -4607,6 +5393,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     /* Same bail-out as the two above, for the same reason: this runs from the coin/timeframe
        effect, which is most of what this chart does. */
     setDsNone(prev => (prev === false ? prev : false));
+    setDsTooFew(prev => (prev === false ? prev : false));
   }, []);
 
   /* Proposals are about ONE window. Changing coin or timeframe makes every index they were
@@ -4614,39 +5401,59 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      never fitted to. */
   useEffect(() => { clearProposals(); }, [coin, tf, clearProposals]);
 
-  const structureTypeLabel = useCallback(
-    (type: DrawableStructure['type']) => tl(`DRAW_STRUCTURE_TYPE_${type.toUpperCase()}` as Parameters<typeof tl>[0]),
-    [tl],
-  );
+  /* ROW 359: WHAT STANDS OVER THE CHART'S TOP LEFT, in pane pixels, so a shape's name is not placed under it: every visible child of the top-left column
+     (badges, notices, the price-alert chips) and the chips where they stand outside it. A ResizeObserver alone missed a chip that only MOVED, when a notice
+     above it came or went with the chip's size unchanged; so the column itself is observed (its size changes with every notice), and its children list.
+     The shapes are painted again only when the boxes really changed, so their names take the next free place. */
+  useEffect(() => {
+    const chart = chartRef.current, root = containerRef.current;
+    if (!chart || !root) return;
+    const column = () => wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-topleft"]') ?? null;
+    let last = '';
+    const measure = () => {
+      const o = root.getBoundingClientRect();
+      const col = column();
+      const els: HTMLElement[] = col ? [...col.children].filter((c): c is HTMLElement => c instanceof HTMLElement) : [];
+      const chips = wrapRef.current?.querySelector<HTMLElement>('[data-testid="chart-alert-chips"]') ?? null;
+      if (chips && !(col && col.contains(chips))) els.push(chips);
+      const boxes: PaneBox[] = [];
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) boxes.push({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height });
+      }
+      const key = boxes.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(';');
+      if (key === last) return;
+      last = key;
+      chartHtmlBlocksByChart.set(chart, boxes);
+      for (const id of proposalIds.current) chart.overrideOverlay({ id });
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(measure) : null;
+    const col = column();
+    if (ro) { ro.observe(root); if (col) { ro.observe(col); for (const c of col.children) ro.observe(c); } }
+    if (mo && col) mo.observe(col, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    return () => { ro?.disconnect(); mo?.disconnect(); };
+  }, [chartAlerts, chartReady]);
 
-  /* ONE TEXT, TWO SURFACES: the menu row and the on-chart label beside the line. Shared so they
-     cannot drift - the owner's need is telling WHICH line on the chart is which, and a label that
-     disagreed with its row would defeat that.
-
-     BOTH ARE useCallback AND DECLARED ABOVE `requestStructures`, which is not tidiness. That
-     callback creates the on-chart labels, so it needs this in its dependency list; a plain function
-     would be a new identity every render, and a dependency array referencing a `const` declared
-     further down the component throws at render time rather than warning. Captured stale, the
-     on-chart label would keep the FIRST render's labels - default copy - while the menu row
-     re-rendered with the ones from the database. That is exactly the drift the sharing prevents.
-
-     A zero count shows the kind alone rather than "0 touches": a zero there is a line drawn through
-     nothing the model would name, and printing it as evidence dresses an absence up as a
-     measurement. No confidence number, because `DrawableStructure` has none - its comment says the
-     absence is the point. */
-  const structureRowText = useCallback((s: DrawableStructure) => {
-    const touches = s.touchTimestamps.length;
-    return touches === 0
-      ? structureTypeLabel(s.type)
-      : tl(touches === 1 ? 'DRAW_STRUCTURE_ITEM_ONE' : 'DRAW_STRUCTURE_ITEM',
-           { kind: structureTypeLabel(s.type), count: String(touches) });
-  }, [tl, structureTypeLabel]);
+  /* ONE NAME, TWO SURFACES: the chip on the chart and the menu row, so the two cannot drift. A direction belongs to the name only where the
+     pattern itself has one (a bullish or bearish rectangle, pennant, flag or trend continuation); a wedge says whether it reverses or continues. */
+  const shapeName = useCallback((s: DrawnShape): string => {
+    const directional = s.kind === 'rectangle' || s.kind === 'pennant' || s.kind === 'flag' || s.kind === 'trend_continuation';
+    const wedge = s.kind === 'rising_wedge' || s.kind === 'falling_wedge';
+    const key = directional ? `${s.dir === 'bullish' ? 'BULLISH' : 'BEARISH'}_${s.kind.toUpperCase()}`
+      : wedge && s.variant ? `${s.kind.toUpperCase()}_${s.variant.toUpperCase()}`
+      : s.kind.toUpperCase();
+    const name = tl(`DRAW_STRUCTURE_KIND_${key}` as Parameters<typeof tl>[0]);
+    return s.finished ? tl('DRAW_STRUCTURE_FINISHED', { name }) : name;
+  }, [tl]);
 
   const requestStructures = useCallback(async () => {
     const chart = chartRef.current;
     if (!chart || dsLoading) return;
     setDsError(null);
     setDsNone(false);
+    setDsTooFew(false);
     setDsLoading(true);
     setDsClicked(true);
     // T10: the coin and timeframe at the click; an answer that arrives after either changed is dropped, never drawn on the other chart.
@@ -4654,92 +5461,123 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     try {
       const token = await getAuthToken();
       if (!token) { setDsError(tl('DRAW_STRUCTURE_SIGNED_OUT')); return; }
-      /* THE WINDOW THE USER IS LOOKING AT, sent rather than re-fetched server-side. The
-         proposal is a set of candle INDICES, so it only lands on the right bars if those
-         indices refer to this array - and /api/market/klines can fail over to Bybit with a
-         price rescale, which would put the line through the wrong candles at plausible
-         prices. The route validates it as untrusted input and drops the forming bar. */
-      const candles = chart.getDataList().map(d => ({
+      /* THE WINDOW THE USER IS LOOKING AT, sent rather than re-fetched server-side: the chart may be on rescaled Bybit bars, and the shapes must
+         land on these candles. The route validates it, drops the forming candle and sends every point back as a timestamp. */
+      const data0 = chart.getDataList();
+      /* THE LAST 600 ONLY (PM, 1 Jan 2027): every scroll to the left loads more candles, and the route reads the last 500 closed ones and refuses
+         more than 1500, so a trader who scrolled back would otherwise be told the chart could not be read. */
+      const candles = data0.slice(-600).map(d => ({
         timestamp: d.timestamp, open: d.open, high: d.high, low: d.low, close: d.close,
       }));
       const res = await fetch('/api/draw-structure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ coin: coinRef.current, tf, candles }),
-        signal: deadlineSignal(60_000),
+        signal: deadlineSignal(30_000),
       });
       const data = await res.json().catch(() => ({})) as
-        { structures?: unknown; error?: unknown; message?: unknown };
+        { shapes?: unknown; tooFew?: unknown; error?: unknown; message?: unknown };
       if (coinRef.current !== coinAtClick || tfRef.current !== tfAtClick) return;
       if (!res.ok) {
-        /* The server's own words. It is the only side that knows WHY - Pro, timeframe, a
-           malformed window, or the tool not being enabled yet - and inventing a friendlier
-           local string here would be the UI claiming a cause it did not establish. */
-        const msg = typeof data.message === 'string' ? data.message
-          : typeof data.error === 'string' ? data.error
+        /* Signed out and not Pro say so in their own words; every other failure is the one sentence the customer already knows (PM, 1 Jan 2027),
+           never a server's English detail. */
+        const msg = res.status === 401 ? tl('DRAW_STRUCTURE_SIGNED_OUT')
+          : res.status === 403 && typeof data.message === 'string' ? data.message
           : tl('DRAW_STRUCTURE_FAILED');
         reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', res.status, { coin: String(coinRef.current).toLowerCase(), tf });
         setDsError(msg);
         return;
       }
-      const list = (Array.isArray(data.structures) ? data.structures : []) as DrawableStructure[];
       clearProposals();
-      setDsClicked(true);   // clearProposals just reset it: this read is still the one the box belongs to
+      setDsClicked(true);   // clearProposals just reset it: this read is still the one the menu belongs to
+      if (data.tooFew === true) { setDsTooFew(true); return; }
+      const all = (Array.isArray(data.shapes) ? data.shapes : []) as DrawnShape[];
+      /* ON A PHONE AT MOST 2 (PM, 1 Jan 2027): three names and their lines do not fit a 390 px chart. The first two are the highest ranked. */
+      const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches;
+      const list = phone ? all.slice(0, 2) : all;
+      const lastTs = data0.length ? data0[data0.length - 1].timestamp : null;
+      const px = currencyPrefix(coinAtClick);
+      let maxLevelText = 0;
       const ids: string[] = [];
       for (const s of list) {
-        const id = chart.createOverlay({
-          name: 'segment',
-          groupId: PROPOSAL_GROUP,
-          lock: true,
-          points: [
-            { timestamp: s.from.timestamp, value: s.from.price },
-            { timestamp: s.to.timestamp, value: s.to.price },
-          ],
-          /* Dashed, and no colour set: the chart's own line ink differs per theme and this
-             has to read in both. A hardcoded colour here is how the last two colour fixes
-             regressed the other theme. Dashed is what says "not yours yet". */
-          styles: { line: { style: 'dashed', size: 1 } },
-        } as OverlayCreate);
+        /* The span's highest high and lowest low, so the name sits clear of the candles under it. */
+        const tss = [...s.path.map(p => p.timestamp), ...s.lines.flatMap(l => [l.a.timestamp, l.b.timestamp])];
+        if (!tss.length) continue;
+        const t0 = Math.min(...tss), t1 = Math.max(...tss);
+        let hi = -Infinity, lo = Infinity;
+        for (const c of data0) if (c.timestamp >= t0 && c.timestamp <= t1) { hi = Math.max(hi, c.high); lo = Math.min(lo, c.low); }
+        if (!Number.isFinite(hi) || !Number.isFinite(lo)) continue;
+        const points: Array<{ timestamp: number; value: number }> = [];
+        for (const p of s.path) points.push({ timestamp: p.timestamp, value: p.price });
+        const segs: Array<[number, number]> = [];
+        for (const l of s.lines) {
+          points.push({ timestamp: l.a.timestamp, value: l.a.price }, { timestamp: l.b.timestamp, value: l.b.price });
+          segs.push([points.length - 2, points.length - 1]);
+        }
+        const boxAt = points.length;
+        points.push({ timestamp: t0, value: hi }, { timestamp: t0, value: lo }, { timestamp: t1, value: hi });
+        const levelAt = points.length;
+        const levels: PatternShapeData['levels'] = [];
+        if (lastTs != null) {
+          /* THE NUMBER FORM OF THE S/R TAGS BESIDE THEM (fmtPx with the coin's prefix), one more digit where two levels would read alike */
+          const nums = fmtDistinctPx(s.levels.flatMap((lv) => [lv.entry, ...(lv.stop != null ? [lv.stop] : []), lv.target]));
+          let k = 0;
+          for (const lv of s.levels) {
+            const add = (price: number, tone: PatternShapeData['levels'][number]['tone'], key: 'DRAW_STRUCTURE_LEVEL_ENTRY' | 'DRAW_STRUCTURE_LEVEL_STOP' | 'DRAW_STRUCTURE_LEVEL_TARGET') => {
+              points.push({ timestamp: lastTs, value: price });
+              levels.push({ tone, text: tl(key, { price: px + nums[k++] }) });
+              maxLevelText = Math.max(maxLevelText, levels[levels.length - 1].text.length);
+            };
+            add(lv.entry, 'entry', 'DRAW_STRUCTURE_LEVEL_ENTRY');
+            if (lv.stop != null) add(lv.stop, 'stop', 'DRAW_STRUCTURE_LEVEL_STOP');
+            add(lv.target, lv.dir === 'long' ? 'target_long' : 'target_short', 'DRAW_STRUCTURE_LEVEL_TARGET');
+          }
+        }
+        const extendData: PatternShapeData = {
+          name: shapeName(s), line: s.kind === 'trend_line' || s.kind === 'horizontal_level', finished: s.finished, nPath: s.path.length, segs, boxAt, levelAt, levels,
+          note: levels.length ? tl('DRAW_STRUCTURE_LEVELS_NOTE') : null,
+        };
+        /* In PROPOSAL_GROUP, locked and never saved: Clear, a coin change and a timeframe change remove it, and it never becomes a drawing. */
+        const id = chart.createOverlay({ name: 'patternShape', groupId: PROPOSAL_GROUP, lock: true, points, extendData } as OverlayCreate);
         if (typeof id === 'string') ids.push(id);
-        /* The label rides in the SAME group, so `clearProposals`'s `removeOverlay({ groupId })`
-           takes the line and its label together. A label left behind would name a line that is no
-           longer there, which is worse than no label at all. */
-        const labelId = chart.createOverlay({
-          name: 'structureLabel',
-          groupId: PROPOSAL_GROUP,
-          lock: true,
-          /* BOTH endpoints (#1263, PM audit), not just `from`. The label is drawn at the line's
-             start, but when that start has scrolled off the left edge the label pins to x=6 and must
-             take the line's HEIGHT at x=6 - which needs the second point to interpolate along the
-             segment. With only `from`, the clamp kept the off-screen start's y and the label floated
-             at the wrong height. */
-          points: [
-            { timestamp: s.from.timestamp, value: s.from.price },
-            { timestamp: s.to.timestamp, value: s.to.price },
-          ],
-          extendData: structureRowText(s),
-        } as OverlayCreate);
-        if (typeof labelId === 'string') ids.push(labelId);
       }
       proposalIds.current = ids;
+      /* ROOM FOR THE LEVELS (PM 1 Jan 2027), once the first paint has measured the words; the painter itself asks for the one more paint the S/R tags
+         need whenever its word boxes change. The room: while a shape with levels is shown and the newest candle is in view,
+         the chart keeps free ground right of the last candle for the gap, the dash, the widest word as the painter measured it and, from 600 px of pane,
+         the S/R tag column, moved ONCE here. clearProposals gives it back, only if the reader has not scrolled or zoomed since. A new candle keeps this
+         offset while the last bar is in view (klinecharts StoreImp: the single-bar push leaves the right bar count as it is). */
+      if (maxLevelText > 0) {
+        setTimeout(() => {
+          const c = chartRef.current;
+          if (!c || c !== chart || proposalIds.current !== ids) return;
+          const wordW = patternLevelWordWByChart.get(c) ?? 0;
+          const vr = c.getVisibleRange?.();
+          const data = c.getDataList?.() ?? [];
+          const paneW = containerRef.current?.clientWidth ?? 800;
+          if (wordW > 0 && vr && vr.realTo >= data.length - 1) {
+            const narrow = paneW < 600;
+            const tagW = narrow ? 0 : Math.max(0, ...srTagsOf(c).map((p) => (`R ${px}${fmtPx(p)}`.length * 9 * 0.62) + 10 + 6));
+            const needed = Math.ceil((c.getBarSpace?.()?.halfBar ?? 3) + PATTERN_LEVEL_GAP + (narrow ? PATTERN_DASH_NARROW : PATTERN_DASH) + PATTERN_LEVEL_GAP + wordW + 4 + tagW);
+            const before = c.getOffsetRightDistance?.() ?? 0;
+            if (before < needed) { c.setOffsetRightDistance(needed); levelRoomRef.current = { before, set: c.getOffsetRightDistance?.() ?? needed }; }
+          }
+        }, 60);
+      }
       setProposals(list);
-      /* AFTER clearProposals(), which has just set this back to false. An empty `list` here is
-         the model answering "no structure on this window" - a real answer, and the only one the
-         user has no other way of seeing. */
+      /* AFTER clearProposals(), which has just set this back to false: no shape on this window is a real answer. */
       setDsNone(list.length === 0);
     } catch {
       reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', null, { coin: String(coinRef.current).toLowerCase(), tf });
       setDsError(tl('DRAW_STRUCTURE_FAILED'));
     } finally {
       setDsLoading(false);
-      /* Every way a read ends leaves something to show - lines, an error or "none" - so it opens on all of
-         them. If nothing is there the render condition keeps it shut anyway. */
+      /* Every way a read ends leaves something to show - shapes, an error, "none" or too few candles - so it opens on all of them. */
       setDsMenuOpen(true);
-      /* ON A PHONE the answer is shown inside the Layers list: if the list was closed while the read ran, it opens again, so an error or "nothing found" is not lost after the read
-         was already spent (PM's review, 2026-12-25). Up to 640 px, where the list is the only place the menu is drawn. */
+      /* ON A PHONE the answer is shown inside the Layers list: if the list was closed while the read ran, it opens again, so an error or "nothing found" is not lost (PM's review, 2026-12-25). */
       if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches && phoneMenuNow.current !== 'layers') { setPhoneLegend(false); setPhoneMenu('layers'); }
     }
-  }, [tf, tl, dsLoading, clearProposals, structureRowText]);
+  }, [tf, tl, dsLoading, clearProposals, shapeName]);
   /* NO acceptProposal / dropProposal ANY MORE (owner, 2026-11-10). Keep/Discard is gone, so the
      promotion that moved a proposal into DRAWING_GROUP is gone with it - which means nothing the
      model draws can reach the user's persisted drawing store at all now, rather than merely not
@@ -4910,21 +5748,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 
                      The type list stays: with the Keep/Discard buttons gone it is the only thing
                      naming what was drawn. */
+                  : dsTooFew
+                  ? <div className="klc-draw-item">{tl('DRAW_STRUCTURE_TOO_FEW')}</div>
                   : (<>
                       <div className="klc-draw-item">{tl('DRAW_STRUCTURE_PANEL_TITLE')}</div>
                       {DRAW_STRUCTURE_NOISY_TFS.includes(tf) && (
                         <div className="klc-draw-item">{tl('DRAW_STRUCTURE_LOWER_TF_NOTE')}</div>
                       )}
-                      {proposals.map(s => {
-                        /* Same text as the on-chart label beside the line - see structureRowText,
-                           which carries the reasoning for the count, the plural and the zero case. */
-                        const row = structureRowText(s);
-                        return (
-                          <div key={`${s.type}-${s.from.timestamp}-${s.to.timestamp}`} className="klc-draw-item">
-                            {row}
-                          </div>
-                        );
-                      })}
+                      {/* What is drawn, by the same name as its chip on the chart ("finished" included), so the two cannot drift. */}
+                      {proposals.map((s, k) => (
+                        <div key={`${s.kind}-${s.path[0]?.timestamp ?? s.lines[0]?.a.timestamp ?? k}-${k}`} className="klc-draw-item">
+                          {shapeName(s)}
+                        </div>
+                      ))}
                       <button className="klc-draw-item klc-draw-clear" onClick={() => { clearProposals(); setDsMenuOpen(false); }}>
                         {tl('DRAW_STRUCTURE_CLEAR')}
                       </button>
@@ -5016,9 +5852,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         </button>
         <div className="klc-sep" />
 
-        {/* DRAW STRUCTURE. Offered on 4h and 1d only - from the owner's own answers on 28
-            blind charts, not a guess about what traders like. 15m was 0 of 4 and is absent
-            rather than configurable, because a setting invites someone to turn it on.
+        {/* DRAW STRUCTURE. Offered on the timeframes of lib/drawStructure.ts (1h to 1M since 1 Jan 2027, when our own rules replaced the AI).
+            15m and 30m are absent rather than configurable, because a setting invites someone to turn it on.
 
             A CONFIRMED FREE ACCOUNT NOW SEES IT LOCKED, NOT ABSENT (owner, 2026-11-10). It used
             to be hidden outright, so a Free visitor had no idea the feature existed and nothing
@@ -5245,7 +6080,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               {layerRow('sr', tl('CHART_LAYER_SR_LONG'), showSR, () => onShowSRChange(!showSR), { locked: layersLocked })}
               {layerRow('structure', tl('CHART_LAYER_STRUCTURE_LONG'), showPA, () => setShowPA(v => !v))}
               {layerRow('liq', tl('CHART_LAYER_LIQ_LONG'), showLiq && hasLiqData, () => onShowLiqChange(!showLiq), { locked: layersLocked, disabled: !hasLiqData && !layersLocked })}
-              {/* DRAW STRUCTURE: an action, not a layer, so a plain row without a switch (PM 2026-12-25); 4h and 1d only, the same lock and words as the toolbar's button; its proposals open here. */}
+              {/* DRAW STRUCTURE: an action, not a layer, so a plain row without a switch (PM 2026-12-25); the same timeframes, the same lock and words as the toolbar's button; its proposals open here. */}
               {drawStructureAvailable(tf) && entitlementStatus === 'not_entitled' && onUnlock && !entitlementsLoading && (
                 <button type="button" className="klc-pmenu-row klc-pmenu-action" aria-label={tl('DRAW_STRUCTURE_LOCKED_ARIA')} onClick={() => { closePhoneMenu(false); onUnlock(); }}>
                   <span className="klc-pmenu-name"><Lock size={12} aria-hidden="true" />{tl('DRAW_STRUCTURE_BUTTON')}</span>
@@ -5270,32 +6105,48 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 
       {/* Chart canvas */}
       <div
+        ref={rwWrapRef}
         className="klc-canvas-wrap"
         style={{ position: 'relative' }}
         onMouseMove={(e) => {
-          const chart = chartRef.current;
-          const warnings = emaSignal?.reversalWarnings;
-          if (!chart || !warnings?.length) { setRwTooltip(null); return; }
-          const rect = containerRef.current?.getBoundingClientRect();
-          if (!rect) { setRwTooltip(null); return; }
-          const mx = e.clientX - rect.left;
-          const my = e.clientY - rect.top;
-          for (const w of warnings) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const coord = (chart as any).convertToPixel?.(
-              { timestamp: w.timestamp, value: w.anchorPrice },
-              { paneId: 'candle_pane' },
-            ) as { x: number; y: number } | null;
-            if (!coord || !isFinite(coord.x) || !isFinite(coord.y)) continue;
-            const cy = w.dir === 'bearish' ? coord.y - 24 : coord.y + 24;
-            if (Math.sqrt((mx - coord.x) ** 2 + (my - cy) ** 2) <= 14) {
-              setRwTooltip({ x: e.clientX, y: e.clientY, dir: w.dir });
-              return;
-            }
-          }
-          setRwTooltip(null);
+          if (Date.now() - rwTouchAt.current < RW_AFTER_TOUCH_MS) return;
+          const hit = reversalAt(e.clientX, e.clientY, RW_MOUSE_REACH);
+          setRwTooltip(hit ? { x: e.clientX, y: e.clientY, dir: hit.dir } : null);
         }}
-        onMouseLeave={() => setRwTooltip(null)}
+        onMouseLeave={() => { if (Date.now() - rwTouchAt.current >= RW_AFTER_TOUCH_MS) setRwTooltip(null); }}
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'touch') return;
+          rwTouchAt.current = Date.now();
+          /* A finger that is not the first one down is a pinch. The first finger always starts afresh: a count of fingers down could stay up for good when
+             the touched figure is redrawn under the finger and its pointerup never reaches here (PM, row 342). */
+          if (!e.isPrimary) { rwTouch.current = null; closeTapped(); return; }
+          rwTouch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+        }}
+        onPointerMove={(e) => {
+          const t0 = rwTouch.current;
+          if (e.pointerType !== 'touch' || !t0 || t0.id !== e.pointerId || t0.moved) return;
+          if (Math.abs(e.clientX - t0.x) + Math.abs(e.clientY - t0.y) > RW_TAP_SLOP) { t0.moved = true; closeTapped(); }   // a drag
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType !== 'touch') return;
+          rwTouchAt.current = Date.now();
+          const t0 = rwTouch.current;
+          rwTouch.current = null;
+          if (!t0 || t0.id !== e.pointerId || t0.moved) return;
+          /* the nearer of the two, measured from each one's drawn shape; only one opens */
+          const rev = reversalAt(e.clientX, e.clientY, RW_TOUCH_REACH);
+          const mark = markerAt(e.clientX, e.clientY, MARK_TOUCH_SLACK);
+          const revD = rev ? Math.max(0, rev.d - RW_RING) : Infinity;
+          if (rev && (!mark || revD <= mark.d)) { setTapMark(null); setRwTooltip({ x: e.clientX, y: e.clientY, dir: rev.dir }); }
+          else if (mark) { setRwTooltip(null); setTapMark({ ts: mark.ts, dir: mark.dir }); }
+          else closeTapped();
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerType !== 'touch') return;
+          rwTouchAt.current = Date.now();
+          rwTouch.current = null;
+          closeTapped();
+        }}
       >
         <div
           ref={containerRef}
@@ -5410,6 +6261,21 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             }}
           >
             {tl('CHART_MARKERS_FILTERED')}
+          </div>
+        )}
+        {/* ROW 365: the strict switch leaves out marks the default rule gives in the newest candles; one plain line, in the same place and style */}
+        {emaSignal?.strictHidesMarks && !emaSignal?.markersFilteredBySelection && !loadingTf && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="chart-markers-strict"
+            style={{
+              padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
+              fontSize: 'var(--fs-caption)', fontWeight: 600,
+              color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
+            }}
+          >
+            {tl('CHART_MARKERS_STRICT')}
           </div>
         )}
         {/* PRICE-ALERT CHIPS, AN OVERLAY (not toolbar content). Absolutely positioned at the chart's top-left, below the corner badges (rows at top 8 to 30 px); the container takes no pointer events and the chips are display-only, so the chart stays draggable beneath them. It cannot move anything when it appears, whatever the toolbar's width. Kept to the left of the price scale and the S/R tags, which are on the right. */}
@@ -5581,6 +6447,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
 // 0.0000271 as "$0.00003" - a level chip that rounds away the level. Same
 // rounding-floor family as the structure card's "$0"; significant digits fix
 // both without a per-coin table.
+/** fmtPx for a set of levels, with one more significant digit at a time (up to 10) while two different prices would read as the same number. */
+function fmtDistinctPx(prices: number[]): string[] {
+  const clash = (xs: string[]) => xs.some((x, i) => xs.some((y, j) => j > i && y === x && prices[i] !== prices[j]));
+  let out = prices.map(fmtPx);
+  for (let d = 5; clash(out) && d <= 10; d++) out = prices.map((p) => (p >= 10000 ? p.toLocaleString('en-US', { maximumSignificantDigits: d }) : p.toLocaleString('en-US', { maximumSignificantDigits: d, useGrouping: false })));
+  return out;
+}
 function fmtPx(n: number): string {
   if (n >= 10000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
   if (n >= 100)   return n.toFixed(2);

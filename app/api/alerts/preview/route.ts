@@ -5,7 +5,7 @@ import { COINS, COIN_LABELS } from '@/lib/coins';
 import { getEntitlement } from '@/lib/entitlements';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { rateLimit } from '@/lib/rateLimit';
-import { EMA_SIGNAL_TFS, type EMASignalTF, closedCandles, fetchRibbonCandles } from '@/lib/ribbonCandles';
+import { EMA_SIGNAL_TFS, type EMASignalTF, closedCandles, fetchRibbonCandles, BASE_SET_LIMIT } from '@/lib/ribbonCandles';
 import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS } from '@/lib/strategyCore';
 import { detectStructureSignals } from '@/lib/priceAction';
 import { STRUCTURE_TFS, isStructureEnabled } from '@/lib/structurePrefs';
@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
 
   await Promise.all(coins.flatMap(coin => tfs.map(async tf => {
     try {
-      const candles = await fetchRibbonCandles(coin, tf);
+      const candles = await fetchRibbonCandles(coin, tf, Date.now(), BASE_SET_LIMIT - 1, 'visitor');   // row 366: the same whole set as the alert pass; a visitor's read
       if (candles.length < 55) return;   // same runway the chart's own hook needs
       const lastTs = candles[candles.length - 1].time;
       const barMs = candles.length > 1 ? lastTs - candles[candles.length - 2].time : 0;
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
         // answer matches the markers their Arena chart draws. Closed candles
         // only, as the cron judges them since 2026-10-22: a preview that
         // counted the forming candle would promise an alert the cron will not
-        // send until (unless) that candle closes beyond EMA50.
+        // send until (unless) that candle closes and gives the signal.
         const closedRows = closedCandles(candles, tf);
         const { signalLongs, signalShorts } = detectEMASignals(
           closedRows, tf, antiChop ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS,

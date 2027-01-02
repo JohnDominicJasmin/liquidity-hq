@@ -7,7 +7,7 @@ import { bollingerBandsArr, emaArr, type OHLCV } from '../strategyCore.ts';
 import { priceText } from '../numberFormat.ts';
 import type { LabelKey } from '../labelKeys.ts';
 import type { OverlayLevel, OverlayLine, OverlayZone, StrategyContext, StrategyDef, StrategyOverlay, StrategyResult } from './types.ts';
-import { missingData } from '../strategyAlternate.ts';
+import { ALTERNATE_LOOKBACK, missingData } from '../strategyAlternate.ts';
 
 /* WHAT A STRATEGY DRAWS WHEN IT HAS NO CALL (owner, 2026-11-19: "we must show something ON THE CHART, not text alone"). Pure, from the SAME closed candles as the verdict. A strategy that says WAIT still has
  * something it is WATCHING, and the trader sees it on the chart: the channel's rails, the support / resistance levels a flip is waiting on, the open gap boxes, the session's high and low, the Bollinger
@@ -253,8 +253,11 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
 /* MORE OF THE STRATEGY'S OWN PAST MARKS (owner via PM, 2026-12-26): recentSignals above stops at 160 candles and 6 marks, so on most screens the strategy
    showed one or two arrows. This covers every candle the Arena has loaded, newest first, in SLICES OF ABOUT 12 MS of work (at least one cut-off each), giving
    the page back between them, so drawing and scrolling never wait. It stops at PAST_MARKS_CAP marks or PAST_MARKS_BUDGET_MS of work.
-   No repeats (a signal is its direction and candle) and no crowding: a mark within PAST_MARKS_MIN_GAP candles of a newer mark of the same direction is left
-   out, so a run of near-identical re-fires reads as one. Same detector, same chase rule (lib/strategies/chaseGate.ts) as the call.
+   No repeats (a signal is its direction and candle). EVERY RAW SIGNAL IS KEPT (PM, 1 Jan 2027): a run of the same direction is reduced to its FIRST candle by
+   the caller's alternation (lib/strategyAlternate.ts alternateMarks), the candle the alert and the signal log name. A gap rule used to keep the NEWEST of
+   a run instead (the walk goes back from the newest), so a mark stood one to three candles late and moved when a candle closed. THE CAP COUNTS RUNS, the
+   marks that will be shown, not raw signals: the walk stops at PAST_MARKS_CAP runs, and a walk that stops before the first loaded candle leaves out its
+   oldest run, whose first candle it may not have reached. Same detector, same chase rule (lib/strategies/chaseGate.ts) as the call.
    NOTHING IS WORKED OUT TWICE (PM): the answer at an old cut-off does not change when a candle closes, so `cache` (one per coin, timeframe and strategy, kept
    by the caller while it lives) holds each cut-off's answer by its candle time, and a new candle costs only the new cut-offs. A cut-off whose window reaches
    back to the first loaded candle is not cached: its answer depends on where the loaded series begins. The only live input a detector reads is the
@@ -262,6 +265,7 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
 /** How many candles the Arena reads for the past marks (about what the chart loads); the call keeps its own window. */
 export const PAST_MARKS_CANDLES = 1000;
 export const PAST_MARKS_CAP = 60;
+/** No longer read (PM, 1 Jan 2027: it kept the newest of a run, not the first); kept for the tests that name it. */
 export const PAST_MARKS_MIN_GAP = 3;
 const PAST_MARKS_SLICE_MS = 10;   // 10 ms slices (PM 2026-12-28), as the alternation's walks
 const PAST_MARKS_BUDGET_MS = 4_000;
@@ -278,7 +282,8 @@ export async function pastSignals(
   if (def.needsLive) return [];
   const out: PastSignal[] = [];
   const seen = new Set<string>();
-  const lastIdx: Record<'long' | 'short', number> = { long: Infinity, short: Infinity };
+  /* runs, oldest found last: a run is a stretch of one direction with no gap over ALTERNATE_LOOKBACK candles, as alternateMarks reads it */
+  let runs = 0, runStart = 0, prevDir: 'long' | 'short' | null = null, prevIdx = Infinity;
   const indexOf = new Map(candles.map((c, i) => [c.time, i]));
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const n = candles.length;
@@ -292,16 +297,19 @@ export async function pastSignals(
     if (sig.ts === candles[n - 1].time) return;   // the current call is drawn by its own marker
     const idx = indexOf.get(sig.ts);
     if (idx == null) return;
-    if (lastIdx[sig.dir] - idx < PAST_MARKS_MIN_GAP) return;   // crowded: a newer mark of the same direction stands right beside it
-    lastIdx[sig.dir] = idx;
+    if (sig.dir !== prevDir || prevIdx - idx > ALTERNATE_LOOKBACK) { runs++; runStart = out.length; }
+    prevDir = sig.dir; prevIdx = idx;
     out.push(sig);
   };
   let spent = 0;
   let k = n - 2;
-  while (k >= floor && out.length < PAST_MARKS_CAP && spent < PAST_MARKS_BUDGET_MS) {
+  const full = () => runs > PAST_MARKS_CAP;
+  /* the oldest run of a walk that stopped early may not start where it was cut off: it is left out (its first candle is not known) */
+  const finish = () => (k >= floor && runs > 0 ? out.slice(0, runStart) : out);
+  while (k >= floor && !full() && spent < PAST_MARKS_BUDGET_MS) {
     const t0 = now();
     let worked = 0;
-    while (k >= floor && out.length < PAST_MARKS_CAP && (worked === 0 || now() - t0 < PAST_MARKS_SLICE_MS)) {
+    while (k >= floor && !full() && (worked === 0 || now() - t0 < PAST_MARKS_SLICE_MS)) {
       const at = candles[k].time;
       const from = opts.window != null ? Math.max(0, k + 1 - opts.window) : 0;
       const cacheable = from > 0;
@@ -321,13 +329,13 @@ export async function pastSignals(
       k--;
     }
     spent += now() - t0;
-    if (opts.isCancelled?.()) return out;
+    if (opts.isCancelled?.()) return finish();
     opts.onSlice?.(out.slice(), candles[Math.max(0, k + 1)].time);
-    if (k < floor || out.length >= PAST_MARKS_CAP || spent >= PAST_MARKS_BUDGET_MS) break;
+    if (k < floor || full() || spent >= PAST_MARKS_BUDGET_MS) break;
     await new Promise<void>(res => setTimeout(res, 0));   // give the page back between slices
-    if (opts.isCancelled?.()) return out;
+    if (opts.isCancelled?.()) return finish();
   }
-  return out;
+  return finish();
 }
 
 export interface WatchedItem { labelKey: LabelKey; labelParams?: Record<string, string>; price: string }

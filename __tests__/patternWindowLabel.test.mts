@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs';
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 test('P1. the dashboard sidebar and the selected-coin card append the 15m window, and the card does not show a window for no pattern', () => {
   const d = read('components/DashboardTerminal.tsx');
-  assert.ok(d.includes("patternWord(t, d.chartPattern.split(';')[0].split('(')[0].trim()) + ', 15m'"), 'the sidebar label lost its window');
+  /* row 360: the label is built from the SHOWN name (firstPattern), and the window stays behind it */
+  assert.match(d, /const shown\s+= firstPattern\(d\.chartPattern\);/, 'the sidebar no longer takes the shown (first) name');
+  assert.match(d, /patternWord\(t, shown\.split\('\('\)\[0\]\.trim\(\)\) \+ ', 15m'/, 'the sidebar label lost its window, or is not built from the shown name');
   assert.ok(d.includes("const pattern = patternName ? patternName + ', 15m' : patternName;"), 'the card lost its window, or shows ", 15m" with no pattern');
 });
 test('P2. the Telegram alert states the candle interval of the alert (60 -> 1h, otherwise N m)', () => {

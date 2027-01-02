@@ -7,6 +7,7 @@ import { useNow } from '@/lib/useNow';
 import { getSupabase } from '@/lib/supabase';
 import { T } from '@/lib/tables';
 import { onPageResume } from '@/lib/socketResume';
+import { onBackOnline } from '@/lib/reconnectDelay';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
@@ -200,6 +201,8 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   // read their current values - it is created once and would otherwise close
   // over whatever they were on first render.
   const alertsLoadedRef = useRef(false);
+  /* row 356: whether the last news read failed, for the "online" wake in the effect below */
+  const alertsFailedRef = useRef(false);
   const retryNewsRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!alertsFailed) return;
@@ -366,6 +369,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
     return () => clearInterval(id);
   }, []);
   useEffect(() => { alertsLoadedRef.current = alertsLoaded; }, [alertsLoaded]);
+  useEffect(() => { alertsFailedRef.current = alertsFailed; }, [alertsFailed]);
   useEffect(() => { eventsLoadedRef.current = eventsLoaded; }, [eventsLoaded]);
 
   /* ── Whale trade listener ── */
@@ -527,11 +531,20 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
       if (live && document.visibilityState === 'visible') { void hydrateNews(); void hydrateEcon(); }
     }, 5 * 60_000);
     const offResume = onPageResume(() => { if (live) { void hydrateNews(); void hydrateEcon(); } });
+    /* ROW 356 (OWNER-RULES 30): back online after a failed read, the feed is read again at once, one such read at a time. A good read clears the
+       failed line as any read does; the texts do not change. */
+    let onlineReading = false;
+    const offOnline = onBackOnline(() => {
+      if (!live || onlineReading || !alertsFailedRef.current) return;
+      onlineReading = true;
+      void hydrateNews().finally(() => { onlineReading = false; });
+    });
 
     return () => {
       live = false;
       clearInterval(reread);
       offResume();
+      offOnline();
       clearTimeout(hydrateFallback);
       if (lateReadTimer) clearTimeout(lateReadTimer);
       sb.removeChannel(newsChannel);

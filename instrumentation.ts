@@ -25,6 +25,12 @@ export async function register() {
   // client exists. See lib/envCheck.ts for why only one rule throws.
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     reportEnv(checkEnv());
+    /* ROW 347: how long Node waits for one address before it tries the host's next one (autoSelectFamily). Node 24's default is 250 ms: from Singapore an IPv4
+       connect to api.telegram.org could take longer, its IPv6 address has no route, and the send failed ("fetch failed", AggregateError ETIMEDOUT) although the
+       IPv4 connect would have come through. 2 s, for every outgoing connection of this process: a host whose first address is really dead now waits up to 2 s
+       (instead of 0.25 s) before the next address, still inside the 5 to 10 s deadlines of our outgoing calls; an address with no route at all still fails at once. */
+    const { setDefaultAutoSelectFamilyAttemptTimeout } = await import('node:net');
+    setDefaultAutoSelectFamilyAttemptTimeout(2_000);
     // Row 217: note SIGTERM from the start, so "[shutdown] SIGTERM received" prints at every stop and the Telegram Undo can stop with it (lib/shutdownSignal.ts).
     const { armShutdownSignal } = await import('@/lib/shutdownSignal');
     armShutdownSignal();

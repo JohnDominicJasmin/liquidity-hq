@@ -77,7 +77,8 @@ async function arenaSignalState(page: import('@playwright/test').Page) {
 }
 
 for (const scenario of [
-  { name: '1. both-venue coin with Bybit down: the fallback runs and a signal renders', coin: 'btc', broken: ['bybit'] as const, expectFailure: false, expectLogs: 'some' as const },
+  /* 2 Jan 2027 (PM, full check 53184190013): since rows 346 and 366 BTC reads BINANCE FUTURES FIRST, so breaking only Bybit never reaches a handover (showsFailure false was right, but nothing was handed over). The venue that is broken is the first one: the handover goes to Bybit and a signal still renders. */
+  { name: '1. both-venue coin with Binance futures (the first venue) down: the handover to Bybit runs and a signal renders', coin: 'btc', broken: ['binance-futures'] as const, expectFailure: false, expectLogs: 'some' as const },
   /* OKX IS A THIRD VENUE NOW (#1948/#1985), so "both venues down" no longer means every venue down.
      btc is BTC-USDT-SWAP on OKX, so leaving it up let the hook succeed there and no failure message
      appeared - the cell measured a fallback working rather than the failure path it names. */

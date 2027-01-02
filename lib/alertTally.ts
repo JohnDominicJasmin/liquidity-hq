@@ -52,14 +52,23 @@ export interface AlertTally {
    *  healthy run's line is unchanged and `'skipped' in body`-style checks
    *  keep working. */
   skipped?: Readonly<Record<string, number>>;
+  /** ROW 347: why the failed sends failed, as the health row records them (the cause's code included), so the line never says only "failed=1".
+   *  Omitted, or empty, when nothing failed: a healthy run's line is unchanged. */
+  failReasons?: readonly string[];
+  /** Where this pass's Buy / Sell and structure candle sets came from, one count per coin and timeframe read: `bnf` (Binance futures), `bybit`,
+   *  `okx`, or `none` when no venue answered. Omitted when nothing was read. */
+  candles?: Readonly<Record<string, number>>;
 }
 
 export function formatAlertTally(t: AlertTally): string {
   const skippedEntries = Object.entries(t.skipped ?? {}).filter(([, n]) => n > 0);
+  const candleEntries = Object.entries(t.candles ?? {}).filter(([, n]) => n > 0);
   return (
     `[alert] fired=${t.fired.length}${t.fired.length ? ` (${t.fired.join(',')})` : ''} ` +
     `queued=${t.queued} eligible=${t.eligible} ` +
     `sent=${t.sent} failed=${t.failed} recipients=${t.recipients}` +
-    (skippedEntries.length ? ` skipped=${skippedEntries.map(([k, n]) => `${k}:${n}`).join(',')}` : '')
+    (skippedEntries.length ? ` skipped=${skippedEntries.map(([k, n]) => `${k}:${n}`).join(',')}` : '') +
+    (candleEntries.length ? ` candles=${candleEntries.map(([k, n]) => `${k}:${n}`).join(',')}` : '') +
+    (t.failed > 0 && t.failReasons?.length ? ` why=${t.failReasons.join('; ')}` : '')
   );
 }

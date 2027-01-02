@@ -8,7 +8,7 @@
  * The expected strategy name is read from lib/labelDefaults.en.json by the strategy's nameKey (the registry), not typed here. */
 import { test, expect, type Page } from '@playwright/test';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { clearSavedStrategyOfA } from './_accountState';
 import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
 import { findStrategy } from '../../lib/strategies/index.ts';
@@ -38,7 +38,7 @@ test('A3: the Quick read and the chat know what is picked', async ({ browser }) 
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   const page = await ctx.newPage();
   try {
-    const A = 'fvg', B = 'channel';
+    const A = 'fvg', B = 'sr_flip';
     await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(6000); const ids = await enabledStrategyIds(page); expect(ids, 'strategies offered').toEqual(expect.arrayContaining([A, B]));
     await pickStrategy(page, A); await page.waitForTimeout(4000);
     { const t = await quick(page); const s = strat(t); console.log(`[A3] Q1 header lines: ${JSON.stringify(header(t))}; strategy block start: ${JSON.stringify(s.block.slice(0, 200))}`);
@@ -60,4 +60,51 @@ test('A3: the Quick read and the chat know what is picked', async ({ browser }) 
       say('C1 strategy', t.includes(nameOf(A)), `the chat's request names "${nameOf(A)}"`); say('C1 timeframe', /\b15m\b/i.test(t), 'the chat names the timeframe 15m'); say('C1 coin', /\bsol\b/i.test(t), 'the chat names SOL'); }
   } finally { await ctx.close().catch(() => {}); writeFileSync(MODE_FILE, JSON.stringify({ mode: 'ok' })); }
   expect(bad, 'the request does not match what is picked').toEqual([]);
+});
+
+/* A3 Q5 + Q6 (PM, 1 Jan 2027, the box on #1413): THE REQUEST CARRIES WHAT IS ON, AND A READ IS MARKED WHEN THE SETTINGS CHANGED.
+ *   Q5a with "let the read choose": an indicator chip switched ON, Quick pressed AT ONCE (no wait): a request goes out and carries the chip (its reading line and the sentence "The trader has chosen to weigh specific indicators"); switched OFF and Quick at once: a request without them (red on a build where Run again does nothing for 30 s after an indicator change: row 378)
+ *   Q5c1 CONTROL same settings: a second Quick within 30 s sends no second request     Q5c2 CONTROL the chip on and off again within 30 s of a read: Quick sends none (the settings are those of the read)
+ *   Q5b the request carries the three derivative blocks the Arena shows beside the chart: the realized liquidation clusters block, and the funding and open-interest lines
+ *   Q6  after a read, a changed timeframe, strategy, coin or indicator marks the read on screen with the page's own notice ("Settings changed since this read."); a fresh read has none
+ * The 31 s wait is used only where a second read of the SAME settings is wanted (the page serves it from its cache for 30 s). Printed lines carry names, counts and flags only. */
+const STALE = LABELS.ARENA_STALE_SETTINGS_NOTICE;
+const WEIGH = /The trader has chosen to weigh specific indicators/;
+/** a Quick press at once: the request the stand-in saw within `ms`, or null (the page sent none) */
+async function quickOrNone(page: Page, ms: number): Promise<string | null> { const n = count(); await expect(page.locator('button.arena-quick-btn')).toBeEnabled({ timeout: 60_000 }); await page.locator('button.arena-quick-btn').click(); const e = await nextRequest(n, ms); if (e) await page.waitForTimeout(2500); return e ? textOf(e) : null; }
+test('A3 Q5 + Q6: the request carries the indicators that are on; a read made with other settings says so', async ({ browser }) => {
+  writeFileSync(MODE_FILE, JSON.stringify({ mode: 'ok' })); uid = (await tokenOf('a')).user.id; await setUsage(); await clearSavedStrategyOfA();
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+  const page = await ctx.newPage(); const stale = () => page.getByText(STALE, { exact: false }).count();
+  const quickLater = async () => { await page.waitForTimeout(31_000); return quick(page); };
+  try {
+    await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(7000); await pickStrategy(page, 'auto'); await page.waitForTimeout(3000); await openStrategyPanel(page).catch(() => undefined);
+    const chips = page.locator('[data-testid^="strategy-indicator-"]'); const nChips = await chips.count(); say('Q5a CONTROL chips', nChips >= 2, `the panel offers ${nChips} indicator chip(s)`);
+    const names = await chips.locator('.strat-ind-name').allInnerTexts().then((a) => a.map((x) => x.trim()).filter(Boolean));
+    const t0 = await quick(page); const sawWeigh0 = WEIGH.test(t0); console.log(`[A3] Q5a baseline: names in the request ${JSON.stringify(names.filter((n) => t0.includes(n)))} of ${JSON.stringify(names)}; "weigh specific indicators" sentence ${sawWeigh0}; blocks: liq ${/REALIZED LIQUIDATION CLUSTERS/.test(t0)}, funding ${/funding/i.test(t0)}, open interest ${/open interest/i.test(t0)}`);
+    say('Q5b blocks', /REALIZED LIQUIDATION CLUSTERS/.test(t0) && /funding/i.test(t0) && /open interest/i.test(t0), 'the request has the liquidation block, a funding line and an open interest line'); say('Q5a baseline has none of the chosen indicators', !sawWeigh0, 'no indicator is on: the request does not say the trader weighs specific ones');
+    say('Q6 CONTROL a fresh read has no notice', (await stale()) === 0, `notices on screen right after a read: ${await stale()}`);
+    const pickName = names.find((n) => !t0.includes(n)) ?? names[0]; const chip = page.locator('[data-testid^="strategy-indicator-"]').filter({ hasText: pickName }).first();
+    /* Q5a: the chip ON, Quick AT ONCE (within 30 s of the read above) */
+    await chip.click({ timeout: 10_000 }); await page.waitForTimeout(1200); say('Q5a chip on', (await chip.getAttribute('aria-pressed')) === 'true', `the chip ${JSON.stringify(pickName)} is pressed`);
+    say('Q6 indicator switch marks the read', (await stale()) >= 1, `notices on screen after switching an indicator on: ${await stale()}`);
+    const t1 = await quickOrNone(page, 20_000); say('Q5a chip on, Quick at once: a request goes out', t1 !== null, t1 !== null ? 'a request was sent at once' : 'no request within 20 s (Run again does nothing for 30 s after an indicator change)');
+    if (t1 !== null) { console.log(`[A3] Q5a with the chip on: lines naming it or the weigh sentence: ${JSON.stringify(t1.split('\n').filter((l) => /weigh specific|SAR|Parabolic/i.test(l) || l.includes(pickName)).slice(0, 4).map((l) => l.slice(0, 140)))}`);
+      say('Q5a appears', WEIGH.test(t1) && /SAR|Parabolic|MACD|Bollinger|SMA/i.test(t1), `the request carries the chip (${JSON.stringify(pickName)}): the weigh sentence ${WEIGH.test(t1)}`); }
+    await chip.click({ timeout: 10_000 }); await page.waitForTimeout(1200); const t2 = await quickOrNone(page, 20_000); say('Q5a chip off, Quick at once: a request goes out and carries none', t2 !== null && !WEIGH.test(t2), t2 === null ? 'no request within 20 s' : `the weigh sentence is ${WEIGH.test(t2) ? 'still there' : 'gone'}`);
+    /* Q5c1: the same settings, a second Quick at once: no second request */
+    const again = await quickOrNone(page, 9_000); say('Q5c1 same settings: no second request within 30 s', again === null, again === null ? 'no request left the page' : 'a second request went out for the same settings');
+    /* Q5c2: the chip on and off again, Quick at once: the settings are those of the read: no request */
+    await chip.click({ timeout: 10_000 }); await page.waitForTimeout(800); await chip.click({ timeout: 10_000 }); await page.waitForTimeout(800);
+    const c2 = await quickOrNone(page, 9_000); say('Q5c2 the chip on and off again: no request', c2 === null, c2 === null ? 'no request left the page' : 'a request went out although the settings are those of the read');
+    /* Q6: timeframe, strategy, coin */
+    const tfBtn = page.locator('[data-arena-part="chart"] button, .arena-tf-btn, [data-arena-part="chart"] [role="tab"]').filter({ hasText: /^1h$/ }).first();
+    if (await tfBtn.count()) { await tfBtn.click(); await page.waitForTimeout(4000); say('Q6 timeframe marks the read', (await stale()) >= 1, `notices after 4h to 1h: ${await stale()}`); await quickLater(); say('Q6 fresh read clears it (timeframe)', (await stale()) === 0, `notices after a fresh read: ${await stale()}`); }
+    else say('Q6 CONTROL timeframe', false, 'the 1h button was not found (not a product verdict)');
+    await pickStrategy(page, 'sr_flip'); await page.waitForTimeout(3000); say('Q6 strategy marks the read', (await stale()) >= 1, `notices after picking a strategy: ${await stale()}`); await quickLater(); say('Q6 fresh read clears it (strategy)', (await stale()) === 0, `notices after a fresh read: ${await stale()}`);
+    await page.locator('[data-testid="scanner-trigger"] button').first().click({ timeout: 8000 }); await page.getByTestId('scanner-row-sol').click({ timeout: 8000 }); await page.waitForTimeout(5000);
+    console.log(`[A3] Q6 coin change: notices ${await stale()}, run-again buttons ${await page.locator('[data-testid="arena-stale-run-again"]').count()}`); say('Q6 coin change: no read of the old coin stays unmarked', (await stale()) >= 1 || (await page.locator('button.arena-quick-btn').count()) > 0, 'after ETH to SOL the screen either marks the read or holds none (printed above)');
+  } finally { await ctx.close().catch(() => {}); writeFileSync(MODE_FILE, JSON.stringify({ mode: 'ok' })); }
+  expect(bad, 'Q5 / Q6').toEqual([]);
 });

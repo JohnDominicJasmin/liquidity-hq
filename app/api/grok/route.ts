@@ -457,7 +457,7 @@ export async function POST(req: NextRequest) {
     try {
       // T3: the levels and the range in the price the chart and the model's read are in (a 1000x contract's price), not per token.
       const u = arenaPriceUnit(coin);
-      const candles = (await fetchRibbonCandles(coin, tf as EMASignalTF, Date.now(), 400)).map(c => (u === 1 ? c : { ...c, open: c.open * u, high: c.high * u, low: c.low * u, close: c.close * u }));
+      const candles = (await fetchRibbonCandles(coin, tf as EMASignalTF, Date.now(), 400, 'visitor')).map(c => (u === 1 ? c : { ...c, open: c.open * u, high: c.high * u, low: c.low * u, close: c.close * u }));
       levels = readLevels(candles, TF_MS[tf], Date.now());
       range = candleRange(candles, TF_MS[tf], Date.now());
     } catch { levels = null; range = null; }

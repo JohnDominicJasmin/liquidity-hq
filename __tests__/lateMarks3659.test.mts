@@ -1,10 +1,10 @@
 /* QA, #3659 (no chased signal, more of the strategy's own past marks). Pure cells; nothing is sent, nothing is fetched.
- *   C1  the ribbon: with the rule on, the marks are EXACTLY the old marks (4th argument Infinity) minus the chased ones, on fixed 5m, 15m, 1h and 4h series;
- *       "chased" is worked out here from the rule's words (12-candle extreme to the signal's close, in ATR(14) taken before the run, more than 3), not by calling the app's check
+ *   C1  the ribbon (MOVED 1 Jan 2027 for #3793, row 364: the limit is 4 ATR for Buys and Sells, and a hidden signal is NOT counted as given, so the marks are no longer "the old marks minus the chased ones"): with the rule on, no drawn mark is a chased one, the marks alternate, and the chase-off series does hold chased signals, on fixed 5m, 15m, 1h and 4h series;
+ *       "chased" is worked out here from the rule's words (12-candle extreme to the signal's close, in ATR(14) taken before the run, more than 4), not by calling the app's check; the exact marks are pinned in emaSignals3793.test.mts and emaSignalOracle.test.mts
  *   C2  the boundary: exactly at the limit is kept, just above is dropped, for 3 ATR (ribbon and strategies) and 4 ATR (liq_sweep_mss, bb_squeeze, ny_open_breakout), Buy and Sell
  *   C3  no later data: changing a candle after the signal never changes its move
  *   C4  no old signal comes back: a call that lives several candles, newest chased, answers WAIT chased on each of them; VWAP's "ended" call of a chased Buy gives the plain wait reason
- *   P1  pastSignals: newest first, at most 60, no two of one direction within 3 candles, the current call's own candle is left out
+ *   P1  pastSignals (MOVED 1 Jan 2027 for #3797): every raw signal is kept, newest first, the current call's own candle left out; a run of one direction is ONE mark on its FIRST candle (alternateMarks), the cap of 60 counts those shown marks (runs), and a walk stopped early leaves out its oldest run
  *   P2  each cut-off is read on the `window` candles that end at it
  *   P3  stops when cancelled; onSlice is called with more marks and an older workedFrom each time
  *   P4  the cache: a second run with one more candle calls the detector only for the new cut-off and the cut-offs whose window starts at the first candle
@@ -21,10 +21,11 @@ import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { closedCandles } from '../lib/ribbonCandles.ts';
 import { detectEMASignals, type OHLCV } from '../lib/strategyCore.ts';
-import { chaseMoveAtr, isChased, CHASE_LIMIT_ATR, ribbonChaseLimit } from '../lib/chaseGuard.ts';
+import { chaseMoveAtr, isChased, CHASE_LIMIT_ATR, RIBBON_CHASE_LIMIT_ATR, ribbonChaseLimit } from '../lib/chaseGuard.ts';
 import { chaseChecked, strategyChaseLimit, withChaseGuard, STRATEGY_CHASE_LIMIT } from '../lib/strategies/chaseGate.ts';
 import { STRATEGIES } from '../lib/strategies/index.ts';
-import { pastSignals, PAST_MARKS_CAP, PAST_MARKS_MIN_GAP, type PastSignal, type PastSignalCache } from '../lib/strategies/chartDrawings.ts';
+import { pastSignals, PAST_MARKS_CAP, type PastSignal, type PastSignalCache } from '../lib/strategies/chartDrawings.ts';
+import { alternateMarks } from '../lib/strategyAlternate.ts';
 import type { StrategyDef, StrategyResult } from '../lib/strategies/types.ts';
 
 /* ───────────── series ───────────── */
@@ -53,23 +54,18 @@ function moveRef(c: OHLCV[], k: number, dir: 'long' | 'short'): number | null {
 }
 const keyOf = (s: { dir: string; timestamp: number; index: number; pending: boolean }) => `${s.dir}:${s.timestamp}:${s.index}:${s.pending}`;
 
-test('C1. the ribbon: marks with the rule = old marks minus the chased ones, on 5m, 15m, 1h and 4h', () => {
-  assert.equal(CHASE_LIMIT_ATR, 3); for (const tf of Object.keys(TF_MS)) assert.equal(ribbonChaseLimit(tf), 3, `the ribbon's limit on ${tf}`);
+test('C1. the ribbon: no drawn mark is a chased one (more than 4 ATR), the marks alternate, and the chase-off series holds chased signals, on 5m, 15m, 1h and 4h', () => {
+  assert.equal(CHASE_LIMIT_ATR, 3); assert.equal(RIBBON_CHASE_LIMIT_ATR, 4); for (const tf of Object.keys(TF_MS)) assert.equal(ribbonChaseLimit(tf), 4, `the ribbon's limit on ${tf}`);
   const seen = { chased: 0, kept: 0, perTf: {} as Record<string, number> };
   for (const tf of Object.keys(TF_MS)) {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const c = series(seed * 97 + tf.length, TF_MS[tf]);
       const old = detectEMASignals(c, tf, undefined, Infinity); const now = detectEMASignals(c, tf);
-      /* THE RIBBON ALTERNATES TOO (PM, 28 Dec): a mark is kept when the raw mark before it (the old marks minus the chased ones, both directions together) has the other direction or is more than 500 candles older; the first one is always kept. Written out here. */
-      const rawKept = (['long', 'short'] as const).flatMap((d) => (d === 'long' ? old.signalLongs : old.signalShorts).filter((s) => { const m = moveRef(c, s.index, d); return !(m != null && m > 3); }).map((s) => ({ s, d }))).sort((a, b) => a.s.index - b.s.index);
-      const shownRaw = rawKept.filter((r, i) => i === 0 || rawKept[i - 1].d !== r.d || r.s.index - rawKept[i - 1].s.index > 500);
-      for (const dir of ['long', 'short'] as const) {
-        const o = dir === 'long' ? old.signalLongs : old.signalShorts; const n = dir === 'long' ? now.signalLongs : now.signalShorts;
-        const expected = shownRaw.filter((r) => r.d === dir).map((r) => r.s);
-        const rawOfDir = rawKept.filter((r) => r.d === dir).length; seen.chased += o.length - rawOfDir; seen.kept += expected.length; seen.perTf[tf] = (seen.perTf[tf] ?? 0) + (o.length - rawOfDir);
-        assert.deepEqual(n.map(keyOf), expected.map(keyOf), `${tf} seed ${seed} ${dir}: the marks are not the old marks minus the chased ones, alternated`);
-        assert.deepEqual(n, expected, `${tf} seed ${seed} ${dir}: a kept mark changed (levels, fill, pending)`);
-      }
+      const drawn = [...now.signalLongs.map((s) => ({ s, d: 'long' as const })), ...now.signalShorts.map((s) => ({ s, d: 'short' as const }))].sort((x, y) => x.s.index - y.s.index);
+      for (const { s, d } of drawn) { const m = moveRef(c, s.index, d); assert.ok(!(m != null && m > 4), `${tf} seed ${seed}: a chased ${d} mark is drawn at ${s.index} (${m} ATR)`); }
+      for (let i = 1; i < drawn.length; i++) assert.notEqual(drawn[i].d, drawn[i - 1].d, `${tf} seed ${seed}: two ${drawn[i].d} marks in a row at ${drawn[i].s.index}`);
+      const chasedOld = [...old.signalLongs.map((s) => moveRef(c, s.index, 'long')), ...old.signalShorts.map((s) => moveRef(c, s.index, 'short'))].filter((m) => m != null && m > 4).length;
+      seen.chased += chasedOld; seen.kept += drawn.length; seen.perTf[tf] = (seen.perTf[tf] ?? 0) + chasedOld;
     }
   }
   assert.ok(seen.kept > 20, `CONTROL: the series hold kept marks (${seen.kept})`);
@@ -95,7 +91,7 @@ test('C2. the boundary: exactly at the limit is kept, just above is dropped (3 a
     }
   }
   /* the limits per strategy, through the registry's own wrapper */
-  const four = ['liq_sweep_mss', 'bb_squeeze', 'ny_open_breakout'];
+  const four = ['liq_sweep_mss', 'bb_squeeze', 'ny_open_breakout', 'ema_stack'];   /* 1 Jan 2027 (#3793): the EMA stack takes the ribbon's 4 ATR */
   assert.deepEqual(Object.keys(STRATEGY_CHASE_LIMIT).sort(), [...four].sort()); for (const id of four) assert.equal(strategyChaseLimit(id), 4, id);
   for (const s of STRATEGIES) if (!four.includes(s.id)) assert.equal(strategyChaseLimit(s.id), 3, `${s.id} keeps 3`);
   for (const id of ['range_bounce', ...four]) {   /* range_bounce stands for the strategies that keep the 12-candle gate (the gate-free five are below) */
@@ -111,7 +107,7 @@ test('C2. the boundary: exactly at the limit is kept, just above is dropped (3 a
   const sAt = sellHigh(106), sAbove = sellHigh(106.01);
   assert.equal(chaseChecked({ id: 'range_bounce' }, callAt('short', 40), sAt).verdict, 'sell'); assert.equal(chaseChecked({ id: 'range_bounce' }, callAt('short', 40), sAbove).verdict, 'wait');
   /* THE GATE-FREE FIVE (PM, 28 Dec), written out here and NOT read from the app: a sixth added by mistake turns this red. They are never measured from the 12-candle extreme: a call far beyond what the gate allows is kept; every other strategy still has the gate. */
-  const GATE_FREE = ['ema_stack', 'ema_cross', 'sr_flip', 'fvg'];   /* 28 Dec (PM, after the 2026 table): the new CVD rule is out, today's cvd_absorption keeps its 12-candle chase gate; the gate-free four are the stack, the cross, the S/R flip and the gap */
+  const GATE_FREE = ['ema_cross', 'sr_flip', 'fvg'];   /* 1 Jan 2027 (#3793): the EMA stack left this list: it has the gate at the ribbon's 4 ATR */   /* 28 Dec (PM, after the 2026 table): the new CVD rule is out, today's cvd_absorption keeps its 12-candle chase gate; the gate-free four are the stack, the cross, the S/R flip and the gap */
   for (const id of GATE_FREE) { assert.equal(chaseChecked({ id }, callAt('long', 40), buyLow(100 - 2 * 3 - 4)).verdict, 'buy', `${id}: no 12-candle gate, a long run before the call keeps it`); assert.equal(chaseChecked({ id }, callAt('short', 40), sellHigh(106 + 4)).verdict, 'sell', `${id}: the Sell too`); }
   for (const s of STRATEGIES) if (!GATE_FREE.includes(s.id)) { const lim = strategyChaseLimit(s.id); assert.equal(chaseChecked({ id: s.id }, callAt('long', 40), buyLow(100 - 2 * lim - 0.01)).verdict, 'wait', `${s.id}: keeps the 12-candle gate`); }
   /* too little history to measure: kept */
@@ -152,19 +148,26 @@ const fake = (detect: (c: readonly OHLCV[], ctx: Record<string, unknown>) => Pas
 const spin = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms) { /* busy */ } };
 const CTX = { coin: 'btc', tf: '1h', tfMs: 3_600_000 } as never;
 
-test('P1. newest first, at most 60, no two of one direction within 3 candles, the current call\'s candle left out', async () => {
-  const c = candlesN(500);
+test('P1. every raw signal is kept, newest first; a run is one mark on its FIRST candle; the cap counts shown marks; the current call\'s candle is left out', async () => {
+  const c = candlesN(500); const idxOf = (ts: number) => c.findIndex((x) => x.time === ts); assert.equal(PAST_MARKS_CAP, 60);
+  /* a run of one direction: the walk keeps every raw signal, the alternation shows ONE mark, on the first candle any cut-off can name (index 19, the strategy's minimum) */
   const every = fake((w) => ({ ts: w[w.length - 1].time, dir: 'long' }));
   const out = await pastSignals(every, c, CTX, { window: 300 });
-  assert.equal(out.length, PAST_MARKS_CAP, 'capped at 60'); assert.equal(PAST_MARKS_CAP, 60); assert.equal(PAST_MARKS_MIN_GAP, 3);
-  const idx = out.map((s) => c.findIndex((x) => x.time === s.ts));
-  for (let i = 1; i < idx.length; i++) { assert.ok(idx[i] < idx[i - 1], 'newest first'); assert.ok(idx[i - 1] - idx[i] >= 3, `two marks of one direction ${idx[i - 1] - idx[i]} candles apart`); }
-  assert.ok(!out.some((s) => s.ts === c[c.length - 1].time), "the current call's own candle is not a past mark");
-  assert.equal(idx[0], c.length - 2, 'the newest past mark is the candle before the current one');
-  const alt = fake((w) => ({ ts: w[w.length - 1].time, dir: w.length % 2 ? 'long' : 'short' }));
-  const out2 = await pastSignals(alt, candlesN(60), CTX, { window: 300 });
-  for (const dir of ['long', 'short'] as const) { const ix = out2.filter((s) => s.dir === dir).map((s) => candlesN(60).findIndex((x) => x.time === s.ts)); for (let i = 1; i < ix.length; i++) assert.ok(ix[i - 1] - ix[i] >= 3, `${dir} marks ${ix[i - 1]} and ${ix[i]}`); }
-  assert.ok(out2.some((s) => s.dir === 'long') && out2.some((s) => s.dir === 'short'), 'both directions are kept (the gap is per direction)');
+  assert.ok(out.length > 400, `every raw signal is kept (${out.length})`); const idx = out.map((s) => idxOf(s.ts)); for (let i = 1; i < idx.length; i++) assert.ok(idx[i] < idx[i - 1], 'newest first');
+  assert.ok(!out.some((s) => s.ts === c[c.length - 1].time), "the current call's own candle is not a past mark"); assert.equal(idx[0], c.length - 2, 'the newest raw signal is the candle before the current one');
+  const one = alternateMarks(out, idxOf); assert.equal(one.length, 1, 'a run of one direction is ONE mark'); assert.equal(idxOf(one[0].ts), 19, 'on its FIRST candle, not the newest');
+  /* the mark does not move when a candle is added */
+  const c2 = [...c, ...candlesN(501).slice(500)]; const out2 = await pastSignals(every, c2, CTX, { window: 300 }); const one2 = alternateMarks(out2, (ts) => c2.findIndex((x) => x.time === ts)); assert.deepEqual(one2.map((m) => m.ts), one.map((m) => m.ts), 'one more candle moved the mark');
+  /* one direction each candle: every candle is its own run, the cap counts them (60), and the oldest run of a walk that stopped early is left out */
+  const at = (w: readonly OHLCV[]) => Math.round((w[w.length - 1].time - 1_700_000_000_000) / 3_600_000);   /* the candle's own index: a window of 300 has the same length at every cut-off */
+  const flip = fake((w) => ({ ts: w[w.length - 1].time, dir: at(w) % 2 ? 'long' : 'short' }));
+  const out3 = await pastSignals(flip, c, CTX, { window: 300 }); const m3 = alternateMarks(out3, idxOf);
+  assert.equal(m3.length, PAST_MARKS_CAP, `the cap is 60 shown marks (got ${m3.length})`); assert.equal(idxOf(m3[0].ts), c.length - 2); for (let i = 1; i < m3.length; i++) assert.ok(m3[i - 1].dir !== m3[i].dir && idxOf(m3[i - 1].ts) - idxOf(m3[i].ts) === 1, 'alternating, candle by candle');
+  /* RUNS OF THREE: run starts are at index 19, 22, 25 ...; with the cap the walk stops early and every shown mark is a true first candle, never the cut edge of a run */
+  const blocks = fake((w) => { const k = at(w); return { ts: w[w.length - 1].time, dir: Math.floor((k - 19) / 3) % 2 ? 'long' : 'short' }; });
+  const out4 = await pastSignals(blocks, c, CTX, { window: 300 }); const m4 = alternateMarks(out4, idxOf);
+  assert.equal(m4.length, PAST_MARKS_CAP, 'the cap counts runs'); for (const m of m4) assert.equal((idxOf(m.ts) - 19) % 3, 0, `a mark at candle ${idxOf(m.ts)} is not the first candle of its run`);
+  assert.ok(idxOf(m4[m4.length - 1].ts) > 19, 'CONTROL: the walk stopped early (the oldest shown mark is not the very first candle)');
 });
 
 test('P2. each cut-off is read on the `window` candles that end at it', async () => {
@@ -250,7 +253,7 @@ async function tgScan(tf: string, sigs: Sig[], seen: Map<string, number>, owedFo
     return { signalLongs: sigs.filter((s) => s.dir === 'long').map(mk), signalShorts: sigs.filter((s) => s.dir === 'short').map(mk) };
   };
   const fn = runIn<(stamp: string, q: Entry[], muted: Set<string>, tf: string) => Promise<string[]>>(`${checkSrc}\nreturn checkEMASignal;`, scopeOf({
-    COINS: ['btc'], LABELS: { btc: 'BTC' }, fmtSignalPrice: (n: number) => String(n), TF_MS: TG_TF, closedCandles, fetchRibbonCandles: async () => tgCandles(tf), heldCandleVenue: () => 'binance-futures', detectEMASignals: detect,
+    COINS: ['btc'], LABELS: { btc: 'BTC' }, fmtSignalPrice: (n: number) => String(n), TF_MS: TG_TF, closedCandles, fetchRibbonCandles: async () => tgCandles(tf), heldCandleVenue: () => 'binance-futures', noteCandleVenue: () => {}, detectEMASignals: detect,
     DEFAULT_FILTER_PARAMS: { id: 'default' }, STRICT_FILTER_PARAMS: { id: 'strict' }, emaSignalLastTs: seen, fullyMutedTfs: new Set<string>(), owedChats: () => owedFor, clearOwedKey: () => {},
   }));
   const wrapped = async () => { /* only the default mode: the strict variant returns the same signals, so run both and keep the default entries */ await fn('stamp', queue, new Set(), tf); };

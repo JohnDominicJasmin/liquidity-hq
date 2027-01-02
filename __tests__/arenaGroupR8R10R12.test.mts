@@ -31,6 +31,7 @@ async function structureTimers(ok: boolean, nowMs: number, t: TestContext, lastO
   const cleanup = run<() => (() => void) | void>(`${body}\nreturn effect;`, {
     load: async () => { loads += 1; return ok ? { lastOpen: lastOpen ?? (Math.floor(nowMs / H4) - 1) * H4 } : null; }, runRef: { current: 0 }, msUntilNextClose, CLOSE_SKEW_MS, endsBeforeJustClosed, LATE_REPEAT_MS,
     wakeWhenOverdue: (dueAt: number | null, cb: () => void) => { wakes.push({ dueAt, cb }); return () => { wakeOffs += 1; }; },
+    onBackOnline: () => () => {},   /* ROW 355: the panel reads again at once when the browser is back online; not under test here */
     setTimeout: (_f: unknown, ms: number) => { delays.push(ms); return delays.length; }, clearTimeout() {}, setInterval: (_f: unknown, ms: number) => { delays.push(ms); return delays.length; }, clearInterval() {},
   })();
   for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r));

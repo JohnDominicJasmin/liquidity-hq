@@ -53,6 +53,8 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 export type RunKind = 'quick' | 'deep' | 'ask';
 
 interface Props {
+  /** The timeframe of the AI read on screen, if any (row 365): with "Let the read choose" and a read of another timeframe, the note says which. */
+  lastReadTf?: string | null;
   /** The higher-timeframe trend line, drawn under the call from 981 px (approved Arena layout, round 3). */
   trendNode?: ReactNode;
   /** The coin and timeframe the chart shows: a strategy that cannot run here is greyed in the menu with the reason as its tooltip (lib/strategies/availability.ts). Absent = nothing is greyed. */
@@ -91,8 +93,12 @@ interface Props {
   strategy: string | null;
   /** The menu was changed: 'auto', 'custom' or a strategy id. The caller writes arena_strategy and strategy_selection together, in one save. */
   onStrategyPick: (id: string) => void;
+  /** "Custom" picked with no chip on, kept by the page for the row, this panel and the top row alike. */
+  customPicked?: boolean;
   /** The picked strategy's live call (closed candles), shown in the call box under the menu. */
   strategyState: StrategySignalState;
+  /** Row 370: opens the plan's lock (the upgrade sheet, or sign-in when signed out), as the page's other locked controls do. */
+  onCoinLockOpen?: () => void;
 }
 
 function ParamRow({ spec, value, readOnly, onChange }: {
@@ -182,7 +188,7 @@ function LayerChip({ name, on, unavailable, locked = false, forced = false, onTo
   );
 }
 
-export default function StrategyPanel({ trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ lastReadTf = null, trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, onCoinLockOpen, coin, tf, customPicked = false }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -202,8 +208,8 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
     h.removeAttribute('data-strat');
     h.setAttribute('data-strat-none', '1');
   }, [loaded, pickedStrategy]);
-  /* 'Custom' picked with no chip on has nothing else to derive it from, so it is remembered here: without it the menu fell back to 'Let the read choose' the moment it was picked. */
-  const [customPicked, setCustomPicked] = useState(false);
+  /* 'Custom' picked with no chip on has nothing else to derive it from, so it is remembered: without it the menu fell back to 'Let the read choose' the moment it was picked.
+     The page keeps it (`customPicked`), so the strategy row, this panel and the top row give one answer. */
   const setId = pickedStrategy ? pickedStrategy.id : (selected.length > 0 || customPicked) ? CUSTOM_SET_ID : AUTO_SET_ID;
   /* Which indicator's parameters the box shows. One box, not one per selection; with several ON, a small segmented row in the box picks whose. */
   const [focused, setFocused] = useState<string | null>(null);
@@ -234,7 +240,6 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
   /* THE ONE STRATEGY MENU (owner, 2026-11-14, option A). The caller writes the saved strategy AND the chips in one save; here only the params focus follows. */
   const applySet = (id: string) => {
     if (!loaded) return;
-    setCustomPicked(id === CUSTOM_SET_ID);
     onStrategyPick(id);
     const chip = findStrategy(id)?.chips.find(c => SELECTABLE_INDICATOR_IDS.has(c));
     if (chip) setFocused(chip);   // a strategy that reads a chip shows its parameters; otherwise the chips and the focus stay exactly as they were
@@ -284,7 +289,7 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
             the row: the room is always the link's own width in every language, and a long name wraps beside it. Shown only in that layout (globals.css). */}
         <div className="strat-title-row">{loaded && focusedEntry && <span className="strat-edit-ghost" aria-hidden="true">{t('STRATEGY_PANEL_EDIT_SETTINGS')}<span className="strat-edit-ghost-chev" /></span>}<span className="strat-title">{pickedStrategy ? t(pickedStrategy.nameKey) : setId === CUSTOM_SET_ID ? t('STRATEGY_PANEL_SET_CUSTOM') : t('STRATEGY_PANEL_SET_AUTO')}</span></div>
         {/* THE NOTE HOLDS ITS ROOM FROM THE FIRST PAINT (QA, dev d8161a99a: it arrived with the settings, about 1.2 to 1.6 s after load, and moved the Indicators section 30 px at 981 x 900, 48 px at 1440 x 900). It is in the layout before the settings load, hidden with `visibility` like the .strat-auto note below, and shown in place once they have. globals.css drops it for a visitor whose cached settings hold a strategy (html[data-strat="1"]): no note follows there, so no band is kept. */}
-        {!pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note" style={loaded ? undefined : { visibility: 'hidden' }} aria-hidden={loaded ? undefined : true}>{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
+        {!pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note" style={loaded ? undefined : { visibility: 'hidden' }} aria-hidden={loaded ? undefined : true}>{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : lastReadTf && lastReadTf !== tf ? t('ARENA_STRATEGY_NOTE_AUTO_OTHER_TF', { tf: lastReadTf.toUpperCase() }) : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
         <select className="strat-sel" data-testid="strategy-set-select" value={setId} disabled={!loaded || planChecking} aria-label={t('STRATEGY_PANEL_SECTION_SET')} onChange={e => applySet(e.target.value)}>
           {STRATEGY_SETS.filter(s => s.id === AUTO_SET_ID).map(s => <option key={s.id} value={s.id}>{t('STRATEGY_PANEL_SET_AUTO')}</option>)}
           {/* GROUPED (owner decision 2026-11-17): Beginner / Trend, Price action / SMC, Sessions. Each option's title is a one-line note on the data it uses. A strategy not placed in a group is still offered, after them. */}
@@ -303,7 +308,7 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
         {/* THE CALL BOX'S HOST. A visitor whose saved strategy is stored on this browser has this box's whole height reserved from the FIRST paint (`html[data-strat="1"]`, set before paint by
             components/RootDocument.tsx, sized in globals.css), because the saved strategy arrives from settings 1-2 s later and the box mounted then, pushing the Indicators section 256 px (QA gate, IN+SAVED 1280). */}
         <div className="strat-call-host">
-          {pickedStrategy && <StrategyCallBox def={pickedStrategy} state={strategyState} coin={coin} />}
+          {pickedStrategy && <StrategyCallBox def={pickedStrategy} state={strategyState} coin={coin} tf={tf} onCoinLockOpen={onCoinLockOpen} />}
         </div>
         {/* THE HIGHER-TIMEFRAME TREND, in the panel from 981 px (the card in the right column that repeated the strategy's verdict is not drawn there). */}
         {trendNode && <div className="strat-trend">{trendNode}</div>}

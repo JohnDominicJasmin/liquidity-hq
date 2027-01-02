@@ -96,6 +96,9 @@ export interface StrategyDef {
   lineOnlyPeriods?: readonly number[];
   /** Those of lineOnlyPeriods that are SIMPLE averages (drawn as MA n); the rest are EMAs. */
   lineOnlyMa?: readonly number[];
+  /** Row 368: the strategy gives its call and its marks on 1w and 1M too (its rule needs no line those timeframes lack); the lines without enough
+   *  history there are named under the call. Without it a strategy with lineOnlyPeriods draws its lines only on 1w and 1M. */
+  callOnLongTf?: boolean;
   /** A different name, description or menu tip on one timeframe, where the strategy reads other lines there (the EMA stack on 4h, row 296). Read through
    *  strategyForTf / strategyTipKey (lib/strategies/index.ts), never directly. */
   tfKeys?: Readonly<Record<string, { nameKey?: LabelKey; descKey?: LabelKey; tipKey?: LabelKey }>>;

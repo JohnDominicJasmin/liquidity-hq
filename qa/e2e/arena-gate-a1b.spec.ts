@@ -9,6 +9,7 @@ import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted, historyEnds } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP } from '../../lib/strategies/chartDrawings.ts';
+import { shownResult, ALTERNATE_LOOKBACK, alternateMarks } from '../../lib/strategyAlternate.ts';
 import { strategyCallFrom, callTooClose } from '../../lib/readOnChart.ts';
 /* PM, 25 Dec: these seven draw the "wrong if" line (a level with role invalid) instead of an entry and a stop; every OTHER strategy that says Buy or Sell must give an entry and a stop (the call box). A Buy or Sell that breaks its own kind is red. */
 const SEVEN_NO_BOX = new Set(['bb_squeeze', 'ema_stack', 'liq_sweep_mss', 'ny_open_breakout', 'rsi_divergence', 'supply_demand', 'vwap_reclaim']);
@@ -37,7 +38,7 @@ function ctxFor(coin: string, tf: string, tfMs: number, upTo: number, btcFull: R
   return { coin, tf, tfMs, btcCandles: btcFull ? cands(btcFull.filter((r) => r[0] <= upTo).slice(-1000)) : undefined } as never;
 }
 /** the newest candle (scan window: the last 400 of each recording) at which the detector's call is `want` and was formed ON that candle */
-function findFire(id: string, want: 'buy' | 'sell'): Found | null {
+async function findFire(id: string, want: 'buy' | 'sell'): Promise<Found | null> {
   const def = findStrategy(id)!;
   for (const tf of TFS) for (const [coin, sym] of COINS) {
     const tfMs = TF_MS[tf]; if (strategyUnavailable(id, coin, tfMs)) continue;
@@ -45,7 +46,14 @@ function findFire(id: string, want: 'buy' | 'sell'): Found | null {
     for (let k = all.length - 1; k >= Math.max(need, all.length - 400); k--) {
       const upTo = all.slice(Math.max(0, k + 1 - candlesWanted(def, tfMs, Date.now())), k + 1);
       const r = def.detect(upTo, ctxFor(coin, tf, tfMs, all[k].time, def.needsBtc && coin !== 'btc' ? REC.BTCUSDT[tf] : undefined));
-      if (r.verdict === want && r.signalTimestamp === all[k].time) return { id, coin, sym, tf, dir: want, k };
+      if (r.verdict === want && r.signalTimestamp === all[k].time) {
+        /* only a SHOWN call is a cell: a repeat of the direction before it draws no mark and no box (the alternation rule of 28 Dec), so it proves nothing here */
+        const wantedN = candlesWanted(def, tfMs, Date.now()); const loaded = all.slice(Math.max(0, k + 1 - Math.max(wantedN + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES)), k + 1);
+        const btcAll = def.needsBtc && coin !== 'btc' ? cands(REC.BTCUSDT[tf].filter((x) => x[0] <= all[k].time).slice(-1000)) : undefined;
+        const ctxAt = (i: number) => ({ coin, tf, tfMs, historyComplete: false, btcCandles: btcAll?.filter((x) => x.time <= loaded[i].time) }) as never;
+        const sh = await shownResult(def, loaded, { ts: r.signalTimestamp, dir: r.signalDir as 'long' | 'short' }, { window: wantedN, ctxAt, isCancelled: () => false });
+        if (sh.shown) return { id, coin, sym, tf, dir: want, k };
+      }
     }
   }
   return null;
@@ -57,7 +65,7 @@ const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_
 
 test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded real candles)', async ({ browser }) => {
   const plan: Found[] = []; const none: string[] = [];
-  for (const id of IDS) for (const want of ['buy', 'sell'] as const) { const f = findFire(id, want); if (f) plan.push(f); else none.push(`${id} ${want}`); }
+  for (const id of IDS) for (const want of ['buy', 'sell'] as const) { const f = await findFire(id, want); if (f) plan.push(f); else none.push(`${id} ${want}`); }
   console.log(`[A1b] cells found: ${plan.map((p) => `${p.id}/${p.dir}@${p.coin}${p.tf}`).join(' ')}`);
   console.log(`[A1b] NO such candle in the recordings (BTC/ETH/SOL x 1h/4h/15m/1d, last 400 candles each): ${none.join(', ') || 'none'}`);
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
@@ -105,7 +113,7 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       /* THE PAST MARKS, AS THE APP DRAWS THEM SINCE 26 DEC (f45f1d0c0, 14e8eeff6): worked out over every loaded candle (the chart loads about 1000), each on the strategy's own window of candles ending at it (lib/useStrategySignal.ts, pastSignals with window), newest first, capped. The old expectation (recentSignals, 160 bars back from the newest) is another rule; a mark the page draws must also be a signal of the plain detector on its own window (checked below, by running def.detect, not by the same function). */
       const wantedN = candlesWanted(def, tfMs, Date.now()); const fetchN = Math.max(wantedN, PAST_MARKS_CANDLES);
       const loadedAll = dropForming(all.slice(-fetchN), tfMs, Date.now() - CLOSE_SKEW_MS);
-      const pastAll = (await pastSignals(def, loadedAll, cx, { window: wantedN, historyComplete: historyEnds(loadedAll.length, fetchN) })).slice(0, PAST_MARKS_CAP).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
+      const pastAll = alternateMarks((await pastSignals(def, loadedAll, cx, { window: wantedN, historyComplete: historyEnds(loadedAll.length, fetchN) })).map((p) => ({ ts: p.ts, dir: p.dir })), (ts) => loadedAll.findIndex((c) => c.time === ts)).slice(0, PAST_MARKS_CAP).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
       const idxOf = new Map(loadedAll.map((c, i) => [c.time, i] as const));
       const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
       /* the HOLLOW mark on the live, still forming candle (from the test price feed) is not the detector's call: counted apart */

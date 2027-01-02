@@ -25,7 +25,7 @@ import { useSearchParams } from 'next/navigation';
 import { useMarket, classifyFunding, CoinId, CoinData, COINS, UNIVERSE_COINS, computeSqueezeScore, computeFibLevels, BINANCE_SYMS, BYBIT_SYMS, venueSymbols, computeCoinHealth } from '@/lib/marketStore';
 import { GrokContext, CombinedResult, ChartData, calcEMA, calcSMA, calcRSI, callGrokViaProxy, GrokUsageInfo } from '@/lib/grok';
 import { useGrokUsage } from '@/components/GrokUsageProvider';
-import { detectPatternsStr, Candle } from '@/lib/patterns';
+import { detectPatternsStr, Candle, firstPattern, patternSide } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
@@ -48,7 +48,8 @@ import { oiTrend1h } from '@/lib/oiTrend1h';
 import MarketStructure, { MSData } from '@/components/MarketStructure';
 import AbsorptionDetector, { AbsorptionData } from '@/components/AbsorptionDetector';
 import EMASignal, { emaVerdictWords } from '@/components/EMASignal';
-import ArenaVerdictRow, { VERDICT_TIME_OPTS, longestVerdictTime } from '@/components/ArenaVerdictRow';
+import ArenaVerdictRow, { longestVerdictTime } from '@/components/ArenaVerdictRow';
+import { signalTimeText } from '@/lib/signalTimeText';
 import ArenaHeadFit from '@/components/ArenaHeadFit';
 import ArenaSoundPrompt from '@/components/ArenaSoundPrompt';
 import ArenaSoundLockChip from '@/components/ArenaSoundLockChip';
@@ -65,6 +66,12 @@ import UsageMeter, { UsageInline, UsageUsedUpLine, useUsedUpText } from '@/compo
 import ArenaSoundLink from '@/components/ArenaSoundLink';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
+import { useChartPrice } from '@/lib/chartLastPrice';
+
+/* ROW 366: THE TOP PRICE IS THE CHART'S OWN LAST PRICE (the same market and moment as the candle on screen); the market store's price until the chart has one. */
+function ChartHeadPrice({ coin, price, locale }: { coin: string; price: number; locale?: string }) {
+  return <>{fmtPrice(useChartPrice(coin, price), locale)}</>;
+}
 import { computeDistributionScore, distributionColor, DistributionInputs } from '@/lib/distribution';
 import { maxPainExpiryText } from '@/lib/maxPainExpiry';
 import { cvdSourceExists, cvdUsdText, cvdDivergenceText } from '@/lib/cvdRule';
@@ -79,7 +86,7 @@ import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
 import { ownChips, pickStrategyChips, touchChips, type StrategyChips } from '@/lib/strategyChips';
 import { resetOutOfRangeParams } from '@/lib/strategyParamRange';
-import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
+import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS, gateStrategyState } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import PriceAlertReachNote from '@/components/PriceAlertReachNote';
@@ -87,7 +94,7 @@ import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
 import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
-import { arenaPriceUnit, binanceKlineSource, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
+import { arenaPriceUnit, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
 import { reportShownError } from '@/lib/shownErrors';
 import { GATED_TFS as LIMIT_GATED_TFS, FREE_FALLBACK_TF as LIMIT_FREE_FALLBACK_TF, CHART_TFS, ARENA_TFS } from '@/lib/limits';
 import { decideOpeningTf, readPlanMemo, writePlanMemo, OPENING_PLAN_WAIT_MS, type OpeningPlan } from '@/lib/arenaOpeningTf';
@@ -258,6 +265,14 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 /* `strategyAtAnalysis`: the picked strategy the read was made with (owner order 2026-11-19, the read names it). Absent on an older entry, which
    reads as "unknown", never as a change. */
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
+/** ROW 378: the indicators and their settings of a kept read differ from the ones asked for now: its sorted selection, or its settings signature. One
+ *  answer for the "Settings changed since this read" line (selectionChanged) and for whether the kept read may be served again (readMarket). An entry
+ *  that recorded no selection (older than #985) is not called changed: it recorded nothing to compare. */
+function readIndicatorsChanged(entry: Pick<CacheEntry, 'selectionAtAnalysis' | 'paramsAtAnalysis'>, selection: readonly string[], settingsSig: string): boolean {
+  if (entry.selectionAtAnalysis === undefined) return false;
+  if ([...entry.selectionAtAnalysis].sort().join(' ') !== [...selection].sort().join(' ')) return true;
+  return entry.paramsAtAnalysis !== undefined && entry.paramsAtAnalysis !== settingsSig;
+}
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
 /** An old read says so on its card once the price has moved this far from where it was when the read was asked for (#1651 AI read hunt, PM 2026-12-10). */
@@ -585,6 +600,9 @@ function ArenaContent() {
   /* ARENA STRATEGY (owner decision 2026-11-14, option A: ONE strategy menu). The saved strategy id lives here next to the chips: the Strategy set menu writes BOTH in one save, and touching a chip by hand
      leaves the strategy (the menu then shows Custom). Persisted on the user's own action only, never echoed by the seed. */
   const [arenaStrategy, setArenaStrategyState] = useState<string | null>(null);
+  /* "CUSTOM" PICKED WITH NO CHIP ON YET has nothing saved to derive it from, so the page keeps it, ONE answer for the strategy row, the
+     Strategy panel and the top row (each kept its own before, so a tap on the row changed the row only). Cleared by "Let the read choose" or a strategy. */
+  const [customPicked, setCustomPicked] = useState(false);
   /* Row 243: the chips the picked strategy switched on (and on Free the chip it replaced), so a strategy change or Custom takes exactly those back (lib/strategyChips.ts). */
   const [strategyChips, setStrategyChips] = useState<StrategyChips | null>(null);
   /* THE PLAN IS STILL BEING READ (signed in, auth or entitlements loading). Until it is known (loading, or unknown after a failed read), chip taps and strategy picks are NO-OPS: they used to run the FREE branch (swap to one chip, or one chip added) and then SAVE the result, so a paying Pro user who tapped before the plan arrived (2.4-5 s after load, longer on a phone) had a saved multi-indicator selection cut to one. Nothing computed under an unknown plan is applied or persisted. The panel shows the same state (chips disabled, 'Checking your plan…'). */
@@ -615,6 +633,7 @@ function ArenaContent() {
      the chips alone. Touching a chip while a strategy is picked keeps the strategy. One request per change. */
   const handleStrategyMenuPick = useCallback((id: string) => {
     if (settingsLoadStatus !== 'ready' || planUnsettled) return;
+    setCustomPicked(id === CUSTOM_SET_ID);
     /* 'Let the read choose' clears the strategy AND the chips (the AI picks), in one save: with chips left on the menu derived 'Custom' and snapped back. 'Custom' clears only the strategy and keeps the chips. */
     if (id === AUTO_SET_ID) {
       if (arenaStrategy === null && strategySelection.length === 0 && strategyChips === null) return;
@@ -650,7 +669,7 @@ function ArenaContent() {
     update({ strategy_params: next });
   }, [update]);
   const strategyLiqLevels = useMemo(() => (chartLiqClusters ?? []).map(c => c.price), [chartLiqClusters]);
-  const strategyState = useStrategySignal(selectedCoin, tfReady ? readTf : '', arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null);
+  const rawStrategyState = useStrategySignal(selectedCoin, tfReady ? readTf : '', arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null);
   const oi1h          = useOI1h(selectedCoin);
   // Default OFF: a 3-year majors/1h backtest showed raw signals (this filter off) beat
   // the stricter persistence-based filter on every metric - see STRICT_FILTER_PARAMS
@@ -674,6 +693,9 @@ function ArenaContent() {
   /* #1596: a viewer who is KNOWN not to have paid (Free or free trial) on a coin outside BTC/ETH/SOL. Drives the one line above the chart and
      locks Quick and Deep. False while the plan is loading or unknown: nothing is locked on a guess, and the server enforces the same rule. */
   const coinLocked = coinLockedForUnpaid(signalPlan, selectedCoin);
+  /* ROW 370: THE COIN RULE COVERS THE PICKED STRATEGY, from the same signalsAllowedFor as the ribbon, once: the chart's marks and trade box, the call box,
+     the top row, the sound and the AI read all read this gated state (lib/signalCoinGate.ts gateStrategyState). */
+  const strategyState = useMemo(() => gateStrategyState(rawStrategyState, signalPlan, selectedCoin), [rawStrategyState, signalPlan, selectedCoin]);
   /* #1613: a value that has not arrived yet must read as LOADING, never as a final word. The AI-read card can render from a cached result before the
      market feed has delivered this coin's funding rate; that used to read "n/a" and then "neutral" a moment later. Funding is `loading…` for a short
      grace period after the page (or the coin) is opened, and `unavailable` after it if it still has not come.
@@ -703,7 +725,7 @@ function ArenaContent() {
   const deferredStrategySelection = useDeferredValue(strategySelection);
   const rawEmaSignal = useEMAStrategy(
     selectedCoin,
-    !tfReady ? '' : aboveAnalysisCeiling ? '1d' : readTf,   // '' = no candles read until the timeframe is decided (item U)
+    !tfReady ? '' : readTf,   // '' = no candles read until the timeframe is decided (item U); row 368: the ribbon runs on 1W and 1M too, on that chart's own candles
     store.coins[selectedCoin]?.fundingRate ?? null,
     oi1h.coin === selectedCoin ? oi1h.pct : null,
     filterParams,
@@ -712,14 +734,9 @@ function ArenaContent() {
     strategyParams,
   );
   const gatedEmaSignal = useMemo(() => gateSignal(rawEmaSignal, signalPlan, selectedCoin), [rawEmaSignal, signalPlan, selectedCoin]);
-  /* No markers above the ceiling: the signal is not operating at this timeframe, so the chart shows
-     none and the panel says so. Empty marker arrays rather than a loading flag, so nothing spins. */
-  const emaSignal = useMemo(
-    () => (aboveAnalysisCeiling
-      ? { ...gatedEmaSignal, loading: false, signalLongs: [], signalShorts: [], formingFrom: undefined, lockedMarkers: [], reversalWarnings: [], signalLock: null }
-      : gatedEmaSignal),
-    [gatedEmaSignal, aboveAnalysisCeiling],
-  );
+  /* ROW 368 (owner: signals on every timeframe): the EMA ribbon's marks, its card and its status field work on 1W and 1M as on the others, read from
+     that chart's own candles. Quick and Deep Research, the Confluence Score and the alerts stay at 1D and below (aboveAnalysisCeiling). */
+  const emaSignal = gatedEmaSignal;
   /* THE SIGNAL THE ARENA ANSWERS TO (owner sweep, 2026-12-10): when a strategy is picked its verdict is the call on screen, so the sound ping and the higher-timeframe badge follow IT; with none picked they follow the EMA
      ribbon signal as before. Before this the ping ignored the picked strategy. */
   const signalStrategyId = findStrategy(arenaStrategy)?.id ?? null;
@@ -728,7 +745,8 @@ function ArenaContent() {
     : emaSignal), [signalStrategyId, strategyState, emaSignal]);
   /* ARENA SOUND ALERTS (owner, 2026-11-14): on only after the visitor said yes (settings.arena_sound === true, saved with the account). The hook pings a NEW buy or sell from the strategy panel's own signal (`emaSignal`) and, once per candle, a big move with big volume from the chart's live bars. */
   const soundPrefs = useMemo(() => normaliseSoundPrefs(settings.arena_sound_prefs), [settings.arena_sound_prefs]);
-  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
+  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true && !aboveAnalysisCeiling,   // row 368: no alerts on 1W and 1M
+    coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
   /* #1613's feedGraceOver moved above the useEMAStrategy call (#1651) - a hook call reading it has to come after its declaration. */
   const [readLoading, setReadLoading] = useState(false);
   // #1309 item 24: state, not a ref, updates asynchronously - two clicks
@@ -1248,12 +1266,9 @@ function ArenaContent() {
        has not been seeded yet (cold load), (2) the entry predates `selectionAtAnalysis` - it was NOT computed
        with "no selection", it recorded nothing. Only a real comparison may say the trader changed it. */
     if (!selectionSeeded || cacheEntry?.selectionAtAnalysis === undefined) return false;
-    const before = [...cacheEntry.selectionAtAnalysis].sort().join(' ');
-    const now = [...strategySelection].sort().join(' ');
-    if (before !== now) return true;
+    if (readIndicatorsChanged(cacheEntry, strategySelection, settingsSig)) return true;   // row 378: the same answer readMarket serves by
     /* A different picked strategy is a different read too: the read names the strategy it was given. */
-    if (cacheEntry.strategyAtAnalysis !== undefined && cacheEntry.strategyAtAnalysis !== pickedStrategyId) return true;
-    return cacheEntry.paramsAtAnalysis !== undefined && cacheEntry.paramsAtAnalysis !== settingsSig;
+    return cacheEntry.strategyAtAnalysis !== undefined && cacheEntry.strategyAtAnalysis !== pickedStrategyId;
   })();
   /* THE CHAT KNOWS WHAT THIS PAGE SHOWS (owner chart <-> chat sweep, 2026-12-10): the timeframe, the latest AI read for THIS coin and timeframe (dropped when the strategy, indicators or settings changed since), the picked strategy's own
      call as the panel words it, and the latest Buy/Sell marker. Republished on every change; the chat reads it when a message is sent (lib/arenaChatState.ts). */
@@ -1666,16 +1681,17 @@ function ArenaContent() {
 
     /* 5 - Chart pattern detected (30 min cooldown) */
     if (coin?.chartPattern) {
-      const isBull = /bull|higher high|engulf.*bull|hammer(?! man)|double bot/i.test(coin.chartPattern);
-      const isBear = /bear|lower high|engulf.*bear|shooting|hanging|double top/i.test(coin.chartPattern);
-      if (isBull)
+      /* ONE NAME DECIDES BOTH THE TITLE AND THE TEXT (row 360): the first, which the text names, judged by lib/patterns.ts's table. */
+      const shown = firstPattern(coin.chartPattern);
+      const side = patternSide(shown);
+      if (side === 'bull')
         fire(`pat-bull-${selectedCoin}-${b30}`,
           t('ARENA_NOTIF_PATTERN_BULL_TITLE', { coin: sym }),
-          t('ARENA_NOTIF_PATTERN_BULL_BODY', { pattern: coin.chartPattern.split(';')[0].trim() }));
-      else if (isBear)
+          t('ARENA_NOTIF_PATTERN_BULL_BODY', { pattern: shown }));
+      else if (side === 'bear')
         fire(`pat-bear-${selectedCoin}-${b30}`,
           t('ARENA_NOTIF_PATTERN_BEAR_TITLE', { coin: sym }),
-          t('ARENA_NOTIF_PATTERN_BEAR_BODY', { pattern: coin.chartPattern.split(';')[0].trim() }));
+          t('ARENA_NOTIF_PATTERN_BEAR_BODY', { pattern: shown }));
     }
 
     /* 6 - OI trend signal (1 hour cooldown) */
@@ -2167,7 +2183,8 @@ function ArenaContent() {
         const pricePct = currentPrice > 0
           ? Math.abs(currentPrice - entry.priceAtAnalysis) / currentPrice * 100
           : 0;
-        if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf) {
+        /* ROW 378: nor a read made with other indicators or settings than the ones asked for (readIndicatorsChanged, the "Settings changed" line's own answer) */
+        if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf && !readIndicatorsChanged(entry, selection, settingsSig)) {
           readInFlightRef.current = false;
           console.info('[arena] read served from the cached one (fresh, price within 0.5%)');
           return; // serve cache silently - no banner, no state change
@@ -2198,11 +2215,12 @@ function ArenaContent() {
       if (binanceSym) {
         /* A BAD BINANCE ANSWER TRIES BYBIT BEFORE GIVING UP (audit A4, owner's feature-freeze order): the chart and the EMA card already fall back across venues; the read used to throw "Binance data unavailable" with a working Bybit symbol on hand. */
         try {
-          const r = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
-          if (!r.ok) throw Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: binanceKlineSource(selectedCoin) });
+          /* ROW 366: the coin's one market, the perpetual (lib/candleMarket.ts), the candles the chart, its marks and the alerts read. */
+          const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
+          if (!r.ok) throw Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: 'binance-futures' });
           let bodyTimer; // plain JavaScript on purpose: readBybitFallback2679 runs this block as it is written
           try {
-            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: binanceKlineSource(selectedCoin) })), 12_000); })]);
+            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: 'binance-futures' })), 12_000); })]);
           } finally { clearTimeout(bodyTimer); }
         } catch (e) {
           if (!bybitSym) throw e;
@@ -2244,7 +2262,7 @@ function ArenaContent() {
       try {
         if (binanceSym) {
           // #1626 C: 120 daily candles (Wilder needs the history), CLOSED ones only (Binance rows carry their close time at index 6).
-          const dr = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=1d&limit=120`, { signal: deadlineSignal(20_000) });
+          const dr = await fetch(`/api/market/klines?source=binance-futures&symbol=${binanceSym}&interval=1d&limit=120`, { signal: deadlineSignal(20_000) });
           const dd = await dr.json() as (string|number)[][];
           const nowMs = Date.now();
           const dc = dd.filter(k => Number(k[6]) < nowMs).map(k => Number(k[4]));
@@ -2882,7 +2900,7 @@ function ArenaContent() {
             return (
               <span className="arena-head-px">
                 {/* A PRICE IN HONG KONG DOLLARS SAYS SO (PM, 2026-12-23): HK0700 and the other Hong Kong listings are quoted in HK$, and a bare number reads as US dollars. Every other coin stays as in the approved picture, with no sign. */}
-                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price, dateLocale(locale))}</span>
+                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}<ChartHeadPrice coin={selectedCoin} price={d0.price} locale={dateLocale(locale)} /></span>
                 <span className="arena-head-chg" data-dir={d0.change >= 0 ? 'up' : 'down'}>{`${d0.change >= 0 ? '+' : ''}${d0.change.toFixed(1)}%`}</span>
               </span>
             );
@@ -3210,9 +3228,9 @@ function ArenaContent() {
           })(),
           ema: (() => {
             const w = emaVerdictWords(emaSignal.verdict, t);
-            return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
+            return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: false, text: w.text, tone: w.tone };   // row 368: the ribbon runs on 1W and 1M
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), VERDICT_TIME_OPTS) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && (strategySelection.length > 0 || customPicked), locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
         }}
       />
       <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />
@@ -3292,7 +3310,7 @@ function ArenaContent() {
         </div>
         <div className="arena-strat-wrap" data-arena-part="strategy-picker">
           {settingsLoadStatus === 'error' && <ArenaSettingsError onRetry={refreshSettings} />}
-          <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} selectedCount={strategySelection.length} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
+          <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} customPicked={customPicked} selectedCount={strategySelection.length} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
         </div>
         <div className="arena-tabs-row">
           <ArenaTabs variant="narrow" tab={ptab} onTab={setPtab} />
@@ -3315,7 +3333,7 @@ function ArenaContent() {
           disables at all for that click, on a signed-in account, during the
           one window this matters. */}
       <div className="arena-ws-strat" id="arena-panel-strategy" data-ptp="strategy" role="tabpanel" aria-labelledby="arena-tab-strategy">
-      <StrategyPanel overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} trendNode={findStrategy(arenaStrategy) ? <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} part="trend" /> : null} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} paramsReset={paramsReset} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
+      <StrategyPanel lastReadTf={result?.tf ?? null} customPicked={customPicked} overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} trendNode={findStrategy(arenaStrategy) ? <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} part="trend" /> : null} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} paramsReset={paramsReset} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} onCoinLockOpen={() => lockedClick(t('ARENA_VERDICT_STRATEGY'))} />
       </div>
       {/* Directly under the chart, on the owner's request (#370). The read
           refers to what the chart shows - "price below EMAs", "closing below
@@ -3331,7 +3349,7 @@ function ArenaContent() {
           four sections down. */}
       <div className="arena-pane" data-pane="signals" data-ptp="ribbon" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-ribbon">
       <div data-arena-part="ema-ribbon" id="arena-panel-ema">
-      <EMASignal signal={emaSignal} tf={tfReady ? readTf : ''} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} pullbackWarning={pullbackLine} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
+      <EMASignal signal={emaSignal} tf={tfReady ? readTf : ''} coin={selectedCoin} pullbackWarning={pullbackLine} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
       </div>
       </div>
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
@@ -3533,7 +3551,7 @@ function ArenaContent() {
         </div>
       {/* THE TIMEFRAMES PANEL (multi-timeframe alignment) is its own block: from 981 px it is the narrow panel beside the Signals blocks and stays while the tabs change (approved Arena layout, 2026-12-22); on a phone it is still a Signals block, right after the EMA ribbon, as before. */}
       <div className="arena-pane arena-ws-tf" data-pane="signals" data-ptp="times" data-seq="1" data-arena-part="timeframes" role="tabpanel" aria-labelledby="arena-tab-times">
-      <MultiTFAlignment coin={selectedCoin} />
+      <MultiTFAlignment coin={selectedCoin} candleRsi={emaSignal.rsiByTf} candleRsiLoading={emaSignal.loading} />
       </div>
       {/* Data collectors - run hooks for Grok context, render nothing.
           AbsorptionDetector is Pro-only: for free users it is not mounted at
@@ -4129,8 +4147,10 @@ function ArenaContent() {
                      an untagged pattern in any other language is neutral blue. */
                   const tag = result.patternBias?.[i] ?? null;
                   const englishRead = entryLocale(cacheEntry) === 'en';
-                  const isBull = tag ? tag === 'BULLISH' : englishRead && /bull|higher high|engulf.*bull|hammer|morning/i.test(p);
-                  const isBear = tag ? tag === 'BEARISH' : englishRead && /bear|lower high|engulf.*bear|shooting|evening|head.*shoulder|double top/i.test(p);
+                  /* Each pill is ONE name; a name in lib/patterns.ts's table takes its side from there (so "Hanging man" is bearish, not blue). */
+                  const known = tag ? null : englishRead ? patternSide(p) : null;
+                  const isBull = tag ? tag === 'BULLISH' : known ? known === 'bull' : englishRead && /bull|higher high|engulf.*bull|hammer|morning/i.test(p);
+                  const isBear = tag ? tag === 'BEARISH' : known ? known === 'bear' : englishRead && /bear|lower high|engulf.*bear|shooting|hanging|evening|head.*shoulder|double top/i.test(p);
                   const col = isBull ? 'var(--green-2)' : isBear ? 'var(--red)' : '#1a7aff';
                   const bg  = isBull ? 'color-mix(in srgb, var(--green-2) 8%, transparent)' : isBear ? 'color-mix(in srgb, var(--red) 8%, transparent)' : 'rgba(26,122,255,0.08)';
                   const bdr = isBull ? 'color-mix(in srgb, var(--green-2) 25%, transparent)' : isBear ? 'color-mix(in srgb, var(--red) 25%, transparent)' : 'rgba(26,122,255,0.25)';

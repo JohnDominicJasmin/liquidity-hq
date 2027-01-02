@@ -9,6 +9,8 @@ import { watchedItems } from '@/lib/strategies/chartDrawings';
 import { strategyReasonText } from '@/lib/strategies/reason';
 import { stopTooClose } from '@/lib/strategies/shared';
 import { dateLocale } from '@/lib/dateLocale';
+import { signalTimeText } from '@/lib/signalTimeText';
+import { planCopyVars } from '@/lib/planCopyVars';
 
 /* THE STRATEGY CALL BOX (owner decision 2026-11-14, option A: ONE strategy menu). The picked strategy's call sits DIRECTLY UNDER the "Strategy set" dropdown, inside the Strategy
  * panel: its name, a one-line description, BUY / SELL / WAIT with the reason in plain words, the invalidation line where the strategy has one, and "Signals, not predictions". A failed read
@@ -23,9 +25,13 @@ interface Props {
   state: StrategySignalState;
   /** The coin the call is for: its prices carry ITS currency sign (HK$ on a Hong Kong listing), not a bare "$". */
   coin?: string;
+  /** The chart's timeframe: on 1w / 1M a strategy with callOnLongTf may name its missing lines on the levels line, so the block reserves room for it at once. */
+  tf?: string;
+  /** Row 370: opens the plan's lock (the upgrade sheet, or sign-in when signed out). */
+  onCoinLockOpen?: () => void;
 }
 
-export default function StrategyCallBox({ def, state, coin }: Props) {
+export default function StrategyCallBox({ def, state, coin, tf, onCoinLockOpen }: Props) {
   const { t, locale } = useLabels();
   /* priceText writes "$". On a coin quoted in another currency (the Hong Kong rows, "HK$") that is the wrong currency, so every price this box prints goes through here: for a dollar coin it is the same string, untouched. */
   const sign = currencyPrefix(coin);
@@ -49,9 +55,18 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
   /* FLAT, ANSWER FIRST (owner, 2026-11-15, PM distill pass): no card inside the panel's card and no name heading (the dropdown above already shows it). Order: the call (verdict, reason, invalidation) in the
      reserved .strat-call-dyn block, then the one-line description with its Expand / Collapse link, then "Signals, not predictions" directly after it. Spare reserved height falls at the bottom of the call block. */
   return (
-    <div data-testid="strategy-call-box" data-strategy={def.id} aria-live="polite" className="strat-call-box" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+    <div data-testid="strategy-call-box" data-strategy={def.id} data-long-tf={def.callOnLongTf && (tf === '1w' || tf === '1M') ? '' : undefined} aria-live="polite" className="strat-call-box" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div className="strat-call-dyn" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {state.unavailable ? (
+      {state.coinLock ? (
+        /* ROW 370: the coin rule locks this coin's signals on the viewer's plan: no call, the plan's own lock line, which opens the plan's lock as the
+           page's other locked controls do (the upgrade sheet; sign-in when signed out). The strategy's lines stay on the chart. */
+        <>
+          <div data-testid="strategy-call-verdict" data-verdict="locked" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt2)' }}>{t('ARENA_VERDICT_PRO')}</div>
+          <button type="button" data-testid="strategy-call-locked" onClick={onCoinLockOpen} style={{ margin: 0, padding: 0, border: 0, background: 'none', textAlign: 'left', cursor: onCoinLockOpen ? 'pointer' : 'default', fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4, textDecoration: onCoinLockOpen ? 'underline' : 'none', textUnderlineOffset: 3 }}>
+            {state.coinLock === 'signed_out' ? t('ARENA_SIGNED_OUT_LOCK_LINE2', planCopyVars(locale)) : t(state.coinLock === 'trial' ? 'ARENA_COIN_LOCK_LINE_TRIAL' : 'ARENA_COIN_LOCK_LINE', { coin: (coin ?? '').toUpperCase() })}
+          </button>
+        </>
+      ) : state.unavailable ? (
         <>
           <div data-testid="strategy-call-verdict" data-verdict="wait" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt2)' }}>{t('STRAT_VERDICT_WAIT')}</div>
           <p data-testid="strategy-call-cant-run" style={{ margin: 0, fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4 }}>{t(state.unavailable.reasonKey, state.unavailable.vars)}</p>
@@ -92,7 +107,7 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
               /* RULE 8 (owner's order 2026-12-28): no new signal is due because the last one still stands, so the box says which one and since when, in the reader's
                  own clock, instead of a bare Wait; with no time when that direction started longer ago than the walk looks back. */
               ? <span data-testid="strategy-call-last-signal" data-dir={state.lastSignal.dir}>{state.lastSignal.ts != null
-                  ? t(state.lastSignal.dir === 'long' ? 'STRAT_LAST_SIGNAL_BUY' : 'STRAT_LAST_SIGNAL_SELL', { time: new Date(state.lastSignal.ts).toLocaleString(dateLocale(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
+                  ? t(state.lastSignal.dir === 'long' ? 'STRAT_LAST_SIGNAL_BUY' : 'STRAT_LAST_SIGNAL_SELL', { time: signalTimeText(state.lastSignal.ts, dateLocale(locale), tf) })
                   : t(state.lastSignal.dir === 'long' ? 'STRAT_LAST_SIGNAL_BUY_NOTIME' : 'STRAT_LAST_SIGNAL_SELL_NOTIME')}</span>
               : t(r.verdict === 'buy' ? 'STRAT_VERDICT_BUY' : r.verdict === 'sell' ? 'STRAT_VERDICT_SELL' : 'STRAT_VERDICT_WAIT')}
             {/* A FAILED REFRESH KEEPS THE PREVIOUS CALL WITH ITS AGE (audit A10): the call was last confirmed this long ago; the hook retries within a minute. Same line as the verdict: no height added. */}
@@ -105,7 +120,9 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
           <p data-testid="strategy-call-reason" title={reason} className={open ? undefined : 'strat-call-reason-clamp'} style={{ margin: 0, fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4 }}>{reason}</p>
           {/* THE LEVELS ARE ALWAYS VISIBLE (PM): "wrong if" and the levels watched are what a trader acts on, so they are ONE line under the reason, never behind the chevron. Closed, the reason is clamped to two lines and this line ends in an
               ellipsis if it is long; open, both show in full. The call block's reserve is exactly verdict + 2 reason lines + this line (globals.css --strat-call-dyn). */}
-          {(watched.length > 0 || (r.verdict !== 'wait' && typeof r.params.inv === 'number')) && (
+          {/* ROW 368: on 1w / 1M the lines that lack the history to be drawn there are named on this same line (after the levels), so the call block keeps
+              its reserved height (--strat-call-dyn) and nothing below moves when the read arrives. */}
+          {(watched.length > 0 || (r.verdict !== 'wait' && typeof r.params.inv === 'number') || state.linesMissing) && (
             <p className={open ? undefined : 'strat-call-levels'} style={{ margin: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.35 }}>
               {r.verdict !== 'wait' && typeof r.params.inv === 'number' && (stopTooClose(r.params.entry, r.params.stop ?? r.params.inv)
                 /* row 219: no trade box for this call, so no levels either; the sentence takes the place of "Wrong if beyond" */
@@ -118,6 +135,10 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
                   <span style={{ fontWeight: 600 }}>{t('STRAT_WATCHING')}: </span>
                   {watched.map(l => `${t(l.labelKey, l.labelParams)} ${money(l.price)}`).join(', ')}
                 </span>
+              )}
+              {state.linesMissing && ((r.verdict !== 'wait' && typeof r.params.inv === 'number') || watched.length > 0) && ' · '}
+              {state.linesMissing && (
+                <span data-testid="strategy-call-lines-missing">{t('STRAT_LINES_MISSING', { tf: state.linesMissing.tf, missing: state.linesMissing.missingNames.join(', '), need: state.linesMissing.need, have: state.linesMissing.have })}</span>
               )}
             </p>
           )}

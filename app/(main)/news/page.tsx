@@ -7,7 +7,7 @@ import { useNow } from '@/lib/useNow';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { GEO_KEYWORDS, ECON_NOTES, getCoinsInHeadline, hasAnyKeyword, econImpactKey, isBreaking } from '@/lib/classify';
+import { GEO_KEYWORDS, ECON_NOTES, getCoinsInHeadline, hasAnyKeyword, econImpactKey, isBreaking, tickerEligible } from '@/lib/classify';
 import { GEO_TAG_KEYS, GEO_NOTE_KEYS, ECON_NOTE_KEYS } from '@/lib/newsGeoLabels';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
 import LoadingState from '@/components/LoadingState';
@@ -21,6 +21,9 @@ import { useKeptChoice } from '@/lib/useKeptChoice';
 import { useMoreToRight } from '@/lib/useMoreToRight';
 
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
+
+/** Row 371: the most market stories Top stories leads with. */
+const TOP_MARKET_MAX = 15;
 
 const TABS: { id: Tab; labelKey: LabelKey }[] = [
   { id: 'foryou',   labelKey: 'NEWS_TAB_TOP'      },
@@ -153,6 +156,9 @@ function SentimentBadge({ headline }: { headline: string }) {
   // sentiment badge when there's an actual directional read.
   if (s === 'neutral') return null;
   const coins = getCoinsInHeadline(headline);
+  /* Row 371: the Bullish / Bearish word reads a headline about the market, so it shows only on a market story (lib/classify.ts tickerEligible) or one that
+     names a coin; "ban" in a gun story says nothing about the market. Coin Buzz keeps its own count. */
+  if (coins.length === 0 && !tickerEligible(headline).ok) return null;
   const prefix = coins.length === 1 ? `${coins[0]}: ` : '';
   const cfg = s === 'bullish'
     ? { bg: 'rgba(52,211,153,0.12)',  border: 'rgba(52,211,153,0.3)',   color: 'var(--green-2)', label: t('NEWS_SENTIMENT_BULLISH', { prefix }) }
@@ -551,7 +557,13 @@ export default function NewsPage() {
     .filter(a => a.type === 'purple')
     .sort((a, b) => b.ts - a.ts);
 
-  const geoAlertKeys = new Set(catalysts.map(c => c.headline.slice(0, 50)));
+  /* ROW 371: TOP STORIES LEADS WITH THE MARKET. Every story in `alerts` passed the market rule (lib/classify.ts tickerEligible, components/NewsProvider.tsx) or
+     is an economic calendar line, so red, amber and purple come first together, newest first, at most TOP_MARKET_MAX; whale transfers and the war and
+     politics stories follow as before. With no red or amber story the list is the latest crypto news, as the fallback line says. */
+  const topMarket = [...catalysts, ...cryptoNews.map(a => ({ ...a, geo: getGeoMeta(a.headline) }))]
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, TOP_MARKET_MAX);
+  const geoAlertKeys = new Set(topMarket.map(c => c.headline.slice(0, 50)));
   const extraGeo = geoEvents.filter(g => !geoAlertKeys.has(g.headline.slice(0, 50)));
 
   /* ROW 210: ALL IS EVERY STORY THE PAGE HAS. The war and politics stories (geoEvents) were shown in Top stories but not in All, and "Stories loaded"
@@ -571,7 +583,7 @@ export default function NewsPage() {
   const foryouFallback = !hasHighImpact && cryptoNews.length > 0;
 
   const tabContent: Record<Exclude<Tab, 'events' | 'breaking'>, typeof alerts> = {
-    foryou:  hasHighImpact ? catalysts : cryptoNews.slice(0, 15),
+    foryou:  topMarket,
     all:     [...alerts].sort((a, b) => b.ts - a.ts),
     // War & Geo: actually geo-classified headlines (war/conflict/sanctions/etc)
     // via getGeoMeta - previously this was `type === 'red'`, identical to the
@@ -639,7 +651,7 @@ export default function NewsPage() {
               {t(tabItem.labelKey)}
               {hasBadge(tabItem.id) && (
                 <span className="ntab-count">
-                  {tabItem.id === 'breaking' ? breaking.length : catalysts.length + whaleAlerts.length}
+                  {tabItem.id === 'breaking' ? breaking.length : topMarket.length + whaleAlerts.length}
                 </span>
               )}
             </button>
@@ -719,6 +731,9 @@ export default function NewsPage() {
             </div>
           )}
 
+          {/* Market stories first (row 371), the first one as the hero */}
+          {tabContent.foryou.map((a, i) => <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />)}
+
           {/* Whale alerts */}
           {whaleAlerts.slice(0, 8).map((w) => {
             const isBuy = w.side === 'BUY';
@@ -754,8 +769,6 @@ export default function NewsPage() {
             );
           })}
 
-          {/* Catalysts / fallback crypto - first card is hero */}
-          {tabContent.foryou.map((a, i) => <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0 && whaleAlerts.length === 0} />)}
 
           {/* Extra geo events */}
           {extraGeo.map((g, i) => <GeoCard key={i} g={g} nowMs={nowMs} />)}

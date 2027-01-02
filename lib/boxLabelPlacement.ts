@@ -78,7 +78,11 @@ const DROP_COST = 500;
    and R:R stay within ENTRY_RR_MAX_FROM_LINE px of it; a text with no free, in-order place there is left out (null) - the card beside the chart names
    the entry anyway, and a missing label says nothing wrong where a far one does. A case that is fine at its natural place is returned unchanged. */
 export function placeEntryAndRr(entryNatural: number, rrNatural: number, others: BoxLabel[], H: number, withEntry = true, tagCentres: number[] = [], lineY?: number): { entry: number | null; rr: number | null } {
-  if (!others.length || (!boxOrderWrong(entryNatural, rrNatural, others, withEntry) && boxOverlaps(entryNatural, rrNatural, others, withEntry) === 0)) return { entry: entryNatural, rr: rrNatural };
+  /* ROW 345 (PM 31 Dec, QA label-gap 2-stop-oldest: "Entry" 34 px from its line at 1280, 32 px at 390): the natural place is kept as it is only when it is
+     also within ENTRY_RR_MAX_FROM_LINE of the line. The S/R tag walk that gives the natural place can push it further, and the early return kept that. */
+  const naturalNear = lineY === undefined
+    || ((!withEntry || Math.abs(entryCentre(entryNatural) - lineY) <= ENTRY_RR_MAX_FROM_LINE) && Math.abs(rrCentre(rrNatural) - lineY) <= ENTRY_RR_MAX_FROM_LINE);
+  if (naturalNear && (!others.length || (!boxOrderWrong(entryNatural, rrNatural, others, withEntry) && boxOverlaps(entryNatural, rrNatural, others, withEntry) === 0))) return { entry: entryNatural, rr: rrNatural };
   /* Both texts stay inside the pane as BOXES: Entry box y-H .. y within 0..pane, R:R box y .. y+H within 0..pane. A natural place outside that (the tag walk keeps labels in 10 .. pane-4) is a candidate as it is. */
   const eLo = BOX_TEXT_H, eHi = H, rLo = 0, rHi = H - BOX_TEXT_H;
   const addIn = (set: Set<number>, v: number, lo: number, hi: number): void => { for (const d of [0, 1, -1]) { const c = v + d; if (c >= lo && c <= hi) set.add(c); } };

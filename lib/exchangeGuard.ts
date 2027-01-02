@@ -13,9 +13,11 @@
  *      HttpStatusError(429) without touching the network: the answer every caller already treats as "rate-limited, use the fallback or the
  *      cache" (lib/pool.ts isRateLimitStatus, the klines failover).
  *   2. Concurrency: at most 8 requests in flight per exchange (4 for OKX and Hyperliquid); the rest wait in a bounded queue.
- *   3. Budget. Binance reports the IP's used weight (X-MBX-USED-WEIGHT-1M) on every answer; above half of the 2,400 limit, new calls wait for
- *      the next minute or are refused. Bybit has no such header, so it is held to 150 requests per 5 s, a quarter of its 600 per IP, and OKX
- *      to 20 requests per 2 s, half of its 40 per IP for candles (row 231).
+ *   3. Budget. Binance reports the IP's used weight (X-MBX-USED-WEIGHT-1M) on every answer, and counts spot and futures requests apart, each
+ *      against its own limit (futures 2,400, spot 6,000 a minute). Each is kept here on its own: above half of a limit, new calls to that
+ *      side wait for the next minute or are refused. The breaker and the in-flight cap stay one for all of Binance. Bybit has no such
+ *      header, so it is held to 150 requests per 5 s, a quarter of its 600 per IP, and OKX to 20 requests per 2 s, half of its 40 per IP for
+ *      candles (row 231).
  *   4. Evidence. A ban answer's status and the first 300 characters of its body go to GlitchTip once per trip, so a rate limit ("access too
  *      frequent") can be told from a block (a CloudFront HTML page) - PM's ask on #1649 - and the breaker state is reported to the health
  *      table (lib/apiHealth.ts) as `<exchange>:breaker`.
@@ -47,7 +49,16 @@ const WAIT_TIMEOUT_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Non-exchange upstreams (Deribit, DefiLlama, alternative.me ...) went straight to fetch with NO timeout, so a slow one held a page's skeleton for as long as the platform allowed (OWNER-RULES 21). A caller that passes its own signal keeps it. */
 const NON_EXCHANGE_TIMEOUT_MS = 5_000;
-export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance's 2,400 per minute
+export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance futures' 2,400 per minute: where a VISITOR's read stops
+/* TWO LIMITS ON BINANCE FUTURES (row 366): a read a visitor causes (the chart, its marks, the strategy card, an AI read) stops at
+   BINANCE_WEIGHT_SOFT_LIMIT and goes to the next venue AT ONCE, with no wait; the jobs (the alert pass, the strategy track, the signal log) go on
+   to BINANCE_JOB_WEIGHT_LIMIT, so any number of open charts can never push the alerts off Binance futures. */
+export const BINANCE_JOB_WEIGHT_LIMIT = 1800;
+/** Who a call is for: a job (the default: every call that does not say otherwise keeps waiting for the next minute, as before) or a visitor. The
+ *  candle reads a visitor causes say `caller: 'visitor'` (the klines route, the shared candle set read for a visitor); only Binance futures reads it. */
+export type ExchangeCaller = 'visitor' | 'job';
+/** Half of Binance spot's REQUEST_WEIGHT limit of 6,000 per minute (Binance Spot API docs, LIMITS; the limit since the changelog of 2023-08-25). */
+export const BINANCE_SPOT_WEIGHT_SOFT_LIMIT = 3000;
 /* HYPERLIQUID'S OWN LIMIT IS WEIGHT, NOT A COUNT (row 204): 1,200 weight a minute per address; an account read is 2, the asset list, vault details and a
    candle snapshot 20 and up. The liquidation sweep and the daily census send their own requests (lib/hlSweep.ts, lib/hlCensus.ts) and take about 800 of
    it at their worst; every Hyperliquid call that goes through this guard (candle reads on /api/market/klines?source=hyperliquid, the price backup, the
@@ -134,7 +145,10 @@ interface ExchangeState {
   failStreak: number;
   openUntil: number; strikes: number; lastTripAt: number;
   inFlight: number; waiters: Array<() => void>;
+  /** Binance: the futures side's used weight and its minute (any Binance host that is not a spot one, see binanceCounterOf). */
   recent: number[]; weight: number; weightMinute: number;
+  /** Binance only: the spot side's used weight and its minute. Optional, so a state object made before this field existed still reads as 0. */
+  spotWeight?: number; spotWeightMinute?: number;
   /** Hyperliquid only (row 204): the weight of each request of the last minute, for the weight budget. */
   hlSpent?: Array<{ t: number; w: number; candle: boolean }>;
   /** Hyperliquid only: how many candle reads, and how many other requests, are waiting for weight right now. */
@@ -289,6 +303,16 @@ function persistBreaker(): void {
   })();
 }
 
+/** Which of Binance's two request counters a Binance URL is counted against: spot (api.binance.com and its numbered mirrors, and the
+ *  binance.vision hosts) or futures (fapi and every other Binance host, an unknown one included). */
+export type BinanceCounter = 'futures' | 'spot';
+export function binanceCounterOf(input: string | URL): BinanceCounter {
+  let host: string;
+  try { host = (typeof input === 'string' ? new URL(input) : input).hostname.toLowerCase(); } catch { return 'futures'; }
+  if (/^api\d*\.binance\.com$/.test(host) || host === 'binance.vision' || host.endsWith('.binance.vision')) return 'spot';
+  return 'futures';
+}
+
 /** Which exchange a URL belongs to, or null for any other host. */
 export function exchangeOf(input: string | URL): Exchange | null {
   let host: string;
@@ -309,7 +333,7 @@ export function exchangeCoolingDown(ex: Exchange, now: number = Date.now()): { u
 const minuteOf = (ms: number) => Math.floor(ms / 60_000);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle = false): Promise<void> {
+async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle = false, counter: BinanceCounter = 'futures', caller: ExchangeCaller = 'job'): Promise<void> {
   const now = Date.now();
   /* Only on the running server, like Bybit's per-second cap below: unit tests stop the clock, and a wait on a stopped clock never ends. */
   if (ex === 'hyperliquid' && serving()) {
@@ -339,10 +363,19 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
       }
     } finally { if (waiting) s[waitKey] = Math.max(0, (s[waitKey] ?? 1) - 1); }
   }
-  if (ex === 'binance' && s.weightMinute === minuteOf(now) && s.weight >= BINANCE_WEIGHT_SOFT_LIMIT) {
-    const wait = (minuteOf(now) + 1) * 60_000 - now + 250;
-    if (wait > WAIT_TIMEOUT_MS) { s.refused++; throw new HttpStatusError(429, `binance: request budget spent this minute (used weight ${s.weight})`); }
-    await sleep(wait);
+  if (ex === 'binance') {
+    /* Each side against its own limit: a spot answer's weight never holds a futures call back, nor the other way round. */
+    const spot = counter === 'spot';
+    const used = spot ? (s.spotWeight ?? 0) : s.weight;
+    const minute = spot ? (s.spotWeightMinute ?? 0) : s.weightMinute;
+    const limit = spot ? BINANCE_SPOT_WEIGHT_SOFT_LIMIT : caller === 'job' ? BINANCE_JOB_WEIGHT_LIMIT : BINANCE_WEIGHT_SOFT_LIMIT;
+    if (minute === minuteOf(now) && used >= limit) {
+      /* A visitor's futures read does not wait: the caller's next venue answers now, and Binance is asked again at the next candle (row 366). */
+      if (!spot && caller === 'visitor') { s.refused++; throw new HttpStatusError(429, `binance: visitor share of the minute spent (futures, used weight ${used})`); }
+      const wait = (minuteOf(now) + 1) * 60_000 - now + 250;
+      if (wait > WAIT_TIMEOUT_MS) { s.refused++; throw new HttpStatusError(429, `binance: request budget spent this minute (${counter}, used weight ${used})`); }
+      await sleep(wait);
+    }
   }
   if (ex === 'bybit') {
     for (;;) {
@@ -488,11 +521,13 @@ function pauseBriefly(ex: Exchange, s: ExchangeState): void {
    became hundreds of events. The end time is in _exchangeGuardStats and the api_health row; the error says only what happened, so repeats group into one issue. */
 /** fetch() for an exchange URL, behind the shared breaker, concurrency cap and budget above. Same arguments and Response as fetch; throws
  *  HttpStatusError(429) without a network call while that exchange is cooling down. Non-exchange URLs go straight to fetch. */
-export async function exchangeFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+export async function exchangeFetch(input: string | URL, initIn: RequestInit & { caller?: ExchangeCaller } = {}): Promise<Response> {
+  const { caller = 'job', ...init } = initIn;
   const ex = exchangeOf(input);
   if (!ex) return fetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(NON_EXCHANGE_TIMEOUT_MS) });
   if (!sync.hydrated && activeStore()) await ensureHydrated();
   const s = state[ex];
+  const counter: BinanceCounter = ex === 'binance' ? binanceCounterOf(input) : 'futures';
   const cool = exchangeCoolingDown(ex);
   if (cool) { s.refused++; throw new HttpStatusError(429, `${ex}: cooling down`); }
 
@@ -500,7 +535,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
   if (ex === 'hyperliquid') await respectBudget(ex, s, hlWeightOf(init.body), hlIsCandle(init.body));
   await acquire(ex, s);
   try {
-    if (ex !== 'hyperliquid') await respectBudget(ex, s);   // Hyperliquid's weight budget is waited for BEFORE a slot is taken (above), so a wait never holds a slot
+    if (ex !== 'hyperliquid') await respectBudget(ex, s, 1, false, counter, caller);   // Hyperliquid's weight budget is waited for BEFORE a slot is taken (above), so a wait never holds a slot
     // Re-checked after any wait: the breaker may have opened while this request was queued.
     const cool2 = exchangeCoolingDown(ex);
     if (cool2) { s.refused++; throw new HttpStatusError(429, `${ex}: cooling down`); }
@@ -519,7 +554,10 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
     if (r.status >= 500) { s.lastFailAt = Date.now(); s.failStreak++; } else { s.lastOkAt = Date.now(); s.failStreak = 0; }   // N1: a 4xx is still an answer
     if (ex === 'binance') {
       const w = Number(r.headers.get('x-mbx-used-weight-1m'));
-      if (Number.isFinite(w) && w > 0) { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
+      if (Number.isFinite(w) && w > 0) {
+        if (counter === 'spot') { s.spotWeight = w; s.spotWeightMinute = minuteOf(Date.now()); }
+        else { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
+      }
     }
     if (LOOKED_AT.has(r.status)) await onRefusal(ex, s, r, sentAt);
     else if (ex === 'bybit' && r.ok && await bybitSaysSlowDown(r)) pauseBriefly(ex, s);
@@ -548,6 +586,7 @@ export function _exchangeGuardStats(now: number = Date.now()) {
          vanished from the payload entirely - and an absent key cannot be told apart from a healthy one by a test. Same lesson as
          `NaN != null` in a different costume: absence must not be readable as a value. Not the string "undefined" either. */
       binanceWeight: ex === 'binance' ? s.weight : null,
+      binanceSpotWeight: ex === 'binance' ? (s.spotWeight ?? 0) : null,
       bybitLast5s: ex === 'bybit' ? s.recent.filter((t) => now - t < BYBIT_WINDOW_MS).length : null,
       okxLast2s: ex === 'okx' ? s.recent.filter((t) => now - t < OKX_WINDOW_MS).length : null,   // row 231: counted only on the running server
       hlWeightLastMin: ex === 'hyperliquid' ? (s.hlSpent ?? []).filter((x) => now - x.t < 60_000).reduce((a, x) => a + x.w, 0) : null,

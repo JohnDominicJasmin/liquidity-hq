@@ -2,8 +2,8 @@
 import { fmtPrice } from './marketStore.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { useState, useEffect, useRef } from 'react';
-import { CoinId, venueSymbols } from './marketStore.ts';
-import { OKX_SYMS, COIN_DEC } from './coins.ts';
+import { CoinId } from './marketStore.ts';
+import { COIN_DEC } from './coins.ts';
 import { okxBarForBinanceInterval } from './okx.ts';
 import { symbolDenominationFactor, currencyPrefix, arenaPriceUnit } from './coins.ts';
 import { fundingDetail } from './fundingDetail.ts';
@@ -11,7 +11,7 @@ import {
   emaArr, smaArr, bollingerBandsArr, psarArr, macdArr, volMA, atrArr, detectEMASignals,
   choppinessIndexArr, chopRegimeFor, ChopRegime,
   SignalFilterParams, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS,
-  SPREAD_MIN_BY_TF, pendingSetupOf, judgeRibbon,
+  pendingSetupOf, judgeRibbon,
 } from './strategyCore.ts';
 import { clearDivergences, detectRSIDivergence, rsiArr } from './divergence.ts';
 import { notEnoughMovement } from './deadSeries.ts';
@@ -25,6 +25,8 @@ import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
 import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 import { firstVenueThatAnswers } from './venueFallback.ts';
+import { candleVenues, venueSymbol } from './candleMarket.ts';
+import { rsiFromCandles, type RsiTf } from './rsiFromCandles.ts';
 import { priceText } from './numberFormat.ts';
 import type { LabelKey } from './labelKeys.ts';
 import { sma200Ref, ribbonRef, crossRef, closeRef, zoneRef, fundingRef, oiDetailRef, volumeRef, indicatorRef } from './emaRowTitles.ts';
@@ -85,9 +87,8 @@ export interface StrategySignal {
    *  side however old that signal is, so without this a five-week-old short reads as current - both
    *  in the AI context and in Arena's ribbon-agreement check (#1583/#1541). null when none. */
   signalBarsAgo:     number | null;
-  /* Markers are on the ARM candle (the EMA9/20 cross) again, and a signal still holding its hold is drawn hollow with
-     `pending` set (owner, 2026-10-07, after trying fill-candle placement on qa: "massive delay, selling at the bottom").
-     `pendingSetup` is the same signal as text under the chart. */
+  /* Markers stand on the candle where the signal is known (row 364): that candle's close decides it, so nothing waits on later
+     candles and `pending` is always false; `pendingSetup` stays null. */
   signalLongs:  Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
   signalShorts: Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
   /** The signal the live candle would fire if it closed now (lib/formingMarker.ts), for the chart's hollow marker only. */
@@ -100,6 +101,14 @@ export interface StrategySignal {
      read this to say the markers are filtered by the trader's choice rather than leaving a marker
      silently absent. */
   markersFilteredBySelection: boolean;
+  /* ROW 366: the newest closed candles this read used (the coin's one market), so the chart can replace a closed candle a fallback stream drew. */
+  closedTail?: Array<{ time: number; open: number; high: number; low: number; close: number; volume: number }>;
+  /* ROW 365: the "fewer, stricter" switch is on and the default rule has a Buy or Sell in the newest STRICT_NOTE_BARS candles that the strict rule does not
+     give. The chart says so in one line, so a chart without marks never reads as "there was no signal". */
+  strictHidesMarks: boolean;
+  /* ROW 366: the RSI of every timeframe that can be built from this read's closed candles (the chart's timeframe and the daily), for the
+     Timeframes panel of a coin the RSI route does not serve. No request of its own. */
+  rsiByTf?: Partial<Record<RsiTf, number>>;
   pendingSetup: { dir: 'long' | 'short'; held: number; need: number } | null;
   /* The signal coin gate (lib/signalCoinGate.ts). Set by gateSignal() when this coin's signals are locked on the viewer's plan.
      `lockedMarkers` are where signals WERE, with no direction: always the candle's high, so a marker's position says nothing. */
@@ -118,8 +127,8 @@ export interface StrategySignal {
   // trend-continuation signal. 'bullish' = possible reversal up, 'bearish' = down.
   reversalWarnings: Array<{ timestamp: number; anchorPrice: number; dir: 'bullish' | 'bearish'; barsAgo?: number }>;
   // Outcome of every signal detected in the loaded candle window, simulated with the
-  // backtest engine's fill rules (entry after the persistence hold, SL at the EMA50
-  // buffer, 2:1 TP). Free to compute - reuses the candles already fetched.
+  // backtest engine's fill rules (entry at the signal candle's close, SL at the
+  // 6-candle extreme, 2:1 TP). Free to compute - reuses the candles already fetched.
   recentStats: { total: number; wins: number; losses: number; open: number; netR: number } | null;
   // True when recentStats has enough closed trades to be meaningful (>=5) and the win
   // rate is clearly sub-coinflip (<40%). Surfaced so a confident-looking LONG/SHORT
@@ -175,9 +184,9 @@ async function fetchBinanceFuturesKlines(sym: string, interval: string, limit: n
      below is load-bearing rather than defensive, and the comment that called it unnecessary was
      the only thing suggesting otherwise. */
   const pf = symbolDenominationFactor(sym);
-  return raw.map(k => ({
+  return markStandIn(raw.map(k => ({
     time: +k[0], open: +k[1] * pf, high: +k[2] * pf, low: +k[3] * pf, close: +k[4] * pf, volume: +k[5],
-  }));
+  })), r.headers.get('X-Data-Source') === 'bybit-fallback');
 }
 
 /* OKX, THE THIRD VENUE (#1651). Same bare oldest-first array `source=binance-futures` returns, so
@@ -249,48 +258,27 @@ async function fetchBybitKlines(sym: string, interval: string, limit: number): P
   }));
 }
 
+/* ROW 376: A SET FROM ANOTHER VENUE THAN THE COIN'S FIRST IS A STAND-IN: the server answered a closed Binance futures read from Bybit (its
+   X-Data-Source header), or this page fell back to Bybit or OKX itself. The strategy reads it as a stand-in and asks again soon (useStrategySignal). */
+const STAND_IN = new WeakSet<object>();
+function markStandIn<T extends object>(v: T, standIn: boolean): T { if (standIn) STAND_IN.add(v); return v; }
+
 async function fetchOHLCVPerToken(coin: CoinId, bnInterval: string, bybitInterval: string, limit: number): Promise<OHLCV[]> {
-  /* venueSymbols, not the editorial maps: the Arena scanner scores the whole universe (#1263). */
-  const { binance: bnSym, bybit: bySym } = venueSymbols(coin);
-  /* #1059: Bybit primary, Binance fallback - reversed from Binance-primary.
-     Binance futures is rate-limiting/blocking this server's egress IP (502,
-     418) while Bybit answers normally from the same IP, for BTC/ETH/SOL/DOGE/
-     XRP/HYPE and both 1000x meme coins Binance doesn't even list. Bybit's
-     public limit (600 req/5s per IP) is orders of magnitude above what this
-     hook needs. fetchBybitKlines already applies symbolDenominationFactor.
-
-     #1263: AND UNTIL NOW THE FALLBACK DID NOT EXIST. This read:
-
-         if (bySym) return fetchBybitKlines(bySym, bybitInterval, limit);
-         if (bnSym) return fetchBinanceFuturesKlines(bnSym, bnInterval, limit);
-
-     with no `try`. The first line returns on success and THROWS on failure, so the
-     second ran only for a coin Bybit does not list - the one case where it is not a
-     fallback. For the 44 coins on both venues, a Bybit 502 went straight to `load()`'s
-     catch and the card printed "Signal unavailable right now" with a working source one
-     unreached line below. The owner reported exactly that, intermittently. The comment
-     above described behaviour the code did not have, and had done since #1059.
-
-     Order is unchanged - Bybit first, deliberately, for the egress reason above. */
-  /* OKX LAST, and the order is the point rather than an arbitrary append. Bybit stays primary for
-     the egress reason above; Binance keeps second place because it has been the fallback since
-     #1059 and its behaviour here is known. OKX is new, so it gets the position where a surprise
-     costs least - it only runs when BOTH established venues have already failed, which today
-     means the card shows EMA_SIGNAL_FAILED.
-
-     THE BAR IS DERIVED FROM THE BINANCE INTERVAL, not from Bybit's: Bybit's dialect is bare
-     minutes (`240`, `D`) and would need a second table. `null` for an interval OKX lacks
-     (Binance's `8h`, `3d`) skips the attempt, which `firstVenueThatAnswers` treats as "no symbol
-     for this subject" rather than a failure - so an unsupported timeframe cannot turn into a
-     misleading "all venues failed". */
-  const okSym = OKX_SYMS[coin];
+  /* ROW 366: THE COIN'S ONE MARKET (lib/candleMarket.ts), in the same venue order as the chart, the alerts, the signal log and the strategies on the
+     server: Binance futures, then Bybit linear, then OKX swap (Bybit linear first for a coin Binance does not list). Every read goes through our
+     server (/api/market/klines), whose per-candle cache every visitor shares. This read Bybit linear first until row 366 (#1059: Binance futures
+     refused this server then; a refusal now goes to Bybit at once through the exchange guard), so the marks and the alerts could read two venues.
+     OKX is last: it runs only when both others failed. Its bar comes from the Binance interval; `null` for an interval OKX lacks skips it, which
+     `firstVenueThatAnswers` treats as "no symbol" rather than a failure. */
   const okBar = okxBarForBinanceInterval(bnInterval);
-
-  return firstVenueThatAnswers<OHLCV[]>([
-    bySym ? { venue: 'Bybit', run: () => fetchBybitKlines(bySym, bybitInterval, limit) } : null,
-    bnSym ? { venue: 'Binance futures', run: () => fetchBinanceFuturesKlines(bnSym, bnInterval, limit) } : null,
-    okSym && okBar ? { venue: 'OKX', run: () => fetchOkxKlines(okSym, okBar, limit) } : null,
-  ], coin, (failed, err, next) => {
+  const firstIsBinance = candleVenues(coin)[0] === 'binance-futures';   // row 376: only then is a Bybit or OKX answer a stand-in
+  return firstVenueThatAnswers<OHLCV[]>(candleVenues(coin).map(v => {
+    const sym = venueSymbol(coin, v);
+    if (!sym) return null;
+    if (v === 'binance-futures') return { venue: 'Binance futures', run: () => fetchBinanceFuturesKlines(sym, bnInterval, limit) };
+    if (v === 'bybit') return { venue: 'Bybit', run: async () => markStandIn(await fetchBybitKlines(sym, bybitInterval, limit), firstIsBinance) };
+    return okBar ? { venue: 'OKX', run: async () => markStandIn(await fetchOkxKlines(sym, okBar, limit), firstIsBinance) } : null;
+  }), coin, (failed, err, next) => {
     /* Nothing collects this today - it is client-side and GlitchTip's coverage of it is unconfirmed.
        Logged anyway because the alternative is that a venue failover leaves NO trace at all: the card
        recovers, the user sees a signal, and nobody can answer how often the primary is down. */
@@ -304,8 +292,17 @@ async function fetchOHLCVPerToken(coin: CoinId, bnInterval: string, bybitInterva
 export async function fetchOHLCV(coin: CoinId, bnInterval: string, bybitInterval: string, limit: number): Promise<OHLCV[]> {
   const list = await fetchOHLCVPerToken(coin, bnInterval, bybitInterval, limit);
   const u = arenaPriceUnit(coin);
-  return u === 1 ? list : list.map(k => ({ ...k, open: k.open * u, high: k.high * u, low: k.low * u, close: k.close * u }));
+  return u === 1 ? list : markStandIn(list.map(k => ({ ...k, open: k.open * u, high: k.high * u, low: k.low * u, close: k.close * u })), STAND_IN.has(list));
 }
+
+/** Row 376: true when these candles are a stand-in, not from the coin's first venue (fetchOHLCV marks them). */
+export function isStandInSet(candles: readonly unknown[] | null | undefined): boolean {
+  return !!candles && STAND_IN.has(candles);
+}
+
+/** Row 376: after stand-in candles the ribbon reads again after this long, at most STAND_IN_REREADS_MAX times per candle (the strategy's rule, row 375). */
+export const STAND_IN_REREAD_MS = 45_000;
+export const STAND_IN_REREADS_MAX = 3;
 
 /* ── Initial / loading state ─────────────────────────────────────────────── */
 export const STRATEGY_LOADING: StrategySignal = {
@@ -314,7 +311,7 @@ export const STRATEGY_LOADING: StrategySignal = {
   volMA20: null, lastVol: null, priceInValueZone: false,
   sl: null, tp: null, loading: true, error: null,
   signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null,
-  signalLongs: [], signalShorts: [], markersFilteredBySelection: false, pendingSetup: null, lockedMarkers: [], signalLock: null, counterTrend: false,
+  signalLongs: [], signalShorts: [], markersFilteredBySelection: false, strictHidesMarks: false, pendingSetup: null, lockedMarkers: [], signalLock: null, counterTrend: false,
   atrLast: null, ema50Slope: null,
   chopIndex: null, chopRegime: null,
   reversalWarnings: [],
@@ -336,12 +333,23 @@ const klineCache = new Map<string, KlineCacheEntry>();
 /* ── TF → exchange interval strings ─────────────────────────────────────── */
 export const TF_BN: Record<string, string> = {
   '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m',
-  '1h': '1h', '2h': '2h', '4h': '4h', '1d': '1d',
+  '1h': '1h', '2h': '2h', '4h': '4h', '1d': '1d', '1w': '1w', '1M': '1M',   // row 368: the ribbon on 1W and 1M
 };
 export const TF_BY: Record<string, string> = {
   '1m': '1', '5m': '5', '15m': '15', '30m': '30',
-  '1h': '60', '2h': '120', '4h': '240', '1d': 'D',
+  '1h': '60', '2h': '120', '4h': '240', '1d': 'D', '1w': 'W', '1M': 'M',
 };
+
+/* ROW 368: 1W AND 1M CANDLES ARE NOT FIXED STEPS FROM 1970 (weeks open on Monday, months are 28 to 31 days), so the fixed-step timing below is not
+   used for them: a weekly candle is closed 7 days after it opened, a monthly one when the next UTC month has begun, and the read is repeated
+   hourly (through the shared cache, so about nothing per visitor). */
+export const LONG_TFS = new Set(['1w', '1M']);
+export function closedLong<T extends { time: number }>(candles: readonly T[], tf: string, nowMs: number): T[] {
+  const closes = (t: number) => { if (tf === '1w') return t + 7 * 86_400_000; const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); };
+  let end = candles.length;
+  while (end > 0 && closes(candles[end - 1].time) > nowMs) end--;
+  return candles.slice(0, end);
+}
 
 /* ── Main hook ───────────────────────────────────────────────────────────── */
 export function useEMAStrategy(
@@ -387,7 +395,7 @@ export function useEMAStrategy(
   /* The trader's saved indicator settings (strategy_params), used ONLY to word the readings the AI read receives. Verdicts, gates and signals keep the standard settings (owner, 2026-11-17). Required, like `selection`, so an omitted argument cannot quietly send the defaults. */
   indicatorParams: Readonly<Record<string, Readonly<Record<string, string | number | boolean>>>>,
 ): StrategySignal {
-  const { spreadMinPct, atrMult, persistBoost } = filterParams;
+  const { spreadMinPct, atrMult, persistBoost, rule } = filterParams;
   const [sig, setSig] = useState<StrategySignal>(STRATEGY_LOADING);
   const mountedRef    = useRef(true);
   const lastGoodAtRef = useRef(Date.now());
@@ -433,7 +441,6 @@ export function useEMAStrategy(
     const filterParams = paramsRef.current;
     const selection    = selectionRef.current;
     const feedGraceOver = graceRef.current;
-    const { spreadMinPct, atrMult } = filterParams;
     try {
         const cl4  = cRibbon.map(c => c.close);
         const vol4 = cRibbon.map(c => c.volume);
@@ -901,34 +908,12 @@ export function useEMAStrategy(
           }] : []),
         ];
 
-        // Find most recent candle where EMA 9/20 crossed AND close confirmed above/below EMA 50
+        // The newest signal the chart draws (set below, once the markers are known).
         let signalTimestamp: number | null = null;
         let signalAnchorPrice: number | null = null;
         let signalDir: 'long' | 'short' | null = null;
         let signalBarsAgo: number | null = null;
-
-        // Anti-chop filters applied to all signal scans:
-        //   ATR buffer:    close must clear EMA50 by ≥ 35% of ATR(14) - rejects marginal grazes
-        //   Slope filter:  EMA50 must be trending in signal direction over last 5 bars (≥ 0.1%)
-        //                  Flat EMA50 = ranging market = skip
-        //   Spread filter: EMA9 and EMA20 must be ≥ 0.3% of price apart at confirmation candle.
-        //                  Tangled ribbons (tight spread) = chop = skip. Trending ribbons are clearly
-        //                  separated. This is the primary filter against sideways whipsaw signals.
-        const ATR_MULT       = atrMult;
-        const SLOPE_BARS     = 5;
-        const SLOPE_MIN      = 0.001;
-        const SPREAD_MIN_PCT = spreadMinPct > 0 ? (SPREAD_MIN_BY_TF[tf] ?? spreadMinPct) : 0;
-
-        const slopeOK = (k: number, dir: 'long' | 'short'): boolean => {
-          if (k < SLOPE_BARS || !isFinite(e50arr[k - SLOPE_BARS])) return true;
-          const s = (e50arr[k] - e50arr[k - SLOPE_BARS]) / e50arr[k - SLOPE_BARS];
-          return dir === 'long' ? s > -SLOPE_MIN : s < SLOPE_MIN;
-        };
-
-        const spreadOK = (k: number): boolean => {
-          const p = cRibbon[k].close;
-          return p > 0 && Math.abs(e9arr[k] - e20arr[k]) / p >= SPREAD_MIN_PCT;
-        };
+        const SLOPE_BARS     = 5;   // the EMA50 slope the AI read receives as context (ema50Slope below); it does not decide a signal
 
         // The last signal on the card, in the AI context and for the sound is the NEWEST MARKER THE CHART DRAWS (R1, PM's review 2026-12-25): set below, once the
         // markers are known. A separate backward cross scan used to pick an older or opposite cross than the arrow the trader sees.
@@ -936,9 +921,16 @@ export function useEMAStrategy(
         // Chart markers - delegated to the shared core (lib/strategyCore.ts) so live
         // signals and the backtest engine run the exact same detection logic and can
         // never silently drift apart. See strategyCore.ts for the full rule writeup:
-        // 2-step arm/confirm, ATR buffer, EMA50 slope, ribbon spread, whipsaw persistence,
-        // and buy/sell alternation (a chased signal counts as given and is only hidden, so two of one direction can stand in a row: lib/chaseGuard.ts).
+        // one rule per mode (row 364) and Buy / Sell alternation on SHOWN signals (a chased signal is hidden and not counted as given: lib/chaseGuard.ts).
         const detected = detectEMASignals(cRibbon, tf, filterParams);
+        /* ROW 365: with the strict switch on, does the default rule have a mark in the newest candles that the strict rule does not? (timestamp and direction) */
+        let strictHidesMarks = false;
+        if (filterParams.rule === 'strict') {
+          const from = cRibbon.length - STRICT_NOTE_BARS;
+          const strictKeys = new Set([...detected.signalLongs, ...detected.signalShorts].map(s => `${s.timestamp}:${s.dir}`));
+          const loose = detectEMASignals(cRibbon, tf, DEFAULT_FILTER_PARAMS);
+          strictHidesMarks = [...loose.signalLongs, ...loose.signalShorts].some(s => s.index >= from && !strictKeys.has(`${s.timestamp}:${s.dir}`));
+        }
 
         /* EVERY SELECTED INDICATOR TAKES PART IN THE MARKERS (#985 gap, owner 2026-11-12: changing an
            indicator updates the buy/sell markers live). A marker survives only where ALL selected
@@ -1052,7 +1044,7 @@ export function useEMAStrategy(
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
-          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, pendingSetup, lockedMarkers, counterTrend,
+          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, closedTail: cRibbon.slice(-3), rsiByTf: rsiFromCandles(cRibbon, TF_MS[tf] ?? 0, c1d), pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
           atrLast, ema50Slope,
@@ -1086,10 +1078,15 @@ export function useEMAStrategy(
     if (!tf) { setSig(STRATEGY_LOADING); return; }
     let cancelled = false;   // this run only: set by its own cleanup, never set back
     let lateLoad = false;    // R2: the last good load ended before the candle that just closed
+    /* ROW 376: STAND-IN CANDLES ARE READ AGAIN SOON. When the timeframe's set or the 1d set came from another venue than the coin's first
+       (isStandInSet), the signal is shown as usual and the next load comes after STAND_IN_REREAD_MS, at most STAND_IN_REREADS_MAX times per candle (one
+       counter for both sets, one timer), so the ribbon's marks and the chart read one venue again soon. */
+    let readSoon = false, standInCandle: number | null = null, standInReads = 0;
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
-    const intervalMs = TF_MS[tf] ?? TF_MS['4h'];
+    const longTf = LONG_TFS.has(tf);
+    const intervalMs = longTf ? TF_MS['1h'] : TF_MS[tf] ?? TF_MS['4h'];   // row 368: 1W / 1M are read again hourly
     const cacheHit = !!cached && sameCandle(cached.fetchedAt, intervalMs, Date.now());
 
     staleSinceRef.current = null;   // a new coin or timeframe starts fresh
@@ -1111,7 +1108,7 @@ export function useEMAStrategy(
       try {
         const [rawRibbon, raw1d] = await Promise.all([
           fetchOHLCV(coin, bnInterval, byInterval, 1000),
-          fetchOHLCV(coin, '1d', 'D', 1000),
+          fetchOHLCV(coin, '1d', 'D', 300),   // row 366: 300 daily candles (the MA 200 and the trend need no more), answered from the alert pass's set
         ]);
         if (cancelled || !mountedRef.current) return false;   // a switch happened while the fetch was in flight: this run's answer is not wanted
 
@@ -1125,21 +1122,24 @@ export function useEMAStrategy(
          * that had not finished printing. The signal shown was not necessarily
          * a signal any candle ever closed on.
          *
-         * FORMING is unaffected: `pending` means the PERSIST hold is
-         * incomplete, not "this is the live bar", so the hollow marker still
-         * appears on a signal awaiting confirmation. */
+         * A signal is decided by one closed candle (row 364), so there is no
+         * forming or hollow marker. */
         const nowMs = Date.now();
         /* Closed as of the REQUEST (row 216): the candle that was still forming when the request started is never counted as closed, however late the answer came. */
-        const cRibbon = dropForming(rawRibbon, intervalMs, requestedAt - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
+        const cRibbon = longTf ? closedLong(rawRibbon, tf, requestedAt - CLOSE_SKEW_MS) : dropForming(rawRibbon, intervalMs, requestedAt - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
         const c1d     = dropForming(raw1d, TF_MS['1d'], requestedAt - CLOSE_SKEW_MS);
-        if (cRibbon.length < 55 || c1d.length < 5) {
+        /* 1W / 1M: the ribbon's first possible signal is the 60th candle (RIBBON_MIN_INDEX), so fewer is the card's "not enough candle history" */
+        if (cRibbon.length < (longTf ? 60 : 55) || c1d.length < 5) {
           /* A stable sentinel, not display text (#1024) - EMASignal.tsx maps
              this to a translated label, the same shape OnChainScore already
              uses for its own known-error codes. */
           setSig({ ...STRATEGY_LOADING, loading: false, error: 'INSUFFICIENT_DATA', signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null });
           return false;
         }
-        lateLoad = endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
+        lateLoad = !longTf && endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
+        const newest = cRibbon[cRibbon.length - 1]?.time ?? null;
+        if (newest !== standInCandle) { standInCandle = newest; standInReads = 0; }
+        if ((isStandInSet(rawRibbon) || isStandInSet(raw1d)) && standInReads < STAND_IN_REREADS_MAX) { readSoon = true; standInReads += 1; }
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
         lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
@@ -1188,8 +1188,9 @@ export function useEMAStrategy(
       if (!ok && parked) setSig({ ...parked, staleSince: parked.staleSince ?? lastGoodAtRef.current });
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
-      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok ? untilClose : Math.min(untilClose, 60_000);
+      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok && readSoon ? Math.min(untilClose, STAND_IN_REREAD_MS) : ok ? untilClose : Math.min(untilClose, 60_000);
       if (ok && lateLoad) lateLoad = false;
+      readSoon = false;
       dueAt = Date.now() + wait;
       timer = setTimeout(tick, wait);
     };
@@ -1213,7 +1214,7 @@ export function useEMAStrategy(
     const offWake = wakeWhenOverdue(() => dueAt, () => {
       if (running || cancelled) return;
       const last = candlesRef.current?.cRibbon?.at(-1)?.time ?? null;
-      if (newerCandleClosed(last, intervalMs, Date.now())) {
+      if (!longTf && newerCandleClosed(last, intervalMs, Date.now())) {
         setSig(prev => {
           if (prev.loading || prev.error || prev.verdict === 'LOADING') return prev;
           parkedSigRef.current = prev;
@@ -1242,7 +1243,7 @@ export function useEMAStrategy(
      // text from "loading…" to "unavailable" with no new data arriving, so it has
      // to re-derive on the flag alone - otherwise the row stays on "loading…"
      // until the next funding tick, which for a dead feed never comes.
-  }, [fundingRate, oiPct, spreadMinPct, atrMult, persistBoost, selection, feedGraceOver, indicatorParams]);
+  }, [fundingRate, oiPct, spreadMinPct, atrMult, persistBoost, rule, selection, feedGraceOver, indicatorParams]);
 
   return sigKeyRef.current === `${coin}|${tf}` ? sig : STRATEGY_LOADING;
 }
@@ -1255,6 +1256,8 @@ export function useEMAStrategy(
  * current to both the model and the ribbon-agreement check. 50 is a product decision, not a
  * measured threshold, and is stated as such rather than dressed up. */
 export const SIGNAL_OLD_BARS = 50;
+/** How many of the newest candles the strict-switch line looks at (row 365): about what the chart shows at its default zoom. */
+export const STRICT_NOTE_BARS = 150;
 
 export function strategyToGrokLine(sig: StrategySignal, tf = '4h'): string {
   if (sig.loading || sig.verdict === 'LOADING') return 'Loading…';

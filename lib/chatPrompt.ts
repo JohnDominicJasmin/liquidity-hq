@@ -89,10 +89,8 @@ export const CHAT_STRATEGY_NAMES: Readonly<Record<string, string>> = {
   sr_flip: 'Support / resistance flip', range_bounce: 'Range bounce', fvg: 'Fair value gap', bos_fvg: 'Break of structure + FVG', session_sweep: 'Asia / London session sweep',
   funding_oi_squeeze: 'Funding + OI squeeze', cvd_absorption: 'CVD absorption',
 };
-/** The name with what the signal reads on one timeframe, where it reads other lines there (the EMA stack on 4h: EMA 9, 20 and 100); every other timeframe uses the table above. One name on the chart everywhere. */
-const CHAT_STRATEGY_NAMES_BY_TF: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  '4h': { ema_stack: 'EMA 9/20/50/100 + MA 200 (on 4h the signal reads EMA 9, 20 and 100; the EMA 50 and the MA 200 are drawn only)' },
-};
+/** The name with what the signal reads on one timeframe, where a strategy reads other lines there; every other timeframe uses the table above. Empty since row 364: the EMA stack reads EMA 9 and 20 on every timeframe. */
+const CHAT_STRATEGY_NAMES_BY_TF: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
 const chatStrategyName = (id: string, tf: string | undefined): string | undefined => (tf ? CHAT_STRATEGY_NAMES_BY_TF[tf]?.[id] : undefined) ?? CHAT_STRATEGY_NAMES[id];
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);

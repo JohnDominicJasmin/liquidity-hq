@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'COIN_NOT_TRACKED', message: 'This coin is not one the app has price data for.' }, { status: 400 });
   }
   let marketBlock: string | null = null;
-  try { marketBlock = thesisMarketBlock(await fetchRibbonCandles(coinId, '1d', Date.now(), 400), entryDate ?? null, Date.now()); } catch { marketBlock = null; }
+  try { marketBlock = thesisMarketBlock(await fetchRibbonCandles(coinId, '1d', Date.now(), 400, 'visitor'), entryDate ?? null, Date.now()); } catch { marketBlock = null; }
   if (!marketBlock) {
     return NextResponse.json({ error: 'Price data is unavailable right now. Try again in a moment.', code: 'DATA_UNAVAILABLE' }, { status: 503 });
   }

@@ -1,17 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { CoinId, BINANCE_SYMS, BYBIT_SYMS } from '@/lib/coins';
+import { CoinId } from '@/lib/coins';
 import { detectEMASignals, DEFAULT_FILTER_PARAMS, OHLCV } from '@/lib/strategyCore';
 import { checkCronAuth } from '@/lib/cronAuth';
-import { exchangeFetch } from '@/lib/exchangeGuard';
-import { firstVenueThatAnswers } from '@/lib/venueFallback';
+import { fetchRibbonCandles, type EMASignalTF } from '@/lib/ribbonCandles';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { catchUpFloor } from '@/lib/signalCatchUp';
 import { CLOSE_SKEW_MS, dropForming } from '@/lib/candles';
 import { isMissingColumnError } from '@/lib/journalStats';
 import { selectAllRows } from '@/lib/selectAllRows';
-import * as Sentry from '@sentry/nextjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,62 +22,15 @@ export const dynamic = 'force-dynamic';
 const TRACKED_COINS: CoinId[] = ['btc', 'eth', 'sol', 'xrp', 'bnb', 'ltc', 'bch', 'ada'];
 const TRACKED_TFS = ['1h', '4h'] as const;
 
-const TF_BN: Record<string, string> = { '1h': '1h', '4h': '4h' };
-const TF_BY: Record<string, string> = { '1h': '60', '4h': '240' };
 const TF_MS: Record<string, number> = { '1h': 3_600_000, '4h': 4 * 3_600_000 };
 
-async function fetchBinanceFuturesKlines(sym: string, interval: string, limit: number): Promise<OHLCV[]> {
-  const r = await exchangeFetch(
-    `https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${interval}&limit=${limit}`,
-    { signal: AbortSignal.timeout(12_000) },
-  );
-  if (!r.ok) throw new Error(`Binance klines ${r.status}`);
-  const raw = await r.json() as (string | number)[][];
-  return raw.map(k => ({ time: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
-}
-
-async function fetchBybitKlines(sym: string, interval: string, limit: number): Promise<OHLCV[]> {
-  const r = await exchangeFetch(
-    `https://api.bybit.com/v5/market/kline?category=linear&symbol=${sym}&interval=${interval}&limit=${limit}`,
-    { signal: AbortSignal.timeout(12_000) },
-  );
-  if (!r.ok) throw new Error(`Bybit klines ${r.status}`);
-  const d = await r.json() as { result?: { list?: string[][] } };
-  const list = [...(d?.result?.list ?? [])].reverse();
-  return list.map(k => ({ time: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
-}
-
-/* THE THIRD CALL SITE OF THE #1263 SHAPE. This read:
- *
- *     if (bnSym) return fetchBinanceFuturesKlines(...);
- *     if (bySym) return fetchBybitKlines(...);
- *
- * which is not a fallback. The first branch returns on success AND throws on failure, so the Bybit
- * line was reachable only for a coin Binance does not list - the one case where it is not a fallback.
- * lib/venueFallback.ts's own header names this shape and the two call sites already converted
- * (useEMAStrategy, backtestEngine); this route was the third and was missed.
- *
- * MEASURED, because "has a fallback now" is worth less than how much of the route it covers: all 8 of
- * the 8 TRACKED_COINS carry BOTH a Binance and a Bybit symbol, so 100% of this route's fetches were
- * single-venue and all 8 gain a second one. There is no coin here for which this changes nothing. */
-const FAILOVER_REPORT_EVERY_MS = 60 * 60_000;
-const lastFailoverReportAt = new Map<string, number>();
+/* THE SAME CANDLES AS THE CHART, ITS MARKS AND THE ALERTS (row 366): the shared closed-candle set (lib/ribbonCandles.ts), which reads the coin's one
+   market (lib/candleMarket.ts) with its own venue fallback. This route had its own Binance futures / Bybit linear reader, a second market beside the
+   chart's spot candles. A set with no candles is a failed read, never "the coin has 0". */
 async function fetchOHLCV(coin: CoinId, tf: string, limit: number): Promise<OHLCV[]> {
-  const bnSym = BINANCE_SYMS[coin];
-  const bySym = BYBIT_SYMS[coin];
-  return firstVenueThatAnswers<OHLCV[]>([
-    bnSym ? { venue: 'Binance futures', run: () => fetchBinanceFuturesKlines(bnSym, TF_BN[tf], limit) } : null,
-    bySym ? { venue: 'Bybit',           run: () => fetchBybitKlines(bySym, TF_BY[tf], limit) } : null,
-  ], `${coin}/${tf}`, (failed, _err, next) => {
-    /* THE FAILOVER IS COUNTED (#1651): 'intermittent' becomes a rate. FIXED TEXT, tags only for the two venue names: nothing from the request, the coin or the error body leaves the process. */
-    /* ONCE AN HOUR PER PAIR (#1651 triage): one outage sent 160 events and the error tracker's plan holds 1,000 a month. Every failover is still a log line. */
-    console.warn(`[signals-track] venue failover: ${failed} -> ${next}`);
-    const key = `${failed}>${next}`;
-    const now = Date.now();
-    if (now - (lastFailoverReportAt.get(key) ?? 0) < FAILOVER_REPORT_EVERY_MS) return;
-    lastFailoverReportAt.set(key, now);
-    Sentry.captureMessage('signals-track venue failover', { level: 'warning', tags: { route: 'signals-track', failed, next } });
-  });
+  const out = await fetchRibbonCandles(coin, tf as EMASignalTF, Date.now(), limit);
+  if (out.length === 0) throw new Error(`no candles for ${coin}/${tf}`);
+  return out;
 }
 
 interface OpenRow {

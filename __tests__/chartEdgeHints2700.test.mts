@@ -1,3 +1,4 @@
+import { BOX_TEXT_PAD_X as BOX_TEXT_PAD_X_REAL } from '../lib/boxLabelPlacement.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,11 +9,21 @@ import * as nodeModule from 'node:module';
  * NOT covered (browser cells after deploy): readability of the hints over the real chart at 390 and the fvg box actually being left of the view in the BTC/ETH 4h cell. */
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (source: string) => string }).stripTypeScriptTypes;
 const src = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+/* ROW 350 (#3787): the cut-out overlay code asks captionPlace, noteDrawnTexts and textFigureBox; the REAL ones are cut out of the same file. These tests have no chart, so the caption keeps its home place and the noting does nothing visible. */
+const ROW350 = (() => {
+  const a = src.indexOf('const drawnTexts = new WeakMap'), b = src.indexOf('const base = { totalStep: 1', a);
+  if (a < 0 || b < 0) throw new Error('CONTROL: the row 350 block (drawnTexts ... captionPlace) was not found');
+  return new Function('textW', 'BOX_GLYPH_H', 'BOX_TEXT_PAD', 'BOX_TEXT_PAD_X', 'fmtPx', 'strategyMarkBoxes', 'srTagBoxesDrawn',
+    `function __mk() {\n${stripTypeScriptTypes(src.slice(a, b))}\nreturn { captionPlace, noteDrawnTexts, textFigureBox };\n}\nreturn __mk();`)(
+    (t: string, s: number) => t.length * s * 0.6, 10, 0, 3, (n: number) => String(n), () => [], () => []) as { captionPlace: unknown; noteDrawnTexts: unknown; textFigureBox: unknown };
+})();
+
 /** the arrow function after `createPointFigures:` of the overlay registered under `name`, cut by matching braces */
 function figureFn(name: string): string {
   const at = src.indexOf(`name: '${name}',`); assert.ok(at > 0, `CONTROL: overlay ${name} not found`); const cp = src.indexOf('createPointFigures:', at); assert.ok(cp > at, `CONTROL: createPointFigures of ${name} not found`);
   const arrow = src.indexOf('=> {', cp); let depth = 0, i = arrow + 3; for (; i < src.length; i++) { const ch = src[i]; if (ch === '{') depth++; else if (ch === '}') { depth--; if (depth === 0) break; } }
-  const head = src.slice(cp + 'createPointFigures:'.length, arrow + 3).trim(); return stripTypeScriptTypes(`const f = ${head}${src.slice(arrow + 3, i + 1)};`).replace(/^const f = /, 'return ').replace(/\/\/ eslint-disable[^\n]*\n/g, '');
+  const head = src.slice(cp + 'createPointFigures:'.length, arrow + 3).trim(); return stripTypeScriptTypes(`const f = ${head}${src.slice(arrow + 3, i + 1)}${head.startsWith('noteDrawnTexts(') ? ')' : ''};`).replace(/^const f = /, 'return ').replace(/\/\/ eslint-disable[^\n]*\n/g, '');
 }
 type Fig = { type: string; attrs: Record<string, unknown>; styles?: Record<string, unknown> };
 const stand = { roleInk: (r: string) => `ink:${r}`, labelStyles: (ink: string) => ({ ink }), resolveCssColor: (s: string) => `css:${s}`, withAlpha: (c: string) => c, solidTint: (c: string) => c };
@@ -21,7 +32,10 @@ const cutBlock = (re: RegExp): string => { const m = re.exec(src); assert.ok(m, 
 const srHelpers = new Function(`${stripTypeScriptTypes(`const SR_TAG_APART_PX = ${/const SR_TAG_APART_PX = (\d+);/.exec(src)![1]};\nconst SR_TAG_H = ${/const SR_TAG_H = (\d+);/.exec(src)![1]};\n${cutBlock(/function srTagLayout\(/)}\n${cutBlock(/function srTagCenters\(/)}\n${cutBlock(/function clearOfSrTags\(/)}`)}\nreturn { srTagCenters, clearOfSrTags };`)() as { srTagCenters: unknown; clearOfSrTags: unknown };
 const groundTextStandIn = (pad = 0, padX = 0) => () => ({ backgroundColor: 'var(--bg)', borderSize: 0, borderRadius: 0, paddingTop: pad, paddingBottom: pad, paddingLeft: padX, paddingRight: padX });   /* #3560: the chart's one text style (groundTextStyle) and half of a 10 px glyph box (BOX_HALF_H), as the cut-out code reads them */
 const BOX_HALF_H_STAND_IN = 5;
-const make = (name: string) => { const fn = new Function('roleInk', 'labelStyles', 'resolveCssColor', 'withAlpha', 'solidTint', 'chartRef', 'isFinite', 'srTagCenters', 'clearOfSrTags', 'srTagPricesRef', 'srTagsOf', 'groundTextStyle', 'BOX_HALF_H', figureFn(name)); return (...a: unknown[]) => { const cb = (fn as (...x: unknown[]) => unknown)(...a, srHelpers.srTagCenters, srHelpers.clearOfSrTags, { current: [] }, () => [], groundTextStandIn(), BOX_HALF_H_STAND_IN) as (p: Record<string, unknown>) => unknown; return (p: Record<string, unknown>) => cb({ chart: (a[5] as { current: unknown }).current, ...p }); }; };   /* RE-ANCHORED for #3647 (row 159): the overlays take `chart` from their params and read the S/R tags through srTagsOf(chart); the stub hands the chart (its chartRef.current) to the callback and no S/R tags are drawn */
+/* row 361: the zone's name is measured (textW) before its place is chosen; the chart's own padding and glyph height are the real ones, the width of a text is a stand-in (6 px a letter at size 10) */
+const TEXTW_STAND_IN = (t: string, size: number) => t.length * size * 0.6;
+const LINE_LABEL_H_REAL = (() => { const m = /const LINE_LABEL_H = (\d+) \+ (\d+);/.exec(src); return Number(m![1]) + Number(m![2]); })();   /* 1 Jan 2027 (#3795): the figures read the chart's own label height */
+const make = (name: string) => { const fn = new Function('roleInk', 'labelStyles', 'resolveCssColor', 'withAlpha', 'solidTint', 'chartRef', 'isFinite', 'srTagCenters', 'clearOfSrTags', 'srTagPricesRef', 'srTagsOf', 'groundTextStyle', 'BOX_HALF_H', 'noteDrawnTexts', 'textW', 'BOX_TEXT_PAD_X', 'BOX_TEXT_PAD', 'BOX_GLYPH_H', 'fixedPlacesOf', 'LINE_LABEL_H', figureFn(name)); return (...a: unknown[]) => { const cb = (fn as (...x: unknown[]) => unknown)(...a, srHelpers.srTagCenters, srHelpers.clearOfSrTags, { current: [] }, () => [], groundTextStandIn(), BOX_HALF_H_STAND_IN, ROW350.noteDrawnTexts, TEXTW_STAND_IN, BOX_TEXT_PAD_X_REAL, 2, 10, undefined, LINE_LABEL_H_REAL) as (p: Record<string, unknown>) => unknown; return (p: Record<string, unknown>) => cb({ chart: (a[5] as { current: unknown }).current, ...p }); }; };   /* RE-ANCHORED for #3647 (row 159): the overlays take `chart` from their params and read the S/R tags through srTagsOf(chart); the stub hands the chart (its chartRef.current) to the callback and no S/R tags are drawn */
 const PANE = { width: 390, height: 300 };
 const level = (price: number, y: number, ex: Record<string, unknown> = {}, others: Record<number, number> = {}) => { const chartRef = { current: { convertToPixel: ({ value }: { value: number }) => [{ y: others[value] ?? NaN }] } }; const f = make('strategyLevelLine')(stand.roleInk, stand.labelStyles, stand.resolveCssColor, stand.withAlpha, stand.solidTint, chartRef, Number.isFinite) as (a: unknown) => Fig[]; return f({ overlay: { extendData: { role: 'watch', text: `L${price}`, ...ex } }, coordinates: [{ x: 50, y }], bounding: PANE }); };
 const poly = (ys: number[], ex: Record<string, unknown> = {}) => { const f = make('strategyPolyline')(stand.roleInk, stand.labelStyles, stand.resolveCssColor, stand.withAlpha, stand.solidTint, { current: null }, Number.isFinite) as (a: unknown) => Fig[]; return f({ overlay: { extendData: { role: 'watch', text: 'P', ...ex } }, coordinates: ys.map((y, i) => ({ x: 30 + i * 40, y })), bounding: PANE }); };
@@ -54,4 +68,9 @@ test('H3. a zone that ends LEFT of the visible candles shows "<- label price" at
   const nearTop = zone(-120, -10, -5, 20); assert.ok(Number(nearTop[0].attrs.y) >= 10, 'the hint stays inside the pane at the top'); const nearBottom = zone(-120, -10, 290, 330); assert.ok(Number(nearBottom[0].attrs.y) <= PANE.height - 10, 'and at the bottom');
   assert.deepEqual(zone(-120, -10, 100, 140, { text: '' }), [], 'an unlabelled zone left of the view draws nothing (S/R bands)'); assert.deepEqual(zone(420, 500, 100, 140), [], 'a zone right of the pane draws nothing');
   const inView = zone(40, 300, 100, 140); assert.ok(inView.some((f) => f.type === 'rect'), 'a zone in view keeps its rectangle'); assert.equal(texts(inView).some((t) => String(t.attrs.text).startsWith('←')), false, 'no left hint for a zone in view');
+  /* row 361, the customer's cases: a zone in view WIDER than its name keeps the name right-aligned at the zone's right end; a zone NARROWER than its name starts the name at the zone's left edge and runs right; at the pane's right edge it stays right-aligned */
+  const nameOf = (f: Fig[]) => { const t = texts(f).find((x) => x.attrs.align === 'right'); assert.ok(t, 'CONTROL: the zone drew no right-aligned name'); return t!.attrs as { x: number; text: string }; };
+  const wide = nameOf(inView); assert.equal(wide.x, 300 - 4, 'a zone wider than its name: the name is right-aligned at the zone right end');
+  const narrow = nameOf(zone(100, 115, 100, 140)); const zw = TEXTW_STAND_IN(narrow.text, 10) + 2 * BOX_TEXT_PAD_X_REAL; assert.ok(zw > 15, 'CONTROL: the name is wider than the 15 px zone'); assert.equal(narrow.x, 100 + 2 + zw, 'a name wider than its zone starts at the zone\'s left edge and runs right');
+  const atEdge = nameOf(zone(364, 379, 100, 140)); assert.equal(atEdge.x, 379 - 4, 'a narrow zone at the pane\'s right edge: no room to run right, the name stays right-aligned as before');
 });
