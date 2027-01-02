@@ -454,10 +454,6 @@ function ArenaContent() {
   const [planChecking, setPlanChecking] = useState(false);
   const planCheckingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const arenaInitRef  = useRef(false);
-  /* ROW 391 (PM, 2 Jan 2027): what the Arena seeded from (coin, strategy, selection), and whether the visitor has picked a strategy or an indicator here.
-     A row that arrives after the seeding is taken while he has touched nothing; his own pick always stays. */
-  const seededRowRef = useRef('');
-  const strategyTouchedRef = useRef(false);
   // #1263: set by the real user-facing coin/tf change handlers ONLY (the
   // scanner's coin pick, the toolbar's TF click) - not by the seed effect's
   // own setSelectedCoin/setReadTf calls. Lets the seed effect below tell "the
@@ -628,7 +624,6 @@ function ArenaContent() {
     // this guard and lets a chip click persist an empty selection over the
     // user's actual saved one (#1347 item 2, the data-loss finding).
     if (settingsLoadStatus !== 'ready') return;
-    strategyTouchedRef.current = true;   // row 391: his own pick stays
     setStrategySelection(next);
     /* Row 243: a chip touched while a strategy is picked becomes the customer's; saved in the same write. */
     const rec = arenaStrategy !== null ? touchChips(strategyChips, strategySelection, next) : strategyChips;
@@ -640,7 +635,6 @@ function ArenaContent() {
      the chips alone. Touching a chip while a strategy is picked keeps the strategy. One request per change. */
   const handleStrategyMenuPick = useCallback((id: string) => {
     if (settingsLoadStatus !== 'ready' || planUnsettled) return;
-    strategyTouchedRef.current = true;   // row 391: his own pick stays
     setCustomPicked(id === CUSTOM_SET_ID);
     /* 'Let the read choose' clears the strategy AND the chips (the AI picks), in one save: with chips left on the menu derived 'Custom' and snapped back. 'Custom' clears only the strategy and keeps the chips. */
     if (id === AUTO_SET_ID) {
@@ -1317,21 +1311,8 @@ function ArenaContent() {
   // overwritten once the slow read finally resolves.
   useEffect(() => {
     if (settingsLoadStatus !== 'ready') return;
-    const rowKey = JSON.stringify([settings.default_coin, settings.arena_strategy ?? null, settings.strategy_selection ?? null]);
-    if (arenaInitRef.current) {
-      /* ROW 391: the account's row arrived after the Arena seeded (from the defaults, or from another device's older copy): an untouched Arena takes it */
-      if (rowKey === seededRowRef.current) return;
-      seededRowRef.current = rowKey;
-      if (!hadCoinParamAtMount && !coinTouchedRef.current && COINS.includes(settings.default_coin as CoinId)) setSelectedCoin(settings.default_coin as CoinId);
-      if (!strategyTouchedRef.current) {
-        if (settings.strategy_selection) setStrategySelection(selectableIds(settings.strategy_selection));
-        setArenaStrategyState(findStrategy(settings.arena_strategy) ? settings.arena_strategy : null);
-        setStrategyChips(findStrategy(settings.arena_strategy) ? settings.strategy_chips : null);
-      }
-      return;
-    }
+    if (arenaInitRef.current) return;
     arenaInitRef.current = true;
-    seededRowRef.current = rowKey;
     // URL params take priority - only apply settings defaults when no URL params
     // were present at the ORIGINAL navigation (`hadCoinParamAtMount`/
     // `hadTfParamAtMount`, captured once above). Neither a live
@@ -1374,7 +1355,7 @@ function ArenaContent() {
     if (findStrategy(settings.arena_strategy)) setArenaStrategyState(settings.arena_strategy);
     setStrategyChips(findStrategy(settings.arena_strategy) ? settings.strategy_chips : null);   // row 243: the record only means something beside its strategy
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
-  }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params, settings.arena_strategy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE ONE OPENING DECISION (item U). One clock from the page's opening: within OPENING_PLAN_WAIT_MS it waits for sign-in, the settings and, only when the
      wanted timeframe is a fast one, the plan (or a remembered PAID plan; a remembered Free plan is never trusted for that, a reader who has just paid must not be
