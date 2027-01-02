@@ -337,7 +337,7 @@ test('D4. an alert created on screen is tagged with the coin on screen, before i
   /* Why it matters: with ETH's GET failing, the ref is null. A line created there without the tag reads as
      "another coin's" on the next same-coin run (a token refresh changes `user`) and is wiped. D5 runs that. */
   anchorOnce(code(read(ARENA)),
-    'chartAlertsCoinRef.current = selectedCoin;\n      setChartAlerts(prev => [...prev, { id: alert.id,',
+    'if (shownCoinRef.current === selectedCoin) {\n        chartAlertsCoinRef.current = selectedCoin;\n        setChartAlerts(prev => [...prev, { id: alert.id,',   /* RE-ANCHORED 2 Jan 2027 (fix/arena-saved-alert-stays-on-its-coin): the tag and the line are added only while the coin the alert was saved for is still on screen */
     'the create path\'s coin tag directly before it appends the new line');
 });
 

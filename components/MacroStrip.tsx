@@ -3,10 +3,10 @@ import { useState, useEffect } from 'react';
 import { useMarket } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
 import { macroStampDate } from '@/lib/macroStamp';
-import { onPageResume } from '@/lib/socketResume';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useHoldSpace } from '@/lib/useHoldSpace';
 import { dateLocale } from '@/lib/dateLocale';
+import { subscribeJpy } from '@/lib/jpyRate';
 
 /* A card's place while its quote has not landed: the four lines a real one has, drawn as bars. */
 function MacroPlaceholderItem() {
@@ -28,17 +28,8 @@ export default function MacroStrip() {
   /* The strip is left out until the first quote lands and then pushed the whole page down (QA #115, /correlation CLS 0.22): its space is held for the first 10 s (lib/useHoldSpace.ts). */
   const holdSpace = useHoldSpace(10_000);
 
-  useEffect(() => {
-    const load = () =>
-      fetch('/api/forex/jpy')
-        .then(r => r.json())
-        .then((d: { jpy?: number; asOf?: number }) => { if (d?.jpy) { setJpyUsd(d.jpy); setJpyAsOf(typeof d.asOf === 'number' ? d.asOf : null); } })
-        .catch(() => {});
-    load();
-    const timer = setInterval(load, 5 * 60_000);
-    const offResume = onPageResume(load);   // back from an idle tab: re-read now, not at the next 5-minute tick (owner sweep 2026-11-18)
-    return () => { clearInterval(timer); offResume(); };
-  }, []);
+  /* USD/JPY from the tab's one shared read (lib/jpyRate.ts: every 5 min while visible, at once on return). */
+  useEffect(() => subscribeJpy(q => { setJpyUsd(q.jpy); setJpyAsOf(q.asOf); }), []);
 
   const jpyCol = jpyUsd == null ? 'var(--txt3)'
     : jpyUsd >= 160 ? 'var(--red)'
