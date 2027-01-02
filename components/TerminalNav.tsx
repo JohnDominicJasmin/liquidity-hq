@@ -380,6 +380,11 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
           {!authLoading && !user && (
             <SignInReturnLink className="tnav-signin">{t('NAV_SIGN_IN')}</SignInReturnLink>
           )}
+          {/* THE NAV KEEPS ITS ROOM FROM THE FIRST PAINT (PM, 2 Jan 2027, .work/NAV-ROOM-PLAN.md): while the session is read, hidden copies hold the place of what
+              will come: "Sign in" for a browser with no stored session, the account button and the settings wheel for one with a stored session (globals.css
+              .tnav-hold, by RootDocument's pre-paint html[data-sess]). Not links, not buttons, not read out; gone as soon as the read answers. */}
+          {authLoading && <span className="tnav-signin tnav-hold tnav-hold-out" aria-hidden="true">{t('NAV_SIGN_IN')}</span>}
+          {authLoading && <div className="tnav-drop-wrap tnav-hold tnav-hold-in" aria-hidden="true"><span className="tnav-avatar" /></div>}
           {/* The avatar carries no behaviour again (#731).
               It was wired to open the drawer because hiding .app-bar for
               terminal took the hamburger with it, leaving no desktop route to
@@ -492,6 +497,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
           )}
           {/* SETTINGS COG (owner: "Settings is very hidden"): one tap from the bar for a signed-in visitor; the account menu keeps its Settings item too. */}
           {!authLoading && user && <Link href="/settings" className={`tnav-cog${isActive(pathname, '/settings') ? ' on' : ''}`} aria-label={t('NAV_SETTINGS_LABEL')} title={t('NAV_SETTINGS_LABEL')} aria-current={isActive(pathname, '/settings') ? 'page' : undefined} data-testid="tnav-settings-cog"><IconGear size={18} /></Link>}
+          {authLoading && <span className="tnav-cog tnav-hold tnav-hold-in" aria-hidden="true" />}
         </div>
       </header>
 
