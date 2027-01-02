@@ -2,11 +2,12 @@
 import { useState, useEffect } from 'react';
 import { useMarket } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
-import { macroStampDate } from '@/lib/macroStamp';
-import { onPageResume } from '@/lib/socketResume';
+import { macroStampDay } from '@/lib/macroStamp';
+import { signOf } from '@/lib/numberFormat';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useHoldSpace } from '@/lib/useHoldSpace';
 import { dateLocale } from '@/lib/dateLocale';
+import { subscribeJpy } from '@/lib/jpyRate';
 
 /* A card's place while its quote has not landed: the four lines a real one has, drawn as bars. */
 function MacroPlaceholderItem() {
@@ -28,17 +29,8 @@ export default function MacroStrip() {
   /* The strip is left out until the first quote lands and then pushed the whole page down (QA #115, /correlation CLS 0.22): its space is held for the first 10 s (lib/useHoldSpace.ts). */
   const holdSpace = useHoldSpace(10_000);
 
-  useEffect(() => {
-    const load = () =>
-      fetch('/api/forex/jpy')
-        .then(r => r.json())
-        .then((d: { jpy?: number; asOf?: number }) => { if (d?.jpy) { setJpyUsd(d.jpy); setJpyAsOf(typeof d.asOf === 'number' ? d.asOf : null); } })
-        .catch(() => {});
-    load();
-    const timer = setInterval(load, 5 * 60_000);
-    const offResume = onPageResume(load);   // back from an idle tab: re-read now, not at the next 5-minute tick (owner sweep 2026-11-18)
-    return () => { clearInterval(timer); offResume(); };
-  }, []);
+  /* USD/JPY from the tab's one shared read (lib/jpyRate.ts: every 5 min while visible, at once on return). */
+  useEffect(() => subscribeJpy(q => { setJpyUsd(q.jpy); setJpyAsOf(q.asOf); }), []);
 
   const jpyCol = jpyUsd == null ? 'var(--txt3)'
     : jpyUsd >= 160 ? 'var(--red)'
@@ -108,8 +100,8 @@ export default function MacroStrip() {
           if (price == null) return holdSpace ? <MacroPlaceholderItem key={label} /> : null;
           const sig = chg != null ? signal(chg) : null;
           /* A value whose own time is old (a weekend, the night) says so: "Fri close", never Friday's number shown as if it were now (#1651). */
-          const stampDate = price != null ? macroStampDate(asOf, Date.now()) : null;
-          const stamp = stampDate ? t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) }) : null;
+          const stampDay = price != null ? macroStampDay(asOf, Date.now(), dateLocale(locale)) : null;
+          const stamp = stampDay ? t('MACRO_STRIP_CLOSE_STAMP', { day: stampDay }) : null;
           return (
             <div key={label} className="macro-item">
               <div className="macro-item-label">{label}</div>
@@ -117,9 +109,9 @@ export default function MacroStrip() {
                 {fmt(price)}
               </div>
               <div className="macro-item-chg" style={{
-                color: chg == null ? 'var(--txt3)' : chg >= 0 ? 'var(--green)' : 'var(--red)',
+                color: chg == null || Math.abs(chg) < 0.005 ? 'var(--txt3)' : chg > 0 ? 'var(--green)' : 'var(--red)',   // a change that rounds to zero is neutral, no sign
               }}>
-                {chg != null ? (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%' : ''}
+                {chg != null ? (Math.abs(chg) < 0.005 ? '0.00%' : signOf(chg) + Math.abs(chg).toFixed(2) + '%') : ''}
               </div>
               {sig && (
                 <div className="macro-item-signal" style={{ color: sig.col }}>{sig.txt}</div>
@@ -144,8 +136,8 @@ export default function MacroStrip() {
           {jpyUsd >= 158 && <div className="macro-item-why">{t('MACRO_STRIP_JPY_WHY')}</div>}
           {/* C5 (PM's review, 2026-12-25): an old quote carries the same date stamp line as its neighbours ("Fri close"), never shown as if it were now. */}
           {(() => {
-            const d = jpyAsOf != null ? macroStampDate(jpyAsOf, Date.now()) : null;
-            return d ? <div className="macro-item-stamp" data-testid="macro-stamp" style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: d.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</div> : null;
+            const day = jpyAsOf != null ? macroStampDay(jpyAsOf, Date.now(), dateLocale(locale)) : null;
+            return day ? <div className="macro-item-stamp" data-testid="macro-stamp" style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day })}</div> : null;
           })()}
         </div>}
       </div>
