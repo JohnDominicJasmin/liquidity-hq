@@ -1,0 +1,82 @@
+/* ROW 392, PART C: cases 9 to 12, on the runner's own build of PR #3830 (a18a52f47 or later). Prices are FED BY THE TEST (synthetic price socket).
+ *   9  A PRICE MARKED OLD does not move: the Binance-only coins' last-good flag (store.binanceOnlyStaleAt, set through the market provider's own setStore, found from the page's React tree) on a Binance-only coin's row; controls: the same row moves when the flag is off, and BTC still moves while the flag is on.
+ *  10  CONTROL: levels, entries and calculator fields NEVER animate: on Arena, Calc, Alerts and Journal with every price moving for 5 s no digit box is ever inside an input, a form, an entry / level / EMA / strategy-call block, and the Calc page never has a digit box at all.
+ *  11  THE HEATMAP under reduced motion: no digit box at all on the Scanner's tiles (data-plain) for 6 s of moving prices; control, same page with motion allowed: the tiles' prices DO move, in their own ink (no rise / fall colour on a coloured tile).
+ *  12  THE PAGE DOES NOT GROW: the watchlist's and the page's scroll height are the same at every sample (10 s) with moving prices and with still prices, at 1280 and 390.
+ * Local database run only; signed out; nothing is written. This cell proves no unit test. */
+import { test, expect, type Page } from '@playwright/test';
+import { UNIVERSE_BINANCE_ONLY } from '../../lib/coins';
+import { BTC, openPage, setStore, waitTagged, tagBtc, birthsInTag, stablePrice, type Feed, diagOf, movingByClock } from './_price392';
+test.skip(!process.env.E2E_BASE_URL && !/Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? ''), 'hosted or local-database run');
+test.describe.configure({ retries: 0, timeout: 900_000, mode: 'serial' });
+test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough'); });
+const say = (s: string) => console.log(`[PRICE392C] ${s}`);
+const BASE = () => String(test.info().project.use.baseURL ?? process.env.E2E_BASE_URL ?? 'http://localhost:3000');
+const problems: string[] = []; const table: string[] = []; const notes: string[] = [];
+/** every symbol moves at every tick: its stable price, plus 0.13 on every second tick */
+const moving = (): NonNullable<Feed['gen']> => movingByClock();
+async function born(page: Page, tag = true) { return tag ? birthsInTag(page) : page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born); }
+
+/* 9 */
+test('9. a price marked old does not move (a Binance-only coin with the last-good flag on); the controls move', async ({ browser }) => {
+  const ids = Object.values(UNIVERSE_BINANCE_ONLY); const { ctx, page, feed } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: `/arena?coin=${ids[0]}&tf=1h`, signedIn: true });   /* the Arena's head carries the coin and the old mark; no list row shows a Binance-only coin in this build */
+  try {
+        await page.waitForTimeout(4000);
+    /* a Binance-only coin is given a price through the store; the element with that price is its row's */
+    let found: string | null = null;
+    for (const id of ids.slice(0, 1)) { const r = await setStore(page, { coin: { id, price: 123.4 } }); if (!r.ok) { notes.push(`9: ${r.why}`); break; } await page.waitForTimeout(600); const n = await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid="live-price"]')).filter((e) => Math.abs(Number(e.getAttribute('data-price')) - 123.4) < 0.001).length); if (n > 0) { found = id; break; } }
+    if (!found) { problems.push(`9: the Arena's head of ${ids[0]} does not show the price written into the store; ${new URL(page.url()).search} ${JSON.stringify(await page.evaluate(() => (document.querySelector('.arena-head')?.textContent ?? document.body.innerText).slice(0, 200)))} ${JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid="live-price"]')).map((e) => e.getAttribute('data-price'))))}`); }
+    else {
+      await page.evaluate(() => { document.querySelectorAll('[data-qa392]').forEach((e) => e.removeAttribute('data-qa392')); const e = Array.from(document.querySelectorAll('[data-testid="live-price"]')).find((x) => Math.abs(Number(x.getAttribute('data-price')) - 123.4) < 0.001); e?.setAttribute('data-qa392', 'x'); });
+      await page.locator('[data-qa392]').first().scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(1500);   /* a row below the fold never moves */
+      await setStore(page, { coin: { id: found, price: 124.4 } }); await page.waitForTimeout(1800); await setStore(page, { coin: { id: found, price: 123.4 } }); await page.waitForTimeout(2000);   /* the first change after the connect never moves: used up here */
+      await setStore(page, { stale: Date.now() }); const b0 = await born(page); await setStore(page, { coin: { id: found, price: 123.5 } }); await page.waitForTimeout(2500);
+      const staleMoved = (await born(page)) - b0; table.push(`9 ${found}: flag ON: 123.4 -> 123.5: ${staleMoved} box(es)`); if (staleMoved > 0) problems.push(`9: a price marked old (${found}, last-good flag on) moved: ${staleMoved} digit box(es)`);
+      await setStore(page, { stale: null }); await page.waitForTimeout(800); const b1 = await born(page); await setStore(page, { coin: { id: found, price: 123.7 } }); await page.waitForTimeout(2500);
+      const freshMoved = (await born(page)) - b1; table.push(`9 ${found}: flag OFF: 123.5 -> 123.7: ${freshMoved} box(es)`); if (freshMoved === 0) problems.push(`9: CONTROL: with the flag off the same row did not move either (the case proves nothing)`);
+    }
+    await page.goto('/markets', { waitUntil: 'domcontentloaded' }); feed.map[BTC] = '64000.10'; if (!(await waitTagged(page, 'body', 64000.1, 45_000))) { problems.push(`9: no BTC live price on /markets; ${diagOf()}`); return; } await page.waitForTimeout(4000);
+    /* control 2: BTC moves while the flag is on (BTC is not a Binance-only coin) */
+    feed.map[BTC] = '64001.40'; await waitTagged(page, 'body', 64001.4, 15_000); await page.locator('[data-qa392]').first().scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(2000);   /* BTC's own first change, then rest */
+    await setStore(page, { stale: Date.now() }); const b2 = await born(page); feed.map[BTC] = '64041.35'; await page.waitForTimeout(3500);
+    const btcMoved = (await born(page)) - b2; table.push(`9 BTC with the flag on: ${btcMoved} box(es)`); if (btcMoved === 0) problems.push('9: CONTROL: BTC did not move while the flag was on (the flag must only stop the Binance-only coins)');
+  } finally { await ctx.close().catch(() => undefined); }
+});
+
+/* 10 */
+test('10. CONTROL: levels, entries and fields never animate (Arena, Alerts, every price moving)', async ({ browser }) => {
+  for (const url of ['/arena?coin=btc&tf=1h', '/alerts']) {
+    const { ctx, page } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url, signedIn: true, everyMs: 500, feed: { gen: moving() } });
+    try {
+      await page.waitForTimeout(9000);
+      const r = await page.evaluate(() => new Promise<{ pricesOnPage: number; boxesTotalMax: number; violations: string[]; places: string[] }>((res) => {
+        const BAD = 'input, textarea, select, form, [data-testid="ema-signal-over"], [data-testid="strategy-call-last-signal"], .strat-call-host, [class*="level" i], [data-testid*="level" i], [data-testid*="entry" i], [class*="calc" i]';
+        const places = Array.from(document.querySelectorAll('[data-testid="live-price"]')).map((e) => `${e.parentElement?.className || e.parentElement?.tagName}`.slice(0, 40)); let boxesTotalMax = 0; const violations: string[] = []; const t0 = performance.now();
+        const f = () => { const boxes = document.querySelectorAll('.live-price-digit'); boxesTotalMax = Math.max(boxesTotalMax, boxes.length); boxes.forEach((b) => { const bad = b.closest(BAD); if (bad && violations.length < 3) violations.push(`${bad.tagName}.${String(bad.className).slice(0, 40)}`); }); if (performance.now() - t0 < 5000) requestAnimationFrame(f); else res({ pricesOnPage: places.length, boxesTotalMax, violations, places: [...new Set(places)].slice(0, 6) }); }; f();
+      }));
+      table.push(`10 ${url}: ${r.pricesOnPage} live prices on the page (in ${JSON.stringify(r.places)}); most digit boxes at once ${r.boxesTotalMax}; inside a level / entry / field / form: ${r.violations.length}`);
+      if (url.startsWith('/arena') && r.boxesTotalMax === 0) problems.push(`10 ${url}: CONTROL: no digit moved on the Arena in 5 s of changing prices (the case proves nothing)`);
+      if (r.violations.length) problems.push(`10 ${url}: a digit box inside ${r.violations.join(', ')} (levels, entries and fields must never animate)`);
+    } finally { await ctx.close().catch(() => undefined); }
+  }
+});
+
+/* 11 (the heatmap tiles) is left out: they are drawn only on /scanner, which lib/hiddenRoutes.ts sends to the Dashboard for everybody, as it does /calc and /journal. It comes back with the page. */
+/* 12 */
+for (const width of [1280, 390]) test(`12. watchlist, ${width}: the list's and the page's scroll height are the same with and without moving prices`, async ({ browser }) => {
+  const seen: Record<string, { list: number[]; page: number[] }> = {};
+  for (const mode of ['still', 'moving'] as const) {
+    const { ctx, page } = await openPage(browser, BASE(), { width, theme: 'dark', url: '/dashboard', everyMs: 500, feed: { gen: mode === 'moving' ? moving() : null } });
+    try {
+      await page.locator('[data-testid="csb2-coin-list"] .csb2-card').first().waitFor({ state: 'attached', timeout: 40_000 }).catch(() => undefined); await page.waitForTimeout(8000);
+      seen[mode] = await page.evaluate(() => new Promise<{ list: number[]; page: number[] }>((res) => { const list = new Set<number>(), pg = new Set<number>(); const t0 = performance.now(); const tick = () => { const l = document.querySelector('[data-testid="csb2-coin-list"]') as HTMLElement | null; if (l) list.add(l.scrollHeight); pg.add(document.documentElement.scrollHeight); if (performance.now() - t0 < 10_000) setTimeout(tick, 100); else res({ list: [...list], page: [...pg] }); }; tick(); }));
+    } finally { await ctx.close().catch(() => undefined); }
+  }
+  table.push(`12 ${width}: still list ${JSON.stringify(seen.still.list)} page ${JSON.stringify(seen.still.page)} | moving list ${JSON.stringify(seen.moving.list)} page ${JSON.stringify(seen.moving.page)}`);
+  /* the page below the list has its own changing parts (35 px, also with still prices), so the page is judged against every height it had with still prices */
+  if (seen.moving.list.length > 1 || seen.moving.page.some((h) => !seen.still.page.includes(h))) problems.push(`12 ${width}: the height changed while prices moved (list ${JSON.stringify(seen.moving.list)}, page ${JSON.stringify(seen.moving.page)})`);
+  if (seen.still.list.length !== 1) problems.push(`12 ${width}: the height was not steady even with still prices (list ${JSON.stringify(seen.still.list)}, page ${JSON.stringify(seen.still.page)}): the case cannot judge`);
+  else if (seen.still.list[0] !== seen.moving.list[0]) problems.push(`12 ${width}: the height with moving prices (list ${seen.moving.list[0]}, page ${seen.moving.page[0]}) is not the height with still prices (list ${seen.still.list[0]}, page ${seen.still.page[0]})`);
+});
+
+test('RESULT C', async () => { say('TABLE:\n' + table.join('\n')); if (notes.length) say(`NOT TESTED / notes:\n${notes.join('\n')}`); const u = [...new Set(problems)]; say(`problems: ${JSON.stringify(u)}`); expect(u, u.join('\n')).toEqual([]); });

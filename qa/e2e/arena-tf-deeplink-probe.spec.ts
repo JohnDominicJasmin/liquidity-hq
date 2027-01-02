@@ -46,7 +46,7 @@ test.describe('Arena deep link timeframe (Pro account) and a wrong device clock'
         const clockNow = () => page.evaluate(() => Date.now());
         const at4 = tfAt(); const c1 = await clockNow(); await page.waitForTimeout(14_000); const at18 = tfAt(); const c2 = await clockNow();
         const seen = await page.evaluate(() => {
-          const badge = document.querySelector('.plan-badge') as HTMLElement | null;
+          const badge = document.querySelector('.plan-badge:not(.plan-badge-hold)') as HTMLElement | null;
           const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
           return { badge: badge ? `${badge.className.replace('plan-badge ', '').replace(/\s+/g, '+')}: "${badge.innerText.replace(/\s+/g, ' ').trim()}"` : 'none', upgradeLinks: Array.from(document.querySelectorAll('a[href="/upgrade"]')).filter(vis).length, strategyButtonsDisabled: Array.from(document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]')).filter((e) => (e as HTMLButtonElement).disabled).length, strategyButtons: document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]').length, lockedTf: Array.from(document.querySelectorAll('button')).filter((b) => /^(1m|5m|15m)$/.test(b.textContent?.trim() ?? '') && (b.getAttribute('aria-disabled') === 'true' || b.disabled || /lock/i.test(b.className) || !!b.querySelector('svg'))).map((b) => b.textContent?.trim()) };
         });
