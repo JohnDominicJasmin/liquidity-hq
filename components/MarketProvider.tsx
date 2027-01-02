@@ -1459,7 +1459,7 @@ export default function MarketProvider(
         spx:  { price: number; chg: number | null; asOf?: number | null } | null;
         gold: { price: number; chg: number | null; asOf?: number | null } | null;
         jpy:  { price: number; chg: number | null } | null;
-        tnx:  { price: number; chg: number | null } | null;
+        tnx:  { price: number; chg: number | null; asOf?: number | null } | null;
         real10y: RealYield | null;
       } = await res.json();
       /* #1631 C: a yield moves in basis points, not percent of itself (4.10% -> 4.13% is +3bp, which is also +0.7%). The route gives
@@ -1468,7 +1468,7 @@ export default function MarketProvider(
 
       setStore(s => ({
         ...s,
-        macroAsOf: { dxy: d.dxy?.asOf ?? null, spx: d.spx?.asOf ?? null, gold: d.gold?.asOf ?? null, oil: d.oil?.asOf ?? null },
+        macroAsOf: { dxy: d.dxy?.asOf ?? null, spx: d.spx?.asOf ?? null, gold: d.gold?.asOf ?? null, oil: d.oil?.asOf ?? null, tnx: d.tnx?.asOf ?? null },
         /* PM audit A7: only ^TNX was cleared on a failed read. DXY, S&P, gold, oil and yen kept their LAST value with no age, so a blocked quote
            source left an old DXY on the page indefinitely. Every reading is now unavailable when its read fails, the same rule as the 10Y below. */
         ...(d.oil  ? { oilPrice: d.oil.price, oilChg: d.oil.chg }        : { oilPrice: null, oilChg: null }),
@@ -1477,7 +1477,7 @@ export default function MarketProvider(
         ...(d.gold ? { gold: d.gold.price, goldChg: d.gold.chg  }       : { gold: null, goldChg: null }),
         ...(d.jpy  ? { jpy:  d.jpy.price,  jpyChg:  d.jpy.chg  }       : { jpy: null, jpyChg: null }),
         // PM audit of #1665: a failed ^TNX read is "unavailable", not the last yield shown as current with no age.
-        ...(d.tnx  ? { bonds10y: d.tnx.price, bonds10yChgBp: tnxBp }   : { bonds10y: null, bonds10yChgBp: null }),
+        ...(d.tnx  ? { bonds10y: d.tnx.price, bonds10yChgBp: tnxBp, bonds10yChg: d.tnx.chg } : { bonds10y: null, bonds10yChgBp: null, bonds10yChg: null }),
         // No truthiness guard: the route always returns an object, and its
         // `unknown` state is information we want to keep rather than skip.
         ...(d.real10y ? { real10y: d.real10y } : {}),
