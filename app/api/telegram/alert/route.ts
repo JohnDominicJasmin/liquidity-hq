@@ -1603,7 +1603,7 @@ async function checkPriceAlerts(
       selectAllRows('alert:price_alerts', 'id', () =>
         admin.from(T.price_alerts).select('*').eq('active', true)),
       selectAllRows('alert:price_alert_chat_ids', 'user_id', () =>
-        admin.from(T.user_settings).select('user_id, telegram_chat_id')),
+        admin.from(T.user_settings).select('user_id, telegram_chat_id').not('telegram_chat_id', 'is', null)),   // only the people a price alert can reach
     ]);
 
     if (!alertsRes.data?.length) return [];
@@ -2468,12 +2468,14 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
   const privKey = process.env.VAPID_PRIVATE_KEY;
   const email   = process.env.VAPID_EMAIL;
   if (!pubKey || !privKey || !email) return;
+  /* Nothing queued this run, nothing to push: the subscriptions are not read at all (they were read in full on every run). */
+  if (!queue.length) return;
 
   const admin = getSupabaseAdmin();
   // Paged (#1397) - a plain read stops at 1000 subscriptions. Ordered by
-  // endpoint, the column push/subscribe upserts on, so it is unique.
+  // endpoint, the column push/subscribe upserts on, so it is unique. Only the four columns a send uses.
   const { data: allSubs } = await selectAllRows('alert:push_subscriptions', 'endpoint', () =>
-    admin.from(T.push_subscriptions).select('*'));
+    admin.from(T.push_subscriptions).select('endpoint, p256dh, auth, user_id'));
   if (!allSubs?.length) return;
 
   // Signal alerts are a Pro feature. Telegram delivery already filters on
