@@ -43,7 +43,7 @@ test('R1. the counter is declared INSIDE the effect (a coin / timeframe / strate
   assert.ok(effectAt < declAt && declAt < runAt, '`let fails = 0` must sit between the effect start and `const run` (per effect, shared by the retries); at module or hook level a coin change would carry the old count');
   assert.ok(readAt < resetM.index && resetM.index < catchAt, 'the reset must follow the candle reads and sit in the try, before the catch');
   assert.ok(catchBody.indexOf('fails += 1;') >= 0 && catchBody.indexOf('fails += 1;') < catchBody.indexOf('setState('), 'the counter must be bumped BEFORE the state reads it');
-  assert.match(strat, /const wait = failed \? 45_000 :[^\n]*\n\s*dueAt = Date\.now\(\) \+ wait;\n\s*timer = setTimeout\(run, wait\);/, 'the retry after a failed read is 45 s (the second read, so the word at about 50 s); RE-ANCHORED for #3640: the delay is `const wait`, armed with its due time');
+  assert.match(strat, /const wait = failed \? waitAfterFailedRead\(firstFail, fails, called, 45_000\) :[^\n]*\n\s*dueAt = Date\.now\(\) \+ wait;\n\s*timer = setTimeout\(run, wait\);/, 'the retry after a failed read is 45 s (the second read, so the word at about 50 s); RE-ANCHORED for #3640: the delay is `const wait`, armed with its due time; REHEARSAL ONLY: the usual 45 s is now the last argument of waitAfterFailedRead');
   /* RE-ANCHORED for #3640: `run` now opens with the one-read-at-a-time guard (running / cancelled, the timer cleared, dueAt reset), so the per-run flag sits a few lines further down */
   assert.match(strat.slice(runAt + 1, runAt + 700), /let failed = false;/, 'CONTROL: `failed` is the per-run flag');
 });
