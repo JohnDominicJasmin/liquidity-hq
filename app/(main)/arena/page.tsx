@@ -70,7 +70,9 @@ import { useChartPrice } from '@/lib/chartLastPrice';
 
 /* ROW 366: THE TOP PRICE IS THE CHART'S OWN LAST PRICE (the same market and moment as the candle on screen); the market store's price until the chart has one. */
 function ChartHeadPrice({ coin, price, locale }: { coin: string; price: number; locale?: string }) {
-  return <>{fmtPrice(useChartPrice(coin, price), locale)}</>;
+  /* row 392: the changed digits roll (components/LivePrice.tsx); the text is the chart's own price as before, so useArenaPriceFit measures the same */
+  const p = useChartPrice(coin, price);
+  return <LivePrice value={p} text={fmtPrice(p, locale)} resetKey={coin} coin={coin} />;
 }
 import { computeDistributionScore, distributionColor, DistributionInputs } from '@/lib/distribution';
 import { maxPainExpiryText } from '@/lib/maxPainExpiry';
@@ -89,6 +91,7 @@ import { resetOutOfRangeParams } from '@/lib/strategyParamRange';
 import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS, gateStrategyState } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
+import LivePrice from '@/components/LivePrice';
 import PriceAlertReachNote from '@/components/PriceAlertReachNote';
 import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
