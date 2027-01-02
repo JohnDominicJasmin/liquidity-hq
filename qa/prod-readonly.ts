@@ -270,6 +270,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-strict-real-auto': 'signs in as Pro, picks strategies and presses the strict switch on a test site (writes the account setting)',
   'strategies-live-inputs-1413': 'signs in, picks strategies and stubs the exchange on the local build or a test site (writes settings)',
   'arena-signal-over-388': 'signs in as Pro and presses the strict switch on a test site (writes the account setting)',
+  'arena-signal-over-made-388': 'signs in as Pro and picks the EMA strategy (writes the account setting); its candles and the settings row are answered by the test',
   'arena-strict-switch-388-a': 'signs in as Pro and presses the strict switch (writes the account setting)',
   'arena-strict-switch-388-b': 'signs in as Pro and presses the strict switch (writes the account setting)',
   'arena-strict-switch-388-c': 'signs in as Pro and presses the strict switch (writes the account setting)',
