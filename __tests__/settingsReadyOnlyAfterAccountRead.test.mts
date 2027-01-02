@@ -114,3 +114,48 @@ test('C3. counter: a change of account starts over: loading until THAT account\'
   assert.equal(status(), 'ready'); assert.equal(settings().default_coin, 'sol');
   await finish(h);
 });
+
+/* T3 / T4 (PM, 2 Jan 2027; with dev's "an unsaved change is sent again"): a change left over from before a reload sits in this browser's unconfirmed set with the server time the device knew when it was made. */
+const UNC = (u: string) => `lhq_settings_unconfirmed_v1:${u}`, ASOF = (u: string) => `lhq_settings_unconfirmed_asof_v1:${u}`;
+const OLD_KNOWN = '2027-01-01T00:00:00.000Z', ROW_NOW = '2027-01-02T09:00:00.000Z';
+const leftOver = (tf: string) => { store.set(UNC(USER_A), JSON.stringify({ default_tf: tf })); store.set(ASOF(USER_A), JSON.stringify({ default_tf: OLD_KNOWN })); };
+const startSeeded = (tf: string) => { reads.length = 0; saves.length = 0; store.clear(); signedIn = { id: USER_A }; leftOver(tf); const seen: string[] = []; const h = mount(() => { const r = SettingsProvider({ children: null }); seen.push(status()); return r; }); return { h, seen }; };
+const ROW_NEWER = { ...ROW, default_tf: '4h', field_updated_at: { default_tf: ROW_NOW } };
+
+test('T3. a change left over from before a reload is saved exactly once, with the time the device knew when it was made', async () => {
+  const { h } = startSeeded('1h'); await flush();
+  assert.equal(reads.length, 1); await answer(0, { data: { ...ROW_NEWER }, error: null });
+  await sleep(1200); await flush();
+  const patches = saves.filter((s) => s.method === 'PATCH');
+  assert.equal(patches.length, 1, `the left-over change is saved exactly once, got ${JSON.stringify(patches.map((p) => p.body))}`);
+  assert.equal(patches[0].body.default_tf, '1h');
+  assert.deepEqual(patches[0].body.knownAsOf, { default_tf: OLD_KNOWN }, 'it carries the OLD known time (not the time of the read just made)');
+  assert.equal(settings().default_tf, '1h', 'the screen keeps the visitor\'s own value');
+  await finish(h);
+});
+
+test('T4. the same key edited again after the reload gives ONE save, with the newer value', async () => {
+  const { h } = startSeeded('1h'); await flush();
+  (value().update as (p: Record<string, unknown>) => void)({ default_tf: '30m' }); await flush();   // the visitor changes it again before the read has answered
+  await answer(0, { data: { ...ROW_NEWER }, error: null });
+  await sleep(1400); await flush();
+  const patches = saves.filter((s) => s.method === 'PATCH');
+  assert.equal(patches.length, 1, `one save, got ${JSON.stringify(patches.map((p) => p.body))}`);
+  assert.equal(patches[0].body.default_tf, '30m', 'the newer value is the one saved, never the left-over one');
+  assert.deepEqual(patches[0].body.knownAsOf, { default_tf: OLD_KNOWN }, 'it carries the time the device knew BEFORE the reload (decided by PM)');
+  assert.equal(settings().default_tf, '30m');
+  await finish(h);
+});
+
+test('T5. a left-over key plus an edit of a DIFFERENT key: each key is saved exactly once', async () => {
+  const { h } = startSeeded('1h'); await flush();
+  (value().update as (p: Record<string, unknown>) => void)({ default_coin: 'sol' }); await flush();
+  await answer(0, { data: { ...ROW_NEWER }, error: null });
+  await sleep(1400); await flush();
+  const patches = saves.filter((s) => s.method === 'PATCH'); const count = (k: string) => patches.filter((p) => k in p.body).length;
+  assert.equal(count('default_tf'), 1, `the left-over key default_tf is saved exactly once, got ${JSON.stringify(patches.map((p) => p.body))}`);
+  assert.equal(count('default_coin'), 1, `the edited key default_coin is saved exactly once, got ${JSON.stringify(patches.map((p) => p.body))}`);
+  const tf = patches.find((p) => 'default_tf' in p.body)!; assert.equal(tf.body.default_tf, '1h'); assert.deepEqual((tf.body.knownAsOf as Record<string, string>).default_tf, OLD_KNOWN);
+  assert.equal(patches.find((p) => 'default_coin' in p.body)!.body.default_coin, 'sol');
+  await finish(h);
+});
