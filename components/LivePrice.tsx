@@ -96,7 +96,8 @@ export default function LivePrice({ value, text, resetKey = '', coin, stale, pla
     last.current = { key: resetKey, value: v, text };
     if (!p || p.text === text) return;
     const wasAway = away.current;
-    away.current = false;
+    /* still away (feed down, tab hidden, offline): the flag stays on, so the first change AFTER the return never moves, however many came meanwhile */
+    away.current = !feedOk || document.hidden || !navigator.onLine;
     const now = Date.now();
     const el = ref.current;
     const broken = p.key !== resetKey || wasAway || isStale || !feedOk || document.hidden;
