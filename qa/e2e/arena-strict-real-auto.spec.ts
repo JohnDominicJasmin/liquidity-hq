@@ -27,7 +27,7 @@ const chartMarks = (s: Snap, from: number, last: number): Set<string> => new Set
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 for (const coin of COINS) test(`R. ${coin.toUpperCase()}: ${TFS.length} timeframes, ${MODE === 'ema' ? 'the EMA strategy' : 'no strategy'}, the strict switch on real candles`, async ({ browser }) => {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
-  const page = await ctx.newPage(); await installPaidAiFence(page); const sw = () => page.getByRole('switch', { name: /fewer, stricter signals/i }).first();
+  const page = await ctx.newPage(); await installPaidAiFence(page); const sw = () => page.getByRole('switch', { name: /fewer, stricter (EMA )?signals/i }).filter({ visible: true }).first();
   try {
     for (const tf of TFS) {
       const label = `${coin.toUpperCase()} ${tf}`;
