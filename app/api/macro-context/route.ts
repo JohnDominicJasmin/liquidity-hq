@@ -6,6 +6,7 @@ import { cached, cachedOwn } from '@/lib/apiCache';
 import { requireProPlan } from '@/lib/entitlements';
 import { incrementToolUsage, rateLimitMessage, refundToolUsage, todayUtc, type UsageBlockReason, blockedResponse } from '@/lib/aiUsage';
 import { pctChange, buildMacroPrompt } from '@/lib/macroContext';
+import { previousSessionClose } from '@/lib/macroPrevClose';
 import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
@@ -30,7 +31,7 @@ function sb(token: string) {
 /* `previousClose` IS OPTIONAL, because Yahoo's `range=2d&interval=1d` response does not always
    carry it - which is how "NaN%" reached a paid AI call. It was typed as a required number, so
    nothing made the caller handle its absence. */
-interface YFMeta { regularMarketPrice: number; previousClose?: number; shortName?: string; /** Unix SECONDS of the quote's own last trade. */ regularMarketTime?: number }
+interface YFMeta { regularMarketPrice: number; previousClose?: number; regularMarketChangePercent?: number; shortName?: string; /** Unix SECONDS of the quote's own last trade. */ regularMarketTime?: number }
 
 /** The daily bars the same response carries, used when `meta.previousClose` is missing. */
 interface YFQuote { close?: Array<number | null> }
@@ -54,8 +55,10 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 // exist, which %255EVIX isn't. DX-Y.NYB has no special characters, so
 // double-encoding was a no-op for it alone - exactly why it was the only
 // one of the 5 that ever worked.
-async function fetchYFOnce(symbol: string): Promise<{ price: number; prev: number | null; asOf: number | null } | null> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=2d&interval=1d`;
+async function fetchYFOnce(symbol: string): Promise<{ price: number; prev: number | null; asOf: number | null; ycp: number | null } | null> {
+  /* 5 days, not 2: a holiday or a weekend still leaves the session before the quote's own in the answer (PM, 2 Jan 2027). */
+  /* one month: gold and oil futures answer 5d with no bars at all (PM, 2 Jan 2027, measured); the previous session is picked by market day */
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=1mo&interval=1d`;
   const res = await fetch(url, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -68,33 +71,26 @@ async function fetchYFOnce(symbol: string): Promise<{ price: number; prev: numbe
     throw new Error(`YF ${symbol}: HTTP ${res.status} - ${body.slice(0, 200)}`);
   }
   const data = await res.json() as {
-    chart?: { result?: Array<{ meta?: YFMeta; indicators?: { quote?: YFQuote[] } }> };
+    chart?: { result?: Array<{ meta?: YFMeta; timestamp?: Array<number | null>; indicators?: { quote?: YFQuote[] } }> };
   };
   const result = data.chart?.result?.[0];
   const meta = result?.meta;
   if (!meta?.regularMarketPrice) throw new Error(`YF ${symbol}: no regularMarketPrice in response`);
 
-  /* THE PRIOR BAR, WHEN `meta.previousClose` IS ABSENT - and `null` when neither exists.
-   *
-   * The request asks for `range=2d&interval=1d`, so the response carries two daily closes even
-   * when the meta block omits `previousClose`. The older of the two IS the previous close, so
-   * reading it recovers the figure rather than giving up on it.
-   *
-   * `?? null` and never a guess: a price whose prior close we cannot establish has an UNKNOWN
-   * change, and `pctChange` now returns null for it. The old code passed `undefined` into a
-   * division and produced NaN, which `?? null` does not catch, so "NaN%" went into the prompt a
-   * paid Pro call reasons from and the card rendered +0.00%. */
-  const closes = result?.indicators?.quote?.[0]?.close ?? [];
-  const priorBar = closes.length >= 2 ? closes[closes.length - 2] : null;
-  const prev = typeof meta.previousClose === 'number' ? meta.previousClose
-    : (typeof priorBar === 'number' ? priorBar : null);
-
-  /* The quote's OWN time (ms), so the card can say "Fri close" for a weekend value (#1651). Null when Yahoo sent none. */
+  /* A price whose previous close cannot be established has an UNKNOWN change: `pctChange` returns null for it, never NaN (which once reached the prompt as "NaN%"). */
+  /* The quote's OWN time (ms), so the card can say "Thu close" for a value from an earlier session (#1651). Null when Yahoo sent none. */
   const asOf = typeof meta.regularMarketTime === 'number' && meta.regularMarketTime > 0 ? meta.regularMarketTime * 1000 : null;
-  return { price: meta.regularMarketPrice, prev, asOf };
+  /* THE SAME RULE AS /api/macro (PM, 2 Jan 2027, #1665): the close of the session strictly before the quote's own (lib/macroPrevClose.ts), then Yahoo's own change;
+     with neither the change is unknown. The bar before the last was the same session on a holiday (VIX -0.00% for a +5.2% day). */
+  const closes = result?.indicators?.quote?.[0]?.close ?? [];
+  const strict = previousSessionClose(result?.timestamp, closes, asOf);
+  /* not meta.previousClose: on these answers it is the quote's own session again for VIX and DXY (PM, 2 Jan 2027, measured) */
+  const prev = strict;
+  const ycp = typeof meta.regularMarketChangePercent === 'number' && Number.isFinite(meta.regularMarketChangePercent) ? meta.regularMarketChangePercent : null;
+  return { price: meta.regularMarketPrice, prev, asOf, ycp };
 }
 
-async function fetchYF(symbol: string, initialDelayMs = 0): Promise<{ price: number; prev: number | null; asOf: number | null } | null> {
+async function fetchYF(symbol: string, initialDelayMs = 0): Promise<{ price: number; prev: number | null; asOf: number | null; ycp: number | null } | null> {
   if (initialDelayMs > 0) await sleep(initialDelayMs);
   try {
     return await fetchYFOnce(symbol);
@@ -111,7 +107,7 @@ async function fetchYF(symbol: string, initialDelayMs = 0): Promise<{ price: num
 }
 
 /* The five Yahoo inputs, cached on their own for 3 minutes and fetched WITHOUT the AI call, so a retry after an AI failure (a failure is never cached) does not re-hit Yahoo, and so the fetch can run at the same time as the usage check. Throws when three or more are missing, which `cached` never stores. */
-type YFResult = { price: number; prev: number | null; asOf: number | null } | null;
+type YFResult = { price: number; prev: number | null; asOf: number | null; ycp: number | null } | null;
 async function fetchMacroInputs(): Promise<{ dxyData: YFResult; vixData: YFResult; goldData: YFResult; oilData: YFResult; tnxData: YFResult; missing: string[] }> {
   // Staggered, not a single Promise.all burst - see fetchYF's comment.
   const [dxyData, vixData, goldData, oilData, tnxData] = await Promise.all([
@@ -176,11 +172,11 @@ export async function GET(req: NextRequest) {
       // #1309 item 11: no fallback stand-ins - a metric that failed to fetch
       // stays null all the way through (prompt and response both), instead
       // of being replaced with a plausible-looking made-up number.
-      const dxy  = dxyData  && { price: dxyData.price,  chg: pctChange(dxyData.price,  dxyData.prev), asOf: dxyData.asOf };
-      const vix  = vixData  && { price: vixData.price,  chg: pctChange(vixData.price,  vixData.prev), asOf: vixData.asOf };
-      const gold = goldData && { price: goldData.price, chg: pctChange(goldData.price, goldData.prev), asOf: goldData.asOf };
-      const oil  = oilData  && { price: oilData.price,  chg: pctChange(oilData.price,  oilData.prev), asOf: oilData.asOf };
-      const tnx  = tnxData  && { price: tnxData.price,  chg: pctChange(tnxData.price,  tnxData.prev), asOf: tnxData.asOf };
+      const dxy  = dxyData  && { price: dxyData.price,  chg: pctChange(dxyData.price,  dxyData.prev) ?? dxyData.ycp, asOf: dxyData.asOf };
+      const vix  = vixData  && { price: vixData.price,  chg: pctChange(vixData.price,  vixData.prev) ?? vixData.ycp, asOf: vixData.asOf };
+      const gold = goldData && { price: goldData.price, chg: pctChange(goldData.price, goldData.prev) ?? goldData.ycp, asOf: goldData.asOf };
+      const oil  = oilData  && { price: oilData.price,  chg: pctChange(oilData.price,  oilData.prev) ?? oilData.ycp, asOf: oilData.asOf };
+      const tnx  = tnxData  && { price: tnxData.price,  chg: pctChange(tnxData.price,  tnxData.prev) ?? tnxData.ycp, asOf: tnxData.asOf };
       const goldOilRatio = gold && oil ? gold.price / oil.price : null;
 
       const payload = {
