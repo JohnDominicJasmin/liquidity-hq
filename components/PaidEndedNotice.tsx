@@ -59,7 +59,7 @@ export default function PaidEndedNotice() {
     setSeen(true);
   };
   return (
-    <div role="status" data-testid="paid-ended-notice" className="notice-row notice-row-dismissable">
+    <div role="status" data-testid="paid-ended-notice" data-notice-now="" className="notice-row notice-row-dismissable">
       <span className="notice-row-text">{t('PAID_ENDED_NOTICE')}</span>
       {isProBuyable() && <Link href="/upgrade" className="notice-row-link">{t('TRIAL_ENDED_UPGRADE')}</Link>}
       <button type="button" onClick={dismiss} aria-label={t('TRIAL_BANNER_DISMISS')} title={t('TRIAL_BANNER_DISMISS')} className="notice-row-x">

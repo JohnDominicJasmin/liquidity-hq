@@ -4412,6 +4412,8 @@ body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bot
 .notice-rows:empty { display: none; }
 /* ROW 348: the rows' room held from the first paint (components/RootDocument.tsx head script, components/NoticeRows.tsx ends it), also while the wrapper is still empty. */
 html[data-notice-hold] .notice-rows { display: block; min-height: var(--notice-hold, 0px); }
+/* ROW 395: rows that arrived after the paint with no room held wait for the next page (components/NoticeRows.tsx): no room, not shown, not focusable. */
+.notice-rows[data-notice-wait] { height: 0; min-height: 0; overflow: hidden; visibility: hidden; }
 /* At most two lines, so the row can never grow past the trial banner's height (QA measured 73px against 62 when a longer line wrapped to three). */
 .notice-row-text { min-width: 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .notice-row-link { display: inline-flex; align-items: center; flex: none; min-height: 44px; color: var(--txt); font-weight: 700; text-decoration: underline; white-space: nowrap; }
