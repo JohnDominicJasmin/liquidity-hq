@@ -81,8 +81,10 @@ function fmtTime(ts: number): string {
 function eventKey(e: { ts: number; coin: string; price: number; side: string; source: string; usd: number }): string {
   return `${e.ts}_${e.coin}_${Number(e.price.toPrecision(10))}_${e.side}_${e.source}_${Math.round(e.usd)}`;
 }
+/* ONLY THE MULTIPLIER IS TAKEN OFF (code review, PM 2 Jan 2027): a contract quoted per 1000, 10000 or more tokens (1000PEPEUSDT, 1000000MOGUSDT) names the coin after
+   its 1 and three or more zeros. Any leading digits were stripped, so 1INCH became INCH, 0G became G and the coin 4 became nothing. */
 function coinFromSym(sym: string): string {
-  return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
+  return sym.replace(/^10{3,}(?=[A-Z])/, '').replace(/USDT$|BUSD$|USDC$/, '');
 }
 /** The names a coin is stored under in lhq_liq_events: the coin id and the base of each venue's symbol (1000PEPEUSDT -> PEPE), upper case. */
 export function storedCoinNames(coinUpper: string): string[] {
