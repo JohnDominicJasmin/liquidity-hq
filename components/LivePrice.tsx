@@ -12,7 +12,11 @@
  * length, another coin, a hidden tab or an old price. A new motion starts at the earliest MOTION_MS after the last one started (when it has ended).
  *
  * NO MOTION on the first price, on a change of coin (`resetKey`), after the tab was hidden or the browser offline, for a price outside the screen, or while
- * the page says the price is old (`stale`, or the store's last-good flag for the Binance-only coins). NO SHIFT: tabular digits, and a moving digit is its own
+ * the page says the price is old (`stale`, or the store's last-good flag for the Binance-only coins). THE FEED (PM, 2 Jan 2027): no motion while the prices
+ * failed or the socket is neither 'Live' nor 'Live · backup feed' (the backup feed's prices are real reads, so they move); a running motion ends then, and
+ * the first change after the feed comes back does not move (the same flag as a hidden tab), which also covers a page's first seconds (connecting, then
+ * the first live price). A socket that says Live but sent nothing for 10 s is not caught: its next price is a real change, and a clock in every price is
+ * not worth it. Only what the market context already gives; with no context, as before. NO SHIFT: tabular digits, and a moving digit is its own
  * inline box of the same width. prefers-reduced-motion: no movement, only the colour (globals.css); on a coloured ground (`plain`), nothing at all. */
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { MarketContext } from '@/lib/marketStore';
@@ -64,6 +68,7 @@ export default function LivePrice({ value, text, resetKey = '', coin, stale, pla
   const ref = useRef<HTMLSpanElement>(null);
   const market = useContext(MarketContext);
   const isStale = stale === true || (!!coin && market?.store.binanceOnlyStaleAt != null && BINANCE_ONLY_IDS.has(coin));
+  const feedOk = !market || (!market.store.pricesFailed && (market.store.wsStatus === 'Live' || market.store.wsStatus === 'Live · backup feed'));
   const last = useRef<{ key: string; value: number | null; text: string } | null>(null);
   const startedAt = useRef(0);
   const away = useRef(false);   // the tab was hidden or the browser offline since the last price: the next change does not move
@@ -76,6 +81,8 @@ export default function LivePrice({ value, text, resetKey = '', coin, stale, pla
     window.addEventListener('offline', mark);
     return () => { document.removeEventListener('visibilitychange', mark); window.removeEventListener('offline', mark); };
   }, []);
+  /* the feed is not live: a running motion ends, and the first change after it comes back does not move (the hidden tab's flag) */
+  useEffect(() => { if (!feedOk) { away.current = true; setMotion(null); } }, [feedOk]);
   /* the one timer, only while a motion runs: it ends the motion after its whole length (no animationend is waited for, so a digit that left can never keep it) */
   useEffect(() => {
     if (!motion) return;
@@ -92,7 +99,7 @@ export default function LivePrice({ value, text, resetKey = '', coin, stale, pla
     away.current = false;
     const now = Date.now();
     const el = ref.current;
-    const broken = p.key !== resetKey || wasAway || isStale || document.hidden;
+    const broken = p.key !== resetKey || wasAway || isStale || !feedOk || document.hidden;
     if (motion) {
       /* a running motion plays to its end; another length, coin, a hidden tab or an old price ends it now */
       if (broken || motion.key !== resetKey || motion.len !== text.length) setMotion(null);
@@ -104,7 +111,7 @@ export default function LivePrice({ value, text, resetKey = '', coin, stale, pla
     if (!at.length) return;
     startedAt.current = now;
     setMotion({ id: now, dir: v > p.value ? 'up' : 'down', at, len: text.length, key: resetKey });
-  }, [value, text, resetKey, isStale]);   // eslint-disable-line react-hooks/exhaustive-deps -- `motion` and `plain` are read at a price change, not a reason for one
+  }, [value, text, resetKey, isStale, feedOk]);   // eslint-disable-line react-hooks/exhaustive-deps -- `motion` and `plain` are read at a price change, not a reason for one
 
   const live = motion && motion.len === text.length && motion.key === resetKey ? motion : null;
   return (
