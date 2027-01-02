@@ -2,7 +2,8 @@
 import { useState, useEffect } from 'react';
 import { useMarket } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
-import { macroStampDate } from '@/lib/macroStamp';
+import { macroStampDay } from '@/lib/macroStamp';
+import { signOf } from '@/lib/numberFormat';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useHoldSpace } from '@/lib/useHoldSpace';
 import { dateLocale } from '@/lib/dateLocale';
@@ -99,8 +100,8 @@ export default function MacroStrip() {
           if (price == null) return holdSpace ? <MacroPlaceholderItem key={label} /> : null;
           const sig = chg != null ? signal(chg) : null;
           /* A value whose own time is old (a weekend, the night) says so: "Fri close", never Friday's number shown as if it were now (#1651). */
-          const stampDate = price != null ? macroStampDate(asOf, Date.now()) : null;
-          const stamp = stampDate ? t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) }) : null;
+          const stampDay = price != null ? macroStampDay(asOf, Date.now(), dateLocale(locale)) : null;
+          const stamp = stampDay ? t('MACRO_STRIP_CLOSE_STAMP', { day: stampDay }) : null;
           return (
             <div key={label} className="macro-item">
               <div className="macro-item-label">{label}</div>
@@ -108,9 +109,9 @@ export default function MacroStrip() {
                 {fmt(price)}
               </div>
               <div className="macro-item-chg" style={{
-                color: chg == null ? 'var(--txt3)' : chg >= 0 ? 'var(--green)' : 'var(--red)',
+                color: chg == null || Math.abs(chg) < 0.005 ? 'var(--txt3)' : chg > 0 ? 'var(--green)' : 'var(--red)',   // a change that rounds to zero is neutral, no sign
               }}>
-                {chg != null ? (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%' : ''}
+                {chg != null ? (Math.abs(chg) < 0.005 ? '0.00%' : signOf(chg) + Math.abs(chg).toFixed(2) + '%') : ''}
               </div>
               {sig && (
                 <div className="macro-item-signal" style={{ color: sig.col }}>{sig.txt}</div>
@@ -135,8 +136,8 @@ export default function MacroStrip() {
           {jpyUsd >= 158 && <div className="macro-item-why">{t('MACRO_STRIP_JPY_WHY')}</div>}
           {/* C5 (PM's review, 2026-12-25): an old quote carries the same date stamp line as its neighbours ("Fri close"), never shown as if it were now. */}
           {(() => {
-            const d = jpyAsOf != null ? macroStampDate(jpyAsOf, Date.now()) : null;
-            return d ? <div className="macro-item-stamp" data-testid="macro-stamp" style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: d.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</div> : null;
+            const day = jpyAsOf != null ? macroStampDay(jpyAsOf, Date.now(), dateLocale(locale)) : null;
+            return day ? <div className="macro-item-stamp" data-testid="macro-stamp" style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day })}</div> : null;
           })()}
         </div>}
       </div>
