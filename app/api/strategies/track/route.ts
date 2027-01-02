@@ -7,6 +7,7 @@ import { persistAlertFires, type FireForOutcome, type FireLogTally } from '@/lib
 import { replayIndexes, mergedWithEarlier, rotationStart } from '@/lib/strategyReplay';
 import { STRATEGIES } from '@/lib/strategies';
 import { candlesWanted } from '@/lib/strategies/types';
+import { btcUpTo } from '@/lib/strategies/supplyDemand';
 import { TF_MS } from '@/lib/candles';
 import { BINANCE_SYMS } from '@/lib/coins';
 import { ALTERNATE_LOOKBACK, missingData, sharedRawCache, shownResult, type WalkOptions } from '@/lib/strategyAlternate';
@@ -116,7 +117,7 @@ export async function GET(req: Request) {
       /* EACH CUT-OFF ON THE STRATEGY'S OWN WINDOW (the newest `wanted` candles ending there), as the page reads it; ALTERNATE (owner's order 2026-12-28):
          a signal in the same direction as the one before it is not logged (lib/strategyAlternate.ts). The walk gives the thread back as it goes, and the
          units run one after another, so one walk at a time. */
-      const ctxAt = (k: number) => ({ coin, tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? set?.historyEnded === true : false, btcCandles: btcAll?.filter(c => c.time <= closed[k].time), taker });
+      const ctxAt = (k: number) => ({ coin, tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? set?.historyEnded === true : false, btcCandles: btcUpTo(btcAll, closed[k].time), taker });
       /* No reader waits on the fire log, so its walk runs until the pass's own budget; a walk cut by it stores NOTHING for that signal, which the next run
          decides (a wrong row in the log is worse than a late one). The answers walked so far are kept (sharedRawCache), so the next run goes on from there. */
       /* A LIVE-DATA STRATEGY (funding_oi_squeeze; row 240, PM 2026-12-28) IS LOGGED GOING FORWARD ONLY: its funding and open interest exist as live readings,

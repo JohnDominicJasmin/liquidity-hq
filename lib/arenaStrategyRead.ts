@@ -2,6 +2,7 @@ import { strategyUnavailable } from './strategies/availability.ts';
 import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, type OHLCV } from './strategyCore.ts';
 import type { LabelKey } from './labelKeys.ts';
 import { STRATEGIES, findStrategy, strategyForTf, type StrategyDef, type StrategyContext } from './strategies/index.ts';
+import { btcUpTo } from './strategies/supplyDemand.ts';
 import { strategyReasonText } from './strategies/reason.ts';
 import { currencyPrefix } from './coins.ts';
 import { candlesWanted } from './strategies/types.ts';
@@ -97,7 +98,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
   try {
     r = def.detect(own, {
       coin: inp.coin, tf: inp.tf, tfMs: inp.tfMs, ...(inp.strict ? { strict: true } : {}),
-      ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles } : {}),
+      ...(wantsBtc && inp.btcCandles ? { btcCandles: btcUpTo(inp.btcCandles, own[own.length - 1].time) } : {}),   // row 397: BTC on the same candle, or not at all
       ...(inp.taker ? { taker: inp.taker } : {}),
       ...(inp.historyComplete !== undefined ? { historyComplete: own === inp.candles ? inp.historyComplete : false } : {}),
       ...(inp.fundingClass ? { fundingClass: inp.fundingClass, fundingPct: inp.fundingPct } : {}),

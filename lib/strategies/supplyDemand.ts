@@ -26,6 +26,15 @@ function atrBefore(c: readonly OHLCV[], j: number): number {
   return sum / ATR_LEN;
 }
 
+/** ROW 397: the strategy and its BTC check read the same candle. BTC's closed candles up to the coin's candle at `t` (its open time), or undefined when
+ *  BTC has no candle at `t` (its set ends earlier, or it has a gap there): a BTC set that is behind is not read on an older candle, and the strategy
+ *  then says it cannot check BTC, as it does when BTC could not be read. Used by every caller: the live call, the past marks, the server read and the log. */
+export function btcUpTo(btc: readonly OHLCV[] | null | undefined, t: number): readonly OHLCV[] | undefined {
+  if (!btc?.length) return undefined;
+  const upTo = btc.filter(c => c.time <= t);
+  return upTo.length && upTo[upTo.length - 1].time === t ? upTo : undefined;
+}
+
 /** +1 when BTC's last close is above its EMA50, -1 below, 0 when not enough data. */
 export function btcSide(btc: readonly OHLCV[] | undefined): 1 | -1 | 0 {
   if (!btc || btc.length < BTC_EMA + 5) return 0;
