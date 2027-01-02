@@ -37,6 +37,7 @@ import type { FormingSignal } from '@/lib/formingMarker';
 import Tip from '@/components/Tip';
 import { barsFrom, CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
+import { readOnceMore, olderPageForward, OLDER_REFUSED_WAIT_MS, type PageRead } from '@/lib/olderPage';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
 import { isStreamStalled, STREAM_WATCH_EVERY_MS, BYBIT_PING_EVERY_MS, STREAM_SUSPECT_MS } from '@/lib/streamWatch';
@@ -1160,6 +1161,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* ONE OLDER-PAGE REQUEST AT A TIME (scroll-back). Reset in the `finally` of that branch, so a
      failed or superseded page cannot wedge it closed. */
   const olderInFlightRef = useRef(false);
+  /* When an older page was last refused, per coin and timeframe (lib/olderPage.ts): the chart asks again on every re-layout while the view is at its
+     left edge, a live tick included, so a refusal that stays is asked again at most once per OLDER_REFUSED_WAIT_MS. */
+  const olderRefusedRef = useRef<{ key: string; at: number } | null>(null);
   /** True while the restore effect swaps the drawings for another coin's: the removals and creations it makes are not edits and must not be saved (race hunt #1263 A). */
   const drawingsSwapRef = useRef(false);
 
@@ -3632,11 +3636,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           if (type === 'forward') {
             if (timestamp == null) { callback([], false); return; }
             if (olderInFlightRef.current) { callback([], { forward: true }); return; }
+            const olderKey = `${c}|${period.span}${period.type}`;
+            const lastRefused = olderRefusedRef.current;
+            if (lastRefused && lastRefused.key === olderKey && Date.now() - lastRefused.at < OLDER_REFUSED_WAIT_MS) { callback([], { forward: true }); return; }
             olderInFlightRef.current = true;
             try {
               const endMs = timestamp - 1;
               type Bar = { timestamp: number; open: number; high: number; low: number; close: number; volume: number };
               let older: Bar[] = [];
+              let refused = false;
               /* ROW 226: OLDER PAGES COME FROM THE VENUE THAT GAVE THE FIRST PAGE (histSourceRef, set when those candles were delivered). This asked
                  Bybit whenever the coin had a Bybit symbol, so a chart whose history came from Binance because Bybit refused loaded nothing on
                  scroll-back until Bybit answered again. A Binance page is converted to the chart's one unit (lib/candleUnit.ts), as the first page is. */
@@ -3648,30 +3656,40 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS,
                 });
                 if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
-                older = [...(json?.result?.list ?? [])].reverse().map(k => ({
+                /* A null answer (refused after its tries) or a Bybit error reply is a refusal, not the end of the history (lib/olderPage.ts). */
+                const list = json && ((json as { retCode?: number }).retCode ?? 0) === 0 ? json.result?.list : undefined;   // the route's own rule: a retCode, when given, must be 0
+                if (!Array.isArray(list)) refused = true;
+                older = [...(list ?? [])].reverse().map(k => ({
                   timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
                   low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
                 }));
               } else if (bnSym) {
                 const bnSource = histSrc === 'binance' ? 'binance' : 'binance-futures';   // spot answers at most 1000 rows, futures 1500
-                const res = await fetch(
-                  `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1000&end=${endMs}`,
-                  { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
-                );
+                /* A REFUSED PAGE IS READ ONCE MORE (lib/olderPage.ts): this read had a single try, so a short pause switched older history off. */
+                const readPage = async (): Promise<PageRead<(string | number)[]>> => {
+                  try {
+                    const r = await fetch(
+                      `/api/market/klines?source=${bnSource}&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1000&end=${endMs}`,
+                      { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
+                    );
+                    if (!r.ok) return null;
+                    const j = await r.json() as unknown;
+                    return Array.isArray(j) ? j as (string | number)[][] : null;
+                  } catch { return null; }
+                };
+                const page = await readOnceMore(readPage, stale);
                 if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
-                if (res.ok) {
-                  const j = await res.json() as unknown;
-                  if (Array.isArray(j)) {
-                    older = (j as (string | number)[][]).map(k => toUnitOf({
-                      timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
-                      low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
-                    }, bnSym, bybitSym ?? bnSym));
-                  }
+                if (page === null) refused = true;
+                else {
+                  older = page.map(k => toUnitOf({
+                    timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
+                    low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
+                  }, bnSym, bybitSym ?? bnSym));
                 }
               }
               /* A BAR AT OR AFTER THE SEAM IS A DUPLICATE, and a non-finite timestamp would sort
-                 anywhere, so both are dropped before the prepend. An empty result is how a venue
-                 says it has no more history, and `forward: false` stops the chart asking again. */
+                 anywhere, so both are dropped before the prepend. An empty ANSWER is how a venue
+                 says it has no more history, and `forward: false` stops the chart asking again; a refused read keeps it open (lib/olderPage.ts). */
               if (stale()) return;   // the coin or timeframe changed while the page was being read: these candles belong to the old series and must not be prepended to the new one
               const bars = older.filter(b => Number.isFinite(b.timestamp) && b.timestamp < timestamp);
               /* THE RIBBON'S OWN BAR LIST GETS THE OLDER PAGE TOO (owner bug, 2026-12-10: scrolled back, the EMA ribbon drew only at the far right while the SMA, which klinecharts
@@ -3683,11 +3701,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 const add = bars.filter(x => x.timestamp < first).map(x => ({ timestamp: x.timestamp, close: x.close }));
                 if (add.length) { emaBarsRef.current = [...add, ...have]; syncEmaRibbon(); setBarsTick(n => n + 1); }
               }
-              callback(bars, { forward: bars.length > 0 });
+              olderRefusedRef.current = refused ? { key: olderKey, at: Date.now() } : null;
+              callback(bars, { forward: olderPageForward(bars, refused) });
             } catch {
               /* A failed page is not the end of the history, so the door stays open: the next scroll
                  retries rather than the chart deciding this coin has no older candles. */
-              if (!stale()) callback([], { forward: true });
+              if (!stale()) { olderRefusedRef.current = { key: olderKey, at: Date.now() }; callback([], { forward: true }); }
             } finally {
               olderInFlightRef.current = false;
             }
