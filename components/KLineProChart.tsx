@@ -565,6 +565,9 @@ interface Props {
   /** S1 (#1413): false while a strategy is picked: the chart then draws only that strategy's marks, never the EMA ribbon's Buy, Sell or forming marks or its
    *  "markers filtered" note. The padlocks of a locked coin and the RSI reversal markers stay. Default true ("Let the read choose"). */
   ribbonMarks?: boolean;
+  /** ROW 388: the picked strategy follows the stricter-signals switch with the ribbon's own rules (the EMA strategy), so the row 365 line ("the stricter
+   *  setting hides N marks") stays with its marks hidden. */
+  strictNoteWithStrategy?: boolean;
   /** What the last Quick or Deep read carries, drawn as lines and a band (lib/readOnChart.ts). Null draws nothing. */
   readDrawing?: ReadDrawing | null;
   /** The picked strategy's name: when set, its live call is drawn as a position box ("From strategy: name"). Null or absent: no box, and its entry / stop / target stay as plain lines. */
@@ -1103,7 +1106,7 @@ function strategyMarkPixel(chart: any, o: any): { x: number; y: number } | null 
   return { x: c.x, y: c.y };
 }
 
-export default function KLineProChart({ hold = false, ribbonMarks = true, ribbonOnlyLengths = null, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
+export default function KLineProChart({ hold = false, ribbonMarks = true, strictNoteWithStrategy = false, ribbonOnlyLengths = null, onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal: emaSignalIn, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
   /* WITH A STRATEGY PICKED, ONLY THAT STRATEGY'S OWN MARKS (owner 2026-12-26; PM 2026-12-28: the amber "Possible reversal down (RSI divergence)" circle
      stood beside the EMA stack's marks on XRP and SOL 4h). The ribbon's general marks are left out: its Buy and Sell marks, its forming mark, its
      "markers filtered" note, the RSI reversal circles (and their hover tip) and the padlocks where a locked ribbon signal would be. The plan state is
@@ -1111,7 +1114,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
      touched. Until 2026-12-28 (S1, #1413) the padlocks and the reversal circles were kept. */
   const emaSignal = useMemo(() => (ribbonMarks || !emaSignalIn
     ? emaSignalIn
-    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false, strictHidesMarks: false, reversalWarnings: [], lockedMarkers: [] }), [ribbonMarks, emaSignalIn]);
+    : { ...emaSignalIn, signalLongs: [], signalShorts: [], formingFrom: undefined, markersFilteredBySelection: false, strictHidesMarks: strictNoteWithStrategy ? emaSignalIn.strictHidesMarks : false, reversalWarnings: [], lockedMarkers: [] }), [ribbonMarks, emaSignalIn, strictNoteWithStrategy]);
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */

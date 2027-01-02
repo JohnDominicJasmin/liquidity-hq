@@ -39,6 +39,8 @@ export type ArenaStrategyRead = { mode: 'picked' | 'auto'; readings: StrategyRea
 export interface StrategyInputs {
   coin: string;
   tf: string;
+  /** ROW 388: the reader's stricter-signals switch; a strategy with followsStrictSwitch (the EMA strategy) reads the strict rule with it on. */
+  strict?: boolean;
   /** Milliseconds per candle; undefined when the strategies do not run on this timeframe. */
   tfMs: number | undefined;
   /** CLOSED candles of the coin on this timeframe, oldest first. Null when the read failed. */
@@ -83,7 +85,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
   let r: ReturnType<StrategyDef['detect']>;
   try {
     r = def.detect(own, {
-      coin: inp.coin, tf: inp.tf, tfMs: inp.tfMs,
+      coin: inp.coin, tf: inp.tf, tfMs: inp.tfMs, ...(inp.strict ? { strict: true } : {}),
       ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles } : {}),
       ...(inp.taker ? { taker: inp.taker } : {}),
       ...(inp.historyComplete !== undefined ? { historyComplete: own === inp.candles ? inp.historyComplete : false } : {}),

@@ -4,7 +4,7 @@ import type { CoinId } from './marketStore.ts';
 import { fetchOHLCV, TF_BN, TF_BY, LONG_TFS, closedLong, isStandInSet } from './useEMAStrategy.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
-import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts';
+import { EMPTY_OVERLAY, candlesWanted, historyEnds, strategyModeKey } from './strategies/types.ts';
 import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
@@ -73,11 +73,13 @@ function altWrite(key: string, patch: AltAnswer): void {
 }
 const IDLE: StrategySignalState = { result: null, loading: false, error: false };
 
-export function useStrategySignal(coin: CoinId, tf: string, strategyId: string | null, liqLevels?: readonly number[], fundingRate?: number | null): StrategySignalState {
+export function useStrategySignal(coin: CoinId, tf: string, strategyId: string | null, liqLevels?: readonly number[], fundingRate?: number | null, strict = false): StrategySignalState {
   /* S3 (owner finding, 25 Dec 2026, #1413): the state is tagged with the coin, timeframe and strategy it was read for. Until the effect for a NEW
      key has run (one render later), and for any late answer of an old key, the hook answers "loading" with no result, so the old strategy's marks
      and box never stay on screen after a switch. */
-  const key = `${coin}|${tf}|${strategyId ?? ''}`;
+  /* ROW 388: a strategy that follows the stricter-signals switch is read again, with its own remembered answers, when the switch is pressed (no reload) */
+  const strictOn = !!findStrategy(strategyId)?.followsStrictSwitch && strict;
+  const key = `${coin}|${tf}|${strategyId ?? ''}${strictOn ? '|strict' : ''}`;
   const [tagged, setTagged] = useState<{ k: string; s: StrategySignalState }>({ k: key, s: { result: null, loading: false, error: false } });
   const [nonce, setNonce] = useState(0);
   const retry = useCallback(() => setNonce(n => n + 1), []);
@@ -215,7 +217,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           if (note.refused && inputRetries < INPUT_RETRIES_MAX) { readSoon = true; inputRetries += 1; } else if (!note.refused) inputRetries = 0;   // row 375: the call itself is set as usual
           if (cancelled) return;
           const shut = coinKind(coin) === 'stock' && !usCashOpen(Date.now());
-          const ctx = { coin, tf, tfMs, historyComplete: loaded.length <= wanted && historyEnds(loaded.length, fetchN)   /* only when the call's window really begins at the first loaded candle */, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
+          const ctx = { coin, tf, tfMs, ...(strictOn ? { strict: true } : {}), historyComplete: loaded.length <= wanted && historyEnds(loaded.length, fetchN)   /* only when the call's window really begins at the first loaded candle */, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
           /* THE CALL FIRST, THE PICTURE AFTER (owner, 2026-11-19: show it on the chart): the verdict and what a WAIT is watching are drawn at once; the arrows of the strategy's past signals come from replaying the
              same detector over the earlier candles, which can take a moment, so they are added in a second step and never delay the call. */
           /* ALTERNATE (owner's order 2026-12-28): a signal in the same direction as the last shown one is a wait that says so. Every earlier cut-off is read on
@@ -234,7 +236,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const loadedIndex = new Map(loaded.map((c, i) => [c.time, i]));
           const raw = def.detect(closed, ctx);
           let standingDir: 'long' | 'short' | null = raw.verdict !== 'wait' && raw.signalDir ? raw.signalDir : null;
-          const altKey = `${coin}|${tf}|${def.id}|${closed[closed.length - 1].time}`;
+          const altKey = `${coin}|${tf}|${strategyModeKey(def, strictOn)}|${closed[closed.length - 1].time}`;
           let shown = true;
           if (raw.verdict !== 'wait' && raw.signalTimestamp != null && raw.signalDir) {
             const known = keepAnswers ? altRead(altKey).shown : undefined;
@@ -374,7 +376,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       void run();
     });
     return () => { cancelled = true; offWake(); if (timer) clearTimeout(timer); };
-  }, [coin, tf, strategyId, nonce]);
+  }, [coin, tf, strategyId, strictOn, nonce]);
 
   /* An outdated call (row 216) answers like a switch: loading, no result, so no old box or marks look current while the new read runs. */
   const state = tagged.k === key ? (tagged.s.outdated ? PENDING : tagged.s) : strategyId ? PENDING : IDLE;

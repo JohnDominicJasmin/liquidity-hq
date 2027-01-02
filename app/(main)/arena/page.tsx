@@ -671,7 +671,8 @@ function ArenaContent() {
     update({ strategy_params: next });
   }, [update]);
   const strategyLiqLevels = useMemo(() => (chartLiqClusters ?? []).map(c => c.price), [chartLiqClusters]);
-  const rawStrategyState = useStrategySignal(selectedCoin, tfReady ? readTf : '', arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null);
+  /* ROW 388: the stricter-signals switch rules the EMA strategy too (it reads the ribbon's strict rule); a press reads it again at once */
+  const rawStrategyState = useStrategySignal(selectedCoin, tfReady ? readTf : '', arenaStrategy, strategyLiqLevels, store.coins[selectedCoin]?.fundingRate ?? null, settings.anti_chop_enabled === true);
   const oi1h          = useOI1h(selectedCoin);
   // Default OFF: a 3-year majors/1h backtest showed raw signals (this filter off) beat
   // the stricter persistence-based filter on every metric - see STRICT_FILTER_PARAMS
@@ -748,7 +749,7 @@ function ArenaContent() {
   /* ARENA SOUND ALERTS (owner, 2026-11-14): on only after the visitor said yes (settings.arena_sound === true, saved with the account). The hook pings a NEW buy or sell from the strategy panel's own signal (`emaSignal`) and, once per candle, a big move with big volume from the chart's live bars. */
   const soundPrefs = useMemo(() => normaliseSoundPrefs(settings.arena_sound_prefs), [settings.arena_sound_prefs]);
   const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true && !aboveAnalysisCeiling,   // row 368: no alerts on 1W and 1M
-    coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
+    coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, strict: settings.anti_chop_enabled === true, prefs: soundPrefs });
   /* #1613's feedGraceOver moved above the useEMAStrategy call (#1651) - a hook call reading it has to come after its declaration. */
   const [readLoading, setReadLoading] = useState(false);
   // #1309 item 24: state, not a ref, updates asynchronously - two clicks
@@ -2755,6 +2756,8 @@ function ArenaContent() {
   /* The history list's read word ("Lean bearish"), shared by the row's old layout and the desktop table (approved Arena layout, 2026-12-22). */
   const histSignalWord = (sig: string) => histBadgeText(sig === 'BULLISH' ? t('ARENA_HIST_BADGE_LONG') : sig === 'LEAN BULLISH' ? t('ARENA_HIST_BADGE_LEAN_LONG') : sig === 'BEARISH' ? t('ARENA_HIST_BADGE_SHORT') : sig === 'LEAN BEARISH' ? t('ARENA_HIST_BADGE_LEAN_SHORT') : t('ARENA_HIST_BADGE_FLAT'));
   /* THE STRICTER-SIGNALS SWITCH, drawn in two places by CSS (approved Arena layout, 2026-12-22): under the chart below 981 px (the row `ema-strict`, as before), and in the EMA ribbon card's header from 981 px (`ema-strict-card`). Only one is ever on screen. */
+  /* ROW 388: the picked strategy when it is one the switch does not rule (anything but the EMA strategy): the line beside the switch names it */
+  const strictSwitchIdleFor = (() => { const d = findStrategy(arenaStrategy); return d && !d.followsStrictSwitch ? d : null; })();
   const strictSwitch = (
     <>
           <button
@@ -2767,10 +2770,12 @@ function ArenaContent() {
             <span style={{ width: 28, height: 16, borderRadius: 8, position: 'relative', flexShrink: 0, background: antiChopEnabled ? 'var(--accent)' : 'var(--bdr2)', transition: 'background 0.2s' }}>
               <span style={{ position: 'absolute', top: 2, left: antiChopEnabled ? 14 : 2, width: 12, height: 12, borderRadius: '50%', background: 'var(--on-accent)' }} />
             </span>
-            <span>{t('ARENA_ANTICHOP_LABEL')}</span>
+            <span>{t('ARENA_STRICT_SWITCH_LABEL')}</span>
           </button>
           {/* The scope sentence always shows; only the backtest sentence follows the performance-stats flag (owner, 2026-10-16, #1574; PM 2026-11-17). */}
-          <Tip width={260} text={SHOW_PERFORMANCE_STATS ? `${t('ARENA_ANTICHOP_TIP')} ${t('ARENA_ANTICHOP_TIP_BACKTEST')}` : t('ARENA_ANTICHOP_TIP')} />
+          <Tip width={260} text={SHOW_PERFORMANCE_STATS ? `${t('ARENA_STRICT_SWITCH_TIP')} ${t('ARENA_ANTICHOP_TIP_BACKTEST')}` : t('ARENA_STRICT_SWITCH_TIP')} />
+          {/* ROW 388: with another strategy picked the chart shows that strategy, so the switch changes nothing on it: one plain line says so */}
+          {strictSwitchIdleFor && <span data-testid="strict-switch-other" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('ARENA_STRICT_SWITCH_OTHER_STRATEGY', { strategy: t(strictSwitchIdleFor.nameKey) })}</span>}
     </>
   );
 
@@ -3267,7 +3272,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart ribbonOnlyLengths={arenaStrategy === 'ema_stack' ? emaStackRibbonLengths(readTf) : null} hold={!tfReady} onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
+      <KLineProChart ribbonOnlyLengths={arenaStrategy === 'ema_stack' ? emaStackRibbonLengths(readTf) : null} hold={!tfReady} onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} ribbonMarks={!signalStrategyId} strictNoteWithStrategy={!!findStrategy(arenaStrategy)?.followsStrictSwitch} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {

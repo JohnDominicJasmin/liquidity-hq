@@ -5,7 +5,7 @@ import { deadlineSignal } from './deadlineSignal.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
 import { EMA_SIGNAL_TFS, getClosedCandles, type EMASignalTF } from './ribbonCandles.ts';
 import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, fundingPerEight, newestIntervalHours, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
-import { candlesWanted } from './strategies/types.ts';
+import { candlesWanted, strategyModeKey } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
 import { strategyUnavailable } from './strategies/availability.ts';
 import { ALTERNATE_LOOKBACK, sharedRawCache, shownResult } from './strategyAlternate.ts';
@@ -64,7 +64,7 @@ async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): P
     const wanted = candlesWanted(def, tfMs, Date.now());
     const wantsBtc = !!def.needsBtc && inp.coin !== 'btc';
     const ctxAt = (k: number) => ({
-      coin: inp.coin, tf: inp.tf, tfMs, historyComplete: k + 1 - wanted <= 0 ? inp.historyComplete === true : false,
+      coin: inp.coin, tf: inp.tf, tfMs, ...(inp.strict ? { strict: true } : {}), historyComplete: k + 1 - wanted <= 0 ? inp.historyComplete === true : false,
       ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles.filter((c: OHLCV) => c.time <= candles[k].time) } : {}),
       ...(inp.taker ? { taker: inp.taker } : {}),
     });
@@ -75,10 +75,11 @@ async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): P
       const sig = { ts: r.signalTimestamp, dir: r.signalDir };
       /* row 376: the venue is in both keys (this read's answer and the walk's kept answers), so an answer on another venue's candles is never reused */
       const venue = `${inp.venue ?? '?'}${wantsBtc ? `+btc:${inp.btcVenue ?? '?'}` : ''}`;
-      const key = `${def.id}|${inp.coin}|${inp.tf}|${venue}|${candles[k].time}|${sig.dir}:${sig.ts}`;
+      const mode = strategyModeKey(def, inp.strict);   // row 388: the switch's mode is in both keys, so one mode's answers are never read for the other
+      const key = `${mode}|${inp.coin}|${inp.tf}|${venue}|${candles[k].time}|${sig.dir}:${sig.ts}`;
       if (Date.now() > deadline) break;   // past this read's deadline: no further walk is started for it
       const repeated = await repeatedOnce(key, deadline, async budgetEnd => {
-        const r = await shownResult(def, candles, sig, { window: wanted, ctxAt, cache: sharedRawCache(def.id, inp.coin, inp.tf, venue), isCancelled: () => Date.now() > budgetEnd() });
+        const r = await shownResult(def, candles, sig, { window: wanted, ctxAt, cache: sharedRawCache(mode, inp.coin, inp.tf, venue), isCancelled: () => Date.now() > budgetEnd() });
         return { repeated: !r.shown, final: !r.cancelled };
       });
       if (repeated) out.add(def.id);
@@ -204,11 +205,11 @@ export async function liveFor(coin: string, tf: EMASignalTF): Promise<Pick<Strat
   return { ...(funding ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null };
 }
 
-export async function serverStrategyRead(coin: string, tf: string, strategyId: string | null, selection: readonly string[]): Promise<ArenaStrategyRead> {
+export async function serverStrategyRead(coin: string, tf: string, strategyId: string | null, selection: readonly string[], strict = false): Promise<ArenaStrategyRead> {
   const defs = strategiesFor(strategyId, selection);
   const supported = (EMA_SIGNAL_TFS as readonly string[]).includes(tf);
   const stf = tf as EMASignalTF;
-  const inputs: StrategyInputs = { coin, tf, tfMs: supported ? TF_MS[stf] : undefined, candles: null };
+  const inputs: StrategyInputs = { coin, tf, tfMs: supported ? TF_MS[stf] : undefined, candles: null, ...(strict ? { strict: true } : {}) };
   if (defs.length && supported) {
     const needsBtc = coin !== 'btc' && defs.some(d => d.needsBtc);
     /* the longest own window of the strategies asked for, plus the walk back of the alternation (lib/strategyAlternate.ts) */

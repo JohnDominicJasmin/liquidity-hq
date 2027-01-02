@@ -8,8 +8,17 @@ import type { LabelKey } from '../labelKeys.ts';
 
 export type Verdict = 'buy' | 'sell' | 'wait';
 
+/** ROW 388: the id a strategy's remembered answers are kept under: its own id, with `:strict` when it follows the switch and the switch is on, so a press
+ *  never reads the other mode's marks. */
+export function strategyModeKey(def: { id: string; followsStrictSwitch?: boolean }, strict: boolean | undefined): string {
+  return def.followsStrictSwitch && strict ? `${def.id}:strict` : def.id;
+}
+
 export interface StrategyContext {
   coin: string;
+  /** ROW 388: the reader's stricter-signals switch (Settings `anti_chop_enabled`). Only a strategy with `followsStrictSwitch` reads it: the EMA strategy then
+   *  uses the ribbon's strict rule (lib/strategyCore.ts emaStrictSignalAt) instead of its fast one, so the switch means the same on the ribbon and on it. */
+  strict?: boolean;
   tf: string;
   tfMs: number;
   /** Optional liquidation-cluster prices for the coin (client only). A detector may use them to strengthen the reason, never to create a signal. */
@@ -69,6 +78,8 @@ export interface StrategyResult {
 
 export interface StrategyDef {
   id: string;
+  /** ROW 388: this strategy's signals follow the stricter-signals switch (StrategyContext.strict). Its remembered answers are kept per mode (strategyModeKey). */
+  followsStrictSwitch?: boolean;
   nameKey: LabelKey;
   descKey: LabelKey;
   reasonBuyKey: LabelKey;
