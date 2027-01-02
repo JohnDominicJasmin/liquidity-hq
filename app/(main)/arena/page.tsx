@@ -120,6 +120,7 @@ const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼�
 import { dateLocale } from '@/lib/dateLocale';
 import { useKeptChoice } from '@/lib/useKeptChoice';
 import { arenaDefaultsStamp, arenaVisitChoice, readArenaVisit, writeArenaVisit } from '@/lib/arenaVisit';
+import { showNotice } from '@/lib/showNotice';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -1612,12 +1613,8 @@ function ArenaContent() {
 
   const fireNotif = useCallback(async (title: string, body: string) => {
     if (!notifEnabled) return;
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      reg.showNotification(title, { body, icon: '/icons/icon-192.png', data: { url: `/arena?coin=${selectedCoin}` } });
-    } catch {
-      try { new Notification(title, { body }).onclick = () => window.focus(); } catch { /* */ }
-    }
+    /* lib/showNotice.ts: the unawaited showNotification could reject past this try, and `ready` never settles without a service worker. */
+    await showNotice(title, { body, url: `/arena?coin=${selectedCoin}` });
   }, [notifEnabled, selectedCoin]);
 
   useEffect(() => {
