@@ -140,6 +140,7 @@ jobs:
           MATRIX_LIMIT: ${{ inputs.matrix_limit || '0' }}
           MATRIX_VW: ${{ inputs.matrix_vw }}
           E2E_BASE_URL: ${{ inputs.base_url }}
+          SITE_GATE_PASSWORD: ${{ inputs.base_url != '' && secrets.SITE_GATE_PASSWORD || '' }}   # a gated test site (onrender.com) needs the password, as ci.yml passes it (PM 2 Jan 2027)
           E2E_ALLOW_PRODUCTION: ${{ inputs.base_url != '' && '1' || '' }}
           AUDIT_W: ${{ inputs.audit_w }}
           AUDIT_THEME: ${{ inputs.audit_theme }}

@@ -9,7 +9,7 @@ import { installSyntheticSocket } from './_fixtures';
  * Runner build, local database, Pro fixture A, the QA chart seam (`window.__LHQ_QA_CHART__.get()`: overlays with their extendData and pixel positions), the runner's synthetic candles. Every strategy of the picker is picked in a row, forwards and then backwards (quick switching), at 1280 and 390, dark.
  *   S1  no ribbon mark (overlay "emaSignal") while a strategy is picked; back to "Let the read choose" (auto) the ribbon marks are drawn again
  *   S2  every mark of the picked strategy that carries a word carries the ribbon's own word (CHART_EMA_MARK_BUY / _SELL, English here); every mark carries its gap to the next one (gapBars). Whether a past word is DRAWN (only where it fits before the next mark) is judged on the picture of range_bounce, which the seam cannot show
- *   S3  after a switch the old strategy's marks are gone at once: 300 ms after a pick the chart holds nothing or exactly what it holds when settled; the seam's strategy always equals the picked one
+ *   S3  after a switch the old strategy's marks are gone at once: 300 ms after a pick the chart holds nothing or only marks that are among those it holds when settled (a smaller early count is by design: the marks come in slices); the seam's strategy always equals the picked one
  *   S4  a strategy with no signal in view draws no mark at all (counted and printed per strategy)
  * Also the owner's pictures: BTC 4h with VWAP reclaim, and the first strategy that has a LIVE mark, dark, at 1280 and 390, into qa/pictures (name carries the commit). Dispatch-only. If a strategy button is disabled on this coin and timeframe it is skipped and printed. */
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -53,8 +53,10 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`S1-S4 ${w}: every
       if (s.strategy !== id) problems.push(`${id}: the chart says strategy ${s.strategy}`);
       if (ribbonMarks(s) !== 0) problems.push(`${id}: ${ribbonMarks(s)} ribbon mark(s) on the chart (S1)`);
       /* S3: at 300 ms the chart holds nothing or what it holds when settled (never the previous strategy's marks) */
-      const earlyMarks = stratMarks(early).length;
-      if (earlyMarks !== 0 && earlyMarks !== marks.length) problems.push(`${id}: ${earlyMarks} mark(s) right after the switch, ${marks.length} when settled (S3: the old strategy's marks stayed)`);
+      /* REPAIRED 2 Jan 2027 (PM): the past marks come in slices, newest first, so a SMALLER early count is by design; what must hold is that every early mark is among the settled ones (direction and candle): an early mark that is not is a leftover of the strategy before */
+      const keyOf = (m: unknown) => { const o = m as { extendData?: { dir?: string }; points?: Array<{ timestamp?: number }> }; return `${o.extendData?.dir}:${o.points?.[0]?.timestamp}`; };
+      const settledKeys = new Set(marks.map(keyOf)); const strays = stratMarks(early).map(keyOf).filter((k) => !settledKeys.has(k));
+      if (strays.length) problems.push(`${id}: ${strays.length} of ${stratMarks(early).length} mark(s) right after the switch are not among the ${marks.length} when settled (S3: the old strategy's marks stayed): ${strays.slice(0, 3).join(', ')}`);
       /* S2: words */
       const xs = marks.map((m) => ({ x: m.pixels[0]?.x ?? NaN, past: !!m.extendData?.past, word: m.extendData?.word ?? '' })).sort((a, b) => a.x - b.x);
       xs.forEach((m, k) => {

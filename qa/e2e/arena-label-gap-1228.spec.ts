@@ -9,6 +9,7 @@ import { textRecorderInit } from './_textRecorder';
 import { buyCases, mirrored, P0, type Case } from '../fixtures/arenaRulesCases1228.ts';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+test.skip(true, 'STALE since row 364 (the EMA stack has the 4-ATR chase limit: these hand-made cases no longer give a shown signal on their last candle); replaced by arena-label-gap-recorded-1228.spec.ts');
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
 test.describe.configure({ retries: 0, timeout: 900_000 });
 const TF = 3_600_000;
