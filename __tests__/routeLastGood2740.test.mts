@@ -164,7 +164,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (m === 'network') throw new TypeError('fetch failed');
     if (m === 'http500') return new Response('upstream down', { status: 500 });
     if (m === 'noPrice') return json(200, { chart: { result: [{ meta: {} }] } });
-    return json(200, { chart: { result: [{ meta: { regularMarketPrice: net.macro.price[label], previousClose: MACRO_PREV, regularMarketTime: MACRO_TIME } }] } });
+    /* 2 Jan 2027 (Dev e50f1f3fc, PM's measurement): the route reads the PREVIOUS SESSION from the daily bars (their times and closes, lib/macroPrevClose.ts), not from meta.previousClose (kept here, unused, to show it is not what the change comes from). Bars: the day before the quote's own day, then the quote's day at the quote's price. */
+    return json(200, { chart: { result: [{ meta: { regularMarketPrice: net.macro.price[label], previousClose: MACRO_PREV, regularMarketTime: MACRO_TIME }, timestamp: [MACRO_TIME - 86_400, MACRO_TIME], indicators: { quote: [{ close: [MACRO_PREV, net.macro.price[label]] }] } }] } });
   }
   if (url.host === 'open.er-api.com') {
     if (net.jpy.er === 'network') throw new TypeError('fetch failed');
@@ -604,6 +605,7 @@ test('Y1. HEALTHY PATH: a good read answers {price, chg, asOf} per series (asOf 
 
 test('Y2. YAHOO FAILING after the TTL: every series answers its LAST GOOD quote (the same price, chg and asOf), not null - for an HTTP error, a 200 without a price and a network error', async () => {
   const good = await macro();                                       // the cached good read (inside the TTL)
+  for (const s of SERIES) { const v = q(good, s); assert.ok(v && typeof v.price === 'number' && typeof v.chg === 'number' && Number.isFinite(v.chg), `CONTROL: the good read of ${s} carries a real number for price AND chg (null against null would prove nothing): ${JSON.stringify(v)}`); }
   for (const shape of ['http500', 'noPrice', 'network'] as const) {
     setMacro(shape); tick(YF_TTL + YF_HOLD + 1_000);
     const r = await macro();

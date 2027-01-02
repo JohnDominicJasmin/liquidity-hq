@@ -754,6 +754,126 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE SECOND JANUARY BATCH (groups 1 to 5, rows 388 and 389): PM's twelve accepted lines. Date and tag are the UTC day of the release merge; they move if the
+       merge day moves. The Korean, Chinese and Russian are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
+    date: '2027-01-03',
+    tag: 'v2027.01.03',
+    items: [
+      "The Arena keeps its shape while it loads.",
+      "The chart's candles come first when you open the Arena.",
+      "After your computer wakes, the chart fills in the candles in between.",
+      "Strategy names and liquidation tags keep clear of each other, also on a phone.",
+      "The VWAP reclaim strategy reads the 1-minute chart all day.",
+      "The stricter signals switch now also covers the EMA strategy.",
+      "When a trend has turned after a signal, the Arena says that signal is over.",
+      "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
+      "Whale trades show the time they happened.",
+      "A price alert you edit after it fired is set again at its new level.",
+      "Each push alert arrives once.",
+      "RSI and squeeze alerts follow your own thresholds, also by push only.",
+      "A chat answer stays in the conversation that asked.",
+      "Journal notes you change on one device are the same on your others.",
+    ],
+    groups: [
+      { title: "Arena and chart", items: [
+        "The Arena keeps its shape while it loads.",
+        "The chart's candles come first when you open the Arena.",
+        "After your computer wakes, the chart fills in the candles in between.",
+        "Strategy names and liquidation tags keep clear of each other, also on a phone.",
+        "The VWAP reclaim strategy reads the 1-minute chart all day.",
+        "The stricter signals switch now also covers the EMA strategy.",
+        "When a trend has turned after a signal, the Arena says that signal is over.",
+      ] },
+      { title: "Dashboard", items: [
+        "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
+        "Whale trades show the time they happened.",
+      ] },
+      { title: "Alerts", items: [
+        "A price alert you edit after it fired is set again at its new level.",
+        "Each push alert arrives once.",
+        "RSI and squeeze alerts follow your own thresholds, also by push only.",
+      ] },
+      { title: "AI and notes", items: [
+        "A chat answer stays in the conversation that asked.",
+        "Journal notes you change on one device are the same on your others.",
+      ] },
+    ],
+    translations: {
+      ko: [
+        { title: "아레나와 차트", items: [
+          "아레나가 로딩되는 동안에도 화면 모양이 그대로 유지됩니다.",
+          "아레나를 열면 차트의 캔들이 가장 먼저 표시됩니다.",
+          "컴퓨터가 절전에서 깨어나면 차트가 그사이의 캔들을 채워 넣습니다.",
+          "전략 이름과 청산 태그가 휴대폰에서도 서로 겹치지 않습니다.",
+          "VWAP 리클레임 전략이 하루 종일 1분 차트를 읽습니다.",
+          "더 엄격한 신호 스위치가 이제 EMA 전략에도 적용됩니다.",
+          "신호 뒤에 추세가 바뀌면, 아레나가 그 신호가 끝났다고 알려줍니다.",
+        ] },
+        { title: "대시보드", items: [
+          "글로벌 매크로 컨텍스트가 마켓 리드 아래 가운데에 놓이며, 금과 유가의 하루 변동을 보여줍니다.",
+          "고래 거래가 실제로 체결된 시각을 보여줍니다.",
+        ] },
+        { title: "알림", items: [
+          "발동한 뒤에 수정한 가격 알림은 새 가격으로 다시 설정됩니다.",
+          "푸시 알림은 한 번씩만 도착합니다.",
+          "RSI와 스퀴즈 알림이 푸시로만 받을 때도 직접 정한 기준을 따릅니다.",
+        ] },
+        { title: "AI와 노트", items: [
+          "채팅 답변은 질문한 대화 안에 남습니다.",
+          "한 기기에서 바꾼 저널 노트가 다른 기기에서도 똑같이 보입니다.",
+        ] },
+      ],
+      zh: [
+        { title: "Arena 与图表", items: [
+          "Arena 加载时页面布局保持不变。",
+          "打开 Arena 时，图表的 K 线最先显示。",
+          "电脑从睡眠中唤醒后，图表会补上中间缺失的 K 线。",
+          "策略名称和清算标签互不重叠，在手机上也是如此。",
+          "VWAP 回收策略全天都能读取 1 分钟图表。",
+          "更严格信号开关现在也作用于 EMA 策略。",
+          "信号之后趋势已经转向时，Arena 会说明该信号已结束。",
+        ] },
+        { title: "仪表盘", items: [
+          "全球宏观背景位于页面中央、市场解读下方，并显示黄金和原油的当日涨跌。",
+          "巨鲸交易显示其实际成交的时间。",
+        ] },
+        { title: "提醒", items: [
+          "价格提醒触发后再修改，会按新价格重新设置。",
+          "每条推送提醒只送达一次。",
+          "只用推送接收时，RSI 和挤压提醒也按你自己设定的阈值发送。",
+        ] },
+        { title: "AI 与笔记", items: [
+          "聊天回答会留在提问的那个对话中。",
+          "在一台设备上修改的交易日志笔记，在你的其他设备上也一样。",
+        ] },
+      ],
+      ru: [
+        { title: "Арена и график", items: [
+          "Арена сохраняет свой вид, пока загружается.",
+          "При открытии Арены первыми появляются свечи графика.",
+          "Когда компьютер выходит из сна, график дорисовывает пропущенные свечи.",
+          "Названия стратегий и метки ликвидаций не налезают друг на друга, в том числе на телефоне.",
+          "Стратегия VWAP reclaim читает 1-минутный график весь день.",
+          "Переключатель более строгих сигналов теперь действует и на стратегию EMA.",
+          "Если после сигнала тренд развернулся, Арена говорит, что этот сигнал больше не действует.",
+        ] },
+        { title: "Dashboard", items: [
+          "Global Macro Context стоит в центре, под Market Read, и показывает дневное изменение золота и нефти.",
+          "Сделки китов показывают время, когда они прошли.",
+        ] },
+        { title: "Оповещения", items: [
+          "Ценовое оповещение, изменённое после срабатывания, снова ставится на новый уровень.",
+          "Каждое push-оповещение приходит один раз.",
+          "Оповещения RSI и сжатия следуют вашим собственным порогам, даже если вы получаете их только через push.",
+        ] },
+        { title: "AI и заметки", items: [
+          "Ответ в чате остаётся в том разговоре, где был задан вопрос.",
+          "Заметки журнала, изменённые на одном устройстве, совпадают на остальных.",
+        ] },
+      ],
+    },
+  },
+  {
     /* THE 2 JANUARY RELEASE. Date and tag are the UTC day of the release merge; they move if the merge day moves. One line per change a customer can
        notice; changes with nothing new to see add no line. */
     date: '2027-01-02',

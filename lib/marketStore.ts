@@ -208,6 +208,7 @@ export type MarketStore = {
   oilChg: number | null;         // its 1-day change in % (#1631 A)
   bonds10y: number | null;       // US 10Y Treasury yield, nominal, % (Yahoo ^TNX via /api/macro), #1631 C
   bonds10yChgBp: number | null;  // its 1-day change in basis points
+  bonds10yChg: number | null;    // the same change in % of the yield, as the macro card prints it
   etfNetFlow: number | null;     // BTC spot ETF total net flow today in $M
   ethEtfNetFlow: number | null;  // ETH spot ETF total net flow today in $M
   etfFlowDays: Array<{ date: string; flowM: number }> | null;     // BTC, last 3 US trading days, newest first, $M (#1631 A)
@@ -228,7 +229,7 @@ export type MarketStore = {
   /* Google Trends */
   /* Macro correlations */
   /** The quote's OWN time (ms) per macro reading, from /api/macro; null when unknown. Lets a surface say "Fri close" for a weekend value instead of showing it as current (#1651). */
-  macroAsOf: { dxy: number | null; spx: number | null; gold: number | null; oil: number | null };
+  macroAsOf: { dxy: number | null; spx: number | null; gold: number | null; oil: number | null; tnx?: number | null };
   dxy: number | null;        // US Dollar Index
   dxyChg: number | null;     // 24h % change
   jpy: number | null;        // USD/JPY spot
@@ -293,6 +294,7 @@ export const defaultStore: MarketStore = {
   oilChg: null,
   bonds10y: null,
   bonds10yChgBp: null,
+  bonds10yChg: null,
   etfNetFlow: null,
   ethEtfNetFlow: null,
   etfFlowDays: null,

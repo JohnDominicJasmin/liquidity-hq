@@ -1171,6 +1171,17 @@ body::after {
    that did not sat flush against the border. A container that paints an edge
    owns the gap to that edge; the alternative is this bug once per new card. */
 .macro-rail-card { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: 10px; padding: 12px 14px; }
+/* THE MACRO CARD IN THE MAIN COLUMN KEEPS ITS PLACE FROM THE FIRST PAINT (the owner, 2 Jan 2027; components/GlobalMacroContext.tsx `wide`). Its AI text arrives late,
+   and in the middle of the page that would push every card below it down. While it loads, the card holds the height it will have: the loaded card's for a visitor
+   who may be Pro, the locked card's where the pre-paint hint (components/RootDocument.tsx) says Free or nobody is signed in. The heights are MEASURED on a deployed
+   build (PM/QA), per width, and set here; until they are, nothing is reserved (0px), which is the old behaviour in its new place.
+   MEASURED (QA run 53277508556, 2 Jan 2027): the locked card (Free and signed out) settles at 98 px at 1280 and at 390; its first paint was 158 and 194, so the
+   page jumped up by 60 and 96 px. 98 px is now the first paint of everyone NOT known as Pro or trial (PM); the Pro height follows from QA's next run. */
+.macro-main-card { --macro-hold: 98px; }
+html[data-sess][data-plan="pro"] .macro-main-card { --macro-hold: var(--macro-hold-ready, 0px); }
+.macro-main-card[data-state="loading"] { min-height: var(--macro-hold); }
+/* the loading placeholder is taller than the locked card (158 / 194 px), so a min-height alone kept the jump: not known as Pro, the loading card IS the locked card's height */
+html:not([data-sess]) .macro-main-card[data-state="loading"], html[data-sess]:not([data-plan="pro"]) .macro-main-card[data-state="loading"] { height: 98px; overflow: hidden; }
 
 /* ── COLLAPSE TOGGLE - shared style for breakdown/show-more buttons ── */
 

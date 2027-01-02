@@ -666,6 +666,9 @@ export default function DashboardTerminal() {
       <div className="dash-main">
         <SetupProgressRow />
         <MarketRead />
+        {/* THE MACRO CARD IN THE MIDDLE (the owner, 2 Jan 2027: "It should be on the center. Easy to see", for everyone): right under the Market Read, the same card and
+            frame as in the right column before; `wide` lays its six readings out across the column and keeps its text to a readable line. */}
+        <GlobalMacroContext frame wide />
 
         <TPanel id="tour-best-setup">
           {/* No marginTop override (#743). Owner: "I want to add spacing
@@ -697,7 +700,6 @@ export default function DashboardTerminal() {
         <TCoinSidebar />
         <TMarketPulseStrip />
         <PerpSpotCard />
-        <GlobalMacroContext frame />
       </aside>
     </div>
   );
