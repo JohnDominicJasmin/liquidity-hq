@@ -93,7 +93,7 @@ import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import LivePrice from '@/components/LivePrice';
 import PriceAlertReachNote from '@/components/PriceAlertReachNote';
-import { useLabels } from '@/lib/labels';
+import { useLabels, loadLocalLocale } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
 import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -593,8 +593,13 @@ function ArenaContent() {
   const [selectionSeeded, setSelectionSeeded] = useState(false);
   /* THE PHONE ROW KEEPS THE WAIT WORDS' ROOM FROM THE FIRST PAINT (PM, 2 Jan 2027, QA run 53278654328: +16 px at 390 on a warm load when the pick arrived):
      the same visitors as the header (components/ArenaHeadFit.tsx waitHeld), read once before the strategy panel edits the hints, and kept for the visit. */
+  /* ONLY IN ENGLISH (PM, 3 Jan 2027, cls-arena-gate IN-RU / SAVED-RU at 360 on the qa site, 0.109 to 0.202): the room the row has at the first paint is for its words
+     only (the first-paint script and globals.css), and the wait phrase's hidden copy exists only after this effect. In another language the words arrive a second or two
+     later, the fit then measures them WITH the wait phrase, and the row grew by a line under a painted page (+29 px at 360 in Russian). So the room is held only for an
+     English page: the server drew English (html lang) and no other language is stored in this browser (loadLocalLocale, as the labels read it); elsewhere the row is as
+     before this rule: sized for its words, and for the wait phrase once a strategy is picked. */
   const [verdictWaitHeld, setVerdictWaitHeld] = useState(false);
-  useLayoutEffect(() => { const h = document.documentElement; if (h.getAttribute('data-sess') === '1' && !h.hasAttribute('data-strat-none')) setVerdictWaitHeld(true); }, []);
+  useLayoutEffect(() => { const h = document.documentElement; if (h.getAttribute('data-sess') === '1' && !h.hasAttribute('data-strat-none') && (h.lang || 'en').startsWith('en') && loadLocalLocale() === 'en') setVerdictWaitHeld(true); }, []);
   /* Per-indicator edited parameter values (#1008) - lives here for the same
      reason strategySelection does: the chart needs it and lives outside
      StrategyPanel. Keyed by indicator id then param key; an indicator with
