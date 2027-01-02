@@ -183,6 +183,9 @@ export type MarketStore = {
    *  any source - the WebSocket or the REST fallback - delivers a price, so a recovery heals the
    *  display without a reload. */
   pricesFailed: boolean;
+  /** Whether the multi-timeframe RSI read (/api/market/rsi) has answered yet: 'pending' until its first answer, 'answered' once one arrived,
+   *  'failed' when the first read failed. A cold server fill can take longer than a fixed wait, so the timeframe card waits for this, not a clock. */
+  rsiRead: 'pending' | 'answered' | 'failed';
   /** THE STATE OF THE TWO READS THAT PRICE THE SCANNER'S NON-CURATED ROWS (#1263), so a cell can say loading, failed or no-quote instead of a bare dash.
    *  universe    - the Bybit bulk ticker (every instrument Bybit lists).
    *  binanceOnly - the small Binance request for the rows Bybit does not list.
@@ -281,6 +284,7 @@ export const defaultStore: MarketStore = {
   fngAsOf: null,
   wsStatus: 'Connecting...',
   pricesFailed: false,
+  rsiRead: 'pending',
   scannerFeed: { universe: 'pending', binanceOnly: 'pending' },
   binanceOnlyStaleAt: null,
   snapshotStatus: 'loading',
