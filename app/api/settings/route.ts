@@ -232,11 +232,15 @@ export async function PATCH(req: NextRequest) {
    * - extracted so QA can test it directly (#1223) rather than only through
    * one live two-device pass. See that file's own comment for the rule
    * itself and the correction PM/DevOps made to my first draft. */
-  const { data: existing } = await client
+  const { data: existing, error: readError } = await client
     .from(T.user_settings)
     .select('field_updated_at')
     .eq('user_id', user.id)
     .maybeSingle();
+  /* A FAILED READ IS NOT "NO TIMESTAMPS" (code review, PM 2 Jan 2027): taken as empty, every field was accepted, so an old device's value won
+     over a newer one, and the write replaced field_updated_at with this request's fields alone, wiping the time of every other field. The save
+     answers the same retryable error as a failed write; the client tries again and keeps the person's change (components/SettingsProvider.tsx). */
+  if (readError) return apiError('settings', readError);
   const serverTimestamps = (existing?.field_updated_at ?? {}) as Record<string, string>;
 
   const accepted: string[] = [];
