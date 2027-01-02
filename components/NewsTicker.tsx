@@ -21,7 +21,7 @@ function timeAgo(ts: number, t: (k: LabelKey, v?: Record<string, string | number
 
 export default function NewsTicker() {
   const { t } = useLabels();
-  const { alerts } = useNews();
+  const { alerts, alertsLoaded, alertsFailed } = useNews();
   const spanRef = useRef<HTMLSpanElement>(null);
   const [duration, setDuration] = useState(60);
   const [dismissedTs, setDismissedTs] = useState(0);
@@ -110,6 +110,13 @@ export default function NewsTicker() {
     document.body.classList.toggle('ticker-on', visible);
     return () => document.body.classList.remove('ticker-on');
   }, [visible]);
+  /* THE ROOM HELD FROM THE FIRST PAINT (components/RootDocument.tsx ticker-hold): this browser remembers when it last saw the bar (and forgets it once the news read
+     answered without a bar, or the bar was closed), and the hold ends in the same frame as the bar takes its room, or as soon as the read answered without one. */
+  useLayoutEffect(() => {
+    const answered = alertsLoaded || alertsFailed;
+    try { if (visible) localStorage.setItem('lhq_ticker_seen_at', String(Date.now())); else if (answered) localStorage.removeItem('lhq_ticker_seen_at'); } catch { /* storage blocked: nothing held next time */ }
+    if (visible || answered) document.documentElement.removeAttribute('data-ticker-hold');
+  }, [visible, alertsLoaded, alertsFailed, nowMs]);
 
   if (!visible) return null;
 

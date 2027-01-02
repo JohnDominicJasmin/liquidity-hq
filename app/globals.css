@@ -1496,6 +1496,8 @@ body[data-rpm-level="high"]::before {
 /* Keep for breaking alerts positioning */
 body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32px + var(--banner-h)); }
 body.ticker-on { --ticker-h: var(--ticker-bar-h); }
+/* The bar's room held from the first paint for a browser that saw the bar less than 15 minutes ago (components/RootDocument.tsx ticker-hold, components/NewsTicker.tsx). */
+html[data-ticker-hold] { --ticker-h: var(--ticker-bar-h); }
 
 /* ── INDICATORS ── */
 .ind-row  { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
