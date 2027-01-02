@@ -1,5 +1,6 @@
 'use client';
 import FeedDownNotice from '@/components/FeedDownNotice';
+import LivePrice from '@/components/LivePrice';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
 import { sentenceCase } from '@/lib/sentenceCase';
@@ -623,7 +624,7 @@ export default function LiqTerminal() {
 
             <div className="liq-current-bar">
               <span className="liq-current-dot" />
-              <span className="liq-current-price">{fmtP(cd.price)}</span>
+              <span className="liq-current-price"><LivePrice value={cd.price} text={fmtP(cd.price)} resetKey={coin} coin={coin} stale={!priceLive} /></span>
               {cd.change != null && (
                 <span className="liq-current-chg" style={{ color: cd.change >= 0 ? 'var(--green-fg)' : 'var(--red)' }}>
                 {fmtChg(cd.change)}

@@ -8,6 +8,7 @@
  * handle the class-level radii (--radius-card → 0, --radius-data → 0, plus
  * targeted rules for hardcoded px values like .edge-card and .scc-card). */
 
+import LivePrice from '@/components/LivePrice';
 import { fundingBandOf } from '@/lib/fundingBands';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -301,7 +302,7 @@ function TCoinSidebar() {
                 {health.partial ? '-' : health.grade}
               </span>
               <span className="csb2-price">
-                {d?.price ? '$' + fmtPrice(d.price, dec) : <QuoteGap coin={id} />}
+                {d?.price ? <LivePrice value={d.price} text={'$' + fmtPrice(d.price, dec)} resetKey={id} coin={id} /> : <QuoteGap coin={id} />}
               </span>
             </div>
 
@@ -608,7 +609,7 @@ function TSelectedCoinCard() {
       <CoinIcon coin={id} size={30} color={badgeCol} bg={withAlpha(badgeCol, '24')} />
       <div className="scc-id">
         <span className="scc-ticker">{id.toUpperCase()}</span>
-        <span className="scc-price">{d?.price ? '$' + fmtPrice(d.price, dec) : <QuoteGap coin={id} />}</span>
+        <span className="scc-price">{d?.price ? <LivePrice value={d.price} text={'$' + fmtPrice(d.price, dec)} resetKey={id} coin={id} /> : <QuoteGap coin={id} />}</span>
         {d?.price ? <StalePriceAge coin={id} /> : null}
       </div>
       <div className="scc-meta">
