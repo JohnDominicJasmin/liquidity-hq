@@ -651,7 +651,7 @@ jobs:
     # Only after lint/typecheck/unit/build are green. A broken build would
     # produce 216 browser failures that all say "the build is broken", which
     # buries the one line that actually explains it.
-    needs: build
+    needs: changes   # RUN BRANCH ONLY (never merged): the browser job makes its own build; a red unit line no longer costs the browser half
     # THE COST DECISION, in one expression. A PR into `main` is the release, and
     # the production deploy is the next manual step after it merges. Nothing
     # else triggers this automatically.
