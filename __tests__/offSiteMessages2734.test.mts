@@ -164,7 +164,7 @@ function rows15(flow: Flow): unknown[][] | null {
 async function distBody(opts: { bySym: boolean; flow?: Flow; score?: { score: number; scoreableMax: number; reasons: string[] } }): Promise<string | undefined> {
   const queue: Array<{ body: string }> = [];
   const json = (v: unknown) => ({ ok: true, json: async () => v });
-  const fn = build<(stamp: string, fr: unknown, queue: unknown[], muted: Set<string>, skip: unknown) => Promise<string[]>>(ALERT, 'checkDistribution', ['runBatched', 'CD', 'futures15mThisPass', 'futures15m'], {
+  const fn = build<(stamp: string, fr: unknown, queue: unknown[], muted: Set<string>, skip: unknown) => Promise<string[]>>(ALERT, 'checkDistribution', ['runBatched', 'CD', 'futures15mThisPass', 'futures15m', 'topRatio1hHeld', 'topRatio1h'], {
     takerWindow, sellersIntoStrength, SELLERS_WINDOW_CANDLES: 48,   /* the rule's window: 48 closed 15-minute candles */
     COINS: ['btc'], BINANCE_PERP: { btc: 'BTCUSDT' }, BYBIT_SYMS: opts.bySym ? { btc: 'BTCUSDT' } : {}, LABELS: { btc: 'BTC' },
     exchangeFetch: async (url: string) => url.includes('interval=15m') ? (rows15(opts.flow ?? 'strength') ? json(rows15(opts.flow ?? 'strength')) : { ok: false, json: async () => null }) : url.includes('/fapi/v1/klines') ? json(klines()) : url.includes('topLongShortPositionRatio') ? json([{ longAccount: '0.40' }]) : json({ result: { list: [] } }),
