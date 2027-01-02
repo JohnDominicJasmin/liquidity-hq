@@ -754,7 +754,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE SECOND JANUARY BATCH (groups 1 to 5, rows 388 and 389): PM's twelve accepted lines. Date and tag are the UTC day of the release merge; they move if the
+    /* THE SECOND JANUARY BATCH (groups 1 to 5, rows 388, 389 and 392, the watchlist's letter F): PM's accepted lines. Date and tag are the UTC day of the release merge; they move if the
        merge day moves. The Korean, Chinese and Russian are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
     date: '2027-01-03',
     tag: 'v2027.01.03',
@@ -766,8 +766,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The VWAP reclaim strategy reads the 1-minute chart all day.",
       "The stricter signals switch now also covers the EMA strategy.",
       "When a trend has turned after a signal, the Arena says that signal is over.",
+      "Coin prices show each change: the digits that changed move, green when the price rises, red when it falls.",
       "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
       "Whale trades show the time they happened.",
+      "The setup letters in the watchlist are readable on every row.",
       "A price alert you edit after it fired is set again at its new level.",
       "Each push alert arrives once.",
       "RSI and squeeze alerts follow your own thresholds, also by push only.",
@@ -783,10 +785,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         "The VWAP reclaim strategy reads the 1-minute chart all day.",
         "The stricter signals switch now also covers the EMA strategy.",
         "When a trend has turned after a signal, the Arena says that signal is over.",
+        "Coin prices show each change: the digits that changed move, green when the price rises, red when it falls.",
       ] },
       { title: "Dashboard", items: [
         "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
         "Whale trades show the time they happened.",
+        "The setup letters in the watchlist are readable on every row.",
       ] },
       { title: "Alerts", items: [
         "A price alert you edit after it fired is set again at its new level.",
@@ -808,10 +812,12 @@ export const CHANGELOG: ChangelogEntry[] = [
           "VWAP 리클레임 전략이 하루 종일 1분 차트를 읽습니다.",
           "더 엄격한 신호 스위치가 이제 EMA 전략에도 적용됩니다.",
           "신호 뒤에 추세가 바뀌면, 아레나가 그 신호가 끝났다고 알려줍니다.",
+          "코인 가격이 바뀔 때마다 보입니다. 바뀐 숫자만 움직이며, 오르면 초록색, 내리면 빨간색입니다.",
         ] },
         { title: "대시보드", items: [
           "글로벌 매크로 컨텍스트가 마켓 리드 아래 가운데에 놓이며, 금과 유가의 하루 변동을 보여줍니다.",
           "고래 거래가 실제로 체결된 시각을 보여줍니다.",
+          "관심종목의 셋업 등급 글자가 모든 행에서 잘 읽힙니다.",
         ] },
         { title: "알림", items: [
           "발동한 뒤에 수정한 가격 알림은 새 가격으로 다시 설정됩니다.",
@@ -832,10 +838,12 @@ export const CHANGELOG: ChangelogEntry[] = [
           "VWAP 回收策略全天都能读取 1 分钟图表。",
           "更严格信号开关现在也作用于 EMA 策略。",
           "信号之后趋势已经转向时，Arena 会说明该信号已结束。",
+          "币价的每次变动都看得见：变化的数字会移动，上涨为绿色，下跌为红色。",
         ] },
         { title: "仪表盘", items: [
           "全球宏观背景位于页面中央、市场解读下方，并显示黄金和原油的当日涨跌。",
           "巨鲸交易显示其实际成交的时间。",
+          "自选列表中的设置等级字母在每一行都清晰可读。",
         ] },
         { title: "提醒", items: [
           "价格提醒触发后再修改，会按新价格重新设置。",
@@ -856,10 +864,12 @@ export const CHANGELOG: ChangelogEntry[] = [
           "Стратегия VWAP reclaim читает 1-минутный график весь день.",
           "Переключатель более строгих сигналов теперь действует и на стратегию EMA.",
           "Если после сигнала тренд развернулся, Арена говорит, что этот сигнал больше не действует.",
+          "Цены монет показывают каждое изменение: меняющиеся цифры сдвигаются, зелёные при росте и красные при падении.",
         ] },
         { title: "Dashboard", items: [
           "Global Macro Context стоит в центре, под Market Read, и показывает дневное изменение золота и нефти.",
           "Сделки китов показывают время, когда они прошли.",
+          "Буквы оценки сетапа в списке отслеживания читаются в каждой строке.",
         ] },
         { title: "Оповещения", items: [
           "Ценовое оповещение, изменённое после срабатывания, снова ставится на новый уровень.",
