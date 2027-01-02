@@ -204,6 +204,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
  *  of the two lists; the unit test enforces it. */
 /* ONE ENTRY PER LINE, ALPHABETICAL BY SPEC NAME (PM 26 Dec): two branches that each add an entry then merge without a conflict in the middle of the list. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'zz-binance-online-try': 'REHEARSAL ONLY: drives the chart sockets of a local build; never merged',
   '_record-proxy': 'a recorder of live upstream payloads, not a test',
   'exchange-reach-probe-1228': 'makes a few public GET requests to exchange market-data APIs from the test process and prints status and timing; no app, no account, writes nothing.',
   'correlation-measure-3688': 'signs in as the A fixture on the throwaway local database and opens /correlation on prices served by a route; writes nothing; local-database runs only.',
