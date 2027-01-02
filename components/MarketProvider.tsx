@@ -933,7 +933,7 @@ export default function MarketProvider(
         if (!enabledRef.current) return;   // P5a
         if (res.status === 401) res = await fetch('/api/market/rsi');
       }
-      if (!res.ok) return;
+      if (!res.ok) { setStore(s => (s.rsiRead === 'pending' ? { ...s, rsiRead: 'failed' } : s)); return; }
       const body = await res.json() as {
         rsi?: Record<string, Partial<Record<
           'rsi5m' | 'rsi1h' | 'rsi4h' | 'rsiDaily' | 'rsiWeekly' | 'rsiMonthly', number
@@ -944,7 +944,8 @@ export default function MarketProvider(
           updateCoin(coin as CoinId, fields);
         }
       }
-    } catch { /* */ }
+      setStore(s => (s.rsiRead === 'answered' ? s : { ...s, rsiRead: 'answered' }));
+    } catch { setStore(s => (s.rsiRead === 'pending' ? { ...s, rsiRead: 'failed' } : s)); }
   }, [updateCoin]);
 
   /* ── Whale detection (all Binance coins + HYPE via Bybit) ──
