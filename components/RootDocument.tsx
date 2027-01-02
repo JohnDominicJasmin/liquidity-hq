@@ -118,6 +118,11 @@ export default function RootDocument({ lang, children }: { lang: string; childre
             theme-init mirrors lib/theme.ts's getStoredTheme(): an explicit localStorage choice wins, otherwise the device's prefers-color-scheme. session-hint: see the notes at its original place in this file's history (#1263, #2584):
             it marks <html data-sess="1"> when a Supabase auth-token key holds a value, `data-strat="1"` when the cached settings hold a strategy, `data-strat-none="1"` when they say none. It decides nothing about access. */}
         <script id="theme-init" dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();` }} />
+        {/* THE NEWS BAR'S ROOM, HELD FROM THE FIRST PAINT (PM, 3 Jan 2027). The Arena makes room for the news bar (--ticker-h, app/globals.css) only once the bar is on
+            screen, about a second or more after the load, so the whole Arena moved down 25 px. When this browser saw the bar less than 15 minutes ago and did not
+            close it (lhq_ticker_seen_at, written by components/NewsTicker.tsx), html[data-ticker-hold] keeps that room from the first paint; the bar itself, or the
+            news read answering without it, ends the hold, and it ends after 10 s at the latest. A first visit, an older visit or a closed bar: nothing held, as before. */}
+        <script id="ticker-hold" dangerouslySetInnerHTML={{ __html: `(function(){try{var t=Number(localStorage.getItem('lhq_ticker_seen_at'))||0;if(t>0&&Date.now()-t<900000){var d=document.documentElement;d.setAttribute('data-ticker-hold','1');setTimeout(function(){d.removeAttribute('data-ticker-hold')},10000)}}catch(e){}})();` }} />
         {/* ROW 348: THE NOTICE ROWS' ROOM, HELD FROM THE FIRST PAINT (lib/noticeHold.ts, components/NoticeRows.tsx). When this device remembers rows for the signed-in
             account at this exact window width and in this language, the wrapper keeps their height and --notice-h is set, so neither the page nor the Arena's
             chart moves when the rows arrive. Nothing on "/", the locale landings, the public pages, /ops or /upgrade; any missing or broken value: nothing held. */}
