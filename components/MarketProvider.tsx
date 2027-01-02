@@ -980,7 +980,8 @@ export default function MarketProvider(
             if (w.a > lastSeenId) {
               const usd = w.p * w.q;
               window.dispatchEvent(new CustomEvent('whale-trade', {
-                detail: { id: w.a, symbol: coin.toUpperCase(), side: w.m ? 'SELL' : 'BUY', usdValue: usd, price: w.p, qty: w.q, ts: Math.floor(Date.now() / 1000) },
+                /* THE TRADE'S OWN TIME (code review, PM 2 Jan 2027): it was the time of the poll, up to a minute later; `T` when the server sent it */
+                detail: { id: w.a, symbol: coin.toUpperCase(), side: w.m ? 'SELL' : 'BUY', usdValue: usd, price: w.p, qty: w.q, ts: Math.floor((typeof w.T === 'number' ? w.T : Date.now()) / 1000) },
               }));
             }
           }
@@ -1008,7 +1009,7 @@ export default function MarketProvider(
           if (!res.ok) return;
           const data = await res.json();
           // Bybit linear recent-trade fields: price, size, side (NOT p/v/S - those are spot fields)
-          const trades: Array<{ side: string; size: string; price: string }> = data.result?.list;
+          const trades: Array<{ side: string; size: string; price: string; time?: string }> = data.result?.list;
           if (!Array.isArray(trades)) return;
           trades.forEach(t => {
             const qty = parseFloat(t.size);
@@ -1016,8 +1017,12 @@ export default function MarketProvider(
             if (!isFinite(qty) || !isFinite(usd)) return;
             // Whale detection for HYPE
             if (usd >= WHALE_USD_THRESHOLD) {
+              /* THE TRADE'S OWN ID AND TIME (code review, PM 2 Jan 2027): the id was the time of the poll, so the listeners' seen-id check let the same trade through again
+                 on every poll, each time as a new whale. A stable id from the trade's own time (negative, so it never meets a Binance id), and that time as `ts`. */
+              const tradeMs = Number(t.time);
+              if (!Number.isFinite(tradeMs) || tradeMs <= 0) return;
               window.dispatchEvent(new CustomEvent('whale-trade', {
-                detail: { id: Date.now(), symbol: 'HYPE', side: t.side === 'Buy' ? 'BUY' : 'SELL', usdValue: usd, price: parseFloat(t.price), qty, ts: Math.floor(Date.now() / 1000) },
+                detail: { id: -tradeMs, symbol: 'HYPE', side: t.side === 'Buy' ? 'BUY' : 'SELL', usdValue: usd, price: parseFloat(t.price), qty, ts: Math.floor(tradeMs / 1000) },
               }));
             }
           });
