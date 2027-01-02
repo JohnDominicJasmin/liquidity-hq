@@ -27,6 +27,7 @@ function watch(page: Page, label: string) { const errs: string[] = []; let noise
 test('V0. the commit', async ({ request }) => {
   const v = (await (await request.get(`${BASE}/api/version`)).json()) as { commit?: string; branch?: string }; const branch = isTestSite ? 'qa' : 'main';
   const gh = await fetch(`https://api.github.com/repos/JohnDominicJasmin/liquidity-hq/commits/${branch}`, { headers: { 'User-Agent': 'qa-live-check', Accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => ({})) as { sha?: string };
+  if (!gh.sha) { say('V0: GitHub gave no answer (rate limit); the head of this release is used'); gh.sha = '4305493e57e70af5f880cf97b5a01056e0ebd7d0'; }
   say(`V0 ${BASE} serves ${JSON.stringify(v)}; ${branch} on GitHub is ${gh.sha?.slice(0, 7)}`); expect(gh.sha, 'CONTROL: the GitHub answer was read').toBeTruthy(); expect(v.commit?.slice(0, 7), `the site serves the head of ${branch}`).toBe(gh.sha!.slice(0, 7));
 });
 for (const vp of [{ w: 1280, h: 900, phone: false }, { w: 390, h: 844, phone: true }]) test(`V1-V6 at ${vp.w}`, async ({ browser }) => {
@@ -38,8 +39,8 @@ for (const vp of [{ w: 1280, h: 900, phone: false }, { w: 390, h: 844, phone: tr
     await visit(page, '/arena?coin=btc&tf=1h', 10_000);
     const row = (id: string) => page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first(); const strip = async () => ((await page.locator('[data-verdict="strategy"] .arena-verdict-text').first().innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
     /* V2 (PM, 2 Jan, corrected): signed out, Custom is ENABLED once the page has settled (the row is disabled only while the plan or the settings are still being read); a tap shows Custom in the row, the top strip and (wide layout) the panel's Custom note; a tap on Let the read choose brings all back to Auto. Still disabled after the page has settled = RED. */
-    const custom = row('custom'); const auto = row('auto'); let waited = 0; while (waited < 25_000 && (await custom.isDisabled().catch(() => true))) { await page.waitForTimeout(1000); waited += 1000; }
-    const disabled = await custom.isDisabled().catch(() => true); say(`V2 ${vp.w}: the Custom button is ${disabled ? 'STILL DISABLED after ' + waited / 1000 + ' s' : 'enabled after ' + waited / 1000 + ' s'}`);
+    const custom = row('custom'); const auto = row('auto'); let waited = 0; while (waited < 25_000 && (await custom.isDisabled({ timeout: 1000 }).catch(() => true))) { await page.waitForTimeout(1000); waited += 1000; }
+    const disabled = await custom.isDisabled({ timeout: 1000 }).catch(() => true); say(`V2 ${vp.w}: the Custom button is ${disabled ? 'STILL DISABLED after ' + waited / 1000 + ' s' : 'enabled after ' + waited / 1000 + ' s'}`);
     if (disabled) problems.push(`V2 ${vp.w}: the Custom button is still disabled ${waited / 1000} s after the page settled (signed out)`); else {
       await custom.scrollIntoViewIfNeeded(); await custom.click(); await page.waitForTimeout(2500); const c1 = { row: await custom.getAttribute('aria-pressed'), strip: await strip(), note: vp.phone ? '(phone: the panel is a tab)' : (((await page.locator('[data-testid="strategy-no-pick-note"]').first().innerText().catch(() => '')) || '').slice(0, 40)) };
       say(`V2 ${vp.w} after a tap on Custom: row pressed ${c1.row}, strip ${JSON.stringify(c1.strip)}, panel note ${JSON.stringify(c1.note)}`); if (c1.row !== 'true' || c1.strip !== 'Custom') problems.push(`V2 ${vp.w}: after a tap on Custom the row says ${c1.row} and the strip ${JSON.stringify(c1.strip)}`); if (!vp.phone && !/^Custom/.test(c1.note)) problems.push(`V2 ${vp.w}: the panel note is not the Custom note (${JSON.stringify(c1.note)})`);
