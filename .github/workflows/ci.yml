@@ -1488,7 +1488,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: qa-screenshots-${{ matrix.project }}${{ matrix.tag }}-${{ github.run_attempt }}
-          path: qa/.shots/
+          path: qa/pictures/
           retention-days: 1
           if-no-files-found: ignore
           # ⚠️ `qa/.shots` IS A HIDDEN DIRECTORY (leading dot), and upload-artifact@v4 defaults
