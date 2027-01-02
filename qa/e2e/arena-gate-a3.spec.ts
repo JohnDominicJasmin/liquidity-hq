@@ -11,7 +11,11 @@ import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, enabledStrategyIds, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { clearSavedStrategyOfA } from './_accountState';
 import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
-import { findStrategy } from '../../lib/strategies/index.ts';
+import { findStrategy, STRATEGIES } from '../../lib/strategies/index.ts';
+import { candlesWanted } from '../../lib/strategies/types.ts';
+import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
+import { shownResult, ALTERNATE_LOOKBACK } from '../../lib/strategyAlternate.ts';
+import { PAST_MARKS_CANDLES } from '../../lib/strategies/chartDrawings.ts';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(LOCAL && KEY), LOCAL_ONLY_REASON);
@@ -107,4 +111,43 @@ test('A3 Q5 + Q6: the request carries the indicators that are on; a read made wi
     console.log(`[A3] Q6 coin change: notices ${await stale()}, run-again buttons ${await page.locator('[data-testid="arena-stale-run-again"]').count()}`); say('Q6 coin change: no read of the old coin stays unmarked', (await stale()) >= 1 || (await page.locator('button.arena-quick-btn').count()) > 0, 'after ETH to SOL the screen either marks the read or holds none (printed above)');
   } finally { await ctx.close().catch(() => {}); writeFileSync(MODE_FILE, JSON.stringify({ mode: 'ok' })); }
   expect(bad, 'Q5 / Q6').toEqual([]);
+});
+
+/* A3 Q7 + Q8 + Q9 (PM, 2 Jan 2027, the box on #1413): DEEP, THE CALL AND THE FIGURES. Same stand-in, same real routes.
+ *   Q7  Deep Research: the same as Q1, Q2, Q4 and the coin: the Deep request (path /v1/responses) names the picked strategy, the new one after a switch in the page (and not the old), the new timeframe, and the new coin
+ *   Q8  THE CALL: a coin/timeframe/strategy whose call box shows a Buy or a Sell is found by looking (the synthetic market is fixed but not known here); the Quick request's strategy block for it names the same direction, and the same entry and stop as the position box drawn on the chart
+ *       (the chart seam's positionBox points); a Wait cell: the block says wait and gives no "Levels:" entry. A stop too close to the price: the page shows no box and the request says so. If no Buy or no Sell exists in the cells looked at, that is a CONTROL line, not a product verdict.
+ *   Q9  THE FIGURES: price, 24h change, funding, the 1h open interest change and the ribbon's verdict in the request against the page at that moment (page's own rounding); a figure the request has and the page does not show is printed, never failed.
+ * Printed lines carry names, counts and flags only. */
+const deepN = () => log().filter((e) => e.kind === 'request' && e.path === '/v1/responses').length;
+async function deepRead(page: Page): Promise<string | null> {
+  const n = deepN(); const btn = page.locator('button.arena-fire-btn:not(.arena-quick-btn):visible').first(); await expect(btn).toBeEnabled({ timeout: 60_000 }); await btn.click();
+  const t0 = Date.now(); while (Date.now() - t0 < 150_000) { const l = log().filter((e) => e.kind === 'request' && e.path === '/v1/responses'); if (l.length > n) { await page.waitForTimeout(3000); return textOf(l[l.length - 1]); } await new Promise((r) => setTimeout(r, 1500)); } return null;
+}
+type Snap7 = { overlays: Array<{ name: string; points?: Array<{ timestamp?: number; value?: number }> }> };
+const snap7 = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null)) as Promise<Snap7 | null>;
+const num = (s: string | undefined | null): number | null => { if (!s) return null; const m = s.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/); return m ? Number(m[0]) : null; };
+const close = (a: number, b: number, rel = 0.004) => Math.abs(a - b) <= Math.max(Math.abs(b) * rel, 1e-9);
+test('A3 Q7: Deep names what is picked', async ({ browser }) => {
+  test.setTimeout(1_800_000);
+  writeFileSync(MODE_FILE, JSON.stringify({ mode: 'ok' })); uid = (await tokenOf('a')).user.id; await setUsage(); await clearSavedStrategyOfA();
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+  const page = await ctx.newPage();
+  try {
+    /* ---- Q7 ---- */
+    const A = 'fvg', B = 'sr_flip';
+    await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(6000); await pickStrategy(page, A); await page.waitForTimeout(4000);
+    { const t = await deepRead(page); say('Q7 CONTROL Deep request', t !== null, t !== null ? 'the Deep read reached the stand-in' : 'no Deep request within 150 s (the Deep button may be locked for this account: not a product verdict until looked at)');
+      if (t !== null) { const s = strat(t); say('Q7 coin', /\beth\b/i.test(t), 'the Deep request names ETH'); say('Q7 timeframe', /\b4h\b/i.test(t), 'the Deep request names 4h'); say('Q7 picked block', s.picked && !s.check, "THE TRADER'S STRATEGY block present, the let-the-read-choose block absent"); say('Q7 strategy name', s.block.includes(nameOf(A)), `the block names "${nameOf(A)}"`); } }
+    await pickStrategy(page, B); await page.waitForTimeout(4000);
+    { const t = await deepRead(page); if (t !== null) { const s = strat(t); say('Q7 new strategy', s.picked && s.block.includes(nameOf(B)), `after switching in the page the Deep block names "${nameOf(B)}"`); say('Q7 old strategy gone', !s.block.includes(nameOf(A)), `the Deep block does not name "${nameOf(A)}" any more`); } else say('Q7 switched strategy CONTROL', false, 'no Deep request after the switch'); }
+    const tf1h = page.locator('[data-arena-part="chart"] button, .arena-tf-btn, [data-arena-part="chart"] [role="tab"]').filter({ hasText: /^1h$/ }).first();
+    if (await tf1h.count()) { await tf1h.click(); await page.waitForTimeout(6000); const t = await deepRead(page); if (t !== null) say('Q7 timeframe switched', /\b1h\b/i.test(t) && !/\b4h\b/i.test(strat(t).block), 'after 4h to 1h in the page the Deep request names 1h'); else say('Q7 timeframe CONTROL', false, 'no Deep request after the switch'); }
+    else say('Q7 timeframe CONTROL', false, 'the 1h button was not found (not a product verdict)');
+    await page.locator('[data-testid="scanner-trigger"] button').first().click({ timeout: 8000 }); await page.getByTestId('scanner-row-sol').click({ timeout: 8000 }); await page.waitForTimeout(6000);
+    { const t = await deepRead(page); if (t !== null) say('Q7 coin switched', /\bsol\b/i.test(t) && !/Coin:\s*eth\b/i.test(t), 'after ETH to SOL in the page the Deep request names SOL and not ETH'); else say('Q7 coin CONTROL', false, 'no Deep request after the coin switch'); }
+
+  } finally { await ctx.close().catch(() => {}); writeFileSync(MODE_FILE, JSON.stringify({ mode: 'ok' })); }
+  expect(bad, 'Q7').toEqual([]);
 });
