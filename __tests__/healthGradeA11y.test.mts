@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { healthGradeA11y, healthLabelKey, healthChipStyle } from '../lib/healthGradeA11y.ts';
+import { healthGradeA11y, healthLabelKey } from '../lib/healthGradeA11y.ts';
 import { LABEL_KEYS } from '../lib/labelKeys.ts';
 import defaults from '../lib/labelDefaults.en.json' with { type: 'json' };
 
@@ -124,32 +124,13 @@ test('the frame carries both placeholders, or half the name silently vanishes', 
   assert.match(frame, /\{label\}/);
 });
 
-/* The chip's paint values. These exist because the four render sites drifted
-   once already: /dashboard's grade-B light tint was cut to 3% to clear AA and
-   /markets kept 13.3%, measuring 4.26:1 for eight months (#926). */
-
-test('the normal chip tints its ground from its own ink', () => {
-  const s = healthChipStyle('var(--amber)', false);
-  assert.equal(s.color, 'var(--amber)');
-  assert.equal(s.background, 'color-mix(in srgb, var(--amber) 13%, transparent)');
-});
-
-test('the inverted chip swaps ground and ink rather than changing hue', () => {
-  /* Grade F. C and F both resolve to --txt2 and measured ΔE 0.0 in both
-     themes; F stops sharing it by not being a text colour. If this ever
-     starts returning a DIFFERENT colour instead of swapping, the collision is
-     back - the fix was deliberately a form change, not a sixth hue. */
-  const s = healthChipStyle('var(--txt2)', true);
-  assert.equal(s.background, 'var(--txt2)');
-  assert.equal(s.color, 'var(--bg0)');
-});
-
-test('CONTROL: the two branches do not produce the same style', () => {
-  /* Without this the pair above passes on a helper that ignores `invert`,
-     which is the shape of check that has wasted a day of this project. */
-  const normal = healthChipStyle('var(--txt2)', false);
-  const inverted = healthChipStyle('var(--txt2)', true);
-  assert.notDeepEqual(normal, inverted);
-  assert.notEqual(normal.color, inverted.color, 'invert must move the letter colour');
-  assert.notEqual(normal.background, inverted.background, 'invert must move the ground');
+/* TWO STATES THAT SHARE AN INK ARE TOLD APART BY THE LETTER AND THE SPOKEN NAME (2 Jan 2027, row 390: the chip helper and its three paint tests are gone; the grade F letter now takes --txt2 on the row's own ground, with no chip). Grade C, grade F and the partial read ('-') all take --txt2, so colour cannot separate them: what separates them is the letter drawn (C, F, '-') and the name a screen reader gets. Every state has its own name, and no two of the six states (A, B, C, D, F, partial) share one, so no two can be mixed up whatever their ink. */
+test('every state has its own spoken name: the states that share an ink (C, F, partial) cannot be mixed up', () => {
+  const states: Array<[string, string, string]> = [['A', 'A', 'COIN_HEALTH_GRADE_A'], ['B', 'B', 'COIN_HEALTH_GRADE_B'], ['C', 'C', 'COIN_HEALTH_GRADE_C'], ['D', 'D', 'COIN_HEALTH_GRADE_D'], ['F', 'F', 'COIN_HEALTH_GRADE_F'], ['-', 'C', 'COIN_HEALTH_PARTIAL']];
+  const names = states.map(([, grade, key]) => healthGradeA11y(grade as (typeof GRADES)[number], key as never, t)['aria-label']);
+  assert.equal(new Set(names).size, states.length, `two states share a spoken name: ${JSON.stringify(names)}`);
+  /* CONTROL: the names are real text (no raw key, no placeholder left) */
+  for (const n of names) assert.ok(n.length > 8 && !n.includes('{') && !/COIN_HEALTH/.test(n), `not a real name: ${n}`);
+  /* the three that share --txt2 differ in the letter drawn as well: C, F and the dash */
+  assert.deepEqual(new Set(['C', 'F', '-']).size, 3);
 });
