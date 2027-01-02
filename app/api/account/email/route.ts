@@ -5,6 +5,7 @@ import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
 import { signedInRecently } from '@/lib/recentSignIn';
+import { isOptedOut, emailFingerprint, setOptedOut } from '@/lib/emailOptOut';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,13 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ email }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (res.ok) return NextResponse.json({ sent: true });
+    if (res.ok) {
+      /* The product-mail choice follows the account to its new address (code review, PM 2 Jan 2027). Best effort: the change itself has started either way. */
+      try {
+        if (user.email && (await isOptedOut(user.email)) === true) { const fp = await emailFingerprint(email); if (fp) await setOptedOut(fp, true); }
+      } catch { /* the change stands; the choice can be set again in Settings */ }
+      return NextResponse.json({ sent: true });
+    }
     const j = (await res.json().catch(() => null)) as { error_code?: string; msg?: string; message?: string } | null;
     const text = `${j?.error_code ?? ''} ${j?.msg ?? ''} ${j?.message ?? ''}`;
     /* An address that already has an account answers exactly like success (S1). */
