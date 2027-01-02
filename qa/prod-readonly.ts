@@ -93,6 +93,9 @@ export type Needs = 'none' | 'pro' | 'free';
 /** Specs that may run against production. `needs` is the account tier the spec signs in as
  *  (fixture A is Pro, B is free); 'none' is anonymous. */
 export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; note?: string }> = [
+  { spec: 'live-after-deploy', needs: 'none', note: 'the five-minute live check after a deploy: GET navigation signed out, nothing clicked or saved, no sign-in, no paid button' },
+  { spec: 'live-pictures', needs: 'none', note: 'full-page pictures of public pages signed out: GET navigation and one local tap on the strategy row' },
+  { spec: 'live-faq-words', needs: 'none', note: 'opens the folded FAQ answers signed out and reads the words; nothing saved' },
   { spec: 'site-sweep-bar-control', needs: 'none', note: 'control of the sweep bottom-bar check: GETs of public pages, then removes padding in the page with a style tag (nothing is sent); no write' },
   { spec: 'site-sweep-public', needs: 'none', note: 'the whole-site sweep, the public pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'site-sweep-app-out', needs: 'none', note: 'the whole-site sweep, the app pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
