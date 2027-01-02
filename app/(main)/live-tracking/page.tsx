@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { useLabels } from '@/lib/labels';
 import { T } from '@/lib/tables';
+import { readNewestRows, type NewestQuery } from '@/lib/newestRows';
 import { CoinId } from '@/lib/marketStore';
 import { computeStats, SimulatedTrade, BacktestStats } from '@/lib/backtestEngine';
 import { SideCard, fmtPct, fmtR } from '@/components/BacktestStatsUI';
@@ -62,11 +63,13 @@ export default function LiveTrackingPage() {
     (async () => {
       const sb = getSupabase();
       if (!sb) { setError({ kind: 'not-configured' }); setLoading(false); return; }
-      const { data, error: err } = await sb
-        .from(T.live_signals)
-        .select('*')
-        .order('signal_time', { ascending: true })
-        .limit(5000); // safety cap - this table grows continuously via the tracking cron
+      /* THE NEWEST 5,000 SIGNALS, OLDEST FIRST (code review, PM 2 Jan 2027): one answer stops at 1,000 rows, so the oldest-first read with a
+         5,000 limit showed the first 1,000 signals ever and never a new one. lib/newestRows.ts reads newest first in pages. */
+      const { data, error: err } = await readNewestRows<LiveSignalRow, { code?: string; message: string }>(
+        () => sb.from(T.live_signals).select('*') as unknown as NewestQuery<LiveSignalRow, { code?: string; message: string }>,
+        ['signal_time', 'id'],
+        5000,   // safety cap - this table grows continuously via the tracking cron
+      );
       if (cancelled) return;
       if (err && err.code !== '42501') console.error('[live-tracking] load failed:', err.message);   // the page says it in plain words; the reason stays in the console
       /* 42501: this visitor may not read the table at all (signed out, since anon lost SELECT on it). That is an empty list, as it was
