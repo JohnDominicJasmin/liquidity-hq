@@ -3141,9 +3141,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const w = bounding?.width ?? 9999;
               return x != null ? Math.min(w - 6, Math.max(6 + edgeTextW(txt) / 2, x)) : w - 6 - edgeTextW(txt) / 2;
             };
-            const edgeRow = (up: boolean, mineX: number | null): number => {
-              if (!(ends && idx != null && series && chart)) return slot ?? 0;
-              const cand: Array<{ k: number; y: number; x: number; w: number }> = [];
+            /* ROW 384 (PM, 2 Jan 2027, QA run 53229091345, BTC 1h EMA Buy at 1280: "MA 200 ↑" lay under "Target $52,719 (+10.91%) ↑" at the top edge). The rows
+               counted only the other names on that edge; the trade box's labels and the S/R tags pinned to the same edge were not in them. Now a name at the
+               top or the bottom edge takes the first row, from the one the other names leave it, whose drawn box meets no label of the trade box and no S/R
+               tag where it is drawn. If no such row lies within the pane's half, the name is left out (its line stays), as in the last step of the names in
+               the pane. Every line works out the same rows from the same ends, so the stack still agrees. No box and no tag on that edge: as before.
+               The result is -1 for a name left out; `pushed` says a label or tag moved some name on that edge (the names in the pane then keep its row clear). */
+            const edgeRows = (up: boolean, mineX: number | null): { row: number; byK: Map<number, number>; pushed: boolean } => {
+              if (!(ends && idx != null && series && chart)) return { row: slot ?? 0, byK: new Map(), pushed: false };
+              const cand: Array<{ k: number; y: number; x: number; w: number; cr: boolean }> = [];
               ends.forEach((v, k) => {
                 let y = NaN;
                 if (k === idx) y = pts[pts.length - 1].y;
@@ -3155,24 +3161,47 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 }
                 if (!isFinite(y) || !(up ? y < 0 : y > paneH)) return;
                 const txt = k === idx ? text : texts?.[k] ?? '';
-                cand.push({ k, y, x: edgeCenterX(k === idx ? mineX : crossX(toPx(series[k] ?? []), up), txt), w: edgeTextW(txt) });
+                const cx = k === idx ? mineX : crossX(toPx(series[k] ?? []), up);
+                cand.push({ k, y, x: edgeCenterX(cx, txt), w: edgeTextW(txt), cr: cx != null });
               });
               cand.sort((a, b) => (up ? a.y - b.y : b.y - a.y) || a.k - b.k);   // farthest beyond the edge first
+              const W = bounding?.width ?? 9999;
+              const blocks = cand.length ? [...strategyBoxLabelBoxes(chart, W, paneH), ...srTagBoxesDrawn(chart, W, paneH, px ?? '$')] : [];
+              /* the drawn box of candidate c's name in row r: LINE_LABEL_H tall from its baseline (klinecharts: padding + size + padding, and the border);
+                 right-aligned at the right end when its line has no crossing, else centred at the crossing (the same x the figures below draw at) */
+              const nameBox = (c: number, r: number): PaneBox => {
+                const txt = cand[c].k === idx ? text : texts?.[cand[c].k] ?? '';
+                const bw = lineLabelW(`${txt} ${up ? '↑' : '↓'}`);
+                const bx = cand[c].cr ? cand[c].x - bw / 2 : W - 6 - bw;
+                const by = up ? 12 + r * 17 - 1 : paneH - 12 - r * 17 - (LINE_LABEL_H - 1);
+                return { x: bx, y: by, w: bw, h: LINE_LABEL_H };
+              };
+              const inHalf = (r: number) => (up ? 12 + r * 17 - 1 + LINE_LABEL_H <= paneH / 2 : paneH - 12 - r * 17 - (LINE_LABEL_H - 1) >= paneH / 2);
+              const hitsBlock = (b: PaneBox) => blocks.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
               const rows: number[] = [];
+              const byK = new Map<number, number>();
+              let pushed = false;
               for (let c = 0; c < cand.length; c++) {
                 let r = 0;
-                for (let e = 0; e < c; e++) if (Math.abs(cand[e].x - cand[c].x) < (cand[e].w + cand[c].w) / 2) r = Math.max(r, rows[e] + 1);
+                for (let e = 0; e < c; e++) if (rows[e] >= 0 && Math.abs(cand[e].x - cand[c].x) < (cand[e].w + cand[c].w) / 2) r = Math.max(r, rows[e] + 1);
+                const r0 = r;
+                while (blocks.length && inHalf(r) && hitsBlock(nameBox(c, r))) r++;
+                if (r !== r0) pushed = true;
+                if (!inHalf(r) && (r !== r0 || (blocks.length > 0 && hitsBlock(nameBox(c, r))))) r = -1;   // no free row within the pane's half: left out
                 rows.push(r);
-                if (cand[c].k === idx) return r;
+                byK.set(cand[c].k, r);
               }
-              return slot ?? 0;
+              return { row: byK.has(idx) ? byK.get(idx)! : slot ?? 0, byK, pushed };
             };
+            const edgeRow = (up: boolean, mineX: number | null): number => edgeRows(up, mineX).row;
             if (wholeLeft && !wholeAbove && !wholeBelow) {
               const ly = Math.min(paneH - 10, Math.max(10, pts[pts.length - 1].y));
               return [{ type: 'text', attrs: { x: 4, y: ly, text: `← ${text}`, align: 'left', baseline: 'middle' }, styles: labelStyles(roleInk(role)) }];
             }
             if (wholeAbove || wholeBelow) {
-              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + edgeRow(true, null) * 17 : paneH - 12 - edgeRow(false, null) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
+              const wr = edgeRow(wholeAbove, null);
+              if (wr < 0) return [];   // row 384: no free row at that edge, the name is left out
+              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + wr * 17 : paneH - 12 - wr * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             const end = pts[pts.length - 1];
             /* A LINE WHOSE END IS ABOVE OR BELOW THE VISIBLE PRICES (row 222, QA matrix on #3673, 390 px: "EMA 50" on "EMA 100" in 7 cells). Its name goes to the
@@ -3192,7 +3221,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const ly = up ? 12 + row * LH : paneH - 12 - row * LH;
               return [
                 ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
-                { type: 'text', attrs: { x: lx, y: ly, text: `${text} ${up ? '↑' : '↓'}`, align: mineX != null ? 'center' : 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
+                ...(row < 0 ? [] : [{ type: 'text', attrs: { x: lx, y: ly, text: `${text} ${up ? '↑' : '↓'}`, align: mineX != null ? 'center' : 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }]),   // same figure as the wholly-off branch above; row 384: none when left out
               ];
             }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
@@ -3225,6 +3254,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 if (y < 0) lo = Math.max(lo, 12 + k * 17 + LH + LH / 2);
                 else if (y > paneH) hi = Math.min(hi, paneH - 12 - k * 17 - LH - LH / 2);
               });
+              /* row 384: where a box label or an S/R tag moved an edge name to a later row, the names in the pane keep that row clear as well */
+              for (const up of [true, false]) {
+                if (!ys.some((y, k) => k !== idx && isFinite(y) && (up ? y < 0 : y > paneH))) continue;
+                const er = edgeRows(up, null);
+                if (!er.pushed) continue;
+                const far = Math.max(-1, ...[...er.byK.values()]);
+                if (far < 0) continue;
+                if (up) lo = Math.max(lo, 12 + far * 17 + LH + LH / 2); else hi = Math.min(hi, paneH - 12 - far * 17 - LH - LH / 2);
+              }
               const pos = stackLabelYs(order.map(q => q.y), lo, hi, LH);
               const tags = srTagCenters(chart, srTagsOf(chart));
               const mine = order.findIndex(q => q.k === idx);
