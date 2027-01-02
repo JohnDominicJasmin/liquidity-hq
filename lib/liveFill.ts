@@ -10,6 +10,15 @@
 import { readKeptText, writeKept } from './useKeptChoice.ts';
 
 /** The value to put in the box, or null to leave it. `current` is what the box holds now; `byHand` is true when the coin changed on this page. */
+/** The box still holds exactly what the app filled for ANOTHER coin (code review, PM 2 Jan 2027): on a coin with no price yet it is emptied, so no result
+ *  is worked out from the old coin's price. A typed value is not touched here (it follows liveFill once the price arrives). */
+export function filledForAnotherCoin(key: string, coin: string, current: string): boolean {
+  if (!coin || current === '') return false;
+  let rec: { c?: unknown; v?: unknown } | null = null;
+  try { const raw = readKeptText(key); rec = raw ? JSON.parse(raw) : null; } catch { rec = null; }
+  return !!rec && rec.c !== coin && rec.v === current;
+}
+
 export function liveFill(key: string, coin: string, live: string | null, current: string, byHand: boolean, otherCoinIsChange = true): string | null {
   if (!coin || live == null || live === '') return null;
   let rec: { c?: unknown; v?: unknown } | null = null;

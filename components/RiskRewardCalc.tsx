@@ -8,7 +8,7 @@ import { useLabels } from '@/lib/labels';
 import { calcRiskReward, fmtBreakeven } from '@/lib/riskReward';
 import { capInput } from '@/lib/calcInput';
 import { useKeptText, readKeptText } from '@/lib/useKeptChoice';
-import { liveFill } from '@/lib/liveFill';
+import { liveFill, filledForAnotherCoin } from '@/lib/liveFill';
 
 function fmtUSD(v: number) {
   // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
@@ -40,7 +40,8 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    /* R1: no price yet: nothing is marked; this runs again when it arrives. The old coin's app-filled price does not stay in the box meanwhile. */
+    if (p == null) { if (filledForAnotherCoin('calc_rr_fill', coin, readKeptText('calc_rr_entry') ?? '')) setEntry(''); return; }
     const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
     fillPrevCoin.current = coin;
     const next = liveFill('calc_rr_fill', coin, String(p), readKeptText('calc_rr_entry') ?? '', byHand);
