@@ -10886,6 +10886,9 @@ html:not([data-sess]) .plan-badge-hold, html:not([data-plan="free"]) .plan-badge
    * 120 px only if the fit has not run. Columns as wide as the longest WORD, not the whole phrase (the phrase width made a third row on wide system fonts). */
   .arena-head > .arena-verdicts[data-vfit="wrap"] { display: grid; grid-template-columns: var(--vcols, repeat(3, minmax(min-content, 1fr))); gap: 4px 6px; min-height: var(--vrow-h, 120px); align-content: start; }
   .arena-head > .arena-verdicts[data-vfit="wrap"] > .arena-verdict { min-width: 0; }
+  /* RUSSIAN UP TO 360 PX, BEFORE THE FIT HAS RUN (PM, run 53281782039: +0.079 at 600 to 680 ms, the row grew 54 to 83 px when the fit wrapped it). The row starts at the wrapped
+     height; once the fit has run (data-vfit, or its --vrow-h) its own rules decide. html[data-lang="ru"] is set before the first paint (RootDocument). */
+  @media (max-width: 360px) { html[data-lang="ru"] .arena-head > .arena-verdicts:not([data-vfit]):not([style*="--vrow-h"]) { min-height: 83px; } }
   .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
   .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
   .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
