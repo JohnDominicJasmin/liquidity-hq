@@ -7,6 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installSyntheticSocket } from './_fixtures';
+import { signalTimeText } from '../../lib/signalTimeText.ts';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
@@ -39,7 +40,8 @@ async function install(page: Page) {
 type Ov = { name: string; points?: Array<{ timestamp: number }>; extendData?: { dir?: string; past?: boolean; forming?: boolean } };
 type Snap = { tf: string; strategy: string | null; candles: Array<{ timestamp: number }>; overlays: Ov[] };
 const snap = (page: Page) => page.evaluate(() => (window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null) as Promise<Snap | null>;
-const dateText = (ts: number) => new Date(ts).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/* RE-ANCHORED 2 Jan 2027 (#3802, row 373): on 1d, 1w and 1M a signal is written as its day with the year and no clock (lib/signalTimeText.ts); on shorter timeframes day, month and clock as before */
+const dateText = (ts: number, tf = '15m') => signalTimeText(ts, 'en-US', tf);
 const cell = (page: Page, id: string) => page.locator(`[data-arena-part="verdict-row"] [data-verdict="${id}"] .arena-verdict-text`).first();
 const side = (s: string) => (/\bbuy\b/i.test(s) ? 'long' : /\bsell\b/i.test(s) ? 'short' : null);
 /** the newest mark the chart draws with this overlay name: confirmed ones only (the hollow forming one is not a signal yet) */
@@ -58,9 +60,9 @@ test('1W strategy: chart, box and top row agree; 1M then 15m leaves nothing; no 
     const mark = newest(a!, 'strategyMarker'); const boxVerdict = await page.locator('[data-testid="strategy-call-verdict"]').first().getAttribute('data-verdict').catch(() => null);
     const lastEl = page.locator('[data-testid="strategy-call-last-signal"]').first(); const lastDir = await lastEl.getAttribute('data-dir').catch(() => null); const lastTxt = (await lastEl.innerText().catch(() => '')).trim();
     const boxSide = boxVerdict === 'buy' ? 'long' : boxVerdict === 'sell' ? 'short' : lastDir; const rowSide = side(await cell(page, 'strategy').innerText());
-    say(`A 1w strategy: chart newest ${JSON.stringify(mark)} (${mark ? dateText(mark.ts) : '-'}); box verdict ${boxVerdict}, last signal "${lastTxt}" dir ${lastDir}; top row side ${rowSide}; marks ${a!.overlays.filter((o) => o.name === 'strategyMarker').length}`);
+    say(`A 1w strategy: chart newest ${JSON.stringify(mark)} (${mark ? dateText(mark.ts, '1w') : '-'}); box verdict ${boxVerdict}, last signal "${lastTxt}" dir ${lastDir}; top row side ${rowSide}; marks ${a!.overlays.filter((o) => o.name === 'strategyMarker').length}`);
     if (!mark) problems.push('A: the chart draws no strategy mark on 1W'); if (mark && boxSide && mark.dir !== boxSide) problems.push(`A: the chart's newest mark is ${mark.dir}, the box says ${boxSide}`);
-    if (mark && lastTxt && boxVerdict === 'wait' && !lastTxt.includes(dateText(mark.ts))) problems.push(`A: the box's date "${lastTxt}" is not the mark's ${dateText(mark.ts)}`);
+    if (mark && lastTxt && boxVerdict === 'wait' && !lastTxt.includes(dateText(mark.ts, '1w'))) problems.push(`A: the box's date "${lastTxt}" is not the mark's ${dateText(mark.ts, '1w')}`);
     if (rowSide && boxSide && rowSide !== boxSide) problems.push(`A: the top row says ${rowSide}, the box ${boxSide}`);
     /* B: 1M then 15m */
     await selectTf(page, '1M'); await page.waitForTimeout(3000); await selectTf(page, '15m'); const t0 = Date.now(); let ok = false; let b: Snap | null = null;
