@@ -121,6 +121,18 @@ export async function recordMembershipLink(sb: Admin, i: { membershipId: string;
     body,
   });
   if (error && error.code !== '23505') return { ok: false, error };
+  /* THE MEMBERSHIP STATE IS READ WHEN THE LINK IS MADE (code review, PM 2 Jan 2027). A membership event that arrived before this link was ignored (there was nothing to
+     attach it to), and the link was then written as the default state, so that state was lost. A new link now takes the membership events already received for this
+     membership, in the order they came, through the same handler a new event goes through (its own company and event-time checks). Best effort like the link itself. */
+  if (!error) {
+    try {
+      const { data: earlier } = await sb.from(T.whop_webhook_events).select('body').eq('resource_id', i.membershipId).like('event', 'membership.%').order('received_at', { ascending: false }).limit(20);
+      for (const row of [...(earlier ?? [])].reverse()) {   // the newest 20, applied oldest first
+        const ev = (row as { body?: unknown }).body;
+        if (ev && typeof ev === 'object' && !Array.isArray(ev)) await applyWhopMembershipEvent(sb, { event: ev as Record<string, unknown> });
+      }
+    } catch { /* the link stands; the next membership event sets the state */ }
+  }
   return { ok: true };
 }
 
