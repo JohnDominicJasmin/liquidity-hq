@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useMarket } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
 import { macroStampDay } from '@/lib/macroStamp';
+import { signOf } from '@/lib/numberFormat';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useHoldSpace } from '@/lib/useHoldSpace';
 import { dateLocale } from '@/lib/dateLocale';
@@ -110,7 +111,7 @@ export default function MacroStrip() {
               <div className="macro-item-chg" style={{
                 color: chg == null || Math.abs(chg) < 0.005 ? 'var(--txt3)' : chg > 0 ? 'var(--green)' : 'var(--red)',   // a change that rounds to zero is neutral, no sign
               }}>
-                {chg != null ? (Math.abs(chg) < 0.005 ? '0.00%' : (chg > 0 ? '+' : '') + chg.toFixed(2) + '%') : ''}
+                {chg != null ? (Math.abs(chg) < 0.005 ? '0.00%' : signOf(chg) + Math.abs(chg).toFixed(2) + '%') : ''}
               </div>
               {sig && (
                 <div className="macro-item-signal" style={{ color: sig.col }}>{sig.txt}</div>
