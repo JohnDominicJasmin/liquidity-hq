@@ -57,6 +57,12 @@ const plexSans = localFont({
   src: [{ path: '../app/fonts/plex-sans-latin-var.woff2', weight: '400 700', style: 'normal' }],
   variable: '--font-sans-terminal',
   display: 'swap',
+  /* A FALLBACK WITH THE SAME WIDTHS ON EVERY SYSTEM (PM, 3 Jan 2027: the Arena header and the cookie line moved when the web font arrived, on a Linux browser).
+     next/font's own matched fallback reads only local("Arial"), which Linux and Android do not have, so there the unmatched system font was drawn first.
+     'LHQ Plex Sans Fallback' (app/globals.css) carries the same size-adjust and ascent / descent overrides next/font computes for this file, and also tries
+     Arial's metric twins (Liberation Sans, Arimo), which take the same values. */
+  adjustFontFallback: false,
+  fallback: ['LHQ Plex Sans Fallback', 'LHQ Plex Sans Fallback Roboto'],
 });
 
 const plexMono = localFont({
@@ -72,7 +78,8 @@ const plexMono = localFont({
      and columns still line up; every other character falls through to the body face, wherever a style asks for var(--font-mono). Not the comma or the period: the monospace ones are a full
      figure wide and read as a space before the mark ("Live read , BTC"). */
   declarations: [{ prop: 'unicode-range', value: 'U+0024-0025, U+002B, U+0030-0039, U+2212' }],
-  fallback: ['var(--font-sans-terminal)', 'system-ui', 'sans-serif'],
+  /* 'LHQ Plex Mono Fallback' (app/globals.css): a system monospace face at Plex Mono's width for the figures while this file loads (PM, 3 Jan 2027) */
+  fallback: ['LHQ Plex Mono Fallback', 'var(--font-sans-terminal)', 'system-ui', 'sans-serif'],
   adjustFontFallback: false,
 });
 
