@@ -2732,6 +2732,27 @@ async function checkStructureSignal(
 
 let structureDedupHydrated = false;
 
+/* THE SEEN MARKS KEEP ONLY WHAT A CHECK CAN STILL USE, AND ARE WRITTEN ONLY WHEN THEY CHANGE. A mark is read only against a signal of its own key, and a
+   signal more than 3 candles old is never sent (EMA: the age rule in checkEMASignal; structure: STRUCTURE_MAX_AGE_BARS), so a mark older than
+   SEEN_KEEP_BARS candles of its timeframe cannot stop anything and is dropped; a key whose timeframe is not known is kept. Without this both maps only
+   grew (a coin taken off the list kept its marks) and were written whole on every run. */
+const SEEN_KEEP_BARS = 6;
+function keyTfMs(key: string): number | undefined {
+  for (const part of key.split('_').slice(1)) if (TF_MS[part]) return TF_MS[part];
+  return undefined;
+}
+function pruneSeen(map: Map<string, number>, nowMs: number): void {
+  for (const [k, ts] of map) { const ms = keyTfMs(k); if (ms && nowMs - ts > SEEN_KEEP_BARS * ms) map.delete(k); }
+}
+/** The last value saved per app_config key, so an unchanged value is not written again. */
+const savedConfigJson = new Map<string, string>();
+async function saveConfigIfChanged(key: string, value: unknown): Promise<void> {
+  const json = JSON.stringify(value);
+  if (savedConfigJson.get(key) === json) return;
+  const { error } = await getSupabaseAdmin().from(T.app_config).upsert({ key, value }, { onConflict: 'key' });
+  if (!error) savedConfigJson.set(key, json);
+}
+
 async function hydrateStructureDedup(): Promise<void> {
   if (structureDedupHydrated) return;
   structureDedupHydrated = true;
@@ -2740,16 +2761,14 @@ async function hydrateStructureDedup(): Promise<void> {
     const { data } = await admin.from(T.app_config).select('value').eq('key', 'structure_signal_dedup').maybeSingle();
     const saved = data?.value as Record<string, number> | undefined;
     if (saved) for (const [k, v] of Object.entries(saved)) structureLastTs.set(k, v);
+    if (saved) savedConfigJson.set('structure_signal_dedup', JSON.stringify(saved));
   } catch { /* fail open - worst case this run behaves like a fresh process */ }
 }
 
 async function persistStructureDedup(): Promise<void> {
   try {
-    const admin = getSupabaseAdmin();
-    await admin.from(T.app_config).upsert(
-      { key: 'structure_signal_dedup', value: Object.fromEntries(structureLastTs) },
-      { onConflict: 'key' },
-    );
+    pruneSeen(structureLastTs, Date.now());
+    await saveConfigIfChanged('structure_signal_dedup', Object.fromEntries(structureLastTs));
   } catch { /* best-effort - a missed persist just re-derives next run */ }
 }
 
@@ -2805,7 +2824,7 @@ async function persistOwed(): Promise<void> {
   try {
     const now = Date.now();
     const value: Record<string, { chats: Record<string, number>; until: number }> = {};
-    for (const [k, o] of owedLedger) if (o.until > now && o.chats.size) value[k] = { chats: Object.fromEntries(o.chats), until: o.until };
+    for (const [k, o] of owedLedger) { if (o.until > now && o.chats.size) value[k] = { chats: Object.fromEntries(o.chats), until: o.until }; else owedLedger.delete(k); }   // an expired entry goes from memory too
     await getSupabaseAdmin().from(T.app_config).upsert({ key: 'telegram_owed', value }, { onConflict: 'key' });
   } catch { /* best effort, like the seen marks */ }
 }
@@ -2833,14 +2852,14 @@ async function hydrateEMASignalDedup(): Promise<void> {
     const { data } = await admin.from(T.app_config).select('value').eq('key', 'ema_signal_dedup').maybeSingle();
     const saved = data?.value as Record<string, number> | undefined;
     if (saved) for (const [k, v] of Object.entries(saved)) emaSignalLastTs.set(k, v);
+    if (saved) savedConfigJson.set('ema_signal_dedup', JSON.stringify(saved));
   } catch { /* fail open - worst case this run behaves like a fresh process */ }
 }
 
 async function persistEMASignalDedup(): Promise<void> {
   try {
-    const admin = getSupabaseAdmin();
-    const value = Object.fromEntries(emaSignalLastTs);
-    await admin.from(T.app_config).upsert({ key: 'ema_signal_dedup', value }, { onConflict: 'key' });
+    pruneSeen(emaSignalLastTs, Date.now());
+    await saveConfigIfChanged('ema_signal_dedup', Object.fromEntries(emaSignalLastTs));
   } catch { /* best-effort - a missed persist just re-derives correctly next run */ }
 }
 
@@ -2890,6 +2909,7 @@ async function hydrateAlertCooldown(): Promise<boolean> {
     if (error) throw error;
     const saved = data?.value as Record<string, number> | undefined;
     if (saved) importCooldownState(saved);
+    if (saved) savedConfigJson.set('alert_cooldown', JSON.stringify(saved));
     cooldownHydrateOk = true;
     // #1278/#1279 fix: latch ONLY on success. This was set unconditionally
     // before the read - one failed read then latched `cooldownHydrateOk:
@@ -2909,11 +2929,7 @@ async function hydrateAlertCooldown(): Promise<boolean> {
 
 async function persistAlertCooldown(): Promise<void> {
   try {
-    const admin = getSupabaseAdmin();
-    await admin.from(T.app_config).upsert(
-      { key: 'alert_cooldown', value: exportCooldownState() },
-      { onConflict: 'key' },
-    );
+    await saveConfigIfChanged('alert_cooldown', exportCooldownState());   // old marks dropped, and written only on a change
   } catch { /* best-effort - a missed persist here just means the NEXT restart
                (not this run) risks the resend this feature exists to stop;
                this run's own sends already went out correctly either way. */ }
