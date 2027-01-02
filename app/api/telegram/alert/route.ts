@@ -2163,9 +2163,10 @@ async function checkSqueezeAlerts(
    ════════════════════════════════════════ */
 
 /* WHAT CHANGES ONCE AN HOUR IS READ ONCE AN HOUR: the top traders' long share (period=1h) is published once an hour, but the check runs every pass.
-   A value is held until the next full hour, when the exchange publishes the next one; the first pass after that reads again, and keeps reading on
-   every pass until the answer is newer than the held one (the exchange's own timestamp), so a new value is used on the first pass that can see it and
-   a held value never delays an alert. A refused or unreadable answer is never held. */
+   The exchange labels each hourly entry with the start of its hour, and the current hour's entry appears shortly after the full hour. So an answer is
+   held, until the next full hour, only when its entry carries the current hour (or later); an older entry (the exchange has not published yet, a
+   restart just after the hour, a gap of hours) is used for this pass and read again on the next one. A new value is therefore used on the first pass
+   that can see it, and a held value never delays an alert. A refused or unreadable answer is never held. */
 const topRatio1hHeld = new Map<string, { v: number; ts: number; until: number }>();
 async function topRatio1h(sym: string): Promise<number | null> {
   const now = Date.now();
@@ -2179,7 +2180,8 @@ async function topRatio1h(sym: string): Promise<number | null> {
     const v = parseFloat(top[0]?.longAccount ?? '');
     if (!isFinite(v)) return null;
     const ts = Number(top[0]?.timestamp);
-    if (Number.isFinite(ts) && (!held || ts > held.ts)) topRatio1hHeld.set(sym, { v, ts, until: Math.floor(now / 3_600_000) * 3_600_000 + 3_600_000 });
+    const hourStart = Math.floor(now / 3_600_000) * 3_600_000;
+    if (Number.isFinite(ts) && ts >= hourStart) topRatio1hHeld.set(sym, { v, ts, until: hourStart + 3_600_000 });
     return v;
   } catch { return null; }
 }
