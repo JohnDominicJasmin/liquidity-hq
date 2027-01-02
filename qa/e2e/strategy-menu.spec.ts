@@ -218,7 +218,8 @@ test.describe('one strategy menu (#2358)', () => {
     try {
       await expect(menu(a.page)).toBeVisible({ timeout: 30_000 });
       await expect(box(a.page), 'no call box for the strategy saved at load').toBeVisible({ timeout: 20_000 });
-      await skeletonNow(a.page, 'ema_stack from load (about 12 s)');   /* the first read has failed, the retry is 45 s away */
+      /* REHEARSAL ONLY, never merged: with the first-fail retry (8 to 10 s) the second failed read can land before this point of the load (about 12 s), so
+         the load's skeleton is not sampled here; every pick below still samples it right after the pick. QA's real pin watches the load from the first paint. */
       await unavailableBy(a.page, 'ema_stack from load');
       let last = 'ema_stack';
       for (const id of IDS) {

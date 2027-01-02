@@ -13,20 +13,22 @@ function cssProblems(c: string): string[] {
   const out: string[] = []; const t = noComments(c);
   const base = /(^|\n)\s*\.plan-badge-hold\s*\{([^}]*)\}/.exec(t); if (!base) return ['no .plan-badge-hold base rule'];
   if (!/visibility\s*:\s*hidden/.test(base[2])) out.push('the hold is not visibility hidden'); if (!/pointer-events\s*:\s*none/.test(base[2])) out.push('the hold takes pointer events');
-  const hide = /html:not\(\[data-sess\]\)\s*\.plan-badge-hold\s*,\s*html:not\(\[data-plan="free"\]\)\s*\.plan-badge-hold\s*\{\s*display\s*:\s*none\s*;?\s*\}/.test(t);
+  /* REHEARSAL ONLY, never merged: the nav branch adds the PRO copy, so each copy is hidden unless its own plan is known */
+  const hide = /html:not\(\[data-sess\]\)\s*\.plan-badge-hold\s*,\s*html:not\(\[data-plan="free"\]\)\s*\.plan-badge-hold-free\s*,\s*html:not\(\[data-plan="pro"\]\)\s*\.plan-badge-hold-pro\s*\{\s*display\s*:\s*none\s*;?\s*\}/.test(t);
   if (!hide) out.push('the hold is not display none unless html has data-sess and data-plan="free"');
   for (const m of t.matchAll(/\.plan-badge-hold[^{]*\{([^}]*)\}/g)) { const d = /(^|[;\s])display\s*:\s*([a-z-]+)/.exec(m[1]); if (d && d[2] !== 'none') out.push('a rule shows the hold (display ' + d[2] + ')'); }
   return out;
 }
 function badgeProblems(b: string): string[] {
   const out: string[] = []; const t = noComments(b);
-  const m = /if \(loading \|\| \(user && entitlementsLoading\)\) \{\s*return \(\s*(<span[\s\S]*?<\/span>)\s*\);\s*\}/.exec(t);
+  const m = /if \(loading \|\| \(user && entitlementsLoading\)\) \{\s*return \(\s*<>([\s\S]*?)<\/>\s*\);\s*\}/.exec(t);
   if (!m) return ['the hold is not returned only while the session or the plan is read (`loading || (user && entitlementsLoading)`)'];
-  const el = m[1]; const open = /<span[^>]*>/.exec(el)![0];
-  if (!/plan-badge-hold/.test(open)) out.push('the returned element does not carry plan-badge-hold'); if (!/aria-hidden="true"/.test(open)) out.push('the hold is not aria-hidden');
+  const el = m[1];
   if (/<a[\s>]|<Link|<button|href=|tabIndex|onClick|role="/.test(el)) out.push('the hold has a link, button, tabIndex, click or role');
-  if (!/PLAN_BADGE_FREE_TEXT/.test(el) || !/TNAV_UPGRADE_LABEL/.test(el)) out.push('the hold does not use the real badge words (PLAN_BADGE_FREE_TEXT and TNAV_UPGRADE_LABEL)');
-  if (t.split('plan-badge-hold').length - 1 !== 1) out.push('plan-badge-hold appears in more than one place in PlanBadge.tsx');
+  if (!/PLAN_BADGE_FREE_TEXT/.test(el) || !/TNAV_UPGRADE_LABEL/.test(el) || !/PLAN_BADGE_PRO_TEXT/.test(el)) out.push('the holds do not use the real badge words (PLAN_BADGE_FREE_TEXT, TNAV_UPGRADE_LABEL, PLAN_BADGE_PRO_TEXT)');
+  const opens = [...el.matchAll(/<span className="[^"]*\bplan-badge-hold\b(?!-)[^"]*"[^>]*>/g)].map((x) => x[0]);
+  if (opens.length !== 2 || !opens.every((o) => /aria-hidden="true"/.test(o))) out.push('not exactly two aria-hidden holds (Free and PRO)');
+  if ((t.match(/\bplan-badge-hold\b(?!-)/g) || []).length !== 2) out.push('plan-badge-hold appears outside the two holds in PlanBadge.tsx');
   return out;
 }
 function rootProblems(r: string): string[] {
@@ -37,10 +39,10 @@ function rootProblems(r: string): string[] {
 test('B1. the hold is invisible and inert, and display none unless data-sess AND data-plan="free"', () => {
   assert.deepEqual(cssProblems(css), []);
   const plants: Array<[string, string]> = [
-    ['display none only for signed out', css.replace(/html:not\(\[data-sess\]\) \.plan-badge-hold, html:not\(\[data-plan="free"\]\) \.plan-badge-hold \{ display: none; \}/, 'html:not([data-sess]) .plan-badge-hold { display: none; }')],
+    ['display none only for signed out', css.replace('html:not([data-sess]) .plan-badge-hold, html:not([data-plan="free"]) .plan-badge-hold-free, html:not([data-plan="pro"]) .plan-badge-hold-pro { display: none; }', 'html:not([data-sess]) .plan-badge-hold { display: none; }')],
     ['visible (no visibility hidden)', css.replace('.plan-badge-hold { visibility: hidden; pointer-events: none; }', '.plan-badge-hold { pointer-events: none; }')],
     ['takes pointer events', css.replace('.plan-badge-hold { visibility: hidden; pointer-events: none; }', '.plan-badge-hold { visibility: hidden; }')],
-    ['shown by a rule', css.replace('html:not([data-sess]) .plan-badge-hold, html:not([data-plan="free"]) .plan-badge-hold { display: none; }', 'html:not([data-sess]) .plan-badge-hold, html:not([data-plan="free"]) .plan-badge-hold { display: none; }\n.plan-badge-hold { display: inline-flex; }')],
+    ['shown by a rule', css.replace('html:not([data-sess]) .plan-badge-hold, html:not([data-plan="free"]) .plan-badge-hold-free, html:not([data-plan="pro"]) .plan-badge-hold-pro { display: none; }', 'html:not([data-sess]) .plan-badge-hold, html:not([data-plan="free"]) .plan-badge-hold-free, html:not([data-plan="pro"]) .plan-badge-hold-pro { display: none; }\n.plan-badge-hold { display: inline-flex; }')],
   ];
   for (const [n, s] of plants) { assert.notEqual(s, css, `PLANT "${n}" did not change the CSS`); assert.ok(cssProblems(s).length > 0, `the CSS check stayed silent on the plant "${n}"`); }
 });
@@ -48,8 +50,8 @@ test('B2. the hold is returned only while the plan is read; it is a span, aria-h
   assert.deepEqual(badgeProblems(badge), []);
   const plants: Array<[string, string]> = [
     ['returned for everyone', badge.replace('if (loading || (user && entitlementsLoading)) {', 'if (true) {')],
-    ['not aria-hidden', badge.replace('plan-badge-hold" aria-hidden="true"', 'plan-badge-hold"')],
-    ['a link', badge.replace('<span className="plan-badge plan-badge-free plan-badge-link plan-badge-hold" aria-hidden="true">', '<a href="/pricing" className="plan-badge plan-badge-free plan-badge-link plan-badge-hold" aria-hidden="true">').replace(/<\/span>\s*\);\s*\}\s*if \(!user\) return null;/, '</a>\n    );\n  }\n  if (!user) return null;')],
+    ['not aria-hidden', badge.replace('plan-badge-hold-pro" aria-hidden="true"', 'plan-badge-hold-pro"')],
+    ['a link', badge.replace('<span className="plan-badge plan-badge-free plan-badge-link plan-badge-hold plan-badge-hold-free" aria-hidden="true">', '<a href="/pricing" className="plan-badge plan-badge-free plan-badge-link plan-badge-hold plan-badge-hold-free" aria-hidden="true">')],
     ['without the real words', badge.replace("{t('PLAN_BADGE_FREE_TEXT')}<span className=\"plan-badge-upgrade\">", "Free<span className=\"plan-badge-upgrade\">")],
   ];
   for (const [n, s] of plants) { assert.notEqual(s, badge, `PLANT "${n}" did not change the source`); assert.ok(badgeProblems(s).length > 0, `the badge check stayed silent on the plant "${n}"`); }
