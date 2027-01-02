@@ -406,14 +406,7 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
   }
 }
 
-/* ROW 380: A VISITOR'S READ WAITS AHEAD OF THE JOBS' QUEUED READS. The slots are shared and first come, first served, so during an alert pass (about
-   50 to 100 exchange calls queued at once) a page's first read waited behind every one of them, and the chart stayed empty until the pass was done.
-   A visitor's read now takes the first free slot before any job's read still waiting; visitors keep their own order among themselves. The number
-   of slots and every budget stay as they are, and the jobs lose nothing: they wait only for the few reads of the visitors, then go on in their order.
-   A crowd of visitors cannot hold the jobs back either: after VISITOR_RUN_MAX slots in a row went to visitors while a job waited, the next goes to
-   the job (release), so the jobs keep at least a quarter of the slots. Two more bounds: at most VISITORS_AHEAD_MAX slot counts of visitors wait ahead
-   of the jobs (a visitor past that queues at the back, as before), and a job that has waited JOB_FIRST_AFTER_MS goes before any visitor, so no job
-   waits out WAIT_TIMEOUT_MS because of visitors, however many arrive. */
+/* A page's read takes the first free slot before queued job reads; jobs keep a fixed share, and a job that has waited JOB_FIRST_AFTER_MS goes first. */
 const VISITOR_RUN_MAX = 3;
 const VISITORS_AHEAD_MAX = 2;   // times MAX_IN_FLIGHT of that exchange
 const JOB_FIRST_AFTER_MS = 5_000;
