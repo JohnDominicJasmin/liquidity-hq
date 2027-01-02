@@ -1,5 +1,6 @@
 import type { OHLCV } from '../strategyCore.ts';
 import { nyOpenUtcMs } from '../sessionClock.ts';
+import { getHoliday } from '../session.ts';
 import { WAIT, type StrategyContext, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 
 /* NEW YORK OPEN BREAKOUT (owner-requested, 2026-11-14). Deterministic rules, closed candles only.
@@ -20,7 +21,11 @@ const SESSION_MS = 6 * 3_600_000; // look for the break within 6 h of the open
 
 /** UTC ms of 09:30 New York on the UTC calendar day that contains `ms`, or null when that is not a weekday there. The daylight-saving rule lives in lib/sessionClock.ts. */
 export function nyOpenUtc(ms: number): number | null {
-  return nyOpenUtcMs(ms);
+  /* ROW 399 (PM, 3 Jan 2027): NO NEW YORK OPEN ON A US MARKET HOLIDAY. Crypto trades on Thanksgiving, but New York does not open, so there is no opening range
+     to break: a plain wait, and the chart draws no NY open (lib/strategies/chartDrawings.ts reads this too). The list is the market's own (lib/session.ts, NYSE's
+     published calendar, by New York's calendar date); a half day is open, and its first 30 minutes are the same range. */
+  const open = nyOpenUtcMs(ms);
+  return open != null && getHoliday('NY', new Date(open)) ? null : open;
 }
 
 export function detectNyOpenBreakout(candles: readonly OHLCV[], ctx: StrategyContext): StrategyResult {
