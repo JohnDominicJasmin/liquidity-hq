@@ -764,6 +764,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       "After your computer wakes, the chart fills in the candles in between.",
       "Strategy names and liquidation tags keep clear of each other, also on a phone.",
       "The VWAP reclaim strategy reads the 1-minute chart all day.",
+      "The stricter signals switch now also covers the EMA strategy.",
+      "When a trend has turned after a signal, the Arena says that signal is over.",
       "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
       "Whale trades show the time they happened.",
       "A price alert you edit after it fired is set again at its new level.",
@@ -779,6 +781,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         "After your computer wakes, the chart fills in the candles in between.",
         "Strategy names and liquidation tags keep clear of each other, also on a phone.",
         "The VWAP reclaim strategy reads the 1-minute chart all day.",
+        "The stricter signals switch now also covers the EMA strategy.",
+        "When a trend has turned after a signal, the Arena says that signal is over.",
       ] },
       { title: "Dashboard", items: [
         "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
@@ -802,6 +806,8 @@ export const CHANGELOG: ChangelogEntry[] = [
           "컴퓨터가 절전에서 깨어나면 차트가 그사이의 캔들을 채워 넣습니다.",
           "전략 이름과 청산 태그가 휴대폰에서도 서로 겹치지 않습니다.",
           "VWAP 리클레임 전략이 하루 종일 1분 차트를 읽습니다.",
+          "더 엄격한 신호 스위치가 이제 EMA 전략에도 적용됩니다.",
+          "신호 뒤에 추세가 바뀌면, 아레나가 그 신호가 끝났다고 알려줍니다.",
         ] },
         { title: "대시보드", items: [
           "글로벌 매크로 컨텍스트가 마켓 리드 아래 가운데에 놓이며, 금과 유가의 하루 변동을 보여줍니다.",
@@ -824,6 +830,8 @@ export const CHANGELOG: ChangelogEntry[] = [
           "电脑从睡眠中唤醒后，图表会补上中间缺失的 K 线。",
           "策略名称和清算标签互不重叠，在手机上也是如此。",
           "VWAP 回收策略全天都能读取 1 分钟图表。",
+          "更严格信号开关现在也作用于 EMA 策略。",
+          "信号之后趋势已经转向时，Arena 会说明该信号已结束。",
         ] },
         { title: "仪表盘", items: [
           "全球宏观背景位于页面中央、市场解读下方，并显示黄金和原油的当日涨跌。",
@@ -845,7 +853,9 @@ export const CHANGELOG: ChangelogEntry[] = [
           "При открытии Арены первыми появляются свечи графика.",
           "Когда компьютер выходит из сна, график дорисовывает пропущенные свечи.",
           "Названия стратегий и метки ликвидаций не налезают друг на друга, в том числе на телефоне.",
-          "Стратегия VWAP reclaim читает минутный график весь день.",
+          "Стратегия VWAP reclaim читает 1-минутный график весь день.",
+          "Переключатель более строгих сигналов теперь действует и на стратегию EMA.",
+          "Если после сигнала тренд развернулся, Арена говорит, что этот сигнал больше не действует.",
         ] },
         { title: "Dashboard", items: [
           "Global Macro Context стоит в центре, под Market Read, и показывает дневное изменение золота и нефти.",
