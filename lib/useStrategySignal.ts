@@ -214,20 +214,28 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           /* ALTERNATE (owner's order 2026-12-28): a signal in the same direction as the last shown one is a wait that says so. Every earlier cut-off is read on
              its own window, so the answer does not depend on how many candles were loaded; the answers are shared with the past marks (pastCache). */
           const loadedComplete = historyEnds(loaded.length, fetchN);
-          const ctxAt = (k: number) => ({ ...ctx, historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcCandles?.filter(c => c.time <= loaded[k].time) });
-          const walk: WalkOptions = { window: wanted, ctxAt, cache: cacheForRead, isCancelled: stale };
+          /* ROW 386: AN EARLIER CANDLE IS NOT JUDGED WITH TODAY'S FUNDING. The live inputs (funding, open interest) are readings of now and exist for the
+             newest closed candle only; an earlier cut-off gets none, so the strategy answers "needs live data", rawRead makes that UNKNOWN and the walk ends
+             there like the end of the data: each signal counts as shown, as the signal log counts it (app/api/strategies/track/route.ts). No answer of such
+             a strategy is kept either (the walk's cache, the tab's kept answers): one read on the newest candle is kept under that candle's time and would
+             be read again as an earlier candle's answer one candle later. */
+          const newestLoaded = loaded.length - 1;
+          const noLiveBefore = def.needsLive ? { fundingClass: undefined, fundingPct: undefined, fundingPinned: undefined, oiChange6Pct: null, oiExtreme: null } : null;
+          const ctxAt = (k: number) => ({ ...ctx, ...(noLiveBefore && k < newestLoaded ? noLiveBefore : {}), historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcCandles?.filter(c => c.time <= loaded[k].time) });
+          const walk: WalkOptions = { window: wanted, ctxAt, cache: def.needsLive ? undefined : cacheForRead, isCancelled: stale };
+          const keepAnswers = !standIn && !def.needsLive;
           const loadedIndex = new Map(loaded.map((c, i) => [c.time, i]));
           const raw = def.detect(closed, ctx);
           let standingDir: 'long' | 'short' | null = raw.verdict !== 'wait' && raw.signalDir ? raw.signalDir : null;
           const altKey = `${coin}|${tf}|${def.id}|${closed[closed.length - 1].time}`;
           let shown = true;
           if (raw.verdict !== 'wait' && raw.signalTimestamp != null && raw.signalDir) {
-            const known = standIn ? undefined : altRead(altKey).shown;
+            const known = keepAnswers ? altRead(altKey).shown : undefined;
             if (known !== undefined) shown = known;
             else {
               shown = await isShown(def, loaded, { ts: raw.signalTimestamp, dir: raw.signalDir }, walk);
               if (stale()) return;   // a walk stopped by a newer read may answer "shown": never stored or shown
-              if (!standIn) altWrite(altKey, { shown });
+              if (keepAnswers) altWrite(altKey, { shown });
             }
           }
           if (cancelled) return;
@@ -315,8 +323,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             .then(past => showPast(past, -Infinity));
           void marks();
           if (read.verdict === 'wait') {
-            const known = standIn ? undefined : altRead(altKey).last;
-            void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!stale() && !standIn) altWrite(altKey, { last: l }); return l; })).then(last => {
+            const known = keepAnswers ? altRead(altKey).last : undefined;
+            void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!stale() && keepAnswers) altWrite(altKey, { last: l }); return l; })).then(last => {
               if (stale()) return;
               standing = last;
               if (last) {
