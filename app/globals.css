@@ -23,6 +23,10 @@
    ───────────────────────────────────────────────────────────────────── */
 
 @import "tailwindcss";
+/* THE BODY FACE'S MATCHED FALLBACK (components/RootDocument.tsx, plexSans): the widths of IBM Plex Sans on a system font, so nothing moves when the web font
+   arrives. The overrides are the ones next/font computes for app/fonts/plex-sans-latin-var.woff2 against Arial; Liberation Sans and Arimo have Arial's metrics, so they
+   take the same values (Linux, and Chrome OS). A system with none of the four draws its own font, as before. */
+@font-face { font-family: 'LHQ Plex Sans Fallback'; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'), local('Arimo'); ascent-override: 101.35%; descent-override: 27.19%; line-gap-override: 0%; size-adjust: 101.13%; }
 
 /* ── DESIGN TOKENS - deep navy + electric blue accent ── */
 :root {
