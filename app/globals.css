@@ -1171,6 +1171,13 @@ body::after {
    that did not sat flush against the border. A container that paints an edge
    owns the gap to that edge; the alternative is this bug once per new card. */
 .macro-rail-card { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: 10px; padding: 12px 14px; }
+/* THE MACRO CARD IN THE MAIN COLUMN KEEPS ITS PLACE FROM THE FIRST PAINT (the owner, 2 Jan 2027; components/GlobalMacroContext.tsx `wide`). Its AI text arrives late,
+   and in the middle of the page that would push every card below it down. While it loads, the card holds the height it will have: the loaded card's for a visitor
+   who may be Pro, the locked card's where the pre-paint hint (components/RootDocument.tsx) says Free or nobody is signed in. The heights are MEASURED on a deployed
+   build (PM/QA), per width, and set here; until they are, nothing is reserved (0px), which is the old behaviour in its new place. */
+.macro-main-card { --macro-hold: var(--macro-hold-ready, 0px); }
+html[data-plan="free"] .macro-main-card, html:not([data-sess]) .macro-main-card { --macro-hold: var(--macro-hold-locked, 0px); }
+.macro-main-card[data-state="loading"] { min-height: var(--macro-hold); }
 
 /* ── COLLAPSE TOGGLE - shared style for breakdown/show-more buttons ── */
 
