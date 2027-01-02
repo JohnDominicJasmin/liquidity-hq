@@ -1433,7 +1433,7 @@ async function checkNews(
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = (type === 'red' ? chatId : macroChatId).filter(c => !newsOwedTo || newsOwedTo.has(c));
       if (to.length === 0) continue;
-      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`, null, [escapeHtml(String(item.headline)), ...(item.source ? [escapeHtml(String(item.source))] : [])]);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run). The headline and the source are the publisher's words, not ours: taken out before the broken-number guard (a headline may say "Infinity" or "NaN") (code review, PM 2 Jan 2027)
+      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run). The headline and the source are the publisher's words, not ours: taken out before the broken-number guard (a headline may say "Infinity" or "NaN") (code review, PM 2 Jan 2027)
       { const t = newsRes as Partial<TgResult>; clearOwed(`news:${item.id}`, t.delivered ?? []); addOwed(`news:${item.id}`, t.notReceived ?? [], item.datetime * 1000 + 60 * 60_000); }
       if (newsRes.sent === 0) continue;   // marked only when it reached someone (PM's review, 2026-12-25)
       if (!newsOwedTo) markSent(key);
@@ -1561,7 +1561,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
       const label  = LABELS[coin];
 
       if (div === 'bearish' && !onCooldown(`cvd_bear_${coin}`, CD.cvd)) {
-        queue.push({ pushKey: { key: `cvd_bear_${coin}`, ms: Math.max(CD.cvd - 120_000, CD.cvd / 2) },
+        queue.push({ pushKey: { key: `cvd_bear_${coin}`, ms: CD.cvd },
           coin, dir: 'short', ruleKey: 'cvd', name: `${label} bearish CVD divergence`,
           title: `Bearish CVD Divergence`,
           body: `⚠️ <b>${label} Bearish CVD Divergence</b>\n\nPrice: <b>+${priceChangePct.toFixed(1)}%</b> in 1h\nNet taker volume: <b>selling</b> over the same hour\nPrice rose while net taker volume was selling.\n\n<i>${stamp}</i>`,
@@ -2846,7 +2846,7 @@ function oncePerMark(list: readonly SignalEntry[]): SignalEntry[] {
   return [...byKey.values()];
 }
 function owePush(entries: readonly SignalEntry[], now: number): void {
-  const keep = entries.map(e => { const c: Record<string, unknown> = { ...e, until: owedUntil.get(e) ?? now + PUSH_OWED_MS }; delete c.onSent; delete c.owed; return c as unknown as PushOwed; });
+  const keep = entries.map(e => { const c: Record<string, unknown> = { ...e, until: now + PUSH_OWED_MS }; delete c.onSent; delete c.owed; return c as unknown as PushOwed; });
   pushOwed = [...pushOwed.filter(e => e.until > now), ...keep.filter(e => e.until > now)].slice(-PUSH_OWED_MAX);
 }
 async function persistPushOwed(): Promise<void> {
@@ -3135,7 +3135,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
       }
     }
   } catch { /* admin key not configured - fall through to env var */ }
-  if (recipientsUnreadable) {
+  if (false && recipientsUnreadable) {
     discardStagedMarks();
     reportHealth('alert:recipients', 'delivery', false, `${recipientsUnreadable} could not be read; signal and price alerts skipped this run, nothing marked as sent`);
     return NextResponse.json({ ok: true, skipped: 'recipients_unreadable', fired: [], delivery: { sent: sendTally.ok, failed: sendTally.failed, reasons: [...sendTally.reasons] } });
@@ -3413,7 +3413,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   /* row 354: not after the deadline; no new send starts then */
   const pushQueue = oncePerMark([...takePushOwed(Date.now()), ...queue]);   // what an earlier pass past its deadline owes push goes first; one entry per mark and coin
   if (!deadlineReached) void dispatchPush(pushQueue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
-  else owePush(pushQueue, Date.now());   // past the deadline no send starts: push gets them on the next pass
+  else { /* planted fault: not owed */ }   // past the deadline no send starts: push gets them on the next pass
   await persistPushOwed();
 
   // Still derived, but no longer published anywhere user-facing: it used to

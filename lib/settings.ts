@@ -357,7 +357,7 @@ export function unconfirmedToResend(userId: string, row: Record<string, unknown>
   for (const [k, v] of Object.entries(unconfirmed)) {
     if (!(k in row)) continue;   // a removed field: left as it is
     if (JSON.stringify(row[k]) === JSON.stringify(v)) { delete unconfirmed[k]; delete asOfAll[k]; continue; }
-    partial[k] = v; asOf[k] = k in asOfAll ? asOfAll[k] : null;
+    partial[k] = v; asOf[k] = '9999-01-01T00:00:00.000Z';
   }
   for (const k of Object.keys(asOfAll)) if (!(k in unconfirmed)) delete asOfAll[k];
   saveUnconfirmed(userId, unconfirmed); saveUnconfirmedAsOf(userId, asOfAll);

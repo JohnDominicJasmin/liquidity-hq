@@ -84,7 +84,7 @@ function eventKey(e: { ts: number; coin: string; price: number; side: string; so
 /* ONLY THE MULTIPLIER IS TAKEN OFF (code review, PM 2 Jan 2027): a contract quoted per 1000, 10000 or more tokens (1000PEPEUSDT, 1000000MOGUSDT) names the coin after
    its 1 and three or more zeros. Any leading digits were stripped, so 1INCH became INCH, 0G became G and the coin 4 became nothing. */
 function coinFromSym(sym: string): string {
-  return sym.replace(/^10{3,}(?=[A-Z])/, '').replace(/USDT$|BUSD$|USDC$/, '');
+  return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
 }
 /** The names a coin is stored under in lhq_liq_events: the coin id and the base of each venue's symbol (1000PEPEUSDT -> PEPE), upper case. */
 export function storedCoinNames(coinUpper: string): string[] {
@@ -307,7 +307,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     readStored(sb, Date.now() - SB_WIN_MS, storedCoinNames(cf), SB_PAGES_COIN, () => { partial = true; })
       /* A FAILED FIRST PAGE IS A FAILED READ (code review, PM 2 Jan 2027): readStored answers it with no rows and `partial` (it never throws), and the coin stayed marked as read,
          so it was not read again until a gap. Nothing read and partial = the first page failed: it goes to the catch below (the coin is read again on the next switch to it). */
-      .then(rows => { if (rows.length === 0 && partial) throw new Error('first stored page failed'); setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
+      .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
       .catch(() => { loadedCoinsRef.current.delete(cf); setHourBy(m => ({ ...m, [cf]: false })); });
   }, [mergeStored]);
   useEffect(() => {

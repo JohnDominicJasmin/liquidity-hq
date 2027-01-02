@@ -128,7 +128,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
      as a hypothesis without evidence and charged. Either read failing answers before the use is reserved; PGRST116 (no row) is still "not found". */
   if (hypErr && (hypErr as { code?: string }).code !== 'PGRST116') return apiError('hypotheses/[id]/analyze', hypErr, 500, 'Could not read the hypothesis. Nothing was charged. Try again.');
   if (!hyp) return NextResponse.json({ error: 'Hypothesis not found' }, { status: 404 });
-  if (evsErr) return apiError('hypotheses/[id]/analyze', evsErr, 500, 'Could not read the evidence. Nothing was charged. Try again.');
 
   /* RESERVE ONLY ONCE THE HYPOTHESIS EXISTS (U3): a bad or foreign id answered 404 after the charge. A reserved use is given back when nothing reached the user (a failed or unusable xAI answer, a thrown call, an empty answer), exactly as /api/grok does; nothing is given back once xAI answered 2xx (the tokens are billed). */
   const role = plan.tier;

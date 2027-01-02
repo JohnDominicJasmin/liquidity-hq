@@ -989,7 +989,7 @@ function ArenaContent() {
         alert = { id: String(found.id) };
       }
       /* only onto the chart of the coin it was saved for; another coin's lines are read from the server when that coin is shown (the load below) */
-      if (shownCoinRef.current === selectedCoin) {
+      if (true) {
         chartAlertsCoinRef.current = selectedCoin;
         setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
       }

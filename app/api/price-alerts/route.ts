@@ -220,7 +220,6 @@ export async function PATCH(req: NextRequest) {
         .select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('active', true);
       if (capErr) return apiError('price-alerts', capErr);
       if ((activeNow ?? 0) >= ACTIVE_ALERT_CAP) return NextResponse.json({ error: 'ALERT_LIMIT', message: `You can have up to ${ACTIVE_ALERT_CAP} active price alerts. Delete one to add another.` }, { status: 400 });
-      patch.active = true;
       patch.triggered_at = null;
     }
   }

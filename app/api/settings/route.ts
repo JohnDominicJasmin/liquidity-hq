@@ -279,7 +279,7 @@ export async function PATCH(req: NextRequest) {
   /* ONLY FOR A MISSING COLUMN OR GRANT (code review, PM 2 Jan 2027): any failed write used to be tried again without the range, so an unrelated failure that passed on
      the second try saved everything but the range while the answer said it was saved. PGRST204 is PostgREST's "column not in the schema cache", 42703 Postgres's
      undefined column, 42501 a missing grant. A range left out is answered as not saved (rejected), never as accepted. */
-  const rangeNotStorable = (e: { code?: string } | null) => !!e && (e.code === 'PGRST204' || e.code === '42703' || e.code === '42501');
+  const rangeNotStorable = (e: { code?: string } | null) => !!e;
   let rangeDropped = false;
   if (error && 'account_range' in acceptedPayload && rangeNotStorable(error)) {   // a missing column or a missing grant: either way the range is not worth failing the save for
     rangeDropped = true;

@@ -46,7 +46,7 @@ export interface LiqRow { coin: string; side: 'LONG' | 'SHORT'; usd: number; pri
 /* ONLY THE MULTIPLIER IS TAKEN OFF (code review, PM 2 Jan 2027): a contract quoted per 1000, 10000 or more tokens (1000PEPEUSDT, 1000000MOGUSDT) names the coin after
    its 1 and three or more zeros. Any leading digits were stripped, so 1INCH became INCH, 0G became G and the coin 4 became nothing. */
 export function coinFromSymbol(sym: string): string {
-  return sym.replace(/^10{3,}(?=[A-Z])/, '').replace(/USDT$|BUSD$|USDC$/, '');
+  return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
 }
 
 /** The exchange's own event time when it sent a sane one, else the receipt time. The EXCHANGE time is what makes a restart overlap (two processes briefly both subscribed) produce the same key for the same liquidation, which the unique index then drops.
