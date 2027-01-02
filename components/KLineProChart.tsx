@@ -40,6 +40,7 @@ import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
 import { isStreamStalled, STREAM_WATCH_EVERY_MS, BYBIT_PING_EVERY_MS, STREAM_SUSPECT_MS } from '@/lib/streamWatch';
+import { firstFrameAction } from '@/lib/liveFirstFrame';
 import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, BYBIT_FIRST_PAGE_BUDGET_MS, BINANCE_LIVE_FIRST_FRAME_MS, periodMs } from '@/lib/chartSync';
 import { afterPartFailure, partLoaded } from '@/lib/lazyPart';
 import { resumeAction } from '@/lib/chartResume';
@@ -4208,11 +4209,28 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             /* ROW 346: a coin with a Bybit pair on Binance history falls back to the Bybit stream, as before, when the Binance stream gives no candle
                frame within BINANCE_LIVE_FIRST_FRAME_MS (blocked in some browsers): live candles from the other venue beat no live candles. */
             let gotFrame = false;
+            /* A SILENT STREAM IS NOT A BLOCKED ONE (code review, PM 2 Jan 2027): no frame in the first BINANCE_LIVE_FIRST_FRAME_MS moved the live candle to the
+               other venue for the whole visit, also for a quiet coin or a slow connection. A stream that errored, closed or never opened still hands over for
+               good, as before; an OPEN but silent one is kept, a stand-in draws the live candle meanwhile, and Binance's first frame ends the stand-in. */
+            let opened = false, broke = false;
+            let standIn: { close: () => void } | null = null;
+            let own: { close: () => void } | null = null;
+            let fallbackBefore = false;   // the fallback flag as it was before the stand-in, put back when Binance takes over again
             const firstFrameTimer = setTimeout(() => {
               if (cancelled || gotFrame || (!bybitSym && !serverFeedCan)) return;
-              wsRef.current?.close();
+              fallbackBefore = liveFallbackRef.current;
               liveFallbackRef.current = true;   // row 366: closed candles it draws are replaced by the marks' read
+              if (firstFrameAction(opened, broke) === 'handover') {
+                wsRef.current?.close();
+                if (bybitSym) startBybit(bybitSym); else startServerFeed();
+                return;
+              }
+              own = wsRef.current;
+              const ownKick = wsKickRef.current;
               if (bybitSym) startBybit(bybitSym); else startServerFeed();
+              standIn = wsRef.current;
+              wsRef.current = { close: () => { standIn?.close(); own?.close(); } };
+              wsKickRef.current = ownKick;   // the page's resume check keeps judging this stream
             }, BINANCE_LIVE_FIRST_FRAME_MS);
 
             /* RECONNECT (#306).
@@ -4354,6 +4372,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               lastMsgAt = Date.now();
               ws.onopen    = () => {
                 attempt = 0;
+                opened = true;
                 setWsStatus('live');
                 /* BACKFILL THE GAP (#313).
                  *
@@ -4368,10 +4387,11 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 void backfillGap(bnSym, iv, callback);   // T4: the first connect too
                 reconnected = true;
               };
-              ws.onerror   = () => setWsStatus('error');
+              ws.onerror   = () => { if (!gotFrame) broke = true; setWsStatus('error'); };
               ws.onclose   = () => {
                 // Only `cancelled` is us. A clean close from the exchange is a dead feed too (#1572); a superseded socket stays quiet.
                 if (cancelled || ws !== live) return;
+                if (!gotFrame) broke = true;
                 setWsStatus('connecting');
                 attempt += 1;
                 const delay = reconnectDelayMs(attempt, linkState()); // same rule as the Bybit branch
@@ -4383,6 +4403,8 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 if (suspect) { suspect = false; setWsStatus('live'); }
                 const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
                 gotFrame = true;
+                /* Binance speaks again: the stand-in stops and this stream is the live candle's source once more. */
+                if (standIn) { const s = standIn; standIn = null; s.close(); if (own) wsRef.current = own; liveFallbackRef.current = fallbackBefore; }
                 /* ROW 346: in the coin's one unit, before it is held or applied (sats, tag, toshi, turbo are 10x or 1000x apart on the two venues) */
                 const bar = toUnitOf({ timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) }, bnSym, bybitSym ?? bnSym);
                 if (!liveFrameAllowed()) return; // same gate as the Bybit handler above
