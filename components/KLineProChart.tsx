@@ -3876,6 +3876,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           /* ROW 366: THE LAST-RESORT LIVE FEED, when no stream gives a candle: the chart's own market (Binance futures) from our server at a slower step.
              It reads the 1m candles (a short, shared cache entry per coin) and folds the newest into the forming candle of this timeframe. Each candle
              it draws is replaced by the marks' read once it closes (liveFallbackRef). */
+          /* Where our server's feed can run at all: a Binance futures symbol and a fixed step (TF_MS has no 1w or 1M). Elsewhere nothing hands over to it,
+             so the stream in use keeps reconnecting as before. */
+          const serverFeedCan = !!bnSym && !!TF_MS[tf];
           const startServerFeed = () => {
             const ms = TF_MS[tf];
             if (!bnSym || !ms) return;
@@ -3910,7 +3913,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const iv = periodToBybitInterval(period);
             /* ROW 366: a Bybit stream standing in for Binance futures that gives no candle in BINANCE_LIVE_FIRST_FRAME_MS: our server's feed. */
             let gotBybitFrame = false;
-            const noFrameTimer = bnSym ? setTimeout(() => {
+            const noFrameTimer = serverFeedCan ? setTimeout(() => {
               if (gotBybitFrame) return;
               wsRef.current?.close();
               startServerFeed();
@@ -4128,7 +4131,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                frame within BINANCE_LIVE_FIRST_FRAME_MS (blocked in some browsers): live candles from the other venue beat no live candles. */
             let gotFrame = false;
             const firstFrameTimer = setTimeout(() => {
-              if (cancelled || gotFrame) return;
+              if (cancelled || gotFrame || (!bybitSym && !serverFeedCan)) return;
               wsRef.current?.close();
               liveFallbackRef.current = true;   // row 366: closed candles it draws are replaced by the marks' read
               if (bybitSym) startBybit(bybitSym); else startServerFeed();

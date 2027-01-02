@@ -93,6 +93,8 @@ interface Props {
   strategy: string | null;
   /** The menu was changed: 'auto', 'custom' or a strategy id. The caller writes arena_strategy and strategy_selection together, in one save. */
   onStrategyPick: (id: string) => void;
+  /** "Custom" picked with no chip on, kept by the page for the row, this panel and the top row alike. */
+  customPicked?: boolean;
   /** The picked strategy's live call (closed candles), shown in the call box under the menu. */
   strategyState: StrategySignalState;
   /** Row 370: opens the plan's lock (the upgrade sheet, or sign-in when signed out), as the page's other locked controls do. */
@@ -186,7 +188,7 @@ function LayerChip({ name, on, unavailable, locked = false, forced = false, onTo
   );
 }
 
-export default function StrategyPanel({ lastReadTf = null, trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, onCoinLockOpen, coin, tf }: Props) {
+export default function StrategyPanel({ lastReadTf = null, trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, onCoinLockOpen, coin, tf, customPicked = false }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -206,8 +208,8 @@ export default function StrategyPanel({ lastReadTf = null, trendNode = null, pla
     h.removeAttribute('data-strat');
     h.setAttribute('data-strat-none', '1');
   }, [loaded, pickedStrategy]);
-  /* 'Custom' picked with no chip on has nothing else to derive it from, so it is remembered here: without it the menu fell back to 'Let the read choose' the moment it was picked. */
-  const [customPicked, setCustomPicked] = useState(false);
+  /* 'Custom' picked with no chip on has nothing else to derive it from, so it is remembered: without it the menu fell back to 'Let the read choose' the moment it was picked.
+     The page keeps it (`customPicked`), so the strategy row, this panel and the top row give one answer. */
   const setId = pickedStrategy ? pickedStrategy.id : (selected.length > 0 || customPicked) ? CUSTOM_SET_ID : AUTO_SET_ID;
   /* Which indicator's parameters the box shows. One box, not one per selection; with several ON, a small segmented row in the box picks whose. */
   const [focused, setFocused] = useState<string | null>(null);
@@ -238,7 +240,6 @@ export default function StrategyPanel({ lastReadTf = null, trendNode = null, pla
   /* THE ONE STRATEGY MENU (owner, 2026-11-14, option A). The caller writes the saved strategy AND the chips in one save; here only the params focus follows. */
   const applySet = (id: string) => {
     if (!loaded) return;
-    setCustomPicked(id === CUSTOM_SET_ID);
     onStrategyPick(id);
     const chip = findStrategy(id)?.chips.find(c => SELECTABLE_INDICATOR_IDS.has(c));
     if (chip) setFocused(chip);   // a strategy that reads a chip shows its parameters; otherwise the chips and the focus stay exactly as they were

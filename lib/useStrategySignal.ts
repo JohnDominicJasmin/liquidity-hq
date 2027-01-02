@@ -117,7 +117,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        weekly candle is closed 7 days after it opened, a monthly one when the next UTC month has begun (closedLong), and the read repeats hourly. */
     const longTf = LONG_TFS.has(tf);
     const tfMs = longTf ? (tf === '1w' ? 7 : 30) * 86_400_000 : TF_MS[tf];
-    if (!def || !tfMs || !TF_BN[tf]) { setState({ result: null, loading: false, error: false, unsupportedTf: !!def }); return; }
+    /* ON 1w AND 1M ONLY A STRATEGY MADE FOR THEM GIVES A CALL (callOnLongTf; the lines-only strategies are handled above). TF_BN holds 1w and 1M since
+       row 368 for the ribbon, and without this every other strategy gave Buy and Sell calls and past marks there; they say they are not available there. */
+    if (!def || !tfMs || !TF_BN[tf] || (longTf && !def.callOnLongTf)) { setState({ result: null, loading: false, error: false, unsupportedTf: !!def }); return; }
     const na = strategyUnavailable(def.id, coin, tfMs);
     if (na) { setState({ result: null, loading: false, error: false, unavailable: na }); return; }
     let cancelled = false;
@@ -348,9 +350,11 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
       /* rows 375 and 376: a read that answered but should come again soon (a refused input, stand-in candles) takes the same 45 s wait. It is not a failed read:
          its call was set as usual above, and nothing else reads this flag. */
-      if (readSoon) failed = readSoon;
+      /* The same 45 s, or the next candle close if that comes sooner (as useEMAStrategy does): on 1m a flat 45 s could pass the next close. A read that really
+         failed keeps its 45 s. */
       if (!cancelled) {
-        const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        const untilClose = Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        const wait = failed ? 45_000 : readSoon ? (longTf ? 45_000 : Math.min(45_000, untilClose)) : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : untilClose;
         dueAt = Date.now() + wait;
         timer = setTimeout(run, wait);
       }
