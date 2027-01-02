@@ -213,8 +213,10 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   }, [alertsFailed]);
   useEffect(() => { if (alertsLoaded && !alertsFailed) { quietRetries.current = 0; setRetriesSpent(false); } }, [alertsLoaded, alertsFailed]);
   /* Unknown age is treated as stale: we cannot show that the set is complete,
-     and claiming freshness we have not established is the failure this fixes. */
-  const econStale = econStaleMs === null || econStaleMs > ECON_STALE_MS;
+     and claiming freshness we have not established is the failure this fixes.
+     BUT NOT BEFORE THE FIRST READ HAS ENDED (PM, 2 Jan 2027): null was also "not read yet", so the Arena's Confluence card said for the first seconds that the calendar
+     was out of date. A read that ended (with an old or unknown time, or failed) is judged as before; a read still running is not called stale (`eventsLoaded` says it is loading). */
+  const econStale = eventsLoaded && (econStaleMs === null || econStaleMs > ECON_STALE_MS);
   const eventsLoadedRef = useRef(false);
 
   /* The label function is read through a ref so a language change does not rebuild pushAlert (it is a dependency of the feed effects below) - #1185. */
