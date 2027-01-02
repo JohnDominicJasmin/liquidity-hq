@@ -321,6 +321,49 @@ export function loadUnconfirmed(userId: string): UnconfirmedMap {
   } catch { return {}; }
 }
 
+/* WHAT THE DEVICE KNEW WHEN IT MADE AN UNSAVED EDIT (code review, PM 2 Jan 2027). An unsaved value is laid over the server's on the next read (applyDbSettings) and was
+ * never sent again after a reload. Sent again, it must carry the server time this device knew when the edit was made, not the time it has just read: otherwise a newer
+ * edit from another device would always lose. Kept beside the unconfirmed values, per account; null = no time was known (the field was never saved before). */
+const UNCONFIRMED_ASOF_LS_KEY = 'lhq_settings_unconfirmed_asof_v1';
+export type UnconfirmedAsOf = Record<string, string | null>;
+export function loadUnconfirmedAsOf(userId: string): UnconfirmedAsOf {
+  if (typeof window === 'undefined') return {};
+  try {
+    const obj: unknown = JSON.parse(localStorage.getItem(`${UNCONFIRMED_ASOF_LS_KEY}:${userId}`) || '{}');
+    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj as UnconfirmedAsOf : {};
+  } catch { return {}; }
+}
+function saveUnconfirmedAsOf(userId: string, map: UnconfirmedAsOf) {
+  try {
+    const key = `${UNCONFIRMED_ASOF_LS_KEY}:${userId}`;
+    if (Object.keys(map).length === 0) { localStorage.removeItem(key); return; }
+    localStorage.setItem(key, JSON.stringify(map));
+  } catch { /* ignore */ }
+}
+/** Call BEFORE the keys are added to the unconfirmed values: a key that is not unsaved yet records the server time known now (`known`); one already unsaved keeps its first. */
+export function noteUnconfirmedAsOf(userId: string, unconfirmedBefore: UnconfirmedMap, keys: readonly string[], known: Record<string, string>) {
+  if (userId === 'anon') return;
+  const asOf = loadUnconfirmedAsOf(userId);
+  let changed = false;
+  for (const k of keys) if (!(k in unconfirmedBefore) || !(k in asOf)) { asOf[k] = known[k] ?? null; changed = true; }
+  if (changed) saveUnconfirmedAsOf(userId, asOf);
+}
+/** After a read of the account's row: the unsaved values that still differ from it, to be sent again with what the device knew (`asOf`). Values the row already
+ *  holds are saved: they leave the unconfirmed set. Null when there is nothing to send. */
+export function unconfirmedToResend(userId: string, row: Record<string, unknown>): { partial: Record<string, unknown>; asOf: UnconfirmedAsOf } | null {
+  const unconfirmed = loadUnconfirmed(userId);
+  const asOfAll = loadUnconfirmedAsOf(userId);
+  const partial: Record<string, unknown> = {}; const asOf: UnconfirmedAsOf = {};
+  for (const [k, v] of Object.entries(unconfirmed)) {
+    if (!(k in row)) continue;   // a removed field: left as it is
+    if (JSON.stringify(row[k]) === JSON.stringify(v)) { delete unconfirmed[k]; delete asOfAll[k]; continue; }
+    partial[k] = v; asOf[k] = k in asOfAll ? asOfAll[k] : null;
+  }
+  for (const k of Object.keys(asOfAll)) if (!(k in unconfirmed)) delete asOfAll[k];
+  saveUnconfirmed(userId, unconfirmed); saveUnconfirmedAsOf(userId, asOfAll);
+  return Object.keys(partial).length ? { partial, asOf } : null;
+}
+
 export function saveUnconfirmed(userId: string, map: UnconfirmedMap) {
   try {
     const key = unconfirmedKeyFor(userId);
