@@ -964,46 +964,14 @@ type StrategyMarkShape =
  *  row 337 rule (the newest always; another only where its box would not meet a newer mark's); else the plain arrow, depth x 2 half. `c` is the mark's
  *  point in pane pixels at this paint, so a zoom or a drag gives the new answer. */
 function strategyMarkShape(chart: unknown, c: { x: number; y: number }, d: StrategyMarkData, memoIn?: Map<string, PaneBox | null>): StrategyMarkShape {
+  /* RED SIDE OF #3800 (QA run branch, never merged): the OLD placing lines of the release before #3800 - a mark that meets a newer one turns into an arrow and never moves (dy 0). */
   const past = d.past === true;
   const { w, h, tip } = markWordSize(past);
-  const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;   // CC6: in step with the word marks
-  const wordBox: PaneBox = { x: c.x - w, y: c.y - h, w, h: 2 * h };
-  const arrowBox: PaneBox = { x: c.x - depth, y: c.y - half, w: depth, h: 2 * half };
-  if (d.always === true || !d.rivals?.length) return d.word ? { kind: 'word', w, h, tip, box: wordBox } : { kind: 'arrow', half, depth, gap, dy: 0, box: arrowBox };
-  /* ROW 372: the newer marks AS DRAWN. Only a mark within reach sideways (two word widths and the gap) can meet this one, so its pixel is read first and
-     its drawn box worked out only then (strategyRivalBox). The live call and the forming mark never move and keep their word box (markBoxesMeet is
-     their exact test); a past mark may have lost its word or moved, so its drawn box is used. */
-  const memo = memoIn ?? markMemoOf(chart, newestOf(d.rivals));
-  const drawn: PaneBox[] = [];
-  let wordMeets = false;
-  for (const r of d.rivals) {
-    const p = rivalPixel(chart, r);
-    if (p && p.x - c.x >= MARK_REACH_X && sortedByTs(d.rivals)) break;   // the rivals come in time order (the builders sort them): the rest are further right
-    if (!p || Math.abs(p.x - c.x) >= MARK_REACH_X) continue;
-    if (r.forming || !r.past) { if (markBoxesMeet(chart, c, past, r)) wordMeets = true; const s2 = markWordSize(r.past); drawn.push({ x: p.x - s2.w, y: p.y - s2.h, w: s2.w, h: 2 * s2.h }); continue; }
-    const b = strategyRivalBox(chart, r, p, d.rivals, memo);
-    if (b) { drawn.push(b); if (boxesMeet(wordBox, b)) wordMeets = true; }
-  }
-  if (d.word && !wordMeets) return { kind: 'word', w, h, tip, box: wordBox };
-  /* ROW 383 (PM, 2 Jan 2027): THE WORD MOVES BEFORE IT IS DROPPED. A past word that meets a newer mark's drawn box moves up or down until it is just
-     clear of it, by at most WORD_SHIFT_MAX_WORDS word heights and inside the pane, with the short line from its tip back to its own candle and price.
-     Only beyond that it becomes the arrow. Dropping the word at once turned a Buy three candles before a Sell into a dim arrow on candles of its own
-     colour, so the chart read Buy, Sell, Buy, Sell, Sell. The forming mark never moves. */
-  if (d.word && d.forming !== true && drawn.length) {
-    const paneH = paneHeightOf(chart);
-    const dyW = markShiftClear(wordBox, drawn, c.y, paneH);
-    const moved: PaneBox = { ...wordBox, y: wordBox.y + dyW };
-    if (dyW !== 0 && Math.abs(dyW) <= WORD_SHIFT_MAX_WORDS * 2 * h && moved.y >= 1 && moved.y + moved.h <= paneH - 1 && !drawn.some(b => boxesMeet(moved, b))) {
-      const top = Math.min(moved.y, c.y), bottom = Math.max(moved.y + moved.h, c.y);
-      return { kind: 'word', w, h, tip, dy: dyW, box: { x: moved.x, y: top, w, h: bottom - top } };
-    }
-  }
-  /* ROW 372: an arrow that still meets a newer mark's drawn box moves up or down until it is just clear of it (lib/markPlacement.ts); the forming mark
-     is the newest of the others and never moves. */
-  const dy = d.forming === true || !drawn.length ? 0 : markShiftClear(arrowBox, drawn, c.y, paneHeightOf(chart));
-  /* the box is what is DRAWN: the moved arrow and its short line back to the candle's price, so the names and the older marks keep off both */
-  const top = Math.min(arrowBox.y + dy, c.y), bottom = Math.max(arrowBox.y + dy + arrowBox.h, c.y);
-  return { kind: 'arrow', half, depth, gap, dy, box: { x: arrowBox.x, y: top, w: depth, h: bottom - top } };
+  const fits = d.always === true || !(d.rivals ?? []).some(r => markBoxesMeet(chart, c, past, r));
+  void memoIn;
+  if (d.word && fits) return { kind: 'word', w, h, tip, box: { x: c.x - w, y: c.y - h, w, h: 2 * h } };
+  const half = past ? 5 : 7, gap = 8, depth = past ? 16 : 20;
+  return { kind: 'arrow', half, depth, gap, dy: 0, box: { x: c.x - depth, y: c.y - half, w: depth, h: 2 * half } };
 }
 
 /** Row 383: a past mark's word moves at most this many word heights (2 x its half height) to stay clear of a newer mark; past that it becomes the arrow. */
