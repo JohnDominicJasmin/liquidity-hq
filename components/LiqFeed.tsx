@@ -305,7 +305,9 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     loadedCoinsRef.current.add(cf);
     let partial = false;
     readStored(sb, Date.now() - SB_WIN_MS, storedCoinNames(cf), SB_PAGES_COIN, () => { partial = true; })
-      .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
+      /* A FAILED FIRST PAGE IS A FAILED READ (code review, PM 2 Jan 2027): readStored answers it with no rows and `partial` (it never throws), and the coin stayed marked as read,
+         so it was not read again until a gap. Nothing read and partial = the first page failed: it goes to the catch below (the coin is read again on the next switch to it). */
+      .then(rows => { if (rows.length === 0 && partial) throw new Error('first stored page failed'); setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
       .catch(() => { loadedCoinsRef.current.delete(cf); setHourBy(m => ({ ...m, [cf]: false })); });
   }, [mergeStored]);
   useEffect(() => {

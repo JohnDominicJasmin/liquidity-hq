@@ -53,7 +53,8 @@ export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBu
     const paged = () => {
       let partial = false;
       readStored(sb, since, names, liqWindowPages(days), () => { partial = true; })
-        .then(rows => done(rows.map(r => ({ side: r.side, usd: r.usd, ts: r.ts, price: storedPerToken(r) })), partial))
+        /* nothing read and partial: the first page failed (readStored answers it with no rows, never a throw), a failed read, not an empty window */
+        .then(rows => (rows.length === 0 && partial ? fail() : done(rows.map(r => ({ side: r.side, usd: r.usd, ts: r.ts, price: storedPerToken(r) })), partial)))
         .catch(fail);
     };
     /* One row per coin, venue and price bucket, each already summed by side (the weighted price comes back per bucket, and a bucket never mixes the marked and the unmarked rows: it carries `per_token`, and an unmarked one is converted by its venue's factor; the page folds the buckets into its own price tiers). Each bucket becomes a long row and a short row at that price. */
