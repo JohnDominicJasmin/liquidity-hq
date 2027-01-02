@@ -36,6 +36,9 @@ export const RECORDER = `(() => {
   const st = window.setTimeout; window.setTimeout = function (fn, ms, ...a) { if (w.__lp.hold && ms === 700) ms = 3600000; return st.call(window, fn, ms, ...a); };
 })();`;
 
+/** every price changes every 1.5 s, by the clock: a price that flips at every frame sent can be read in step with the page's one-second reading and then never changes */
+export const movingByClock = () => (sym: string): string => (Number(sym === BTC ? '64000.10' : stablePrice(sym)) + (Math.floor(Date.now() / 1500) % 5) * (sym === BTC ? 13 : 0.13)).toFixed(2);
+
 export type Opts = { width: number; theme: 'dark' | 'light'; url: string; reduced?: boolean; everyMs?: number; /** opened as fixture account A: the Arena as a Pro member sees it, every coin open */ signedIn?: boolean; feed?: Partial<Feed>; /** runs on the page before it opens (routes of the case) */ before?: (page: Page, feed: Feed) => Promise<void> };
 export async function openPage(browser: Browser, baseURL: string, o: Opts): Promise<{ ctx: BrowserContext; page: Page; feed: Feed }> {
   const feed: Feed = { map: { [BTC]: '64000.10', ETHUSDT: '3000.10' }, gen: null, sent: [], link: 'live', sockets: [], opened: 0, ...(o.feed ?? {}) };   /* BTC and ETH are fed their first price BEFORE the page opens: a page that first gets a stable price and then the case's price has seen a real change */
@@ -119,7 +122,7 @@ export const priceNum = (t: string): number => Number(t.replace(/[$,\s]/g, ''));
 type SetStoreFn = (fn: (p: { coins: Record<string, Record<string, unknown>>; binanceOnlyStaleAt?: number | null }) => unknown) => void;
 export async function setStore(page: Page, patch: { stale?: number | null; coin?: { id: string; price: number } }): Promise<{ ok: boolean; why?: string }> {
   return page.evaluate((patch) => {
-    const el = document.querySelector('[data-testid="live-price"]'); if (!el) return { ok: false, why: 'no live price on the page' };
+    const el = document.querySelector('[data-testid="live-price"], [data-arena-part="coin-picker"], [data-testid="csb2-coin-list"]'); if (!el) return { ok: false, why: 'no live price, coin picker or coin list on the page to start from' };   /* a coin without a price has no live-price element yet: the coin picker is under the same provider */
     const key = Object.keys(el).find((k) => k.startsWith('__reactFiber')); if (!key) return { ok: false, why: 'no React fiber key' };
     let f = (el as unknown as Record<string, { return?: unknown; memoizedProps?: { value?: { setStore?: unknown } } }>)[key] as { return?: unknown; memoizedProps?: { value?: { setStore?: unknown } } } | null; let fn: SetStoreFn | null = null as SetStoreFn | null;
     for (let i = 0; f && i < 600; i++, f = f.return as typeof f) { const v = f.memoizedProps?.value; if (v && typeof v.setStore === 'function') { fn = v.setStore as SetStoreFn; break; } } if (!fn) return { ok: false, why: 'the market provider was not found in the React tree' };

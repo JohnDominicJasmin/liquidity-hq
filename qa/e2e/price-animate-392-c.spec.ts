@@ -6,7 +6,7 @@
  * Local database run only; signed out; nothing is written. This cell proves no unit test. */
 import { test, expect, type Page } from '@playwright/test';
 import { UNIVERSE_BINANCE_ONLY } from '../../lib/coins';
-import { BTC, openPage, setStore, waitTagged, tagBtc, birthsInTag, stablePrice, type Feed, diagOf } from './_price392';
+import { BTC, openPage, setStore, waitTagged, tagBtc, birthsInTag, stablePrice, type Feed, diagOf, movingByClock } from './_price392';
 test.skip(!process.env.E2E_BASE_URL && !/Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? ''), 'hosted or local-database run');
 test.describe.configure({ retries: 0, timeout: 900_000, mode: 'serial' });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough'); });
@@ -14,7 +14,7 @@ const say = (s: string) => console.log(`[PRICE392C] ${s}`);
 const BASE = () => String(test.info().project.use.baseURL ?? process.env.E2E_BASE_URL ?? 'http://localhost:3000');
 const problems: string[] = []; const table: string[] = []; const notes: string[] = [];
 /** every symbol moves at every tick: its stable price, plus 0.13 on every second tick */
-const moving = (): NonNullable<Feed['gen']> => { const n: Record<string, number> = {}; return (sym) => { n[sym] = (n[sym] ?? 0) + 1; return (Number(stablePrice(sym)) + (n[sym] % 2 ? 0.13 : 0)).toFixed(2); }; };
+const moving = (): NonNullable<Feed['gen']> => movingByClock();
 async function born(page: Page, tag = true) { return tag ? birthsInTag(page) : page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born); }
 
 /* 9 */
@@ -55,6 +55,7 @@ test('10. CONTROL: levels, entries and fields never animate (Arena, Alerts, ever
         const f = () => { const boxes = document.querySelectorAll('.live-price-digit'); boxesTotalMax = Math.max(boxesTotalMax, boxes.length); boxes.forEach((b) => { const bad = b.closest(BAD); if (bad && violations.length < 3) violations.push(`${bad.tagName}.${String(bad.className).slice(0, 40)}`); }); if (performance.now() - t0 < 5000) requestAnimationFrame(f); else res({ pricesOnPage: places.length, boxesTotalMax, violations, places: [...new Set(places)].slice(0, 6) }); }; f();
       }));
       table.push(`10 ${url}: ${r.pricesOnPage} live prices on the page (in ${JSON.stringify(r.places)}); most digit boxes at once ${r.boxesTotalMax}; inside a level / entry / field / form: ${r.violations.length}`);
+      if (url.startsWith('/arena') && r.boxesTotalMax === 0) problems.push(`10 ${url}: CONTROL: no digit moved on the Arena in 5 s of changing prices (the case proves nothing)`);
       if (r.violations.length) problems.push(`10 ${url}: a digit box inside ${r.violations.join(', ')} (levels, entries and fields must never animate)`);
     } finally { await ctx.close().catch(() => undefined); }
   }

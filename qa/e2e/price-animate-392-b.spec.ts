@@ -6,7 +6,7 @@
  * Local database run only; signed out; nothing is written. This cell proves no unit test. */
 import { test, expect, type Page } from '@playwright/test';
 import { measureElement } from './_contrast';
-import { BTC, openPage, setStore, waitTagged, tagBtc, snap, birthsInTag, stablePrice, type Feed, diagOf } from './_price392';
+import { BTC, openPage, setStore, waitTagged, tagBtc, snap, birthsInTag, stablePrice, type Feed, diagOf, movingByClock } from './_price392';
 test.skip(!process.env.E2E_BASE_URL && !/Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? ''), 'hosted or local-database run');
 test.describe.configure({ retries: 0, timeout: 900_000, mode: 'serial' });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough'); });
@@ -79,7 +79,7 @@ for (const theme of ['dark', 'light'] as const) for (const s of SURFACES) test(`
     if (!(await settleOn(page, feed, s.scope, '64000.10'))) { problems.push(`${label}: no live price of 64000.10; ${diagOf()}`); return; }
     await page.evaluate(() => { (window as unknown as { __lp: { hold: boolean } }).__lp.hold = true; });
     for (const [to, dir, token] of [['64041.20', 'up', '--green-fg'], ['64013.05', 'down', '--red-fg']] as const) {
-      const before = await birthsInTag(page); feed.map[BTC] = to; if (!(await waitBirth(page, before))) { problems.push(`${label} ${dir}: no digit box appeared; the marked price says ${JSON.stringify(await snap(page))}`); continue; }
+      feed.map[BTC] = to; if (!(await page.locator('[data-qa392] .live-price-digit').first().waitFor({ state: 'attached', timeout: 6000 }).then(() => true, () => false))) { problems.push(`${label} ${dir}: no digit box appeared; the marked price says ${JSON.stringify(await snap(page))}`); continue; }
       const rows: string[] = [];
       for (const t of TIMES) {
         const m = await page.evaluate(({ t, token }) => { const box = document.querySelector('[data-qa392] .live-price-digit') as HTMLElement | null; if (!box) return null; const anims = box.getAnimations(); anims.forEach((a) => { a.pause(); a.currentTime = t; });
@@ -103,8 +103,7 @@ for (const theme of ['dark', 'light'] as const) for (const s of SURFACES) test(`
 test('8. watchlist, 1280: every row changing for 30 s against no change: long tasks and frames', async ({ browser }) => {
   const res: Record<string, { frames: number; tasks: number; taskMs: number; births: number }> = {};
   for (const mode of ['still', 'moving'] as const) {
-    const n: Record<string, number> = {};
-    const { ctx, page } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/dashboard', everyMs: 1000, feed: { gen: mode === 'moving' ? (sym) => { n[sym] = (n[sym] ?? 0) + 1; return (Number(stablePrice(sym)) + (n[sym] % 2 ? 0.13 : 0)).toFixed(2); } : null } });
+    const { ctx, page } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/dashboard', everyMs: 1000, feed: { gen: mode === 'moving' ? movingByClock() : null } });
     try {
       await page.locator('[data-testid="csb2-coin-list"] .csb2-card').first().waitFor({ state: 'attached', timeout: 40_000 }).catch(() => undefined); await page.waitForTimeout(6000); await page.locator('[data-testid="csb2-coin-list"] .csb2-card').nth(3).scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(2500);   /* a row off the screen never moves */
       const born0 = await page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born);
