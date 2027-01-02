@@ -241,6 +241,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'coin-rule-strategy-3798': 'reads the Arena with a fixture account on stored candles, no write, no AI call, no payment',
   'marks-visible-3800': 'reads the Arena with a fixture account on stored candles, no write, no AI call, no payment',
   'strategies-real-route-374': 'reads the Arena with a fixture account through the real routes of the runner build, exchange replaced on the server, no write, no AI call, no payment',
+  'qa-visible-batch2': 'takes pictures of the deployed qa site with fixture accounts and signed out; the only write is account A own saved language, put back',
   'arena-matrix': 'a QA sweep on the runner build: signs in as the A and B fixtures, reads the dev-only chart seam; never part of the default suite (QA_SWEEP)',
   'arena-nothing-lost': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); the checks of the last Arena PR (#3503): market cards equal the strip, squeeze line, failed settings read, counts and reset time; dispatch-only (QA_SWEEP).',
   'arena-numbers': 'a QA sweep on the runner build: signs in as the A fixture and WRITES strategy_params through Edit settings; never part of the default suite (QA_SWEEP)',
