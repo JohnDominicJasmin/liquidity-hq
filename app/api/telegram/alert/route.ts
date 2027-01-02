@@ -1426,7 +1426,7 @@ async function checkNews(
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = (type === 'red' ? chatId : macroChatId).filter(c => !newsOwedTo || newsOwedTo.has(c));
       if (to.length === 0) continue;
-      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`, null, [escapeHtml(String(item.headline)), ...(item.source ? [escapeHtml(String(item.source))] : [])]);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run). The headline and the source are the publisher's words, not ours: taken out before the broken-number guard (a headline may say "Infinity" or "NaN") (code review, PM 2 Jan 2027)
       { const t = newsRes as Partial<TgResult>; clearOwed(`news:${item.id}`, t.delivered ?? []); addOwed(`news:${item.id}`, t.notReceived ?? [], item.datetime * 1000 + 60 * 60_000); }
       if (newsRes.sent === 0) continue;   // marked only when it reached someone (PM's review, 2026-12-25)
       if (!newsOwedTo) markSent(key);
