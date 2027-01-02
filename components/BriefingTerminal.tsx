@@ -32,7 +32,6 @@ import ReadingGap from '@/components/ReadingGap';
 import { formatRsi } from '@/lib/rsi';
 import { signedUsd } from '@/lib/numberFormat';
 import AiDisclaimer from '@/components/AiDisclaimer';
-import { onPageResume } from '@/lib/socketResume';
 import { useSettings } from '@/lib/settings';
 import { describeIndicatorSettings } from '@/lib/indicatorSettingsText';
 import { dateLocale } from '@/lib/dateLocale';
@@ -41,6 +40,7 @@ import { GEO_TAG_KEYS } from '@/lib/newsGeoLabels';
 import { notableSignals, type Notable } from '@/lib/briefingSignals';
 import { BRIEFING_TOP_SETUP_MIN } from '@/lib/briefingContext';
 import { poolReopensOn } from '@/lib/aiErrorText';
+import { subscribeJpy } from '@/lib/jpyRate';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
 
@@ -193,20 +193,8 @@ export default function BriefingTerminal() {
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    const load = () =>
-      fetch('/api/forex/jpy')
-        .then(r => r.json())
-        .then((d: { jpy?: number; asOf?: number; source?: string }) => {
-          /* The age shown is the RATE'S own time (asOf from the route), not the moment this page fetched it. */
-          if (d?.jpy) { setJpyUsd(d.jpy); setJpyUpdated(typeof d.asOf === 'number' && d.asOf > 0 ? new Date(d.asOf) : null); setJpySource(d.source === 'yahoo' ? 'Yahoo Finance' : d.source === 'er-api' ? 'ExchangeRate-API' : null); }
-        })
-        .catch(() => {});
-    load();
-    const timer = setInterval(load, 5 * 60_000);
-    const offResume = onPageResume(load);   // back from an idle tab: re-read now, not at the next 5-minute tick (owner sweep 2026-11-18)
-    return () => { clearInterval(timer); offResume(); };
-  }, []);
+  /* USD/JPY from the tab's one shared read (lib/jpyRate.ts: every 5 min while visible, at once on return). The age shown is the RATE'S own time (asOf from the route), not the moment this page fetched it. */
+  useEffect(() => subscribeJpy(d => { setJpyUsd(d.jpy); setJpyUpdated(d.asOf != null ? new Date(d.asOf) : null); setJpySource(d.source === 'yahoo' ? 'Yahoo Finance' : d.source === 'er-api' ? 'ExchangeRate-API' : null); }), []);
 
   /* THE READER'S LANGUAGE AND CLOCK (path 13 hunt): the weekday, month and hour format follow the page language; the zone is the reader's own, named by its abbreviation. */
   const dl = dateLocale(locale);

@@ -184,6 +184,8 @@ interface PatternShapeData {
   levelAt: number;
   levels: Array<{ text: string; tone: 'entry' | 'stop' | 'target_long' | 'target_short' }>;
   note: string | null;
+  /** Row 387: what the words are made of (the shape for its name, each level's key and price), so a language change makes them again without a new read. */
+  src?: { shape: DrawnShape; levelKeys: Array<{ key: 'DRAW_STRUCTURE_LEVEL_ENTRY' | 'DRAW_STRUCTURE_LEVEL_STOP' | 'DRAW_STRUCTURE_LEVEL_TARGET'; price: string }> };
 }
 const drawingsKey = (coin: CoinId) => `lhq_chart_drawings_${coin}`;
 
@@ -1353,6 +1355,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* ROW 366: the live candle is coming from a fallback (Bybit linear for a Binance futures chart, or our server). While it is, every closed candle it
      drew is replaced by the candle the marks' own read gives for that time (emaSignal.closedTail), so no closed candle stays from another venue. */
   const liveFallbackRef = useRef(false);
+  /* ROW 377: the fallback feed's history re-read after a pause, ONCE per coin, timeframe and candle for the series, not per feed: its reload ends in a new
+     subscription and a new feed, so a key held inside the feed would start empty and reload again every time. */
+  const feedGapReadRef = useRef<string | null>(null);
   /* The subscribeBar callback of the series on screen: re-applying its newest bar repaints the chart and its indicators after closed bars were replaced. */
   const liveCbRef = useRef<((bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void) | null>(null);
   /* A candle more than 5 % off the one on screen is left alone: a wrong unit must never be written over a right one. The marks' candles are in the
@@ -2552,7 +2557,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   attrs: { coordinates: [{ x: 0, y: p.y }, { x: rightX, y: p.y }] },
                   styles: { style: 'dashed', color: ink.bg, size: 1, dashedValue: p.kind === 'estimated' ? [6, 4] : [1, 4] },
                 },
-                {
+                ...(p.hidden ? [] : [{
                   type: 'text',
                   attrs: { x: rightX - 6, y: p.labelY, text: tpl.replace('@@USD@@', fmtLiqUsd(p.usd)), align: 'right', baseline: 'bottom' },
                   styles: {
@@ -2561,7 +2566,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                     backgroundColor: ink.bg,
                     borderRadius: radius,
                   },
-                },
+                }]),
               );
             }
             return figures;
@@ -3141,9 +3146,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const w = bounding?.width ?? 9999;
               return x != null ? Math.min(w - 6, Math.max(6 + edgeTextW(txt) / 2, x)) : w - 6 - edgeTextW(txt) / 2;
             };
-            const edgeRow = (up: boolean, mineX: number | null): number => {
-              if (!(ends && idx != null && series && chart)) return slot ?? 0;
-              const cand: Array<{ k: number; y: number; x: number; w: number }> = [];
+            /* ROW 384 (PM, 2 Jan 2027, QA run 53229091345, BTC 1h EMA Buy at 1280: "MA 200 ↑" lay under "Target $52,719 (+10.91%) ↑" at the top edge). The rows
+               counted only the other names on that edge; the trade box's labels and the S/R tags pinned to the same edge were not in them. Now a name at the
+               top or the bottom edge takes the first row, from the one the other names leave it, whose drawn box meets no label of the trade box and no S/R
+               tag where it is drawn. If no such row lies within the pane's half, the name is left out (its line stays), as in the last step of the names in
+               the pane. Every line works out the same rows from the same ends, so the stack still agrees. No box and no tag on that edge: as before.
+               The result is -1 for a name left out; `pushed` says a label or tag moved some name on that edge (the names in the pane then keep its row clear). */
+            const edgeRows = (up: boolean, mineX: number | null): { row: number; byK: Map<number, number>; pushed: boolean } => {
+              if (!(ends && idx != null && series && chart)) return { row: slot ?? 0, byK: new Map(), pushed: false };
+              const cand: Array<{ k: number; y: number; x: number; w: number; cr: boolean }> = [];
               ends.forEach((v, k) => {
                 let y = NaN;
                 if (k === idx) y = pts[pts.length - 1].y;
@@ -3155,24 +3166,47 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 }
                 if (!isFinite(y) || !(up ? y < 0 : y > paneH)) return;
                 const txt = k === idx ? text : texts?.[k] ?? '';
-                cand.push({ k, y, x: edgeCenterX(k === idx ? mineX : crossX(toPx(series[k] ?? []), up), txt), w: edgeTextW(txt) });
+                const cx = k === idx ? mineX : crossX(toPx(series[k] ?? []), up);
+                cand.push({ k, y, x: edgeCenterX(cx, txt), w: edgeTextW(txt), cr: cx != null });
               });
               cand.sort((a, b) => (up ? a.y - b.y : b.y - a.y) || a.k - b.k);   // farthest beyond the edge first
+              const W = bounding?.width ?? 9999;
+              const blocks = cand.length ? [...strategyBoxLabelBoxes(chart, W, paneH), ...srTagBoxesDrawn(chart, W, paneH, px ?? '$')] : [];
+              /* the drawn box of candidate c's name in row r: LINE_LABEL_H tall from its baseline (klinecharts: padding + size + padding, and the border);
+                 right-aligned at the right end when its line has no crossing, else centred at the crossing (the same x the figures below draw at) */
+              const nameBox = (c: number, r: number): PaneBox => {
+                const txt = cand[c].k === idx ? text : texts?.[cand[c].k] ?? '';
+                const bw = lineLabelW(`${txt} ${up ? '↑' : '↓'}`);
+                const bx = cand[c].cr ? cand[c].x - bw / 2 : W - 6 - bw;
+                const by = up ? 12 + r * 17 - 1 : paneH - 12 - r * 17 - (LINE_LABEL_H - 1);
+                return { x: bx, y: by, w: bw, h: LINE_LABEL_H };
+              };
+              const inHalf = (r: number) => (up ? 12 + r * 17 - 1 + LINE_LABEL_H <= paneH / 2 : paneH - 12 - r * 17 - (LINE_LABEL_H - 1) >= paneH / 2);
+              const hitsBlock = (b: PaneBox) => blocks.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
               const rows: number[] = [];
+              const byK = new Map<number, number>();
+              let pushed = false;
               for (let c = 0; c < cand.length; c++) {
                 let r = 0;
-                for (let e = 0; e < c; e++) if (Math.abs(cand[e].x - cand[c].x) < (cand[e].w + cand[c].w) / 2) r = Math.max(r, rows[e] + 1);
+                for (let e = 0; e < c; e++) if (rows[e] >= 0 && Math.abs(cand[e].x - cand[c].x) < (cand[e].w + cand[c].w) / 2) r = Math.max(r, rows[e] + 1);
+                const r0 = r;
+                while (blocks.length && inHalf(r) && hitsBlock(nameBox(c, r))) r++;
+                if (r !== r0) pushed = true;
+                if (!inHalf(r) && (r !== r0 || (blocks.length > 0 && hitsBlock(nameBox(c, r))))) r = -1;   // no free row within the pane's half: left out
                 rows.push(r);
-                if (cand[c].k === idx) return r;
+                byK.set(cand[c].k, r);
               }
-              return slot ?? 0;
+              return { row: byK.has(idx) ? byK.get(idx)! : slot ?? 0, byK, pushed };
             };
+            const edgeRow = (up: boolean, mineX: number | null): number => edgeRows(up, mineX).row;
             if (wholeLeft && !wholeAbove && !wholeBelow) {
               const ly = Math.min(paneH - 10, Math.max(10, pts[pts.length - 1].y));
               return [{ type: 'text', attrs: { x: 4, y: ly, text: `← ${text}`, align: 'left', baseline: 'middle' }, styles: labelStyles(roleInk(role)) }];
             }
             if (wholeAbove || wholeBelow) {
-              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + edgeRow(true, null) * 17 : paneH - 12 - edgeRow(false, null) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
+              const wr = edgeRow(wholeAbove, null);
+              if (wr < 0) return [];   // row 384: no free row at that edge, the name is left out
+              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + wr * 17 : paneH - 12 - wr * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             const end = pts[pts.length - 1];
             /* A LINE WHOSE END IS ABOVE OR BELOW THE VISIBLE PRICES (row 222, QA matrix on #3673, 390 px: "EMA 50" on "EMA 100" in 7 cells). Its name goes to the
@@ -3192,13 +3226,17 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const ly = up ? 12 + row * LH : paneH - 12 - row * LH;
               return [
                 ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
-                { type: 'text', attrs: { x: lx, y: ly, text: `${text} ${up ? '↑' : '↓'}`, align: mineX != null ? 'center' : 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) },   // same figure as the wholly-off branch above
+                ...(row < 0 ? [] : [{ type: 'text', attrs: { x: lx, y: ly, text: `${text} ${up ? '↑' : '↓'}`, align: mineX != null ? 'center' : 'right', baseline: up ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }]),   // same figure as the wholly-off branch above; row 384: none when left out
               ];
             }
             /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
             let labelY = end.y;
             let otherNames: PaneBox[] = [];   // row 344: where the stack put the other lines' names, so the last step does not land this one on them
             let labelX = end.x + 4;
+            /* ROW 359 (PM, 1 Jan 2027): WHILE A TRADE BOX IS SHOWN, A NAME DOES NOT WALK LEFT PAST ITS OWN LINE'S END. The walk left runs just above or below
+               the line, and with the box's words right of the last candle it put the EMA 9 and 20 names on the last candles' bodies (BTC 15m). The name
+               still moves up or down; if that is taken it is left out while the box is open (the last step's rule), and its line stays. No box, no change. */
+            const boxOpen = !!chart && strategyBoxLabelBoxes(chart, bounding?.width ?? 9999, paneH).length > 0;
             if (ends && idx != null && ends.length > 1 && chart) {
               const LH = 17;
               const ys = ends.map((v, k) => {
@@ -3221,6 +3259,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 if (y < 0) lo = Math.max(lo, 12 + k * 17 + LH + LH / 2);
                 else if (y > paneH) hi = Math.min(hi, paneH - 12 - k * 17 - LH - LH / 2);
               });
+              /* row 384: where a box label or an S/R tag moved an edge name to a later row, the names in the pane keep that row clear as well */
+              for (const up of [true, false]) {
+                if (!ys.some((y, k) => k !== idx && isFinite(y) && (up ? y < 0 : y > paneH))) continue;
+                const er = edgeRows(up, null);
+                if (!er.pushed) continue;
+                const far = Math.max(-1, ...[...er.byK.values()]);
+                if (far < 0) continue;
+                if (up) lo = Math.max(lo, 12 + far * 17 + LH + LH / 2); else hi = Math.min(hi, paneH - 12 - far * 17 - LH - LH / 2);
+              }
               const pos = stackLabelYs(order.map(q => q.y), lo, hi, LH);
               const tags = srTagCenters(chart, srTagsOf(chart));
               const mine = order.findIndex(q => q.k === idx);
@@ -3262,7 +3309,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 const stack: StackLabel[] = order.map((q, r) => ({
                   x: endX(q.k) + 4, cy: Math.min(pos[r], hi), w: lineLabelW(texts?.[q.k] ?? text), h: LINE_LABEL_H, touched: reached(pos[r]) || reached(Math.min(pos[r], hi)),
                   lineY: (x: number) => polylineYAt(pixOf(q.k), x),
-                  get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1); },
+                  get minX() { return Math.max(1, pixOf(q.k)[0]?.x ?? 1, boxOpen ? endX(q.k) + 4 : 1); },
                 }));
                 const placed = stepClearOfTags(stack, [...srTagBoxesDrawn(chart, W, paneH, px ?? '$'), ...lvBoxes], paneH);
                 const st = placed[mine];
@@ -3275,7 +3322,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
               const obstacles = [...(srTagsOf(chart).length ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, paneH, px ?? '$') : []), ...strategyMarkBoxes(chart)];
               if (obstacles.length) {
                 const tags = srTagCenters(chart, srTagsOf(chart));
-                const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x) }], obstacles, paneH)[0];
+                const st = stepClearOfTags([{ x: end.x + 4, cy: end.y, w: lineLabelW(text), h: LINE_LABEL_H, touched: tags.some(tc => Math.abs(end.y - tc) < SR_TAG_APART_PX), lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0].x, boxOpen ? end.x + 4 : 1) }], obstacles, paneH)[0];
                 if (st.moved !== 'kept') { labelX = st.x; labelY = st.cy; }
               }
             }
@@ -3284,7 +3331,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             const fixedN = chart && fixedPlacesOf ? [...fixedPlacesOf(chart, bounding?.width ?? 9999, bounding?.height ?? 300, false), ...strategyMarkBoxes(chart)] : [];
             if (fixedN.length) {
               /* the drawn S/R tags are obstacles here too: a step away from the live mark must not land the name on a tag */
-              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1) }, fixedN, [...(chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : []), ...otherNames], bounding?.width ?? 9999, bounding?.height ?? 300);
+              const at = stepClearOfFixed({ x: labelX, cy: labelY, w: lineLabelW(text), h: LINE_LABEL_H, lineY: (x: number) => polylineYAt(pts, x), minX: Math.max(1, pts[0]?.x ?? 1, boxOpen ? end.x + 4 : 1) }, fixedN, [...(chart ? srTagBoxesDrawn(chart, bounding?.width ?? 9999, bounding?.height ?? 300, px ?? '$') : []), ...otherNames], bounding?.width ?? 9999, bounding?.height ?? 300);
               if (!at) showName = false; else { labelX = at.x; labelY = at.cy; }
             }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
@@ -3875,7 +3922,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              already established for #306. */
           /* ROW 366: THE LAST-RESORT LIVE FEED, when no stream gives a candle: the chart's own market (Binance futures) from our server at a slower step.
              It reads the 1m candles (a short, shared cache entry per coin) and folds the newest into the forming candle of this timeframe. Each candle
-             it draws is replaced by the marks' read once it closes (liveFallbackRef). */
+             it draws is replaced by the marks' read once it closes (liveFallbackRef).
+             ROW 377, AFTER A PAUSE: (a) when the newest candle on the chart is 2 or more candles behind the one this step would draw (a sleep with the
+             tab left visible: its steps did not run), the candles in between are read first, by the chart's own history load (once per coin, timeframe
+             and candle, feedGapReadRef), and nothing is added meanwhile, so no gap closes up on the time axis; when that read still ends behind, the gap
+             is the venue's own and the candle is drawn; (b) the feed reports itself like the two streams (wsKickRef): open while it
+             runs, with the time of its last good step, and its "reconnect" is one step now. So a short return to the tab reads no history. */
           /* Where our server's feed can run at all: a Binance futures symbol and a fixed step (TF_MS has no 1w or 1M). Elsewhere nothing hands over to it,
              so the stream in use keeps reconnecting as before. */
           const serverFeedCan = !!bnSym && !!TF_MS[tf];
@@ -3884,17 +3936,36 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             if (!bnSym || !ms) return;
             liveFallbackRef.current = true;
             let stopped = false;
+            let lastGoodAt: number | null = null;
+            /* THE LIVE DOT FOLLOWS THE FEED: two steps in a row without a fresh candle (about 30 s) say "connecting" instead of "live", so an old price is never
+               shown as live; the next good step says live again. A step held back by the chart itself (liveFrameAllowed) is not a failure. */
+            let fails = 0;
+            const failed = () => { fails += 1; if (fails >= 2 && !stopped) setWsStatus('connecting'); };
             const step = async () => {
               try {
                 const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=1m&limit=2`, { signal: deadlineSignal(10_000) });
-                if (stopped || !r.ok) return;
+                if (stopped) return;
+                if (!r.ok) { failed(); return; }
                 const rows = await r.json() as (string | number)[][];
                 const k = Array.isArray(rows) ? rows[rows.length - 1] : null;
-                if (!k || !liveFrameAllowed()) return;
+                if (!k) { failed(); return; }
+                if (!liveFrameAllowed()) return;
                 const m = toUnitOf({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }, bnSym, bybitSym ?? bnSym);
                 const bucket = Math.floor(m.timestamp / ms) * ms;
                 const last = chartRef.current?.getDataList()?.at(-1);
                 if (last && last.timestamp > bucket) return;
+                const gapKey = `${bnSym}|${tf}|${bucket}`;
+                if (last && bucket - last.timestamp >= 2 * ms && feedGapReadRef.current !== gapKey) {
+                  /* row 377 (a): candles are missing between the chart's newest one and now; the history is read again before anything is added. Once per
+                     candle for the series: when the history read for this candle still ends behind, the gap is the venue's own and the candle is drawn. */
+                  feedGapReadRef.current = gapKey;
+                  const chart = chartRef.current;
+                  if (!chart) return;
+                  console.warn('[chart] fallback feed: candles missing after a pause, reading the history again');
+                  loadGenRef.current += 1; loadBumpedAtRef.current = Date.now(); historyRetryRef.current = 0;
+                  chart.resetData();
+                  return;
+                }
                 const bar = last && last.timestamp === bucket
                   ? { ...last, high: Math.max(last.high, m.high), low: Math.min(last.low, m.low), close: m.close }
                   : { timestamp: bucket, open: m.open, high: m.high, low: m.low, close: m.close, volume: 0 };
@@ -3902,12 +3973,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 lastBarTsRef.current = bar.timestamp;
                 upsertEmaBar(bar);
                 callback(bar);
+                lastGoodAt = Date.now();
+                fails = 0;
                 setWsStatus('live');
-              } catch { /* the next step tries again */ }
+              } catch { if (!stopped) failed(); /* the next step tries again */ }
             };
             void step();
             const h = setInterval(() => { void step(); }, SERVER_LIVE_STEP_MS);
-            wsRef.current = { close: () => { stopped = true; clearInterval(h); } };
+            /* row 377 (b): the resume check reads the feed the way it reads a stream */
+            wsKickRef.current = {
+              state: () => ({ open: !stopped, lastMsgAt: lastGoodAt }),
+              reconnect: () => { if (!stopped) void step(); },
+            };
+            wsRef.current = { close: () => { stopped = true; clearInterval(h); wsKickRef.current = null; } };
           };
           const startBybit = (bybitSym: string) => {
             const iv = periodToBybitInterval(period);
@@ -5324,7 +5402,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* TRUE FROM THE CLICK ON DRAW STRUCTURE until the chart is cleared. (It also drew the Channel strategy's rails and risk box until that strategy was removed, 2026-12-28.) */
   const [dsClicked, setDsClicked] = useState(false);
   const [dsLoading, setDsLoading] = useState(false);
-  const [dsError, setDsError] = useState<string | null>(null);
+  /* ROW 387: THE ERROR IS KEPT AS ITS LABEL KEY, not as words, so it follows the language when it changes; only the not-Pro answer (403) carries
+     the server's own sentence, which is kept as it came. */
+  const [dsError, setDsError] = useState<{ key: LabelKey } | { text: string } | null>(null);
   /* A SUCCESSFUL READ THAT PROPOSED NOTHING IS ITS OWN STATE, not an error and not the initial
      one. Without it the panel below opens on `proposals.length > 0 || dsError`, so a response
      carrying zero structures opened nothing at all: the button flicked from "Reading the
@@ -5460,7 +5540,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const coinAtClick = coinRef.current, tfAtClick = tfRef.current;
     try {
       const token = await getAuthToken();
-      if (!token) { setDsError(tl('DRAW_STRUCTURE_SIGNED_OUT')); return; }
+      if (!token) { setDsError({ key: 'DRAW_STRUCTURE_SIGNED_OUT' }); return; }
       /* THE WINDOW THE USER IS LOOKING AT, sent rather than re-fetched server-side: the chart may be on rescaled Bybit bars, and the shapes must
          land on these candles. The route validates it, drops the forming candle and sends every point back as a timestamp. */
       const data0 = chart.getDataList();
@@ -5481,9 +5561,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       if (!res.ok) {
         /* Signed out and not Pro say so in their own words; every other failure is the one sentence the customer already knows (PM, 1 Jan 2027),
            never a server's English detail. */
-        const msg = res.status === 401 ? tl('DRAW_STRUCTURE_SIGNED_OUT')
-          : res.status === 403 && typeof data.message === 'string' ? data.message
-          : tl('DRAW_STRUCTURE_FAILED');
+        const msg = res.status === 401 ? { key: 'DRAW_STRUCTURE_SIGNED_OUT' as const }
+          : res.status === 403 && typeof data.message === 'string' ? { text: data.message }
+          : { key: 'DRAW_STRUCTURE_FAILED' as const };
         reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', res.status, { coin: String(coinRef.current).toLowerCase(), tf });
         setDsError(msg);
         return;
@@ -5518,6 +5598,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         points.push({ timestamp: t0, value: hi }, { timestamp: t0, value: lo }, { timestamp: t1, value: hi });
         const levelAt = points.length;
         const levels: PatternShapeData['levels'] = [];
+        const levelKeys: NonNullable<PatternShapeData['src']>['levelKeys'] = [];
         if (lastTs != null) {
           /* THE NUMBER FORM OF THE S/R TAGS BESIDE THEM (fmtPx with the coin's prefix), one more digit where two levels would read alike */
           const nums = fmtDistinctPx(s.levels.flatMap((lv) => [lv.entry, ...(lv.stop != null ? [lv.stop] : []), lv.target]));
@@ -5525,7 +5606,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           for (const lv of s.levels) {
             const add = (price: number, tone: PatternShapeData['levels'][number]['tone'], key: 'DRAW_STRUCTURE_LEVEL_ENTRY' | 'DRAW_STRUCTURE_LEVEL_STOP' | 'DRAW_STRUCTURE_LEVEL_TARGET') => {
               points.push({ timestamp: lastTs, value: price });
-              levels.push({ tone, text: tl(key, { price: px + nums[k++] }) });
+              const priceText = px + nums[k++];
+              levelKeys.push({ key, price: priceText });
+              levels.push({ tone, text: tl(key, { price: priceText }) });
               maxLevelText = Math.max(maxLevelText, levels[levels.length - 1].text.length);
             };
             add(lv.entry, 'entry', 'DRAW_STRUCTURE_LEVEL_ENTRY');
@@ -5536,6 +5619,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         const extendData: PatternShapeData = {
           name: shapeName(s), line: s.kind === 'trend_line' || s.kind === 'horizontal_level', finished: s.finished, nPath: s.path.length, segs, boxAt, levelAt, levels,
           note: levels.length ? tl('DRAW_STRUCTURE_LEVELS_NOTE') : null,
+          src: { shape: s, levelKeys },
         };
         /* In PROPOSAL_GROUP, locked and never saved: Clear, a coin change and a timeframe change remove it, and it never becomes a drawing. */
         const id = chart.createOverlay({ name: 'patternShape', groupId: PROPOSAL_GROUP, lock: true, points, extendData } as OverlayCreate);
@@ -5569,7 +5653,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       setDsNone(list.length === 0);
     } catch {
       reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', null, { coin: String(coinRef.current).toLowerCase(), tf });
-      setDsError(tl('DRAW_STRUCTURE_FAILED'));
+      setDsError({ key: 'DRAW_STRUCTURE_FAILED' });
     } finally {
       setDsLoading(false);
       /* Every way a read ends leaves something to show - shapes, an error, "none" or too few candles - so it opens on all of them. */
@@ -5578,6 +5662,25 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches && phoneMenuNow.current !== 'layers') { setPhoneLegend(false); setPhoneMenu('layers'); }
     }
   }, [tf, tl, dsLoading, clearProposals, shapeName]);
+  /* ROW 387: A LANGUAGE CHANGE REWRITES THE DRAWN PROPOSALS' WORDS (name, levels, note) from their keys; `tl` changes exactly when the labels do.
+     The shapes, their points and the room kept for the levels stay as they are. */
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    for (const o of chart.getOverlays?.({ groupId: PROPOSAL_GROUP }) ?? []) {
+      const d = o.extendData as PatternShapeData | undefined;
+      if (!d?.src) continue;
+      const { shape, levelKeys } = d.src;
+      const next: PatternShapeData = {
+        ...d,
+        name: shapeName(shape),
+        levels: d.levels.map((lv, i) => (levelKeys[i] ? { ...lv, text: tl(levelKeys[i].key, { price: levelKeys[i].price }) } : lv)),
+        note: d.note != null ? tl('DRAW_STRUCTURE_LEVELS_NOTE') : null,
+      };
+      if (next.name === d.name && next.note === d.note && next.levels.every((lv, i) => lv.text === d.levels[i].text)) continue;
+      chart.overrideOverlay({ id: o.id, extendData: next });
+    }
+  }, [tl, shapeName]);
   /* NO acceptProposal / dropProposal ANY MORE (owner, 2026-11-10). Keep/Discard is gone, so the
      promotion that moved a proposal into DRAWING_GROUP is gone with it - which means nothing the
      model draws can reach the user's persisted drawing store at all now, rather than merely not
@@ -5726,7 +5829,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* The Draw structure menu's content and the chart labels' lines, shared by the toolbar's own menus and the phone's Layers list, so the two can never say different things. */
   const dsMenuBody = (<>
     {dsError
-                  ? <div className="klc-draw-item">{dsError}</div>
+                  ? <div className="klc-draw-item">{'key' in dsError ? tl(dsError.key) : dsError.text}</div>
                   : dsNone
                   /* NO "Discard all" ON THIS BRANCH. There is nothing to discard, and the
                      message clears itself the way the error does - on the next request, or on
