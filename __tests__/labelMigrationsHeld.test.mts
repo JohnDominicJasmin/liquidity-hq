@@ -13,7 +13,11 @@ const root = new URL('../', import.meta.url);
 const defaults = JSON.parse(readFileSync(new URL('lib/labelDefaults.en.json', root), 'utf8')) as Record<string, string>;
 const keysSrc = readFileSync(new URL('lib/labelKeys.ts', root), 'utf8');
 const dir = new URL('supabase/migrations/', root);
-const held = readdirSync(dir).filter((f) => /_labels_.*\.sql$/.test(f)).filter((f) => /NOT YET APPLIED TO ANY DATABASE/.test(readFileSync(new URL(f, dir), 'utf8'))).sort();
+const heldFiles = readdirSync(dir).filter((f) => /_labels_.*\.sql$/.test(f)).filter((f) => /NOT YET APPLIED TO ANY DATABASE/.test(readFileSync(new URL(f, dir), 'utf8'))).sort();
+/* A _dev / _prod PAIR IS ONE MIGRATION (2 Jan 2027, 20270103a_labels_stricter_switch_dev.sql + _prod.sql: the DEV half was applied first, so it was not rewritten into one file): a pair is named BASE.sql here, its PROD rows come from BASE_prod.sql and its DEV rows from BASE_dev.sql, and every rule below (M1 to M4) reads it exactly as it reads a one-file migration. CONTROLS: a pair with only one half, or whose halves carry different rows (M2), is red. */
+const halfOf = (f: string) => /^(.*)_(dev|prod)\.sql$/.exec(f);
+const held = [...new Set(heldFiles.map((f) => { const m = halfOf(f); return m ? m[1] + '.sql' : f; }))].sort();
+const isPair = (f: string) => heldFiles.some((h) => h === f.replace(/\.sql$/, '_dev.sql') || h === f.replace(/\.sql$/, '_prod.sql'));
 
 /* Keys a later release removed from the page on purpose: their database rows stay, unread. marketReadNoWall2805 N4 proves nothing registers, ships or reads them, so this list cannot hide a key that is merely unregistered. */
 const RETIRED = new Set(['ORDER_WALL', 'TIGHT', 'NEARBY', 'FAR', 'NO_WALLS', 'WALL_TIGHT', 'WALL_CLOSE', 'WALL_AWAY', 'WALL_FAR', 'WALL_TOO_FAR'].map((k) => 'MARKET_READ_TXT_' + k));
@@ -35,6 +39,11 @@ function parse(block: string): Rows {
   for (const m of block.matchAll(ROW)) { if (!out.has(m[1])) out.set(m[1], new Map()); out.get(m[1])!.set(m[2], m[4].replace(/''/g, "'").replace(m[3] === 'E' ? /\\(.)/g : /$^/g, (_w, c: string) => (c === 'n' ? '\n' : c))); }
   return out;
 }
+function blocksOf(f: string) {
+  if (isPair(f)) { const base = f.replace(/\.sql$/, ''); const d = base + '_dev.sql', p = base + '_prod.sql'; assert.ok(heldFiles.includes(d) && heldFiles.includes(p), `${f}: a pair needs BOTH halves (${d} and ${p}); found ${heldFiles.filter((h) => h.startsWith(base)).join(', ')}`); return { prod: parse(readFileSync(new URL(p, dir), 'utf8').replace(/\r\n/g, '\n')), dev: parse(readFileSync(new URL(d, dir), 'utf8').replace(/\r\n/g, '\n')) }; }
+  return blocks(readFileSync(new URL(f, dir), 'utf8'));
+}
+const sqlOf = (f: string) => (isPair(f) ? readFileSync(new URL(f.replace(/\.sql$/, '_prod.sql'), dir), 'utf8') + readFileSync(new URL(f.replace(/\.sql$/, '_dev.sql'), dir), 'utf8') : readFileSync(new URL(f, dir), 'utf8'));
 function blocks(sql: string) {
   sql = sql.replace(/\r\n/g, '\n');   /* a Windows checkout turns line breaks in a value into CRLF; CI (Linux) never sees it */
   const p = sql.indexOf('===================== PROD'), d = sql.indexOf('============ DEV');
@@ -42,16 +51,17 @@ function blocks(sql: string) {
   return { prod: parse(sql.slice(p, d)), dev: parse(sql.slice(d)) };
 }
 
+test('M5b. CONTROL: every _dev half has its _prod half and the reverse (a pair with one half missing is red, not skipped)', () => { for (const f of heldFiles) { const m = halfOf(f); if (m) assert.ok(heldFiles.includes(m[1] + (m[2] === 'dev' ? '_prod' : '_dev') + '.sql'), `${f} has no other half`); } });
 test('M5. CONTROL: the held migrations parse into non-empty PROD and DEV blocks (skipped only when this tree has none)', (t) => {
   if (held.length === 0) { t.skip('no held label migration in this tree'); return; }
-  for (const f of held) { const b = blocks(readFileSync(new URL(f, dir), 'utf8')); assert.ok(b.prod.size > 0 && b.dev.size > 0, `${f}: a block parsed to zero rows`); }
+  for (const f of held) { const b = blocksOf(f); assert.ok(b.prod.size > 0 && b.dev.size > 0, `${f}: a block parsed to zero rows`); }
 });
 
 for (const f of held) {
-  const { prod, dev } = blocks(readFileSync(new URL(f, dir), 'utf8'));
+  const { prod, dev } = blocksOf(f);
   test(`M1. ${f}: the English rows equal the shipped defaults (PROD and DEV)`, () => {
     /* A KEY A LATER HELD MIGRATION REWRITES IS JUDGED IN THAT LATER FILE (its en row is the one that wins once both ran); judging it here against the current default turns red the moment the wording moves on. */
-    const later = held.slice(held.indexOf(f) + 1).map((g) => blocks(readFileSync(new URL(g, dir), 'utf8')).prod);
+    const later = held.slice(held.indexOf(f) + 1).map((g) => blocksOf(g).prod);
     for (const [name, rows] of [['PROD', prod], ['DEV', dev]] as const) for (const [k, loc] of rows) {
       const en = loc.get('en'); if (en === undefined) continue;
       if (RETIRED_BY_3700.has(k)) continue;   // retired by #3700 (see RETIRED_BY_3700); M7 guards it
@@ -83,7 +93,7 @@ test('M6. the one retired key stays retired: NEWS_SOURCES_DOWN is in no key list
     assert.ok(!keysSrc.includes(`'${k}'`), `${k} is registered in lib/labelKeys.ts again`);
     assert.ok(!(k in defaults), `${k} has a shipped default again`);
     const rest = JSON.parse(readFileSync(new URL('lib/labelDefaults.rest.json', root), 'utf8')) as Record<string, string>; assert.ok(!(k in rest), `${k} is in labelDefaults.rest.json again`);
-    for (const f of held.filter((g) => g >= '20261227')) assert.ok(!readFileSync(new URL(f, dir), 'utf8').includes(`'${k}'`), `${f} carries ${k} again`);
+    for (const f of held.filter((g) => g >= '20261227')) assert.ok(!sqlOf(f).includes(`'${k}'`), `${f} carries ${k} again`);
     const walk = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith('.')).flatMap((e) => (e.isDirectory() ? (/^(node_modules|\.next|\.git)$/.test(e.name) ? [] : walk(new URL(`${e.name}/`, d))) : /\.(tsx?|mts)$/.test(e.name) ? [new URL(e.name, d).href] : []));
     for (const sub of ['app/', 'components/']) for (const href of walk(new URL(sub, root))) assert.ok(!readFileSync(new URL(href), 'utf8').includes(k), `${href.replace(root.href, '')} reads ${k} again`);
   }

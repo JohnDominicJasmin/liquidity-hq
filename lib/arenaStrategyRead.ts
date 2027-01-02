@@ -1,5 +1,5 @@
 import { strategyUnavailable } from './strategies/availability.ts';
-import type { OHLCV } from './strategyCore.ts';
+import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, type OHLCV } from './strategyCore.ts';
 import type { LabelKey } from './labelKeys.ts';
 import { STRATEGIES, findStrategy, strategyForTf, type StrategyDef, type StrategyContext } from './strategies/index.ts';
 import { strategyReasonText } from './strategies/reason.ts';
@@ -39,6 +39,8 @@ export type ArenaStrategyRead = { mode: 'picked' | 'auto'; readings: StrategyRea
 export interface StrategyInputs {
   coin: string;
   tf: string;
+  /** ROW 388: the reader's stricter-signals switch; a strategy with followsStrictSwitch (the EMA strategy) reads the strict rule with it on. */
+  strict?: boolean;
   /** Milliseconds per candle; undefined when the strategies do not run on this timeframe. */
   tfMs: number | undefined;
   /** CLOSED candles of the coin on this timeframe, oldest first. Null when the read failed. */
@@ -66,6 +68,17 @@ type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 /** The fewest closed BTC candles a needsBtc strategy is run with (the fire log's bar, app/api/strategies/track). */
 const MIN_BTC_CANDLES = 60;
 
+/* ROW 388 (e): a strategy that reads the ribbon's rule (the EMA strategy) and waits: when its last signal is over (the trend turned, the chase limit gave no
+   opposite signal; lib/strategyCore.ts DetectedSignals.turned), the read says so, so the AI never takes that signal as standing. Times in UTC. */
+function overNote(def: StrategyDef, r: { verdict: string }, inp: StrategyInputs, t: T): string {
+  if (!def.followsStrictSwitch || r.verdict !== 'wait' || !inp.candles?.length) return '';
+  const det = detectEMASignals(inp.candles as OHLCV[], inp.tf, inp.strict ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS);
+  const last = [...det.signalLongs, ...det.signalShorts].sort((x, y) => y.timestamp - x.timestamp)[0];
+  if (!det.turned || !last) return '';
+  const utc = (ms: number) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return ' ' + t(last.dir === 'long' ? 'SIGNAL_OVER_BUY' : 'SIGNAL_OVER_SELL', { time: utc(last.timestamp), time2: utc(det.turned.ts) });
+}
+
 export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): StrategyReading {
   const name = t(strategyForTf(def, inp.tf).nameKey);   // row 296: the name of the timeframe read
   const none = (why: string): StrategyReading => ({ id: def.id, name, status: 'none', why });
@@ -83,7 +96,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
   let r: ReturnType<StrategyDef['detect']>;
   try {
     r = def.detect(own, {
-      coin: inp.coin, tf: inp.tf, tfMs: inp.tfMs,
+      coin: inp.coin, tf: inp.tf, tfMs: inp.tfMs, ...(inp.strict ? { strict: true } : {}),
       ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles } : {}),
       ...(inp.taker ? { taker: inp.taker } : {}),
       ...(inp.historyComplete !== undefined ? { historyComplete: own === inp.candles ? inp.historyComplete : false } : {}),
@@ -105,7 +118,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
     name,
     status: 'ok',
     verdict: r.verdict === 'buy' ? 'BUY' : r.verdict === 'sell' ? 'SELL' : 'WAIT',
-    reason: strategyReasonText(def, r, t, currencyPrefix(inp.coin)),
+    reason: strategyReasonText(def, r, t, currencyPrefix(inp.coin)) + overNote(def, r, inp, t),
     entry: r.verdict === 'wait' ? null : num('entry'),
     /* `stop` where the strategy sets one; else its "wrong if" level (`inv`), which is the stop the call box shows. */
     stop: r.verdict === 'wait' ? null : num('stop') ?? num('inv'),

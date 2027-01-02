@@ -12,7 +12,11 @@ import { LABEL_KEYS } from '../lib/labelKeys.ts';
 const dir = new URL('../supabase/migrations/', import.meta.url);
 /* November 17 on, and December: a later file that puts words back must count as the newest row, or the file it undoes still does (#2897). */
 /* 1 Jan 2027: the pattern read only 2026 (Nov 17 and December), so since the new year it saw no 2027 file and Y1, Y2, Y3 and Y4 never ran on them. It now reads Nov 17 2026 on, in every later year. */
-const files = readdirSync(dir).filter((f) => /^(2026(11(1[7-9]|[23]\d)|12\d\d)|20(2[7-9]|[3-9]\d)\d{4})[a-z]\d?_labels_.*\.sql$/.test(f) && !/^20261117[a-m,o-t,y-z]_/.test(f)).sort();
+const fileList = readdirSync(dir).filter((f) => /^(2026(11(1[7-9]|[23]\d)|12\d\d)|20(2[7-9]|[3-9]\d)\d{4})[a-z]\d?_labels_.*\.sql$/.test(f) && !/^20261117[a-m,o-t,y-z]_/.test(f)).sort();
+/* A _dev / _prod PAIR IS ONE MIGRATION (2 Jan 2027, 20270103a_labels_stricter_switch): named BASE.sql here; its text is the PROD half then the DEV half, so every rule below reads it as it reads a one-file migration (Y1: the halves carry the same rows; Y4: each half upserts once). A pair with one half missing is red. */
+const halfOf = (f: string) => /^(.*)_(dev|prod)\.sql$/.exec(f);
+const files = [...new Set(fileList.map((f) => { const m = halfOf(f); return m ? m[1] + '.sql' : f; }))].sort();
+const sqlOf = (f: string) => { const base = f.replace(/\.sql$/, ''); const p = base + '_prod.sql', d = base + '_dev.sql'; if (fileList.includes(p) || fileList.includes(d)) { assert.ok(fileList.includes(p) && fileList.includes(d), `${f}: a pair needs BOTH halves (${p} and ${d})`); return readFileSync(new URL(p, dir), 'utf8') + '\n' + readFileSync(new URL(d, dir), 'utf8'); } return readFileSync(new URL(f, dir), 'utf8'); };
 const defaults = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>;
 const keys = new Set<string>(LABEL_KEYS as readonly string[]);
 const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
@@ -32,8 +36,9 @@ test('the migrations are found (a rename or a new year must not silently empty t
   assert.ok(files.includes('20270102a_labels_draw_structure_patterns.sql'), 'CONTROL: 20270102a (Draw Structure) is not in the list');
   assert.ok(files.includes('20270101a_labels_arena_score_names_ko_ru.sql'), 'CONTROL: 20270101a (the Arena score names) is not in the list');
 });
+test('a _dev half has its _prod half and the reverse (CONTROL: a pair with one half missing is red)', () => { for (const f of fileList) { const m = halfOf(f); if (m) assert.ok(fileList.includes(m[1] + (m[2] === 'dev' ? '_prod' : '_dev') + '.sql'), `${f} has no other half`); } });
 for (const f of files) {
-  const sql = readFileSync(new URL(f, dir), 'utf8'); const { prod, dev } = blocks(sql); const p = rows(prod), d = rows(dev);
+  const sql = sqlOf(f); const { prod, dev } = blocks(sql); const p = rows(prod), d = rows(dev);
   test(`${f}: Y1 prod and dev blocks carry the same rows`, () => {
     assert.ok(p.length > 0, 'no rows parsed'); const fmt = (r: typeof p) => r.map((x) => `${x.key}|${x.loc}|${x.val}`).sort();
     assert.deepEqual(fmt(p), fmt(d));
@@ -46,7 +51,7 @@ for (const f of files) {
 
 test('Y3. the LATEST row of every key and locale keeps the English default\'s placeholders, and the latest en row equals the default', () => {
   const latest = new Map<string, { file: string; key: string; loc: string; val: string }>();
-  for (const f of files) { const { prod } = blocks(readFileSync(new URL(f, dir), 'utf8')); for (const r of rows(prod)) latest.set(`${r.key}|${r.loc}`, { file: f, ...r }); }
+  for (const f of files) { const { prod } = blocks(sqlOf(f)); for (const r of rows(prod)) latest.set(`${r.key}|${r.loc}`, { file: f, ...r }); }
   const bad: string[] = [];
   for (const r of latest.values()) {
     if (defaults[r.key] === undefined) continue;
