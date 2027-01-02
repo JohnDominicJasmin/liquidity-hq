@@ -12,7 +12,10 @@ const exprOf = (needle: string): string => {
   const hits = lines.filter((l) => l.includes(needle) && l.trim().startsWith('{')); assert.equal(hits.length, 1, `CONTROL: expected exactly one cell line containing ${needle}, found ${hits.length}`);
   const l = hits[0].trim(); return l.slice(1, l.lastIndexOf('}'));
 };
-const priceExpr = exprOf("d?.price ? '$' + fmtPrice(d.price, dec)"), buyExpr = exprOf('tbp == null ?');
+/* RE-ANCHORED 2 Jan 2027 (#3830, row 392: a live price animates): the price cell is now <LivePrice value={d.price} text={'$' + fmtPrice(d.price, dec)} .../>; the text the cell prints is the text prop, so the cell's rule is read with the element taken out: price ? that text : the ellipsis while pending : empty. CONTROL: the element carries the price itself as its value. */
+const priceLine = exprOf("text={'$' + fmtPrice(d.price, dec)}"); assert.ok(/<LivePrice value=\{d\.price\}/.test(priceLine), 'the price cell does not hand the price to LivePrice');
+const priceExpr = priceLine.replace(/<LivePrice[^>]*?text=\{([^}]*)\}[^>]*\/>/, '($1)'); assert.ok(!priceExpr.includes('<LivePrice'), 'CONTROL: the element was not taken out of the expression');
+const buyExpr = exprOf('tbp == null ?');
 const price = new Function('d', 'dec', 'store', 'fmtPrice', 't', `return ${priceExpr};`) as (d: unknown, dec: number, store: unknown, f: (p: number, dec: number) => string, t: (k: string, v?: Record<string, unknown>) => string) => string;
 const buy = new Function('tbp', 'store', 't', `return ${buyExpr};`) as (tbp: number | null, store: unknown, t: (k: string, v?: Record<string, unknown>) => string) => string;
 const t = (k: string, v?: Record<string, unknown>) => (k === 'MARKETS_BUY_PCT_SUFFIX' ? `${v?.pct}% buy` : k === 'ARENA_SCANNER_UNAVAILABLE_NARROW' ? 'No data' : `<<${k}>>`);
