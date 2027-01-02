@@ -391,7 +391,12 @@ export async function POST(req: NextRequest) {
   /* THE PICKED STRATEGY'S CALL, COMPUTED HERE (owner order 2026-11-19). Started after every gate (a refused request reads no candles) and alongside
      the market numbers, so it adds no wait of its own on a warm cache. Closed candles of the declared coin and timeframe, the Arena's own detector;
      it never throws, a failed read is a "no reading" line in the prompt. "Let the read choose" (no strategy, no indicators) reads every strategy. */
-  const strategyReadP = serverStrategyRead(coin, tf, strategyId, planSelection);
+  /* ROW 388: the reader's own stricter-signals switch (Settings), read here and not taken from the request, so the AI read states the same EMA-strategy call as
+     the reader's chart. A failed read is the default rule, the one every alert baseline and the signal log use. */
+  const strictSwitchP: Promise<boolean> = token && userId
+    ? Promise.resolve(sb(token).from(T.user_settings).select('anti_chop_enabled').eq('user_id', userId).maybeSingle()).then(({ data }) => (data as { anti_chop_enabled?: unknown } | null)?.anti_chop_enabled === true, () => false)
+    : Promise.resolve(false);
+  const strategyReadP = strictSwitchP.then(strict => serverStrategyRead(coin, tf, strategyId, planSelection, strict));
 
   const gathered = await numbersP;
   if (!gathered.ok) {
