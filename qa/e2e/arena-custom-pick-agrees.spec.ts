@@ -119,7 +119,7 @@ test('K7. Let the read choose with "EMA ribbon: fewer, stricter signals" ON, BTC
   const marksNow = async () => (await snap7(page)).overlays.filter((o) => /Marker|emaSignal/.test(o.name)).map((o) => { const p = (o as unknown as { points?: Array<{ timestamp?: number }> }).points?.[0]?.timestamp; return { n: o.name, dir: o.extendData?.dir ?? '?', word: o.extendData?.word ?? '', t: p == null ? null : new Date(p - shift7).toISOString().slice(0, 16) + 'Z' }; });
   const key = (m: { n: string; dir: string; t: string | null }) => m.n + '|' + m.dir + '|' + m.t;
   const lastOf = (ms: Array<{ dir: string; t: string | null }>, side: RegExp) => ms.filter((m) => side.test(m.dir) && m.t).map((m) => m.t as string).sort().pop() ?? '-';
-  const sw = () => page.getByRole('switch', { name: /fewer, stricter signals/i }).first();
+  const sw = () => page.getByRole('switch', { name: /fewer, stricter (EMA )?signals/i }).filter({ visible: true }).first();
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000); await pickStrategy(page, 'auto'); await page.waitForTimeout(6000);
     const has = (await sw().count()) > 0; console.log('[K7] the strict switch (role switch) is on the page: ' + has); expect(has, 'the strict switch is on the page').toBe(true);
