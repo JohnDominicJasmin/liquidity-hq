@@ -1105,6 +1105,7 @@ export function useEMAStrategy(
 
     /* lib/firstFailRetry.ts: failed reads in a row, whether a read failed (not "too few candles", which is an answer), and whether a signal has been shown */
     let failsInRow = 0, readFailed = false, hadSignal = false;
+    const firstFail = { used: false };   // the short wait, once for this coin and timeframe
     const load = async (): Promise<boolean> => {
       /* ROW 216: the moment the request started; a load that was running when the device fell asleep answers with candles from before it (see the cutoff below). */
       const requestedAt = Date.now();
@@ -1194,7 +1195,7 @@ export function useEMAStrategy(
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
       const usualFail = Math.min(untilClose, 60_000);
-      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok && readSoon ? Math.min(untilClose, STAND_IN_REREAD_MS) : ok ? untilClose : readFailed ? Math.min(usualFail, waitAfterFailedRead(failsInRow, hadSignal, usualFail)) : usualFail;
+      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok && readSoon ? Math.min(untilClose, STAND_IN_REREAD_MS) : ok ? untilClose : readFailed ? Math.min(usualFail, waitAfterFailedRead(firstFail, failsInRow, hadSignal, usualFail)) : usualFail;
       readFailed = false;
       if (ok && lateLoad) lateLoad = false;
       readSoon = false;

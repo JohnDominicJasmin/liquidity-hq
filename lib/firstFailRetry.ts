@@ -6,7 +6,13 @@
 export const FIRST_FAIL_RETRY_MS = 8_000;
 export const FIRST_FAIL_JITTER_MS = 2_000;
 
-/** The wait before the next read when the read just failed: the short one only for the first failure with no call yet, else `usual`. */
-export function waitAfterFailedRead(failsInRow: number, hadCall: boolean, usual: number, random: () => number = Math.random): number {
-  return failsInRow === 1 && !hadCall ? FIRST_FAIL_RETRY_MS + Math.floor(random() * FIRST_FAIL_JITTER_MS) : usual;
+/** The short wait may be used ONCE per coin, timeframe and strategy (one per hook effect): `used` is set when it is granted. Without it, a read whose
+ *  candles came (which resets the failure count) but whose later step threw every time would be read every 8 to 10 s for ever (PM, 2 Jan 2027). */
+export type FirstFailState = { used: boolean };
+
+/** The wait before the next read when the read just failed: the short one only for the first failure with no call yet, and only once per `state`; else `usual`. */
+export function waitAfterFailedRead(state: FirstFailState, failsInRow: number, hadCall: boolean, usual: number, random: () => number = Math.random): number {
+  if (state.used || failsInRow !== 1 || hadCall) return usual;
+  state.used = true;
+  return FIRST_FAIL_RETRY_MS + Math.floor(random() * FIRST_FAIL_JITTER_MS);
 }
