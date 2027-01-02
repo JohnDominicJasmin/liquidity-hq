@@ -5,7 +5,9 @@ import { installPaidAiFence } from './_no-paid-ai';
 import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
-import { withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
+import { withWatchedDrawing, pastSignals, PAST_MARKS_CANDLES } from '../../lib/strategies/chartDrawings.ts';
+import { alternateMarks, ALTERNATE_LOOKBACK } from '../../lib/strategyAlternate.ts';
+import { historyEnds } from '../../lib/strategies/types.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
 
 /* THE HOLLOW ("forming") MARK, WITH A CONTROLLED RUNNING CANDLE (PM, 25 and 26 Dec). The recorded real candles are RE-TIMED so that the candle the test chooses is the candle running NOW (its time = the start of the current period); the page's price
@@ -15,7 +17,8 @@ import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
  *   H3 the detector says wait on the running candle: no hollow mark           H4 TURNS SOLID: the same fire, then the candle has closed (the next candle is the running one): the mark on it is a solid mark of the same direction, and no hollow mark stays on it
  *   H5 GOES AWAY: the running candle (part-way close) fires, then the candle closes with its final shape and the detector no longer fires on it: the hollow mark is gone and no solid mark takes its place
  * "At the close" is a page load with the series that holds the closed candle (the clock of the test cannot cross a real period boundary); the check at each moment is the same. A mark on the wrong candle or with the wrong direction is red:
- * proven with the planted app branches (run apart). Cells: strategies that do not depend on the time of day or on live inputs. */
+ * proven with the planted app branches (run apart). Cells: strategies that do not depend on the time of day or on live inputs.
+ * REPAIRED 2 Jan 2027 (PM's reading of the red run, two faults of the TEST): (a) a cell is chosen only where the hollow mark is SHOWN: its direction is not the direction that already stands (the newest mark the alternation shows on the candles before it): the old search picked candles whose side already stood, and the page is right to draw no hollow mark there; (b) every cell starts with the tab's session memory cleared (the answers of the alternation are kept per candle in sessionStorage, and the cells are re-timed onto the same clock hour in one tab, so an earlier cell answered for a later one). */
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
 test.describe.configure({ retries: 0, timeout: 1_800_000 });
@@ -41,16 +44,26 @@ function verdictAt(id: string, coin: string, sym: string, tf: string, k: number,
   const all = cands(rows); const upTo = all.slice(Math.max(0, k + 1 - candlesWanted(def, tfMs, Date.now())), k + 1);
   return def.detect(upTo, ctxFor(coin, tf, tfMs, all[k].time, def.needsBtc && coin !== 'btc' ? REC.BTCUSDT[tf] : undefined));
 }
-function search(want: 'buy' | 'sell' | 'wait', skip: string[] = [], partial = false): Pick | null {
+/** the direction that already STANDS before row k: the call on the last closed candle when it is a Buy or a Sell, else the newest mark the app SHOWS on the closed candles (pastSignals, then the alternation), or null: a hollow mark in that direction is not drawn */
+async function standingBefore(id: string, coin: string, sym: string, tf: string, k: number): Promise<'long' | 'short' | null> {
+  /* the hook's own rule (lib/useStrategySignal.ts standingDir): when the call on the last closed candle is itself a Buy or a Sell, THAT direction stands (even if the alternation hides it as a repeat); only when it is a wait does the direction of the last shown signal stand */
+  const r0 = verdictAt(id, coin, sym, tf, k - 1); if (r0.verdict !== 'wait' && r0.signalDir) return r0.signalDir as 'long' | 'short';
+  const def = findStrategy(id)!; const tfMs = TF_MS[tf]; const wanted = candlesWanted(def, tfMs, Date.now()); const fetchN = Math.max(wanted + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES);
+  const loaded = cands(REC[sym][tf].slice(0, k)).slice(-fetchN); if (loaded.length < def.minCandles) return null; const btcAll = def.needsBtc && coin !== 'btc' ? cands(REC.BTCUSDT[tf].filter((r) => r[0] <= loaded[loaded.length - 1].time).slice(-1000)) : undefined;
+  const cx = { coin, tf, tfMs, historyComplete: historyEnds(loaded.length, fetchN), btcCandles: btcAll } as never; const idx = new Map(loaded.map((c, i) => [c.time, i] as const));
+  const all = await pastSignals(def, loaded, cx, { window: wanted, historyComplete: historyEnds(loaded.length, fetchN) }).catch(() => []);
+  const shown = alternateMarks(all.map((p) => ({ ts: p.ts, dir: p.dir })), (ts) => idx.get(ts) ?? -1).slice().sort((a, b) => b.ts - a.ts); return shown[0]?.dir ?? null;
+}
+async function search(want: 'buy' | 'sell' | 'wait', skip: string[] = [], partial = false): Promise<Pick | null> {
   for (const id of IDS) { if (skip.includes(id)) continue;
     for (const tf of TFS) for (const [coin, sym] of COINS) {
       const tfMs = TF_MS[tf]; if (!usable(id, coin, tfMs)) continue; const rows = REC[sym][tf]; const def = findStrategy(id)!; const need = Math.max(def.minCandles, 50);
       for (let k = rows.length - 3; k >= Math.max(need, rows.length - 300); k--) {
-        if (!partial) { const r = verdictAt(id, coin, sym, tf, k); if (want === 'wait' ? r.verdict === 'wait' && k % 7 === 0 : r.verdict === want && r.signalTimestamp === rows[k][0]) return { id, coin, sym, tf, k, want }; }
-        else for (const f of [0.35, 0.65]) {   // PART-WAY: the candle's close is only part of the way from its open to its final close
+        if (!partial) { const r = verdictAt(id, coin, sym, tf, k); if (want === 'wait' ? r.verdict === 'wait' && k % 7 === 0 : r.verdict === want && r.signalTimestamp === rows[k][0] && (await standingBefore(id, coin, sym, tf, k)) !== (want === 'buy' ? 'long' : 'short')) return { id, coin, sym, tf, k, want }; }
+        else for (const f of [0.35, 0.5, 0.65]) {   // PART-WAY: the candle's close is only part of the way from its open to its final close
           const o = +rows[k][1], c = +rows[k][4], pc = o + f * (c - o); const p: Row = [rows[k][0], rows[k][1], String(Math.max(o, pc)), String(Math.min(o, pc)), String(pc), rows[k][5], rows[k][6]];
           const a = verdictAt(id, coin, sym, tf, k, p), b = verdictAt(id, coin, sym, tf, k);
-          if (a.verdict === want && a.signalTimestamp === rows[k][0] && b.verdict !== want) return { id, coin, sym, tf, k, want, partial: p };
+          if (a.verdict === want && a.signalTimestamp === rows[k][0] && b.verdict !== want && (await standingBefore(id, coin, sym, tf, k)) !== (want === 'buy' ? 'long' : 'short')) return { id, coin, sym, tf, k, want, partial: p };
         }
       }
     }
@@ -65,8 +78,8 @@ const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_
 const olderBy = (m: string, ms: number) => { const [d, ts] = m.split(':'); return `${d}:${Number(ts) - ms}`; };
 
 test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) => {
-  const buy = search('buy'), sell = search('sell', buy ? [buy.id] : []), wait = search('wait'), away = search('buy', [], true) ?? search('sell', [], true);
-  const solid = search('sell', sell ? [sell.id] : []) ?? sell;
+  const buy = await search('buy'), sell = await search('sell', buy ? [buy.id] : []), wait = await search('wait'), away = (await search('buy', [], true)) ?? (await search('sell', [], true));
+  const solid = (await search('sell', sell ? [sell.id] : [])) ?? sell;
   console.log(`[FORMING] plan: H1 ${JSON.stringify(buy)} | H2 ${JSON.stringify(sell)} | H3 ${JSON.stringify(wait)} | H4 ${JSON.stringify(solid)} | H5 ${JSON.stringify(away)}`);
   expect(buy && sell && wait && solid && away, 'CONTROL: a cell could not be found in the recordings (see the plan line)').toBeTruthy();
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
@@ -95,6 +108,7 @@ test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) =
   /** open the page with candle `last` of the pick's recording running now (optionally part-way), and read both what the page draws and what the detector gives */
   async function visit(p: Pick, last: number, override?: Row): Promise<Seen> {
     const tfMs = TF_MS[p.tf]; const sh = periodStart(tfMs) - REC[p.sym][p.tf][last][0]; cur = { sym: p.sym, tf: p.tf, last, sh, override };
+    await page.evaluate(() => { try { sessionStorage.clear(); } catch { /* not on the app yet */ } }).catch(() => undefined);   /* (b) no answer of an earlier cell is left for this one */
     await gotoSignedIn(page, `/arena?coin=${p.coin}&tf=${p.tf}`); await page.waitForTimeout(8000);
     expect(await enabledStrategyIds(page), `${p.id} is not offered on ${p.coin} ${p.tf}`).toContain(p.id); await pickStrategy(page, p.id); await page.waitForTimeout(4000);
     const s = (await snap(page))!; const def = findStrategy(p.id)!;
@@ -106,7 +120,8 @@ test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) =
     let expHollow: string[] = []; const closedLast = closed[closed.length - 1];
     if (bar && bar.close != null && closedLast && bar.timestamp > closedLast.time) {   // a running candle exists after the closed set
       const live = { time: bar.timestamp, open: bar.open!, high: bar.high!, low: bar.low!, close: bar.close!, volume: bar.volume ?? 0 }; const r = def.detect([...closed, live], cx);
-      if (r.overlay?.marker && r.overlay.marker.ts === live.time && r.verdict !== 'wait') expHollow = [`${r.overlay.marker.dir}:${live.time}`];
+      const rawClosed = def.detect(closed, cx); const standing = rawClosed.verdict !== 'wait' && rawClosed.signalDir ? rawClosed.signalDir : null;   /* the hook's rule: a hollow mark in the direction that already stands (the call on the last closed candle) is not drawn */
+      if (r.overlay?.marker && r.overlay.marker.ts === live.time && r.verdict !== 'wait' && r.overlay.marker.dir !== standing) expHollow = [`${r.overlay.marker.dir}:${live.time}`];
     }
     const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx); const expSolid = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
     const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
