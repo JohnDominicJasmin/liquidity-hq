@@ -80,7 +80,17 @@ export default function PlanBadge() {
     writePlanBadgeCache(user.id, { role, trialEndsAt });
   }, [user, entitlementsLoading, entitlementsError, role, trialEndsAt]);
 
-  if (loading || !user || entitlementsLoading) return null;
+  /* THE FREE BADGE'S ROOM FROM THE FIRST PAINT (PM, 2 Jan 2027): while the session or the plan is still being read, a hidden copy of the Free badge (the same words, so the
+     same width in every language) holds its place in the bar. It shows only when this browser's last known plan is Free (html[data-sess][data-plan="free"], set before the
+     first paint, globals.css); for everyone else it is display:none, so the bar is unchanged. It is not a link and not read out. */
+  if (loading || (user && entitlementsLoading)) {
+    return (
+      <span className="plan-badge plan-badge-free plan-badge-link plan-badge-hold" aria-hidden="true">
+        <span>{t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`${locale === 'zh' ? '，' : ', '}${t('TNAV_UPGRADE_LABEL')}`}</span></span>
+      </span>
+    );
+  }
+  if (!user) return null;
 
   let displayRole = role;
   let displayTrialEndsAt = trialEndsAt;
