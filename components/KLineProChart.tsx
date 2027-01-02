@@ -184,6 +184,8 @@ interface PatternShapeData {
   levelAt: number;
   levels: Array<{ text: string; tone: 'entry' | 'stop' | 'target_long' | 'target_short' }>;
   note: string | null;
+  /** Row 387: what the words are made of (the shape for its name, each level's key and price), so a language change makes them again without a new read. */
+  src?: { shape: DrawnShape; levelKeys: Array<{ key: 'DRAW_STRUCTURE_LEVEL_ENTRY' | 'DRAW_STRUCTURE_LEVEL_STOP' | 'DRAW_STRUCTURE_LEVEL_TARGET'; price: string }> };
 }
 const drawingsKey = (coin: CoinId) => `lhq_chart_drawings_${coin}`;
 
@@ -5324,7 +5326,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* TRUE FROM THE CLICK ON DRAW STRUCTURE until the chart is cleared. (It also drew the Channel strategy's rails and risk box until that strategy was removed, 2026-12-28.) */
   const [dsClicked, setDsClicked] = useState(false);
   const [dsLoading, setDsLoading] = useState(false);
-  const [dsError, setDsError] = useState<string | null>(null);
+  /* ROW 387: THE ERROR IS KEPT AS ITS LABEL KEY, not as words, so it follows the language when it changes; only the not-Pro answer (403) carries
+     the server's own sentence, which is kept as it came. */
+  const [dsError, setDsError] = useState<{ key: LabelKey } | { text: string } | null>(null);
   /* A SUCCESSFUL READ THAT PROPOSED NOTHING IS ITS OWN STATE, not an error and not the initial
      one. Without it the panel below opens on `proposals.length > 0 || dsError`, so a response
      carrying zero structures opened nothing at all: the button flicked from "Reading the
@@ -5460,7 +5464,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
     const coinAtClick = coinRef.current, tfAtClick = tfRef.current;
     try {
       const token = await getAuthToken();
-      if (!token) { setDsError(tl('DRAW_STRUCTURE_SIGNED_OUT')); return; }
+      if (!token) { setDsError({ key: 'DRAW_STRUCTURE_SIGNED_OUT' }); return; }
       /* THE WINDOW THE USER IS LOOKING AT, sent rather than re-fetched server-side: the chart may be on rescaled Bybit bars, and the shapes must
          land on these candles. The route validates it, drops the forming candle and sends every point back as a timestamp. */
       const data0 = chart.getDataList();
@@ -5481,9 +5485,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       if (!res.ok) {
         /* Signed out and not Pro say so in their own words; every other failure is the one sentence the customer already knows (PM, 1 Jan 2027),
            never a server's English detail. */
-        const msg = res.status === 401 ? tl('DRAW_STRUCTURE_SIGNED_OUT')
-          : res.status === 403 && typeof data.message === 'string' ? data.message
-          : tl('DRAW_STRUCTURE_FAILED');
+        const msg = res.status === 401 ? { key: 'DRAW_STRUCTURE_SIGNED_OUT' as const }
+          : res.status === 403 && typeof data.message === 'string' ? { text: data.message }
+          : { key: 'DRAW_STRUCTURE_FAILED' as const };
         reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', res.status, { coin: String(coinRef.current).toLowerCase(), tf });
         setDsError(msg);
         return;
@@ -5518,6 +5522,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         points.push({ timestamp: t0, value: hi }, { timestamp: t0, value: lo }, { timestamp: t1, value: hi });
         const levelAt = points.length;
         const levels: PatternShapeData['levels'] = [];
+        const levelKeys: NonNullable<PatternShapeData['src']>['levelKeys'] = [];
         if (lastTs != null) {
           /* THE NUMBER FORM OF THE S/R TAGS BESIDE THEM (fmtPx with the coin's prefix), one more digit where two levels would read alike */
           const nums = fmtDistinctPx(s.levels.flatMap((lv) => [lv.entry, ...(lv.stop != null ? [lv.stop] : []), lv.target]));
@@ -5525,7 +5530,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
           for (const lv of s.levels) {
             const add = (price: number, tone: PatternShapeData['levels'][number]['tone'], key: 'DRAW_STRUCTURE_LEVEL_ENTRY' | 'DRAW_STRUCTURE_LEVEL_STOP' | 'DRAW_STRUCTURE_LEVEL_TARGET') => {
               points.push({ timestamp: lastTs, value: price });
-              levels.push({ tone, text: tl(key, { price: px + nums[k++] }) });
+              const priceText = px + nums[k++];
+              levelKeys.push({ key, price: priceText });
+              levels.push({ tone, text: tl(key, { price: priceText }) });
               maxLevelText = Math.max(maxLevelText, levels[levels.length - 1].text.length);
             };
             add(lv.entry, 'entry', 'DRAW_STRUCTURE_LEVEL_ENTRY');
@@ -5536,6 +5543,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
         const extendData: PatternShapeData = {
           name: shapeName(s), line: s.kind === 'trend_line' || s.kind === 'horizontal_level', finished: s.finished, nPath: s.path.length, segs, boxAt, levelAt, levels,
           note: levels.length ? tl('DRAW_STRUCTURE_LEVELS_NOTE') : null,
+          src: { shape: s, levelKeys },
         };
         /* In PROPOSAL_GROUP, locked and never saved: Clear, a coin change and a timeframe change remove it, and it never becomes a drawing. */
         const id = chart.createOverlay({ name: 'patternShape', groupId: PROPOSAL_GROUP, lock: true, points, extendData } as OverlayCreate);
@@ -5569,7 +5577,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       setDsNone(list.length === 0);
     } catch {
       reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', null, { coin: String(coinRef.current).toLowerCase(), tf });
-      setDsError(tl('DRAW_STRUCTURE_FAILED'));
+      setDsError({ key: 'DRAW_STRUCTURE_FAILED' });
     } finally {
       setDsLoading(false);
       /* Every way a read ends leaves something to show - shapes, an error, "none" or too few candles - so it opens on all of them. */
@@ -5578,6 +5586,25 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
       if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches && phoneMenuNow.current !== 'layers') { setPhoneLegend(false); setPhoneMenu('layers'); }
     }
   }, [tf, tl, dsLoading, clearProposals, shapeName]);
+  /* ROW 387: A LANGUAGE CHANGE REWRITES THE DRAWN PROPOSALS' WORDS (name, levels, note) from their keys; `tl` changes exactly when the labels do.
+     The shapes, their points and the room kept for the levels stay as they are. */
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    for (const o of chart.getOverlays?.({ groupId: PROPOSAL_GROUP }) ?? []) {
+      const d = o.extendData as PatternShapeData | undefined;
+      if (!d?.src) continue;
+      const { shape, levelKeys } = d.src;
+      const next: PatternShapeData = {
+        ...d,
+        name: shapeName(shape),
+        levels: d.levels.map((lv, i) => (levelKeys[i] ? { ...lv, text: tl(levelKeys[i].key, { price: levelKeys[i].price }) } : lv)),
+        note: d.note != null ? tl('DRAW_STRUCTURE_LEVELS_NOTE') : null,
+      };
+      if (next.name === d.name && next.note === d.note && next.levels.every((lv, i) => lv.text === d.levels[i].text)) continue;
+      chart.overrideOverlay({ id: o.id, extendData: next });
+    }
+  }, [tl, shapeName]);
   /* NO acceptProposal / dropProposal ANY MORE (owner, 2026-11-10). Keep/Discard is gone, so the
      promotion that moved a proposal into DRAWING_GROUP is gone with it - which means nothing the
      model draws can reach the user's persisted drawing store at all now, rather than merely not
@@ -5726,7 +5753,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* The Draw structure menu's content and the chart labels' lines, shared by the toolbar's own menus and the phone's Layers list, so the two can never say different things. */
   const dsMenuBody = (<>
     {dsError
-                  ? <div className="klc-draw-item">{dsError}</div>
+                  ? <div className="klc-draw-item">{'key' in dsError ? tl(dsError.key) : dsError.text}</div>
                   : dsNone
                   /* NO "Discard all" ON THIS BRANCH. There is nothing to discard, and the
                      message clears itself the way the error does - on the next request, or on
