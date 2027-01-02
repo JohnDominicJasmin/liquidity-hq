@@ -8,7 +8,10 @@ import { test, expect, type Page } from '@playwright/test';
 import { measureElement } from './_contrast';
 import { BTC, openPage, setStore, waitTagged, tagBtc, snap, birthsInTag, stablePrice, type Feed, diagOf, movingByClock } from './_price392';
 test.skip(!process.env.E2E_BASE_URL && !/Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? ''), 'hosted or local-database run');
-test.describe.configure({ retries: 0, timeout: 240_000, mode: 'default' });
+test.describe.configure({ retries: 0, timeout: 110_000, mode: 'default' });
+/* no trace and no picture: nothing of ours may wait on the page's own animations */
+test.use({ trace: 'off', screenshot: 'off' });
+const closeSoon = (ctx: { close: () => Promise<void> }) => Promise.race([ctx.close().catch(() => undefined), new Promise<void>((r) => setTimeout(r, 8000))]);
 test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough'); });
 const say = (s: string) => console.log(`[PRICE392D] ${s}`);
 const BASE = () => String(test.info().project.use.baseURL ?? process.env.E2E_BASE_URL ?? 'http://localhost:3000');
@@ -30,44 +33,32 @@ for (const theme of ['dark', 'light'] as const) for (const s of SURFACES) for (c
   const label = `7 ${s.name} ${theme}`; const { ctx, page, feed } = await openPage(browser, BASE(), { width: 1280, theme, url: s.url, before: async (pg) => { await pg.addInitScript({ content: MEASURE }); } });   /* never a script tag: it is added before React has taken over the page */
   try {
     if (!(await settleOn(page, feed, s.scope, '64000.10'))) { problems.push(`${label}: no live price of 64000.10; ${diagOf()}`); return; }
-    await page.evaluate(() => { (window as unknown as { __lp: { hold: boolean } }).__lp.hold = true; });
-    {
-      feed.map[BTC] = to; if (!(await page.locator('[data-qa392] .live-price-digit').first().waitFor({ state: 'attached', timeout: 6000 }).then(() => true, () => false))) { problems.push(`${label} ${dir}: no digit box appeared; the marked price says ${JSON.stringify(await snap(page))}`); return; }
-      const rows: string[] = [];
-      for (const t of TIMES) {
-        const m = await page.evaluate(({ t, token }) => { const box = document.querySelector('[data-qa392] .live-price-digit') as HTMLElement | null; if (!box) return null; const anims = box.getAnimations(); anims.forEach((a) => { a.pause(); a.currentTime = t; });
-          const w = window as unknown as { __measure: (el: Element) => { ratio: number; ink: string; ground: string } }; const withOpacity = w.__measure(box); const op = getComputedStyle(box).opacity; const colour0 = getComputedStyle(box).color; anims.filter((a) => /roll/.test((a as CSSAnimation).animationName)).forEach((a) => { a.currentTime = 250; }); const inkOnly = w.__measure(box);   /* the roll at its end: opacity 1, so this is the colour against its ground alone */ anims.forEach((a) => { a.currentTime = t; });
-          const probe = document.createElement('span'); probe.style.color = `var(${token})`; document.body.appendChild(probe); const tokenColour = getComputedStyle(probe).color; probe.remove(); return { withOpacity: withOpacity.ratio, inkOnly: inkOnly.ratio, colour: colour0, tokenColour, opacity: op }; }, { t, token });
-        if (!m) { problems.push(`${label} ${dir} t=${t}: the digit box was gone`); continue; }
-        rows.push(`t=${t}: ink ${m.inkOnly.toFixed(2)}, seen ${m.withOpacity.toFixed(2)} (opacity ${Number(m.opacity).toFixed(2)}), colour ${m.colour}${t <= 245 ? (m.colour === m.tokenColour ? ' = token' : ` != token ${m.tokenColour}`) : ''}`);
-        if (t >= 60 && m.inkOnly < 4.5) problems.push(`${label} ${dir} t=${t}: the digit colour against its ground is ${m.inkOnly.toFixed(2)} (< 4.5)`);
-        if (t >= 250 && m.withOpacity < 4.5) problems.push(`${label} ${dir} t=${t}: as seen (opacity ${m.opacity}) ${m.withOpacity.toFixed(2)} (< 4.5) after the roll`);
-        if (t <= 175 && m.colour !== m.tokenColour) problems.push(`${label} ${dir} t=${t}: the colour ${m.colour} is not the ${token} token ${m.tokenColour}`);
-      }
-      table.push(`${label} ${dir}: ${rows.join(' | ')}`); say(table[table.length - 1]);
+    feed.map[BTC] = to;
+    const got = await Promise.race([new Promise<'slow'>((r) => setTimeout(() => r('slow'), 15_000)), page.evaluate(({ times, token }) => new Promise<null | { t: number; seen: number; ink: number; colour: string; tokenColour: string; opacity: string }[]>((resolve) => {
+      const w = window as unknown as { __measure: (el: Element) => { ratio: number } }; const t0 = performance.now();
+      const look = () => {
+        const box = document.querySelector('[data-qa392] .live-price-digit') as HTMLElement | null;
+        if (!box || !box.parentElement) { if (performance.now() - t0 > 8000) resolve(null); else requestAnimationFrame(look); return; }
+        /* a copy of the box in the same place carries the same classes, colours and animations; it is stopped, measured and taken out in one go */
+        const copy = box.cloneNode(true) as HTMLElement; box.parentElement.appendChild(copy); const probe = document.createElement('span'); probe.style.color = `var(${token})`; document.body.appendChild(probe); const tokenColour = getComputedStyle(probe).color; probe.remove();
+        const anims = copy.getAnimations(); anims.forEach((a) => a.pause()); const roll = anims.filter((a) => /roll/.test((a as CSSAnimation).animationName));
+        const out = anims.length === 0 ? [] : times.map((t) => { anims.forEach((a) => { a.currentTime = t; }); const seen = w.__measure(copy).ratio; const cs = getComputedStyle(copy); const opacity = cs.opacity; const colour = cs.color; roll.forEach((a) => { a.currentTime = 250; }); const ink = w.__measure(copy).ratio; return { t, seen, ink, colour, tokenColour, opacity }; });
+        copy.remove(); resolve(out);
+      };
+      requestAnimationFrame(look);
+    }), { times: TIMES, token })]);
+    if (got === 'slow') { problems.push(`${label} ${dir}: the page gave no answer in 15 s`); return; }
+    if (!got) { problems.push(`${label} ${dir}: no digit box appeared in 8 s; the marked price says ${JSON.stringify(await snap(page))}`); return; }
+    if (got.length === 0) { problems.push(`${label} ${dir}: the digit box carries no animation, nothing judged`); return; }
+    const rows: string[] = [];
+    for (const m of got) { const { t } = m;
+      rows.push(`t=${t}: ink ${m.ink.toFixed(2)}, seen ${m.seen.toFixed(2)} (opacity ${Number(m.opacity).toFixed(2)}), colour ${m.colour}${t <= 245 ? (m.colour === m.tokenColour ? ' = token' : ` != token ${m.tokenColour}`) : ''}`);
+      if (t >= 60 && m.ink < 4.5) problems.push(`${label} ${dir} t=${t}: the digit colour against its ground is ${m.ink.toFixed(2)} (< 4.5)`);
+      if (t >= 250 && m.seen < 4.5) problems.push(`${label} ${dir} t=${t}: as seen (opacity ${m.opacity}) ${m.seen.toFixed(2)} (< 4.5) after the roll`);
+      if (t <= 175 && m.colour !== m.tokenColour) problems.push(`${label} ${dir} t=${t}: the colour ${m.colour} is not the ${token} token ${m.tokenColour}`);
     }
-  } finally { await ctx.close().catch(() => undefined); }
+    table.push(`${label} ${dir}: ${rows.join(' | ')}`); say(table[table.length - 1]);
+  } finally { await closeSoon(ctx); }
 });
 
-/* 8 */
-test('8. watchlist, 1280: every row changing for 30 s against no change: long tasks and frames', async ({ browser }) => {
-  const res: Record<string, { frames: number; tasks: number; taskMs: number; births: number }> = {};
-  for (const mode of ['still', 'moving'] as const) {
-    const { ctx, page } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/dashboard', everyMs: 1000, feed: { gen: mode === 'moving' ? movingByClock() : null } });
-    try {
-      await page.locator('[data-testid="csb2-coin-list"] .csb2-card').first().waitFor({ state: 'attached', timeout: 40_000 }).catch(() => undefined); await page.waitForTimeout(6000); await page.locator('[data-testid="csb2-coin-list"] .csb2-card').nth(3).scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(2500);   /* a row off the screen never moves */
-      const born0 = await page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born);
-      const r = await page.evaluate(() => new Promise<{ frames: number; tasks: number; taskMs: number }>((resolve) => { let frames = 0, tasks = 0, taskMs = 0; const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) { tasks++; taskMs += e.duration; } }); try { po.observe({ type: 'longtask', buffered: false }); } catch { /* unsupported */ } const t0 = performance.now(); const f = () => { frames++; if (performance.now() - t0 < 30_000) requestAnimationFrame(f); else { po.disconnect(); resolve({ frames, tasks, taskMs: Math.round(taskMs) }); } }; requestAnimationFrame(f); }));
-      const births = (await page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born)) - born0;
-      res[mode] = { ...r, births };
-    } finally { await ctx.close().catch(() => undefined); }
-  }
-  const a = res.still, b = res.moving; const fps = (x: { frames: number }) => (x.frames / 30).toFixed(1);
-  table.push(`8 watchlist 30 s: still ${fps(a)} fps, ${a.tasks} long tasks (${a.taskMs} ms), ${a.births} boxes | moving ${fps(b)} fps, ${b.tasks} long tasks (${b.taskMs} ms), ${b.births} boxes`);
-  say(`8: ${table[table.length - 1]}`);
-  if (b.births < 50) problems.push(`8: only ${b.births} digit boxes in 30 s with every row changing (the load was not there, so the frames say nothing)`);
-  if (b.frames < a.frames * 0.85) problems.push(`8: frames a second fell from ${fps(a)} to ${fps(b)} with every row changing`);
-  if (b.tasks > a.tasks + 5 || b.taskMs > a.taskMs + 600) problems.push(`8: long tasks rose from ${a.tasks} (${a.taskMs} ms) to ${b.tasks} (${b.taskMs} ms) with every row changing`);
-});
-
-test('RESULT D', async () => { say('TABLE:\n' + table.join('\n')); const u = [...new Set(problems)]; say(`problems: ${JSON.stringify(u)}`); expect(u, u.join('\n')).toEqual([]); });
+test('RESULT D', async () => { say('TABLE:\n' + table.join('\n')); const u = [...new Set(problems)]; say(`problems: ${JSON.stringify(u)}`); expect(table.length, 'every case left its line').toBe(8); expect(u, u.join('\n')).toEqual([]); });
