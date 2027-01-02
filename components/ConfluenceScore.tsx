@@ -55,7 +55,7 @@ const VERDICT_CONFIG: Record<string, { labelKey: LabelKey; color: string }> = {
 
 export default function ConfluenceScore(
   { coin, emaSignal, jpyUsd, structure, aboveCeiling = false }:
-  /** aboveCeiling: the chart is on a timeframe above the analysis ceiling (1W/1M), where the ribbon is not read. */
+  /** aboveCeiling: the chart is on a timeframe above the analysis ceiling (1W/1M). The ribbon itself is read there, but the Confluence Score stays at 1D and below by decision, so it leaves the ribbon out. */
   { coin: CoinId; emaSignal: StrategySignal; jpyUsd: number | null; structure: PASignal | null; aboveCeiling?: boolean },
 ) {
   /* ROW 381: the coin whose wait for the main readings is over (see CONFLUENCE_WAIT_MS), and the coin a score has been shown for; a new coin starts
@@ -107,8 +107,9 @@ export default function ConfluenceScore(
      * does not apply". `computeConfluence`'s denominator is the sum of factors actually present,
      * which is what makes that safe.
      *
-     * It uses `ribbonRead`, so above the analysis ceiling (1W/1M), where the hook reads 1D only as a
-     * stand-in and the top row says the ribbon is not read, there is no EMA row and no vote either. */
+     * It uses `ribbonRead`, so above the analysis ceiling (1W/1M) there is no EMA row and no vote
+     * either: the ribbon is read on those timeframes, but the Confluence Score stays at 1D and below
+     * by decision. */
     ...(!ribbonRead
       ? []
       : [{
