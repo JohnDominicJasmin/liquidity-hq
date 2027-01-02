@@ -119,12 +119,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   /* The reply language, from the page (an empty body, as an older tab sends, is English). */
   const toolLocale = resolveToolLocale(((await readJsonCapped(req, 1_024)).value as { locale?: unknown } | null)?.locale);
 
-  const [{ data: hyp }, { data: evs }] = await Promise.all([
+  const [{ data: hyp, error: hypErr }, { data: evs, error: evsErr }] = await Promise.all([
     sb(token).from(T.hypotheses).select('*').eq('id', id).eq('user_id', authData.user.id).single(),
     sb(token).from(T.hypothesis_evidence).select('*').eq('hypothesis_id', id).eq('user_id', authData.user.id).order('created_at', { ascending: true }),
   ]);
 
+  /* A FAILED READ IS NOT "NOT FOUND" AND NOT "NO EVIDENCE" (code review, PM 2 Jan 2027): both were read with their errors ignored, so a failed evidence read was analysed
+     as a hypothesis without evidence and charged. Either read failing answers before the use is reserved; PGRST116 (no row) is still "not found". */
+  if (hypErr && (hypErr as { code?: string }).code !== 'PGRST116') return apiError('hypotheses/[id]/analyze', hypErr, 500, 'Could not read the hypothesis. Nothing was charged. Try again.');
   if (!hyp) return NextResponse.json({ error: 'Hypothesis not found' }, { status: 404 });
+  if (evsErr) return apiError('hypotheses/[id]/analyze', evsErr, 500, 'Could not read the evidence. Nothing was charged. Try again.');
 
   /* RESERVE ONLY ONCE THE HYPOTHESIS EXISTS (U3): a bad or foreign id answered 404 after the charge. A reserved use is given back when nothing reached the user (a failed or unusable xAI answer, a thrown call, an empty answer), exactly as /api/grok does; nothing is given back once xAI answered 2xx (the tokens are billed). */
   const role = plan.tier;
@@ -192,6 +196,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     ? 'disconfirmed'
     : 'active';
 
+  /* A STATUS CHANGED MEANWHILE STAYS (code review, PM 2 Jan 2027): the analysis takes seconds, and the status read before it was written back over a status the user
+     changed during it. It is read again right before the write; if it changed, the analysis is stored and the user's status stands (and is what the answer says). */
+  const { data: latest } = await sb(token).from(T.hypotheses).select('status').eq('id', id).eq('user_id', authData.user.id).single();
+  const statusMeanwhile = (latest as { status?: string } | null)?.status;
+  const statusChanged = typeof statusMeanwhile === 'string' && statusMeanwhile !== currentStatus;
+  const statusNow = statusChanged ? statusMeanwhile : newStatus;
+
   // #1632 H1: the database limits these columns (migration 20261021e); an over-long AI answer is cut, never refused (a refused update loses the analysis).
   const { error: saveError } = await sb(token).from(T.hypotheses).update({
     grok_verdict: normalizedVerdict,
@@ -200,7 +211,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     grok_confidence: clip(confidence, TEXT_LIMITS.aiShort),
     grok_next_check: clip(nextCheck, TEXT_LIMITS.aiNextCheck),
     grok_last_run: new Date().toISOString(),
-    status: newStatus,
+    ...(statusChanged ? {} : { status: newStatus }),
     updated_at: new Date().toISOString(),
   }).eq('id', id).eq('user_id', authData.user.id);
   /* THE WRITE IS CHECKED: the answer is shown either way (the use is spent), and `saved: false` says it was not stored, so the page does not pretend the card was updated. */
@@ -213,6 +224,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     key_insight: keyInsight,
     next_check: nextCheck,
     full_analysis: analysis,
-    status: newStatus,
+    status: statusNow,
   });
 }
