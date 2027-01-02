@@ -31,8 +31,14 @@ function StatBlock({ label, used, limit }: { label: string; used: number; limit:
 }
 
 /* THE COUNTS ON THE BUTTONS' OWN ROW at 1024 px and wider (PM, #2500: the Strategy panel's run row ended 26 px below the fold at 1280x800, and this separate usage bar was ~44 px of chrome above the chart). One small right-aligned line, "Quick 0/30 · Deep 0/10 · Resets 10:00 PM"; the standalone bar below is hidden at that width (globals.css) and phones keep it. Nothing here moves layout: it sits in the row the buttons already make. */
+/* ROW 396 (PM, 2 Jan 2027; cls-arena-gate at 1280, run 53301752011: this line arrived about 2 s after the load, made a second line in the rail's run row
+   from 981 px and moved the Confluence pane, the AI read and Ask AI 10 px down, +0.019 for every signed-in account). It stands for every signed-in account,
+   so its room is there from the first paint: while the session is unknown or the usage read has not answered, an invisible line of the same style holds
+   the place, shown only under html[data-sess="1"] (set before the paint by components/RootDocument.tsx), so a signed-out visitor keeps no room. If the
+   read fails the room stays empty and nothing moves back. One line: the same one the counts take in English. */
+const INLINE_STYLE = { marginLeft: 'auto', alignSelf: 'center', flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } as const;
 export function UsageInline() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const { usage } = useGrokUsage();
   const { t, locale } = useLabels();
   const [resetTime, setResetTime] = useState<string | null>(null);
@@ -42,10 +48,11 @@ export function UsageInline() {
     const id = setInterval(tick, 5 * 60_000);
     return () => clearInterval(id);
   }, [locale]);
-  if (!user || !usage) return null;
+  if (!user && !loading) return null;
+  if (!user || !usage) return <span className="usage-inline usage-inline-hold" aria-hidden="true" style={INLINE_STYLE}>{'\u00a0'}</span>;
   const color = (u: number, l: number) => (l > 0 && u / l >= 1 ? 'var(--red)' : l > 0 && u / l >= 0.8 ? 'var(--amber)' : 'var(--txt2)');
   return (
-    <span className="usage-inline" data-testid="usage-inline" style={{ marginLeft: 'auto', alignSelf: 'center', flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+    <span className="usage-inline" data-testid="usage-inline" style={INLINE_STYLE}>
       <span style={{ color: color(usage.quick_used, usage.quick_limit) }}>{t('USAGE_METER_QUICK_LABEL')} {usage.quick_used}/{usage.quick_limit}</span>
       {', '}
       <span style={{ color: color(usage.deep_used, usage.deep_limit) }}>{t('USAGE_METER_DEEP_LABEL')} {usage.deep_used}/{usage.deep_limit}</span>
