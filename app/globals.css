@@ -27,6 +27,14 @@
    arrives. The overrides are the ones next/font computes for app/fonts/plex-sans-latin-var.woff2 against Arial; Liberation Sans and Arimo have Arial's metrics, so they
    take the same values (Linux, and Chrome OS). A system with none of the four draws its own font, as before. */
 @font-face { font-family: 'LHQ Plex Sans Fallback'; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'), local('Arimo'); ascent-override: 101.35%; descent-override: 27.19%; line-gap-override: 0%; size-adjust: 101.13%; }
+/* ANDROID (PM, 3 Jan 2027: most phone customers): where none of the Arial twins exists the face above fails and the browser takes this one, Roboto at the same
+   corrections. The values follow the same rule, from Roboto's average width in Next.js's own table (capsize-font-metrics.json: Roboto 911, Arial 913 of 2048):
+   size-adjust = Plex's average width / Roboto's, the ascent and descent divided by it. Windows and macOS stop at the face above. */
+@font-face { font-family: 'LHQ Plex Sans Fallback Roboto'; src: local('Roboto'), local('Roboto-Regular'); ascent-override: 101.13%; descent-override: 27.13%; line-gap-override: 0%; size-adjust: 101.35%; }
+/* THE FIGURES' FACE (IBM Plex Mono, digits and $ % + minus only) at its own width while it loads: every one of these monospace fonts has a 1229/2048 advance
+   (Courier New, its twins Liberation Mono and Cousine, Roboto Mono; Next.js's table), Plex Mono 600/1000, so the size-adjust is 99.98%; the same unicode-range as
+   components/RootDocument.tsx plexMono, so letters never take it. */
+@font-face { font-family: 'LHQ Plex Mono Fallback'; src: local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('LiberationMono'), local('Cousine'), local('Roboto Mono'), local('Droid Sans Mono'); ascent-override: 102.52%; descent-override: 27.51%; line-gap-override: 0%; size-adjust: 99.98%; unicode-range: U+0024-0025, U+002B, U+0030-0039, U+2212; }
 
 /* ── DESIGN TOKENS - deep navy + electric blue accent ── */
 :root {
