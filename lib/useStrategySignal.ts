@@ -16,6 +16,8 @@ import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP, ty
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
 import { ALTERNATE_LOOKBACK, alternateMarks, isShown, lastShown, repeatedAsWait, type WalkOptions } from './strategyAlternate.ts';
+/** The most candles one /api/market/klines read may ask for (the route answers 400 above it; fetchTakerMap below is capped the same). */
+const KLINE_REQUEST_MAX = 1500;
 
 export interface StrategySignalState {
   result: StrategyResult | null;
@@ -168,7 +170,10 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
            larger of the two; the CALL is still worked out on the strategy's own `wanted` newest candles, exactly as before and as the fire log reads it, and
            each past mark on the `wanted` candles that ended at its own candle (pastSignals `window`). */
         /* BUY AND SELL ALTERNATE (lib/strategyAlternate.ts): the walk back needs ALTERNATE_LOOKBACK candles before the call's own window. */
-        const fetchN = Math.max(wanted + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES);
+        /* AT MOST WHAT ONE CANDLE READ MAY ASK (code review, PM 2 Jan 2027): /api/market/klines refuses more than KLINE_REQUEST_MAX, so VWAP reclaim on 1m
+           (the day so far plus the walk back) asked more from 16:40 UTC, was refused, ran on the stand-in market and was read again every 45 s until midnight.
+           The call's own window is at most a day of 1m candles, within the cap; only the walk back gets shorter late in the day. */
+        const fetchN = Math.min(KLINE_REQUEST_MAX, Math.max(wanted + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES));
         /* ROW 216: the moment the request STARTED. A read that was running when the device fell asleep answers with candles from before the sleep; a
            cutoff taken after the answer would count the candle that was still forming at the request as closed, with unfinished numbers. */
         const requestedAt = Date.now();
