@@ -193,21 +193,37 @@ export function fmtWait(ms: number): string {
 }
 
 /** Test seam: forget every cool-down. */
+/* AN UNCHANGED FEED IS NOT DOWNLOADED AGAIN. Each feed's own validators (ETag, Last-Modified) from its last good answer are sent on the next read
+   (If-None-Match, If-Modified-Since); a feed with nothing new answers 304 without a body, which counts as a good read with no new items. The validators
+   of a run are kept only after that run stored its stories (keepFeedValidators, called by the ingest job), so a run that failed to store reads its
+   feeds in full again and no story is skipped. After a restart none are kept, so the first run reads every feed in full. */
+export interface FeedValidator { url: string; source: string; etag: string | null; lastModified: string | null }
+const feedValidators: Map<string, FeedValidator> = ((globalThis as { __lhqFeedValidators?: Map<string, FeedValidator> }).__lhqFeedValidators ??= new Map());
+export function keepFeedValidators(list: readonly FeedValidator[]): void { for (const v of list) feedValidators.set(v.url, v); }
+/** Test seam: forget every kept validator. */
+export function clearFeedValidators(): void { feedValidators.clear(); }
+
 export function clearFeedCooldowns(): void {
   feedCooldowns.clear();
 }
 
-export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items: RSSItem[]; outcomes: FeedOutcome[] }> {
+export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items: RSSItem[]; outcomes: FeedOutcome[]; validators: FeedValidator[] }> {
   const all: RSSItem[] = [];
   const outcomes: FeedOutcome[] = [];
+  const validators: FeedValidator[] = [];
 
   await Promise.allSettled(
     FEEDS.map(async ({ url, source, cat }) => {
       const cool = feedCooldowns.get(url);
       if (cool && nowMs < cool.until) return;   // cooling down after a 429: not asked, no outcome this run
       try {
+        const known = feedValidators.get(url);
         const res = await fetch(url, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LiquidityHQ/1.0; +https://liquidity-hq.com)' },
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; LiquidityHQ/1.0; +https://liquidity-hq.com)',
+            ...(known?.etag ? { 'If-None-Match': known.etag } : {}),
+            ...(known?.lastModified ? { 'If-Modified-Since': known.lastModified } : {}),
+          },
           signal: AbortSignal.timeout(6000),
           next: { revalidate: 0 },
         });
@@ -218,6 +234,11 @@ export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items
           outcomes.push({ source, ok: false, detail: `HTTP 429, next read in ${fmtWait(wait)}`, items: 0 });
           return;
         }
+        if (res.status === 304) {   // nothing new since the last good read: a good read with no new items
+          if (cool) feedCooldowns.delete(url);
+          outcomes.push({ source, ok: true, detail: 'not changed since the last read', items: 0 });
+          return;
+        }
         if (!res.ok) {
           outcomes.push({ source, ok: false, detail: `HTTP ${res.status}`, items: 0 });
           return;
@@ -225,6 +246,8 @@ export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items
         const xml = await res.text();
         const parsed = parseRSS(xml, source, cat as RSSItem['cat']);
         if (parsed.length > 0) feedCooldowns.delete(url);   // a good read clears the cool-down
+        const etag = res.headers?.get?.('etag') ?? null, lastModified = res.headers?.get?.('last-modified') ?? null;   // an answer without headers keeps no validator
+        if (parsed.length > 0 && (etag || lastModified)) validators.push({ url, source, etag, lastModified });
         all.push(...parsed);
         outcomes.push(
           parsed.length > 0
@@ -243,7 +266,7 @@ export async function fetchAllFeeds(nowMs: number = Date.now()): Promise<{ items
   all.sort((a, b) => b.pubDate - a.pubDate);
   /* NO DEDUP HERE (path 11 hunt): the ingest job removes duplicates on the story's two identities (lib/newsDedup.ts: the link and the FULL normalised headline). This used to drop any item whose first 60 characters
      matched an earlier one, BEFORE that check ran, so templated headlines ("... on Monday" and "... on Tuesday") were collapsed again after the headline key had been fixed to keep them. */
-  return { items: all.slice(0, 150), outcomes };
+  return { items: all.slice(0, 150), outcomes, validators };
 }
 
 export interface FinnhubArticle {
