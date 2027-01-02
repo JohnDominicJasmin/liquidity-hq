@@ -3,7 +3,7 @@
 --
 -- Way back, if ever needed:
 --   grant all on public.lhq_hl_census to anon, authenticated;
---   grant select on public.lhq_labels to anon, authenticated;
+--   grant select, references, trigger on public.lhq_labels to anon, authenticated;
 
 revoke all on public.lhq_hl_census from anon, authenticated;
-revoke select on public.lhq_labels from anon, authenticated;
+revoke all on public.lhq_labels from anon, authenticated;
