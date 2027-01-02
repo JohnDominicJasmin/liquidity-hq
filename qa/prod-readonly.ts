@@ -212,6 +212,9 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
  *  of the two lists; the unit test enforces it. */
 /* ONE ENTRY PER LINE, ALPHABETICAL BY SPEC NAME (PM 26 Dec): two branches that each add an entry then merge without a conflict in the middle of the list. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'macro-card-pictures': 'signs in as Pro on a test site and saves pictures (masked)',
+  'console-errors-walk': 'signs in as Pro on a test site and reads the console',
+  'a5-live-figures': 'signs in as Pro on a test site and only reads (page and public exchange endpoints)',
   'contrast-sweep2-light': 'signs in as Pro and Free and picks a strategy on a test site (writes the account setting)',
   'contrast-sweep2-dark': 'signs in as Pro and Free and picks a strategy on a test site (writes the account setting)',
   'nav-free-room-3832': 'signs in as fixtures A and B and reloads the Arena with the account row answered by the test',
