@@ -50,7 +50,7 @@ export async function look(ctx: BrowserContext, offsetMs: number | null, label: 
   await page.goto(ARENA, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(14_000 + hold);
   const tf = new URL(page.url()).searchParams.get('tf');
-  const badge = await page.evaluate(() => { const b = document.querySelector('.plan-badge') as HTMLElement | null; return b ? `${b.className.includes('plan-badge-pro') ? 'PRO' : b.className.includes('plan-badge-free') ? 'FREE' : 'other'}` : 'none'; });
+  const badge = await page.evaluate(() => { const b = document.querySelector('.plan-badge:not(.plan-badge-hold)') as HTMLElement | null; return b ? `${b.className.includes('plan-badge-pro') ? 'PRO' : b.className.includes('plan-badge-free') ? 'FREE' : 'other'}` : 'none'; });
   const clockOffsetMin = Math.round((await page.evaluate(() => Date.now()) - Date.now()) / MIN);
   /* THE CLOCK IS ASSERTED, EVERY LOAD: page.clock belongs to the browser CONTEXT, so a page opened after a +2 h page in the same context is still at +2 h even when no offset is asked for (the first K3 read "corrected" loads that were still at +2 h). A load whose clock is not the one the case wants is not a load of that case. */
   const wantOffsetMin = Math.round((offsetMs ?? 0) / MIN);

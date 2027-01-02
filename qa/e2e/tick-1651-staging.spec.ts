@@ -21,7 +21,7 @@ async function startFlashLoop(page: import('@playwright/test').Page) {
         const t = b.innerText || '';
         const m = /with pro[^\n]{0,60}/i.exec(t);
         if (m) { w.__fl.hits++; if (w.__fl.first == null) { w.__fl.first = now; w.__fl.sample = m[0].slice(0, 80); } w.__fl.last = now; }
-        if (w.__fl.proAt == null && document.querySelector('.plan-badge-pro')) w.__fl.proAt = now;
+        if (w.__fl.proAt == null && document.querySelector('.plan-badge-pro:not(.plan-badge-hold)')) w.__fl.proAt = now;
       }
       requestAnimationFrame(tick);
     };
@@ -38,7 +38,7 @@ async function startMutationLoop(page: import('@playwright/test').Page) {
     const note = (el: Element | null, text: string) => { const r = el ? (el as HTMLElement).getBoundingClientRect() : null; const cs = el ? getComputedStyle(el) : null; const vis = !!r && r.width > 0 && r.height > 0 && cs!.visibility !== 'hidden' && cs!.display !== 'none' && Number(cs!.opacity) > 0; w.__mo.hits.push({ t: Math.round(performance.now()), text: text.slice(0, 80), vis }); };
     const scan = (n: Node) => { const el = n.nodeType === 1 ? (n as Element) : n.parentElement; const tx = (n.textContent || ''); const m = RE.exec(tx); if (m) note(el, m[0]); };
     const start = () => {
-      new MutationObserver((ms) => { w.__mo.obs += ms.length; for (const m of ms) { m.addedNodes.forEach(scan); if (m.type === 'characterData') scan(m.target); if (w.__mo.proAt == null && document.querySelector('.plan-badge-pro')) w.__mo.proAt = Math.round(performance.now()); } }).observe(document, { childList: true, subtree: true, characterData: true });
+      new MutationObserver((ms) => { w.__mo.obs += ms.length; for (const m of ms) { m.addedNodes.forEach(scan); if (m.type === 'characterData') scan(m.target); if (w.__mo.proAt == null && document.querySelector('.plan-badge-pro:not(.plan-badge-hold)')) w.__mo.proAt = Math.round(performance.now()); } }).observe(document, { childList: true, subtree: true, characterData: true });
     };
     start();   /* observe(document), not documentElement: addInitScript runs before the root element exists, so the first run threw inside the init script and saw 0 mutations (the control caught it) */
   });
@@ -51,7 +51,7 @@ for (const path of ['/research', '/dashboard', '/arena', '/briefing', '/correlat
     const page = await ctx.newPage(); await installPaidAiFence(page); await startMutationLoop(page); await startFlashLoop(page);
     try {
       await gotoSignedIn(page, path); await page.waitForTimeout(20_000);
-      const r = await page.evaluate(() => { const w = window as unknown as { __mo: { hits: Array<{ t: number; text: string; vis: boolean }>; proAt: number | null; obs: number }; __fl: { frames: number; hits: number; first: number | null; proAt: number | null } }; return { mo: w.__mo, fl: w.__fl, pro: !!document.querySelector('.plan-badge-pro') }; });
+      const r = await page.evaluate(() => { const w = window as unknown as { __mo: { hits: Array<{ t: number; text: string; vis: boolean }>; proAt: number | null; obs: number }; __fl: { frames: number; hits: number; first: number | null; proAt: number | null } }; return { mo: w.__mo, fl: w.__fl, pro: !!document.querySelector('.plan-badge-pro:not(.plan-badge-hold)') }; });
       P(`T1M ${path}`, `DOM mutations seen ${r.mo.obs} · nodes saying "With Pro" ${r.mo.hits.length} (visible ${r.mo.hits.filter((h) => h.vis).length}) ${r.mo.hits.length ? JSON.stringify(r.mo.hits.slice(0, 3)) : ''} · painted frames with it ${r.fl.hits} of ${r.fl.frames} · Pro badge in the DOM at ${r.mo.proAt == null ? (r.pro ? 'page load (before the observer saw it)' : 'never') : r.mo.proAt + ' ms'}`);
       expect(r.pro, 'CONTROL: no Pro badge in the DOM at the end, so the account was not Pro in this run and the result means nothing').toBe(true);
       expect(r.mo.obs, 'CONTROL: the observer saw no DOM mutation at all, so it was not watching').toBeGreaterThan(50);
