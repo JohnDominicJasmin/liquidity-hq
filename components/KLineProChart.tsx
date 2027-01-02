@@ -4142,14 +4142,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
                 timer = setTimeout(connect, delay);
               };
               ws.onmessage = (e: MessageEvent) => {
+                /* ONLY A REAL FRAME COUNTS AS LIFE (PM, 2 Jan 2027): a frame that is not JSON, or of a shape Bybit does not send, is dropped BEFORE it
+                   can tell the watchdog the stream is alive. A pong and the subscription answer still count (lib/streamWatch.ts: a quiet coin). */
+                let msg: { op?: string; topic?: string; data?: Array<Record<string, string | number>> };
+                try { msg = JSON.parse(e.data as string); } catch { return; }
+                if (!msg || typeof msg !== 'object') return;
+                const control = msg.op === 'subscribe' || msg.op === 'ping' || msg.op === 'pong';
+                const k0 = !control && msg.topic?.startsWith('kline.') && Array.isArray(msg.data) ? msg.data[0] : undefined;
+                if (!control && !(k0 && typeof k0 === 'object' && Number.isFinite(Number(k0.start)) && Number.isFinite(Number(k0.close)))) return;
                 lastMsgAt = Date.now();
                 if (suspect) { suspect = false; setWsStatus('live'); }
                 try {
-                  const msg = JSON.parse(e.data as string) as { op?: string; topic?: string; data?: Array<Record<string, string | number>> };
-                  if (msg.op === 'subscribe' || msg.op === 'ping') return; // subscription ack / pong, not a bar
-                  if (!msg.topic?.startsWith('kline.') || !Array.isArray(msg.data)) return;
-                  const k = msg.data[0];
-                  if (!k) return;
+                  if (control) return; // subscription ack / pong, not a bar
+                  const k = k0 as Record<string, string | number>;
                   // Raw, matching the history load above - the live bar must
                   // be on the same scale as the candles it is appended to
                   // (see the "raw contract price" note in getBars).
@@ -4421,9 +4426,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
                 timer = setTimeout(connect, delay);
               };
               ws.onmessage = (e: MessageEvent) => {
+                /* ONLY A KLINE FRAME COUNTS (PM, 2 Jan 2027): a frame that is not JSON, or has no candle (`k`), is dropped BEFORE it can tell the
+                   watchdog the stream is alive, and never throws. Binance's /ws/<sym>@kline_<iv> stream sends nothing else. */
+                let k: Record<string, string | number> | undefined;
+                try { k = (JSON.parse(e.data as string) as { k?: Record<string, string | number> } | null)?.k; } catch { return; }
+                if (!k || typeof k !== 'object' || !Number.isFinite(Number(k.t)) || !Number.isFinite(Number(k.c))) return;
                 lastMsgAt = Date.now();
                 if (suspect) { suspect = false; setWsStatus('live'); }
-                const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
                 gotFrame = true;
                 /* Binance speaks again: the stand-in stops and this stream is the live candle's source once more. */
                 if (standIn) { const s = standIn; standIn = null; s.close(); if (own) wsRef.current = own; liveFallbackRef.current = fallbackBefore; }
