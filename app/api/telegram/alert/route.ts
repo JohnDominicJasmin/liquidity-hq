@@ -2784,6 +2784,57 @@ async function persistStructureDedup(): Promise<void> {
   } catch { /* best-effort - a missed persist just re-derives next run */ }
 }
 
+/* ── Push owed past the deadline (app_config 'push_owed') ──────────────────────
+   PUSH WAS SKIPPED AFTER THE PASS'S DEADLINE while the marks of what Telegram delivered were committed (code review, PM 2 Jan 2027), so the next run did not
+   queue those alerts again and a push subscriber never got them. The entries of a pass whose push did not start are kept here, with what push needs to judge
+   each person (no Telegram-only parts), and the next pass pushes them first. Each person's own push mark (cooldown or pushKey) still stops a second send,
+   and an entry older than PUSH_OWED_MS is dropped: an alert that late is no longer news. */
+const PUSH_OWED_MS = 10 * 60_000;
+const PUSH_OWED_MAX = 100;
+type PushOwed = Omit<SignalEntry, 'onSent' | 'owed'> & { until: number };
+let pushOwed: PushOwed[] = [];
+let pushOwedHydrated = false;
+let pushOwedSaved = '[]';   // the list as it stands in app_config, so it is written only when it changed
+async function hydratePushOwed(): Promise<void> {
+  if (pushOwedHydrated) return;
+  pushOwedHydrated = true;
+  try {
+    const { data } = await getSupabaseAdmin().from(T.app_config).select('value').eq('key', 'push_owed').maybeSingle();
+    const saved = Array.isArray(data?.value) ? data.value as PushOwed[] : [];
+    pushOwedSaved = JSON.stringify(saved);   // what is stored now: an emptied list is then written (PM's review)
+    const now = Date.now();
+    pushOwed = saved.filter(e => e && typeof e.title === 'string' && typeof e.body === 'string' && typeof e.ruleKey === 'string' && Number(e.until) > now).slice(-PUSH_OWED_MAX);
+  } catch { /* fail open: a lost list means an owed push is not sent, never sent twice */ }
+}
+/* An owed entry keeps the time it first became owed through a pass (PM's review): owed again by a pass that also runs late, it keeps that first `until`, so an
+   alert does not stay news for ever across a run of slow passes. */
+const owedUntil = new WeakMap<SignalEntry, number>();
+/** The entries still owed to push, taken out of the list (the caller pushes them now, or owes them again). */
+function takePushOwed(now: number): SignalEntry[] {
+  const out = pushOwed.filter(e => e.until > now).map(e => { const c: Record<string, unknown> = { ...e }; delete c.until; const entry = c as unknown as SignalEntry; owedUntil.set(entry, e.until); return entry; });
+  pushOwed = [];
+  return out;
+}
+/* ONE ENTRY PER PUSH MARK AND COIN (PM's review): a pass that hit the deadline with nothing delivered on Telegram drops its marks, so the next pass queues the
+   same alert again while the owed copy is still here; both would be pushed and read as "2 signals aligned". The newer one is kept. */
+function oncePerMark(list: readonly SignalEntry[]): SignalEntry[] {
+  const byKey = new Map<string, SignalEntry>();
+  for (const e of list) { const m = e.cooldown ?? e.pushKey; byKey.set(`${m ? m.key : `${e.ruleKey}|${e.title}`}|${e.coin}`, e); }
+  return [...byKey.values()];
+}
+function owePush(entries: readonly SignalEntry[], now: number): void {
+  const keep = entries.map(e => { const c: Record<string, unknown> = { ...e, until: owedUntil.get(e) ?? now + PUSH_OWED_MS }; delete c.onSent; delete c.owed; return c as unknown as PushOwed; });
+  pushOwed = [...pushOwed.filter(e => e.until > now), ...keep.filter(e => e.until > now)].slice(-PUSH_OWED_MAX);
+}
+async function persistPushOwed(): Promise<void> {
+  const value = JSON.stringify(pushOwed);
+  if (value === pushOwedSaved) return;   // written only when it changed
+  try {
+    await getSupabaseAdmin().from(T.app_config).upsert({ key: 'push_owed', value: pushOwed }, { onConflict: 'key' });
+    pushOwedSaved = value;
+  } catch { /* best effort, like the owed ledger */ }
+}
+
 /* ── Owed per chat (app_config 'telegram_owed') ──────────────────────────────
    A signal or headline marked done once ONE chat received it (EMA and structure seen marks, news) used to be lost for every chat whose send
    failed. The ledger keeps, per signal, the chats that SURELY did not receive it (TgResult.notReceived) until the signal's own age limit; the next
@@ -3109,6 +3160,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   // an existing structure break as brand new and re-announce it.
   await hydrateStructureDedup();
   await hydrateOwed();   // the chats still owed a signal or a headline (owedLedger)
+  await hydratePushOwed();   // the alerts a pass past its deadline did not push (pushOwed)
   // #1278: unlike the two above, a failed read here aborts the WHOLE run -
   // see hydrateAlertCooldown's own comment for why this ledger gets the
   // stricter rule. Every check below reads onCooldown, so this must resolve
@@ -3333,7 +3385,10 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   // Web Push - fire-and-forget, never let it block or throw
   // The push marks are written after the persist above, so the record is saved once more when push has finished (PM's review of #3581): a restart in between kept no mark.
   /* row 354: not after the deadline; no new send starts then */
-  if (!deadlineReached) void dispatchPush(queue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
+  const pushQueue = oncePerMark([...takePushOwed(Date.now()), ...queue]);   // what an earlier pass past its deadline owes push goes first; one entry per mark and coin
+  if (!deadlineReached) void dispatchPush(pushQueue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
+  else owePush(pushQueue, Date.now());   // past the deadline no send starts: push gets them on the next pass
+  await persistPushOwed();
 
   // Still derived, but no longer published anywhere user-facing: it used to
   // also feed recordFires() and the app-wide "Recently Fired" list on /alerts,
