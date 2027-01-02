@@ -6,7 +6,7 @@
  * Local database run only; signed out; nothing is written. This cell proves no unit test. */
 import { test, expect, type Page } from '@playwright/test';
 import { UNIVERSE_BINANCE_ONLY } from '../../lib/coins';
-import { BTC, openPage, waitTagged, tagBtc, birthsInTag, stablePrice, type Feed, diagOf } from './_price392';
+import { BTC, openPage, setStore, waitTagged, tagBtc, birthsInTag, stablePrice, type Feed, diagOf } from './_price392';
 test.skip(!process.env.E2E_BASE_URL && !/Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? ''), 'hosted or local-database run');
 test.describe.configure({ retries: 0, timeout: 900_000, mode: 'serial' });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough'); });
@@ -15,16 +15,6 @@ const BASE = () => String(test.info().project.use.baseURL ?? process.env.E2E_BAS
 const problems: string[] = []; const table: string[] = []; const notes: string[] = [];
 /** every symbol moves at every tick: its stable price, plus 0.13 on every second tick */
 const moving = (): NonNullable<Feed['gen']> => { const n: Record<string, number> = {}; return (sym) => { n[sym] = (n[sym] ?? 0) + 1; return (Number(stablePrice(sym)) + (n[sym] % 2 ? 0.13 : 0)).toFixed(2); }; };
-type SetStoreFn = (fn: (p: { coins: Record<string, Record<string, unknown>>; binanceOnlyStaleAt?: number | null }) => unknown) => void;
-async function setStore(page: Page, patch: { stale?: number | null; coin?: { id: string; price: number } }): Promise<{ ok: boolean; why?: string }> {
-  return page.evaluate((patch) => {
-    const el = document.querySelector('[data-testid="live-price"]'); if (!el) return { ok: false, why: 'no live price on the page' };
-    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber')); if (!key) return { ok: false, why: 'no React fiber key' };
-    let f = (el as unknown as Record<string, { return?: unknown; memoizedProps?: { value?: { setStore?: unknown } } }>)[key] as { return?: unknown; memoizedProps?: { value?: { setStore?: unknown } } } | null; let fn: SetStoreFn | null = null as SetStoreFn | null;
-    for (let i = 0; f && i < 600; i++, f = f.return as typeof f) { const v = f.memoizedProps?.value; if (v && typeof v.setStore === 'function') { fn = v.setStore as SetStoreFn; break; } } if (!fn) return { ok: false, why: 'the market provider was not found in the React tree' };
-    (fn as SetStoreFn)((prev) => { const next = { ...prev } as { coins: Record<string, Record<string, unknown>>; binanceOnlyStaleAt?: number | null }; if (patch.stale !== undefined) next.binanceOnlyStaleAt = patch.stale; if (patch.coin) next.coins = { ...prev.coins, [patch.coin.id]: { ...(prev.coins[patch.coin.id] ?? {}), price: patch.coin.price } }; return next; }); return { ok: true };
-  }, patch);
-}
 async function born(page: Page, tag = true) { return tag ? birthsInTag(page) : page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born); }
 
 /* 9 */
@@ -39,14 +29,16 @@ test('9. a price marked old does not move (a Binance-only coin with the last-goo
     if (!found) { notes.push('9: NOT TESTED for a Binance-only coin: no row of a Binance-only coin shows a live price on /markets in this build (the mark-old path was not reached); the BTC control below still runs'); say(notes[notes.length - 1]); }
     else {
       await page.evaluate(() => { document.querySelectorAll('[data-qa392]').forEach((e) => e.removeAttribute('data-qa392')); const e = Array.from(document.querySelectorAll('[data-testid="live-price"]')).find((x) => Math.abs(Number(x.getAttribute('data-price')) - 123.4) < 0.001); e?.setAttribute('data-qa392', 'x'); });
-      await page.waitForTimeout(3500);
+      await page.locator('[data-qa392]').first().scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(1500);   /* a row below the fold never moves */
+      await setStore(page, { coin: { id: found, price: 124.4 } }); await page.waitForTimeout(1800); await setStore(page, { coin: { id: found, price: 123.4 } }); await page.waitForTimeout(2000);   /* the first change after the connect never moves: used up here */
       await setStore(page, { stale: Date.now() }); const b0 = await born(page); await setStore(page, { coin: { id: found, price: 123.5 } }); await page.waitForTimeout(2500);
       const staleMoved = (await born(page)) - b0; table.push(`9 ${found}: flag ON: 123.4 -> 123.5: ${staleMoved} box(es)`); if (staleMoved > 0) problems.push(`9: a price marked old (${found}, last-good flag on) moved: ${staleMoved} digit box(es)`);
       await setStore(page, { stale: null }); await page.waitForTimeout(800); const b1 = await born(page); await setStore(page, { coin: { id: found, price: 123.7 } }); await page.waitForTimeout(2500);
       const freshMoved = (await born(page)) - b1; table.push(`9 ${found}: flag OFF: 123.5 -> 123.7: ${freshMoved} box(es)`); if (freshMoved === 0) problems.push(`9: CONTROL: with the flag off the same row did not move either (the case proves nothing)`);
     }
     /* control 2: BTC moves while the flag is on (BTC is not a Binance-only coin) */
-    await tagBtc(page, 'body', 64000.1); await setStore(page, { stale: Date.now() }); const b2 = await born(page); feed.map[BTC] = '64041.35'; await page.waitForTimeout(3500);
+    feed.map[BTC] = '64001.40'; await waitTagged(page, 'body', 64001.4, 15_000); await page.locator('[data-qa392]').first().scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(2000);   /* BTC's own first change, then rest */
+    await setStore(page, { stale: Date.now() }); const b2 = await born(page); feed.map[BTC] = '64041.35'; await page.waitForTimeout(3500);
     const btcMoved = (await born(page)) - b2; table.push(`9 BTC with the flag on: ${btcMoved} box(es)`); if (btcMoved === 0) problems.push('9: CONTROL: BTC did not move while the flag was on (the flag must only stop the Binance-only coins)');
   } finally { await ctx.close().catch(() => undefined); }
 });

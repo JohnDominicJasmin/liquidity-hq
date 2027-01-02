@@ -6,7 +6,7 @@
  * Local database run only; signed out; nothing is written. This cell proves no unit test. */
 import { test, expect, type Page } from '@playwright/test';
 import { measureElement } from './_contrast';
-import { BTC, openPage, waitTagged, tagBtc, snap, birthsInTag, stablePrice, type Feed, diagOf } from './_price392';
+import { BTC, openPage, setStore, waitTagged, tagBtc, snap, birthsInTag, stablePrice, type Feed, diagOf } from './_price392';
 test.skip(!process.env.E2E_BASE_URL && !/Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? ''), 'hosted or local-database run');
 test.describe.configure({ retries: 0, timeout: 900_000, mode: 'serial' });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough'); });
@@ -19,6 +19,9 @@ async function settleOn(page: Page, feed: Feed, scope: string, price: string, sy
   /* the first change after the page connects never moves (PM's rule): one extra change first (a whole dollar or more; a tiny coin's last digits), then rest */
   const bumped = sym === 'PEPEUSDT' ? '0.00001250' : (Number(price) + (Number(price) > 90000 ? -1.3 : 1.3)).toFixed(2); feed.map[sym] = bumped; if (sym === 'PEPEUSDT') feed.map['1000PEPEUSDT'] = bumped; if (!(await waitTagged(page, scope, Number(bumped), 15_000))) return false; await page.waitForTimeout(1500); await tagBtc(page, scope, Number(bumped)); return true;
 }
+/** marks the live price whose number is exactly this one (a tiny coin: every price below 1 is within tagBtc's 1.0) */
+async function tagExact(page: Page, price: number, ms = 10_000): Promise<boolean> { const end = Date.now() + ms; while (Date.now() < end) { const n = await page.evaluate((v) => { document.querySelectorAll('[data-qa392]').forEach((e) => e.removeAttribute('data-qa392')); const e = Array.from(document.querySelectorAll('[data-testid="live-price"]')).find((x) => Math.abs(Number(x.getAttribute('data-price')) / v - 1) < 1e-6 && (x as HTMLElement).offsetWidth > 0); e?.setAttribute('data-qa392', 'pepe'); return e ? 1 : 0; }, price); if (n) return true; await page.waitForTimeout(300); } return false; }
+const MEASURE = `window.__measure = ${measureElement.toString()};`;
 async function waitBirth(page: Page, before: number, ms = 4000) { const end = Date.now() + ms; while (Date.now() < end) { if ((await birthsInTag(page)) > before) return true; await page.waitForTimeout(60); } return false; }
 
 /* 5 */
@@ -39,10 +42,13 @@ for (const width of [1280, 390]) for (const s of SURFACES) test(`5. ${s.name}, $
 });
 for (const width of [1280, 390]) test(`5. Arena head, ${width}: a many-decimals coin (PEPE): 0.00001234 -> 0.00001299: layout shift 0, font size unchanged`, async ({ browser }) => {
   const label = `5 PEPE ${width}`; const { ctx, page, feed } = await openPage(browser, BASE(), { width, theme: 'dark', url: '/arena?coin=btc&tf=1h', feed: { map: { [BTC]: '64000.10', PEPEUSDT: '0.00001234', '1000PEPEUSDT': '0.00001234' } } });
+  /* PEPE's price comes from the Bybit read (lib/coins.ts BINANCE_HOLD), which a local run answers empty: the price is written into the page's own market store */
+  const put = async (price: number) => { const r = await setStore(page, { coin: { id: 'pepe', price } }); if (!r.ok) problems.push(`${label}: ${r.why}`); };
   try {
     await page.waitForTimeout(6000); await page.locator('[data-testid="scanner-trigger"]').first().click({ timeout: 8000 }).catch(() => undefined); await page.locator('[data-testid="scanner-row-pepe"]').first().click({ timeout: 8000 }).catch(() => undefined);   /* the coin is taken from the list (the Arena reads its address once) */
-    if (!(await settleOn(page, feed, 'body', '0.00001234', 'PEPEUSDT'))) { problems.push(`${label}: no live price of 0.00001234 after picking PEPE from the coin list; ${diagOf()}`); return; }
-    const a = (await snap(page))!; const before = await birthsInTag(page); feed.map.PEPEUSDT = '0.00001299'; feed.map['1000PEPEUSDT'] = '0.00001299'; const moved = await waitBirth(page, before); await page.waitForTimeout(1600); const z = (await snap(page))!;
+    await page.waitForTimeout(3000); await put(0.00001234); let ready = await tagExact(page, 0.00001234); await put(0.0000125); await page.waitForTimeout(1800); ready = ready && (await tagExact(page, 0.0000125)); await page.waitForTimeout(800);
+    if (!ready) { await waitTagged(page, 'body', -5, 1); problems.push(`${label}: no live price of 0.00001234 after picking PEPE from the coin list; ${diagOf()}`); return; }
+    const a = (await snap(page))!; const before = await birthsInTag(page); await put(0.00001299); const moved = await waitBirth(page, before); await page.waitForTimeout(1600); const z = (await snap(page))!;
     table.push(`${label} ${a.text} -> ${z.text}: layout shift ${(z.cls - a.cls).toFixed(5)}; font ${a.fontSize} -> ${z.fontSize}; moved ${moved}`);
     if (z.cls - a.cls > 0.0001) problems.push(`${label}: layout shift ${(z.cls - a.cls).toFixed(4)}`); if (a.fontSize !== z.fontSize) problems.push(`${label}: font size ${a.fontSize} -> ${z.fontSize}`); if (!moved) problems.push(`${label}: no digit moved (${a.text} -> ${z.text})`);
   } finally { await ctx.close().catch(() => undefined); }
@@ -68,13 +74,12 @@ for (const s of SURFACES) test(`6. ${s.name}, 1280: reduced motion: no movement 
 /* 7 */
 const TIMES = [0, 60, 120, 175, 245, 300, 500, 690];
 for (const theme of ['dark', 'light'] as const) for (const s of SURFACES) test(`7. ${s.name}, 1280 ${theme}: the digit's colour against its ground, frozen at ${TIMES.join(', ')} ms, up and down`, async ({ browser }) => {
-  const label = `7 ${s.name} ${theme}`; const { ctx, page, feed } = await openPage(browser, BASE(), { width: 1280, theme, url: s.url });
+  const label = `7 ${s.name} ${theme}`; const { ctx, page, feed } = await openPage(browser, BASE(), { width: 1280, theme, url: s.url, before: async (pg) => { await pg.addInitScript({ content: MEASURE }); } });   /* never a script tag: it is added before React has taken over the page */
   try {
-    await page.addScriptTag({ content: `window.__measure = ${measureElement.toString()};` });
     if (!(await settleOn(page, feed, s.scope, '64000.10'))) { problems.push(`${label}: no live price of 64000.10; ${diagOf()}`); return; }
     await page.evaluate(() => { (window as unknown as { __lp: { hold: boolean } }).__lp.hold = true; });
     for (const [to, dir, token] of [['64041.20', 'up', '--green-fg'], ['64013.05', 'down', '--red-fg']] as const) {
-      const before = await birthsInTag(page); feed.map[BTC] = to; if (!(await waitBirth(page, before))) { problems.push(`${label} ${dir}: no digit box appeared`); continue; }
+      const before = await birthsInTag(page); feed.map[BTC] = to; if (!(await waitBirth(page, before))) { problems.push(`${label} ${dir}: no digit box appeared; the marked price says ${JSON.stringify(await snap(page))}`); continue; }
       const rows: string[] = [];
       for (const t of TIMES) {
         const m = await page.evaluate(({ t, token }) => { const box = document.querySelector('[data-qa392] .live-price-digit') as HTMLElement | null; if (!box) return null; const anims = box.getAnimations(); anims.forEach((a) => { a.pause(); a.currentTime = t; });
@@ -87,7 +92,7 @@ for (const theme of ['dark', 'light'] as const) for (const s of SURFACES) test(`
         if (t <= 175 && m.colour !== m.tokenColour) problems.push(`${label} ${dir} t=${t}: the colour ${m.colour} is not the ${token} token ${m.tokenColour}`);
       }
       table.push(`${label} ${dir}: ${rows.join(' | ')}`);
-      await page.evaluate(() => { (window as unknown as { __lp: { hold: boolean } }).__lp.hold = false; }); await page.reload({ waitUntil: 'domcontentloaded' }); await page.addScriptTag({ content: `window.__measure = ${measureElement.toString()};` }); await page.waitForTimeout(6000); await tagBtc(page, s.scope, Number(to)); await page.locator('[data-qa392]').first().scrollIntoViewIfNeeded().catch(() => undefined);
+      await page.evaluate(() => { (window as unknown as { __lp: { hold: boolean } }).__lp.hold = false; }); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000); await tagBtc(page, s.scope, Number(to)); await page.locator('[data-qa392]').first().scrollIntoViewIfNeeded().catch(() => undefined);
       { const bumped = (Number(to) + 1.3).toFixed(2); feed.map[BTC] = bumped; await waitTagged(page, s.scope, Number(bumped), 15_000); await page.waitForTimeout(1500); await tagBtc(page, s.scope, Number(bumped)); }   /* the first change after a page connects never moves: one extra change first */
       await page.evaluate(() => { (window as unknown as { __lp: { hold: boolean } }).__lp.hold = true; });
     }
@@ -101,16 +106,17 @@ test('8. watchlist, 1280: every row changing for 30 s against no change: long ta
     const n: Record<string, number> = {};
     const { ctx, page } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/dashboard', everyMs: 1000, feed: { gen: mode === 'moving' ? (sym) => { n[sym] = (n[sym] ?? 0) + 1; return (Number(stablePrice(sym)) + (n[sym] % 2 ? 0.13 : 0)).toFixed(2); } : null } });
     try {
-      await page.locator('[data-testid="csb2-coin-list"] .csb2-card').first().waitFor({ state: 'attached', timeout: 40_000 }).catch(() => undefined); await page.waitForTimeout(8000);
+      await page.locator('[data-testid="csb2-coin-list"] .csb2-card').first().waitFor({ state: 'attached', timeout: 40_000 }).catch(() => undefined); await page.waitForTimeout(6000); await page.locator('[data-testid="csb2-coin-list"] .csb2-card').nth(3).scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(2500);   /* a row off the screen never moves */
+      const born0 = await page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born);
       const r = await page.evaluate(() => new Promise<{ frames: number; tasks: number; taskMs: number }>((resolve) => { let frames = 0, tasks = 0, taskMs = 0; const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) { tasks++; taskMs += e.duration; } }); try { po.observe({ type: 'longtask', buffered: false }); } catch { /* unsupported */ } const t0 = performance.now(); const f = () => { frames++; if (performance.now() - t0 < 30_000) requestAnimationFrame(f); else { po.disconnect(); resolve({ frames, tasks, taskMs: Math.round(taskMs) }); } }; requestAnimationFrame(f); }));
-      const births = await page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born);
+      const births = (await page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born)) - born0;
       res[mode] = { ...r, births };
     } finally { await ctx.close().catch(() => undefined); }
   }
   const a = res.still, b = res.moving; const fps = (x: { frames: number }) => (x.frames / 30).toFixed(1);
   table.push(`8 watchlist 30 s: still ${fps(a)} fps, ${a.tasks} long tasks (${a.taskMs} ms), ${a.births} boxes | moving ${fps(b)} fps, ${b.tasks} long tasks (${b.taskMs} ms), ${b.births} boxes`);
   say(`8: ${table[table.length - 1]}`);
-  if (b.births === 0) say('8: no digit box on this build (expected on the dev build; on the PR build it means no row moved)');
+  if (b.births < 50) problems.push(`8: only ${b.births} digit boxes in 30 s with every row changing (the load was not there, so the frames say nothing)`);
   if (b.frames < a.frames * 0.85) problems.push(`8: frames a second fell from ${fps(a)} to ${fps(b)} with every row changing`);
   if (b.tasks > a.tasks + 5 || b.taskMs > a.taskMs + 600) problems.push(`8: long tasks rose from ${a.tasks} (${a.taskMs} ms) to ${b.tasks} (${b.taskMs} ms) with every row changing`);
 });

@@ -108,3 +108,14 @@ export const decimalsOf = (t: string): number => (t.split('.')[1] ?? '').length;
 /** a printed price is a price that was sent when it equals one of them rounded to the decimals the page prints */
 export const isSent = (sent: Iterable<number>, printed: string): boolean => { const tol = 0.5 * Math.pow(10, -decimalsOf(printed)) + 1e-9; const v = Number(printed.replace(/[$,\s]/g, '')); for (const x of sent) if (Math.abs(x - v) <= tol) return true; return false; };
 export const priceNum = (t: string): number => Number(t.replace(/[$,\s]/g, ''));
+/** writes into the market store of the page (found from its React tree): a price of a coin whose venue the local run cannot answer, or the last-good flag */
+type SetStoreFn = (fn: (p: { coins: Record<string, Record<string, unknown>>; binanceOnlyStaleAt?: number | null }) => unknown) => void;
+export async function setStore(page: Page, patch: { stale?: number | null; coin?: { id: string; price: number } }): Promise<{ ok: boolean; why?: string }> {
+  return page.evaluate((patch) => {
+    const el = document.querySelector('[data-testid="live-price"]'); if (!el) return { ok: false, why: 'no live price on the page' };
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber')); if (!key) return { ok: false, why: 'no React fiber key' };
+    let f = (el as unknown as Record<string, { return?: unknown; memoizedProps?: { value?: { setStore?: unknown } } }>)[key] as { return?: unknown; memoizedProps?: { value?: { setStore?: unknown } } } | null; let fn: SetStoreFn | null = null as SetStoreFn | null;
+    for (let i = 0; f && i < 600; i++, f = f.return as typeof f) { const v = f.memoizedProps?.value; if (v && typeof v.setStore === 'function') { fn = v.setStore as SetStoreFn; break; } } if (!fn) return { ok: false, why: 'the market provider was not found in the React tree' };
+    (fn as SetStoreFn)((prev) => { const next = { ...prev } as { coins: Record<string, Record<string, unknown>>; binanceOnlyStaleAt?: number | null }; if (patch.stale !== undefined) next.binanceOnlyStaleAt = patch.stale; if (patch.coin) next.coins = { ...prev.coins, [patch.coin.id]: { ...(prev.coins[patch.coin.id] ?? {}), price: patch.coin.price } }; return next; }); return { ok: true };
+  }, patch);
+}
