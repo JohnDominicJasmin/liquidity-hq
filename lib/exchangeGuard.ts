@@ -144,7 +144,9 @@ interface ExchangeState {
   /* PM's review of #3616: failures in a row; an answer sets it back to 0. One timeout is not shown to the public as Degraded, two in a row are. */
   failStreak: number;
   openUntil: number; strikes: number; lastTripAt: number;
-  inFlight: number; waiters: Array<() => void>;
+  inFlight: number; waiters: Array<(() => void) & { visitor?: boolean; at?: number }>;
+  /** Row 380: slots handed to a visitor in a row while a job waited (release). Optional, so an older state object reads as 0. */
+  visitorRun?: number;
   /** Binance: the futures side's used weight and its minute (any Binance host that is not a spot one, see binanceCounterOf). */
   recent: number[]; weight: number; weightMinute: number;
   /** Binance only: the spot side's used weight and its minute. Optional, so a state object made before this field existed still reads as 0. */
@@ -404,7 +406,18 @@ async function respectBudget(ex: Exchange, s: ExchangeState, weight = 1, candle 
   }
 }
 
-async function acquire(ex: Exchange, s: ExchangeState): Promise<void> {
+/* ROW 380: A VISITOR'S READ WAITS AHEAD OF THE JOBS' QUEUED READS. The slots are shared and first come, first served, so during an alert pass (about
+   50 to 100 exchange calls queued at once) a page's first read waited behind every one of them, and the chart stayed empty until the pass was done.
+   A visitor's read now takes the first free slot before any job's read still waiting; visitors keep their own order among themselves. The number
+   of slots and every budget stay as they are, and the jobs lose nothing: they wait only for the few reads of the visitors, then go on in their order.
+   A crowd of visitors cannot hold the jobs back either: after VISITOR_RUN_MAX slots in a row went to visitors while a job waited, the next goes to
+   the job (release), so the jobs keep at least a quarter of the slots. Two more bounds: at most VISITORS_AHEAD_MAX slot counts of visitors wait ahead
+   of the jobs (a visitor past that queues at the back, as before), and a job that has waited JOB_FIRST_AFTER_MS goes before any visitor, so no job
+   waits out WAIT_TIMEOUT_MS because of visitors, however many arrive. */
+const VISITOR_RUN_MAX = 3;
+const VISITORS_AHEAD_MAX = 2;   // times MAX_IN_FLIGHT of that exchange
+const JOB_FIRST_AFTER_MS = 5_000;
+async function acquire(ex: Exchange, s: ExchangeState, caller: ExchangeCaller = 'job'): Promise<void> {
   if (s.inFlight < MAX_IN_FLIGHT[ex]) { s.inFlight++; return; }
   if (s.waiters.length >= MAX_WAITING) { s.refused++; throw new HttpStatusError(429, `${ex}: too many requests queued`); }
   await new Promise<void>((resolve, reject) => {
@@ -415,15 +428,23 @@ async function acquire(ex: Exchange, s: ExchangeState): Promise<void> {
       reject(new HttpStatusError(429, `${ex}: waited ${WAIT_TIMEOUT_MS / 1000} s for a free slot`));
     }, WAIT_TIMEOUT_MS);
     // The slot is handed over by release(): inFlight is NOT decremented and incremented again, so no newcomer can jump the queue.
-    const go = () => { clearTimeout(timer); resolve(); };
-    s.waiters.push(go);
+    const go: (() => void) & { visitor?: boolean; at?: number } = () => { clearTimeout(timer); resolve(); };
+    go.at = Date.now();
+    const firstJob = caller === 'visitor' ? s.waiters.findIndex(w => !w.visitor) : -1;
+    if (caller === 'visitor') go.visitor = true;
+    if (firstJob >= 0 && firstJob < VISITORS_AHEAD_MAX * MAX_IN_FLIGHT[ex]) s.waiters.splice(firstJob, 0, go);
+    else s.waiters.push(go);
   });
 }
 
 function release(s: ExchangeState): void {
-  const next = s.waiters.shift();
-  if (next) next();
-  else s.inFlight = Math.max(0, s.inFlight - 1);
+  const firstJob = s.waiters.findIndex(w => !w.visitor);
+  const job = firstJob > 0 && ((s.visitorRun ?? 0) >= VISITOR_RUN_MAX || Date.now() - (s.waiters[firstJob].at ?? 0) >= JOB_FIRST_AFTER_MS) ? firstJob : -1;
+  const next = job > 0 ? s.waiters.splice(job, 1)[0] : s.waiters.shift();
+  if (next) {
+    s.visitorRun = next.visitor && s.waiters.some(w => !w.visitor) ? (s.visitorRun ?? 0) + 1 : 0;
+    next();
+  } else { s.visitorRun = 0; s.inFlight = Math.max(0, s.inFlight - 1); }
 }
 
 /** A refusal-shaped answer: read its body (first 300 characters), then either open the breaker (a rate limit or ban, see opensBreaker) or
@@ -533,7 +554,7 @@ export async function exchangeFetch(input: string | URL, initIn: RequestInit & {
 
   /* Row 204: Hyperliquid's weight budget first, then a slot: a request waiting for weight must not hold one of the four slots meanwhile. */
   if (ex === 'hyperliquid') await respectBudget(ex, s, hlWeightOf(init.body), hlIsCandle(init.body));
-  await acquire(ex, s);
+  await acquire(ex, s, caller);
   try {
     if (ex !== 'hyperliquid') await respectBudget(ex, s, 1, false, counter, caller);   // Hyperliquid's weight budget is waited for BEFORE a slot is taken (above), so a wait never holds a slot
     // Re-checked after any wait: the breaker may have opened while this request was queued.
