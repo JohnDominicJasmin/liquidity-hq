@@ -9,7 +9,7 @@ import { useLabels } from '@/lib/labels';
 import { calcLiquidation, type LiqDir } from '@/lib/liquidationCalc';
 import { capInput } from '@/lib/calcInput';
 import { useKeptChoice, useKeptText, readKeptText } from '@/lib/useKeptChoice';
-import { liveFill } from '@/lib/liveFill';
+import { liveFill, filledForAnotherCoin } from '@/lib/liveFill';
 
 type Dir = LiqDir;
 
@@ -63,7 +63,8 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    /* R1: no price yet: nothing is marked; this runs again when it arrives. The old coin's app-filled price does not stay in the box meanwhile. */
+    if (p == null) { if (filledForAnotherCoin('calc_liq_fill', coin, readKeptText('calc_liq_entry') ?? '')) setEntry(''); return; }
     const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
     fillPrevCoin.current = coin;
     const next = liveFill('calc_liq_fill', coin, p.toFixed(COIN_DEC[coin]), readKeptText('calc_liq_entry') ?? '', byHand);
