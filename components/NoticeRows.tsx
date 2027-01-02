@@ -24,7 +24,11 @@ import { NOTICE_HOLD_KEY, NOTICE_HOLD_MAX_MS, noticeHoldSkipped, noticeReadDone,
  * device: the first load in a browser, or another width or language), they wait: the wrapper keeps no room and shows nothing (data-notice-wait,
  * app/globals.css), their height is remembered for the next load as above, and they are shown with the next page the person opens, in the same
  * frame as that page (a route change) or from the first paint (a load, through the held room). Rows that arrive with a route change are shown at
- * once. The same rows, text, look and x; only the moment they first appear changes. */
+ * once. The same rows, text, look and x; only the moment they first appear changes.
+ * ONLY INFORMATION WAITS (PM's review of row 395): a row that tells the person why something stops working (payment failed, paid plan ended, trial
+ * ended) carries data-notice-now and shows at once, also when the page then moves, because someone who stays on one page for hours never opens a next
+ * one. A wrapper that holds such a row never waits; the no-trial line and the trial countdown may. The rows are watched as well as the wrapper's box
+ * (a MutationObserver), because a waiting wrapper has a fixed height of 0 and its box does not change when a row comes or goes. */
 export default function NoticeRows({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const { user, loading, entitlementsLoading, isPro, paidLapsed } = useAuth();
@@ -65,9 +69,11 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
     if (!el) return;
     const holding = document.documentElement.hasAttribute('data-notice-hold');
     const rows = rowsHeight(el);
-    /* ROW 395: rows appearing where no room was shown or held (lastH 0), outside a route change, wait; rows that are gone stop waiting */
-    if (waiting.current && rows === 0) { waiting.current = false; el.removeAttribute?.('data-notice-wait'); }
-    else if (!waiting.current && !holding && !routeFrame.current && lastH.current === 0 && rows > 0) { waiting.current = true; el.setAttribute?.('data-notice-wait', ''); }
+    /* ROW 395: information rows appearing where no room was shown or held (lastH 0), outside a route change, wait; a row that must show now
+       (data-notice-now) ends the wait for all of them; rows that are gone stop waiting, and the next one is judged afresh */
+    const now = !!el.querySelector?.('[data-notice-now]');
+    if (waiting.current && (rows === 0 || now)) { waiting.current = false; el.removeAttribute?.('data-notice-wait'); }
+    else if (!waiting.current && !now && !holding && !routeFrame.current && lastH.current === 0 && rows > 0) { waiting.current = true; el.setAttribute?.('data-notice-wait', ''); }
     /* Whole pixels rounded up, written only when the height changed, so the chart's resize and this observer cannot set each other off. */
     const h = waiting.current ? 0 : Math.ceil(el.getBoundingClientRect().height);
     if (h !== lastH.current) {
@@ -94,8 +100,11 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    /* the rows themselves: a waiting wrapper's box stays 0 when a row comes or goes */
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(measure);
+    mo?.observe(el, { childList: true });
     const cap = setTimeout(release, NOTICE_HOLD_MAX_MS);
-    return () => { ro.disconnect(); clearTimeout(cap); root.removeAttribute('data-notice-hold'); root.style.removeProperty('--notice-hold'); root.style.setProperty('--notice-h', '0px'); };
+    return () => { ro.disconnect(); mo?.disconnect(); clearTimeout(cap); root.removeAttribute('data-notice-hold'); root.style.removeProperty('--notice-hold'); root.style.setProperty('--notice-h', '0px'); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* the rows are decided (React has rendered them, or nothing, in this same commit): the hold ends now */
   useLayoutEffect(() => { if (decided) release(); }, [decided]); // eslint-disable-line react-hooks/exhaustive-deps
