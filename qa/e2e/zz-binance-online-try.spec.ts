@@ -13,18 +13,19 @@ test.describe.configure({ timeout: 240_000, retries: 0 });
 
 const HOUR = 3_600_000;
 const BN_PRICE = 91_000, BY_PRICE = 80_000;
-type Mode = 'closed' | 'candles' | 'silent';
+type Mode = 'closed' | 'candles' | 'silent' | 'silent-open';   // silent-open: new sockets open, no socket sends
 
 async function rig(context: BrowserContext, page: Page) {
-  const s = { mode: 'closed' as Mode, attempts: [] as number[] };
+  const s = { mode: 'closed' as Mode, attempts: [] as number[], open: [] as Array<{ close: () => void }> };
   /* every other Binance socket: open and silent (the page's other feeds). Registered FIRST: the route registered last is asked first, so the candle socket's route below wins for its own URL */
   await context.routeWebSocket(/binance\.com/i, () => { /* open, silent */ });
   await context.routeWebSocket(/binance\.com(:9443)?\/(market\/)?ws\/btcusdt@kline_/i, (ws) => {
     s.attempts.push(Date.now());
     if (s.mode === 'closed') { void ws.close({ code: 1006 }); return; }
-    if (s.mode === 'silent') return;
-    const send = () => { const t = Math.floor(Date.now() / HOUR) * HOUR; const c = (BN_PRICE + (Date.now() % 50)).toFixed(2); try { ws.send(JSON.stringify({ e: 'kline', E: Date.now(), s: 'BTCUSDT', k: { t, T: t + HOUR - 1, s: 'BTCUSDT', i: '1h', o: String(BN_PRICE), c, h: String(BN_PRICE + 100), l: String(BN_PRICE - 100), v: '5', x: false } })); } catch { /* closed */ } };
-    send(); const timer = setInterval(send, 1000); ws.onClose(() => clearInterval(timer));
+    if (s.mode === 'silent' || s.mode === 'silent-open') return;
+    const entry = { close: () => { void ws.close({ code: 1006 }); } }; s.open.push(entry);
+    const send = () => { if (s.mode !== 'candles') return; const t = Math.floor(Date.now() / HOUR) * HOUR; const c = (BN_PRICE + (Date.now() % 50)).toFixed(2); try { ws.send(JSON.stringify({ e: 'kline', E: Date.now(), s: 'BTCUSDT', k: { t, T: t + HOUR - 1, s: 'BTCUSDT', i: '1h', o: String(BN_PRICE), c, h: String(BN_PRICE + 100), l: String(BN_PRICE - 100), v: '5', x: false } })); } catch { /* closed */ } };
+    send(); const timer = setInterval(send, 1000); ws.onClose(() => { clearInterval(timer); const at = s.open.indexOf(entry); if (at >= 0) s.open.splice(at, 1); });
   });
   /* Bybit: the chart's stand-in subscribes to kline.60.BTCUSDT and gets candles at another price; the rest stay silent */
   await context.routeWebSocket(/stream\.(bybit|bytick)\.com/i, (ws) => {
@@ -70,4 +71,23 @@ test('T2. CONTROL: Binance stays silent after the network is back: one try, the 
   expect(tries, 'one try for one online event, and no retry of its own').toBe(1);
   expect(sh.newest !== null && Math.abs(sh.newest - BY_PRICE) < 1000, 'the Bybit stand-in keeps the live candle').toBe(true);
   expect(sh.dup, 'no candle time twice').toBe(0); expect(sh.gaps, 'no gap in the last 24 candles').toBe(0);
+});
+
+test('T3. after Binance took over again, it is a normal stream: a dropped socket is reopened by its own retry (no online event), and a silent one is replaced by the watchdog', async ({ page, context }) => {
+  test.setTimeout(300_000);
+  const s = await rig(context, page); await handOver(page, s);
+  s.mode = 'candles'; await onlineOnce(context, page); await page.waitForTimeout(10_000);
+  expect(Math.abs((shape((await candles(page))!).newest ?? 0) - BN_PRICE) < 1000, 'CONTROL: Binance took over again').toBe(true);
+  /* a: drop the Binance socket (no offline/online event): its own retry must reopen it */
+  let before = s.attempts.length; for (const o of [...s.open]) o.close(); await page.waitForTimeout(15_000);
+  const retried = s.attempts.length - before; const a = shape((await candles(page))!);
+  console.log(`[ONLINETRY] T3a attempts after the drop ${retried}; newest close ${a.newest}; duplicates ${a.dup}; gaps ${a.gaps}`);
+  expect(retried, 'the normal retry reopened Binance without an online event').toBeGreaterThan(0);
+  expect(Math.abs((a.newest ?? 0) - BN_PRICE) < 1000, 'Binance still draws the live candle').toBe(true);
+  /* b: Binance goes silent on an open socket: the watchdog must give up on it and open a new one */
+  s.mode = 'silent-open' as Mode; before = s.attempts.length; await page.waitForTimeout(80_000);
+  const replaced = s.attempts.length - before;
+  console.log(`[ONLINETRY] T3b attempts within 80 s of silence ${replaced}`);
+  expect(replaced, 'the watchdog replaced the silent Binance stream').toBeGreaterThan(0);
+  const b = shape((await candles(page))!); expect(b.dup, 'no candle time twice').toBe(0); expect(b.gaps, 'no gap').toBe(0);
 });
