@@ -83,6 +83,9 @@ export interface StrategySignal {
   signalTimestamp:   number | null;
   signalAnchorPrice: number | null;
   signalDir:         'long' | 'short' | null;
+  /** ROW 388 (e): the last shown signal is over: the opposite signal came on this candle but the chase limit hid it (lib/strategyCore.ts DetectedSignals.turned).
+   *  Set only when the signal the card names (signalTimestamp) is the last one the rule showed. Null otherwise. */
+  turned?: { ts: number; dir: 'long' | 'short' } | null;
   /** HOW MANY BARS BACK the latest signal fired, on THIS timeframe. The verdict follows the ribbon's
    *  side however old that signal is, so without this a five-week-old short reads as current - both
    *  in the AI context and in Arena's ribbon-agreement check (#1583/#1541). null when none. */
@@ -310,7 +313,7 @@ export const STRATEGY_LOADING: StrategySignal = {
   ema9_4h: null, ema20_4h: null, ema50_4h: null, sma200_1d: null,
   volMA20: null, lastVol: null, priceInValueZone: false,
   sl: null, tp: null, loading: true, error: null,
-  signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null,
+  signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null, turned: null,
   signalLongs: [], signalShorts: [], markersFilteredBySelection: false, strictHidesMarks: false, pendingSetup: null, lockedMarkers: [], signalLock: null, counterTrend: false,
   atrLast: null, ema50Slope: null,
   chopIndex: null, chopRegime: null,
@@ -912,6 +915,7 @@ export function useEMAStrategy(
         let signalTimestamp: number | null = null;
         let signalAnchorPrice: number | null = null;
         let signalDir: 'long' | 'short' | null = null;
+        let turnedNow: { ts: number; dir: 'long' | 'short' } | null = null;
         let signalBarsAgo: number | null = null;
         const SLOPE_BARS     = 5;   // the EMA50 slope the AI read receives as context (ema50Slope below); it does not decide a signal
 
@@ -976,6 +980,9 @@ export function useEMAStrategy(
           const newest = [...signalLongs.map(m => ({ m, dir: 'long' as const })), ...signalShorts.map(m => ({ m, dir: 'short' as const }))]
             .sort((x, y) => y.m.timestamp - x.m.timestamp)[0];
           if (newest) {
+            /* row 388 (e): the rule's own last mark is the one named here (a selected indicator did not remove it), so its "over" belongs to it */
+            const ruleLast = [...detected.signalLongs, ...detected.signalShorts].sort((x, y) => y.timestamp - x.timestamp)[0];
+            turnedNow = detected.turned && ruleLast && ruleLast.timestamp === newest.m.timestamp ? detected.turned : null;
             const at = cRibbon.findIndex(c => c.time === newest.m.timestamp);
             signalTimestamp   = newest.m.timestamp;
             signalAnchorPrice = newest.m.anchorPrice;
@@ -1043,7 +1050,7 @@ export function useEMAStrategy(
           lean: ribbonBull || ribbonBear || judged.setupDir ? (judgeLong ? 'long' : 'short') : null,
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
-          signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
+          signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo, turned: turnedNow,
           signalLongs, signalShorts, formingFrom, markersFilteredBySelection, strictHidesMarks, closedTail: cRibbon.slice(-3), rsiByTf: rsiFromCandles(cRibbon, TF_MS[tf] ?? 0, c1d), pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
@@ -1276,7 +1283,11 @@ export function strategyToGrokLine(sig: StrategySignal, tf = '4h'): string {
   /* THE AGE TRAVELS WITH THE SIGNAL (#1583/#1541). The verdict describes the ribbon's side, which
      holds for as long as the ribbon does - so a signal from 32 bars back produced a line the model
      read as a fresh call. Bars, not a date: the model is reasoning on this timeframe's candles. */
-  const age = sig.signalBarsAgo == null ? ''
+  /* row 388 (e): a signal the trend has turned against is said to be over, so the read never takes it as the standing call */
+  const over = sig.turned && sig.signalBarsAgo != null
+    ? ` · last ${sig.signalDir ?? ''} signal ${sig.signalBarsAgo} bars ago is OVER: the trend turned ${sig.turned.dir === 'short' ? 'down' : 'up'} at ${new Date(sig.turned.ts).toISOString().slice(0, 16)}Z and no ${sig.turned.dir === 'short' ? 'Sell' : 'Buy'} was given because the price had already moved too far - do not treat the ${sig.signalDir ?? ''} signal as standing`
+    : null;
+  const age = over != null ? over : sig.signalBarsAgo == null ? ''
     : sig.signalBarsAgo >= SIGNAL_OLD_BARS
     ? ` · last ${sig.signalDir ?? ''} signal ${sig.signalBarsAgo} bars ago - OLD, treat as context not a current call`
     : ` · last ${sig.signalDir ?? ''} signal ${sig.signalBarsAgo} bars ago`;

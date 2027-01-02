@@ -32,6 +32,26 @@ async function measure(page: import('@playwright/test').Page, withShort: boolean
   }, { unav: UNAV, nodata: NODATA, withShort });
 }
 
+/* NO STRATEGY, MEASURED ON THE SECOND LOAD (PM, 2 Jan 2027, run 53301752011). With a strategy picked, or on the first visit of a browser with a stored session and
+   no cached settings, the phone row keeps room for "Wait, last Buy <time>" (components/ArenaHeadFit.tsx, #3823 "kept for the visit"), so it is 70 to 86 px,
+   not the 54 px this cell judges. Fixture A's strategy is whatever an earlier spec left (a strategy pick is a real save). So the account row is read with
+   arena_strategy null, the page is opened once (it caches "no strategy") and then loaded again: that load paints with html[data-strat-none]. */
+async function openWithNoStrategy(page: import('@playwright/test').Page) {
+  await page.route(/\/rest\/v1\/lhq_(dev_)?user_settings\?/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch(); const body = await res.json().catch(() => null);
+    if (body == null) return route.fulfill({ response: res });
+    const patch = (r: Record<string, unknown>) => ({ ...r, arena_strategy: null });
+    return route.fulfill({ response: res, json: Array.isArray(body) ? body.map(patch) : patch(body as Record<string, unknown>) });
+  });
+  await gotoSignedIn(page, '/arena?coin=btc&tf=15m');
+  await expect(page.locator('[data-arena-part="verdict-row"] [data-verdict="strategy"]')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(3000);
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
+  const none = await page.evaluate(() => document.documentElement.hasAttribute('data-strat-none'));
+  if (!none) throw new Error('premise: the second load did not paint with data-strat-none (the no-strategy settings were not cached)');
+}
+
 test.describe('#3524 five unavailable cells on the phone verdict row', () => {
   test.describe.configure({ timeout: 180_000 });
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
@@ -41,7 +61,7 @@ test.describe('#3524 five unavailable cells on the phone verdict row', () => {
     await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=15m');
+      await openWithNoStrategy(page);
       await expect(page.locator('[data-arena-part="verdict-row"] [data-verdict="strategy"]')).toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(4000);
       const withShort = await measure(page, true);
@@ -64,7 +84,7 @@ test.describe('#3524 five unavailable cells on the phone verdict row', () => {
     await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=15m');
+      await openWithNoStrategy(page);
       await expect(page.locator('[data-arena-part="verdict-row"] [data-verdict="strategy"]')).toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(4000);
       /* the mixed row: N/A (the short word), Loading, Pro, Not run yet, N/A */

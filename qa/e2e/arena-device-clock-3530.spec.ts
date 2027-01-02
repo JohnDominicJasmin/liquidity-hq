@@ -68,7 +68,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
       await plantSession(ctx);
       const [a, b] = await Promise.all([look(ctx, 120 * MIN, 'K4 tab A'), look(ctx, 120 * MIN, 'K4 tab B')]);
       await Promise.all([a.page.reload({ waitUntil: 'domcontentloaded' }), b.page.reload({ waitUntil: 'domcontentloaded' })]); await a.page.waitForTimeout(14_000);
-      const after = await Promise.all([a.page, b.page].map((pg) => pg.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), badge: (document.querySelector('.plan-badge') as HTMLElement | null)?.className.includes('plan-badge-pro') ? 'PRO' : 'not PRO' }))));
+      const after = await Promise.all([a.page, b.page].map((pg) => pg.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), badge: (document.querySelector('.plan-badge:not(.plan-badge-hold)') as HTMLElement | null)?.className.includes('plan-badge-pro') ? 'PRO' : 'not PRO' }))));
       console.log(`[CLOCK3530] K4 after reload: ${JSON.stringify(after)}`);
       expect(signedIn(a.look) && signedIn(b.look), JSON.stringify([a.look, b.look])).toBe(true);
       for (const x of after) expect(x).toEqual({ tf: '15m', badge: 'PRO' });
@@ -82,7 +82,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
       const r = await look(ctx, 120 * MIN, 'K5 before offline'); expect(signedIn(r.look), JSON.stringify(r.look)).toBe(true);
       await ctx.setOffline(true); await r.page.waitForTimeout(20_000); await ctx.setOffline(false); await r.page.waitForTimeout(15_000);
       await r.page.reload({ waitUntil: 'domcontentloaded' }); await r.page.waitForTimeout(14_000);
-      const after = await r.page.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), pro: !!document.querySelector('.plan-badge-pro') }));
+      const after = await r.page.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), pro: !!document.querySelector('.plan-badge-pro:not(.plan-badge-hold)') }));
       console.log(`[CLOCK3530] K5 after offline and back: ${JSON.stringify(after)}`);
       expect(after).toEqual({ tf: '15m', pro: true });
     } finally { await ctx.close().catch(() => {}); }
@@ -108,7 +108,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
       await stubCaptcha(ctx);
       const p = await ctx.newPage(); let left = true;
       await signInThroughTheForm(p).catch((e) => { left = false; console.log(`[CLOCK3530] K7 sign-in did not leave /login: ${String(e).slice(0, 120)}`); });
-      const read = () => p.evaluate(() => ({ url: location.pathname, pro: !!document.querySelector('.plan-badge-pro'), signInLink: !!document.querySelector('a[href^="/login"]') }));
+      const read = () => p.evaluate(() => ({ url: location.pathname, pro: !!document.querySelector('.plan-badge-pro:not(.plan-badge-hold)'), signInLink: !!document.querySelector('a[href^="/login"]') }));
       const now = await read(); await p.waitForTimeout(8_000); const later = await read();
       console.log(`[CLOCK3530] K7 left /login: ${left}; right after the sign-in ${JSON.stringify(now)}; 8 s later ${JSON.stringify(later)}`);
       expect(left, 'the sign-in never left /login').toBe(true);
@@ -139,7 +139,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
       const p = await ctx.newPage();
       await p.goto(ARENA, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(630_000);
       await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForTimeout(14_000);
-      const st = await p.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), pro: !!document.querySelector('.plan-badge-pro') }));
+      const st = await p.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), pro: !!document.querySelector('.plan-badge-pro:not(.plan-badge-hold)') }));
       console.log(`[CLOCK3530] K9 after 10.5 minutes: ${JSON.stringify(st)}`);
       expect(st).toEqual({ tf: '15m', pro: true });
     } finally { await ctx.close().catch(() => {}); }

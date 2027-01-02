@@ -1,4 +1,5 @@
 'use client';
+import LivePrice from '@/components/LivePrice';
 import { useState, useEffect } from 'react';
 import { useMarket, COINS, CoinId } from '@/lib/marketStore';
 import { withAlpha } from '@/lib/color';
@@ -291,7 +292,7 @@ export default function CoinHeatmap() {
                   not decoration. The caption size already sets it apart from
                   the percentage above it, so it takes the tile colour flat. */}
               <span style={{ fontSize: 'var(--fs-caption)', color: `var(--heat-fg, ${text})`, fontVariantNumeric: 'tabular-nums' }}>
-                {coin?.price != null ? `$${fmtPrice(coin.price)}` : '\u00A0'}
+                {coin?.price != null ? <LivePrice value={coin.price} text={`$${fmtPrice(coin.price)}`} resetKey={c} coin={c} plain /> : '\u00A0'}
               </span>
               <span style={{
                 fontSize: 'var(--fs-label)', fontWeight: 700, color: `var(--heat-fg, ${text})`,

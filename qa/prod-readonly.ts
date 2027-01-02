@@ -93,6 +93,8 @@ export type Needs = 'none' | 'pro' | 'free';
 /** Specs that may run against production. `needs` is the account tier the spec signs in as
  *  (fixture A is Pro, B is free); 'none' is anonymous. */
 export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; note?: string }> = [
+  { spec: 'news-tab-counts-389', needs: 'none', note: 'opens /news signed out and clicks the tabs: GET only, nothing written' },
+  { spec: 'dev-3833-langs-and-liq', needs: 'none', note: 'GET pages in four languages signed out (and one read of /api/hl-levels): nothing written' },
   { spec: 'watchlist-letter-contrast-390', needs: 'none', note: 'signed out, GET navigation; measures text colours in the page (a row is cloned in the page only); writes nothing' },
   { spec: 'contrast-sweep-dark', needs: 'none', note: 'signed out, GET navigation; measures text colours in the page (a row is cloned in the page only); writes nothing' },
   { spec: 'contrast-sweep-light', needs: 'none', note: 'signed out, GET navigation; measures text colours in the page (a row is cloned in the page only); writes nothing' },
@@ -210,6 +212,17 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
  *  of the two lists; the unit test enforces it. */
 /* ONE ENTRY PER LINE, ALPHABETICAL BY SPEC NAME (PM 26 Dec): two branches that each add an entry then merge without a conflict in the middle of the list. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'contrast-sweep2-light': 'signs in as Pro and Free and picks a strategy on a test site (writes the account setting)',
+  'contrast-sweep2-dark': 'signs in as Pro and Free and picks a strategy on a test site (writes the account setting)',
+  'nav-free-room-3832': 'signs in as fixtures A and B and reloads the Arena with the account row answered by the test',
+  'price-animate-392-d-film': 'drives the price socket and the page of a local build with prices the test sends; opens /arena and /dashboard signed out, writes nothing, but is not meant for a deployed site',
+  'price-animate-392-e': 'drives the price socket and the page of a local build with prices the test sends; opens /arena and /dashboard signed out, writes nothing, but is not meant for a deployed site',
+  'price-animate-392-d': 'drives the price socket and the page of a local build with prices the test sends; opens /arena and /dashboard signed out, writes nothing, but is not meant for a deployed site',
+  'price-animate-392-c': 'drives the price socket and the page of a local build with prices the test sends; opens /arena and /dashboard signed out, writes nothing, but is not meant for a deployed site',
+  'price-animate-392-b': 'drives the price socket and the page of a local build with prices the test sends; opens /arena and /dashboard signed out, writes nothing, but is not meant for a deployed site',
+  'price-animate-392-a': 'drives the price socket and the page of a local build with prices the test sends; opens /arena and /dashboard signed out, writes nothing, but is not meant for a deployed site',
+  'arena-strict-switch-388-a2': 'signs in as Pro and presses the strict switch (writes the account setting)',
+  'arena-strict-switch-388-a1': 'signs in as Pro and presses the strict switch (writes the account setting)',
   '_record-proxy': 'a recorder of live upstream payloads, not a test',
   'exchange-reach-probe-1228': 'makes a few public GET requests to exchange market-data APIs from the test process and prints status and timing; no app, no account, writes nothing.',
   'correlation-measure-3688': 'signs in as the A fixture on the throwaway local database and opens /correlation on prices served by a route; writes nothing; local-database runs only.',
@@ -270,7 +283,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-strict-real-auto': 'signs in as Pro, picks strategies and presses the strict switch on a test site (writes the account setting)',
   'strategies-live-inputs-1413': 'signs in, picks strategies and stubs the exchange on the local build or a test site (writes settings)',
   'arena-signal-over-388': 'signs in as Pro and presses the strict switch on a test site (writes the account setting)',
-  'arena-strict-switch-388-a': 'signs in as Pro and presses the strict switch (writes the account setting)',
+  'arena-signal-over-made-388': 'signs in as Pro and picks the EMA strategy (writes the account setting); its candles and the settings row are answered by the test',
   'arena-strict-switch-388-b': 'signs in as Pro and presses the strict switch (writes the account setting)',
   'arena-strict-switch-388-c': 'signs in as Pro and presses the strict switch (writes the account setting)',
   'arena-matrix': 'a QA sweep on the runner build: signs in as the A and B fixtures, reads the dev-only chart seam; never part of the default suite (QA_SWEEP)',

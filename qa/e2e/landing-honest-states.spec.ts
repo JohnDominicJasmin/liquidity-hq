@@ -72,7 +72,8 @@ test.describe('#2246 landing honest states', () => {
         const okRow = k === 'OI trend' ? new RegExp('^(' + trendWords + ')$|^(…|\\.\\.\\.)$').test(r[k]!) : /^([+−-]?\d[\d.,]*%?|…|\.\.\.)(\s.*)?$/.test(r[k]!);
         expect(okRow, `${k} reads "${r[k]}"`).toBe(true);
         expect(/unavailable/i.test(r[k]!), `${k} says Unavailable: "${r[k]}"`).toBe(false);
-        expect(/(^|\s)[-—–](\s|$)/.test(r[k]!), `${k} holds a bare dash: "${r[k]}"`).toBe(false);
+        /* A BARE DASH IS A DASH WHERE THE READING GOES (the row's start) or a dash that ends it (a missing second half, "1.2% -"), not the hyphen inside our own words: OI_1H_SIGNAL_SPIKE_UP and _DOWN are "OI spike - rising" / "OI spike - unwinding", and the runner's stand-in open interest swings far enough (qa/syntheticMarket.mjs vol) to draw them at some hours (run 53301752011: "-83.31% OI spike - unwinding"). */
+        expect(/^[-—–](\s|$)|\s[-—–]$/.test(r[k]!.trim()), `${k} holds a bare dash: "${r[k]}"`).toBe(false);
       }
     } finally { await ctx.close(); }
   });

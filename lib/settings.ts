@@ -349,14 +349,17 @@ export function noteUnconfirmedAsOf(userId: string, unconfirmedBefore: Unconfirm
   if (changed) saveUnconfirmedAsOf(userId, asOf);
 }
 /** After a read of the account's row: the unsaved values that still differ from it, to be sent again with what the device knew (`asOf`). Values the row already
- *  holds are saved: they leave the unconfirmed set. Null when there is nothing to send. */
-export function unconfirmedToResend(userId: string, row: Record<string, unknown>): { partial: Record<string, unknown>; asOf: UnconfirmedAsOf } | null {
+ *  holds are saved: they leave the unconfirmed set. Null when there is nothing to send.
+ *  `only` (PM, 2 Jan 2027, QA run 53286591799): send only these keys, the ones left over from before this page opened and not edited since. An edit made on this page
+ *  is already being sent by its own save (waiting, under way or queued); sending it again made two saves, the second with the older known time. */
+export function unconfirmedToResend(userId: string, row: Record<string, unknown>, only?: ReadonlySet<string>): { partial: Record<string, unknown>; asOf: UnconfirmedAsOf } | null {
   const unconfirmed = loadUnconfirmed(userId);
   const asOfAll = loadUnconfirmedAsOf(userId);
   const partial: Record<string, unknown> = {}; const asOf: UnconfirmedAsOf = {};
   for (const [k, v] of Object.entries(unconfirmed)) {
     if (!(k in row)) continue;   // a removed field: left as it is
     if (JSON.stringify(row[k]) === JSON.stringify(v)) { delete unconfirmed[k]; delete asOfAll[k]; continue; }
+    if (only && !only.has(k)) continue;   // this page's own save sends it
     partial[k] = v; asOf[k] = k in asOfAll ? asOfAll[k] : null;
   }
   for (const k of Object.keys(asOfAll)) if (!(k in unconfirmed)) delete asOfAll[k];

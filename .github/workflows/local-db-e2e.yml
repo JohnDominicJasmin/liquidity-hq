@@ -140,7 +140,7 @@ jobs:
           MATRIX_LIMIT: ${{ inputs.matrix_limit || '0' }}
           MATRIX_VW: ${{ inputs.matrix_vw }}
           E2E_BASE_URL: ${{ inputs.base_url }}
-          SITE_GATE_PASSWORD: ${{ inputs.base_url != '' && secrets.SITE_GATE_PASSWORD || '' }}   # a gated test site (onrender.com) needs the password, as ci.yml passes it (PM 2 Jan 2027)
+          SITE_GATE_PASSWORD: ${{ (inputs.base_url == 'https://liquidity-hq-qa.onrender.com' || startsWith(inputs.base_url, 'https://liquidity-hq-qa.onrender.com/') || inputs.base_url == 'https://liquidity-hq-staging.onrender.com' || startsWith(inputs.base_url, 'https://liquidity-hq-staging.onrender.com/') || inputs.base_url == 'https://liquidity-hq-dev.onrender.com' || startsWith(inputs.base_url, 'https://liquidity-hq-dev.onrender.com/')) && secrets.SITE_GATE_PASSWORD || '' }}   # a gated test site (onrender.com) needs the password, as ci.yml passes it (PM 2 Jan 2027)
           E2E_ALLOW_PRODUCTION: ${{ inputs.base_url != '' && '1' || '' }}
           AUDIT_W: ${{ inputs.audit_w }}
           AUDIT_THEME: ${{ inputs.audit_theme }}
@@ -163,6 +163,7 @@ jobs:
           QA_BYBIT_PAUSE_ARMED: ${{ inputs.base_url == '' && contains(inputs.spec, 'bybit-pause') && '1' || '' }}
           BREVO_API_KEY: ${{ inputs.base_url == '' && 'qa-standin-key-not-real' || '' }}
           BREVO_SENDER_EMAIL: ${{ inputs.base_url == '' && 'qa-sender@example.test' || '' }}
+          SPIKE_ALERT_RECIPIENTS: ${{ inputs.base_url == '' && 'qa-alerts@example.test' || '' }}   # whop-plans test 9: the 50th-place alert mail (local build only)
           WHOP_WEBHOOK_SECRET: ${{ inputs.base_url == '' && 'ws_qa_practice_secret_not_real' || '' }}
           WHOP_PLAN_ID_MONTHLY: ${{ inputs.base_url == '' && 'plan_QA_MONTHLY' || '' }}
           WHOP_PLAN_ID_ANNUAL: ${{ inputs.base_url == '' && 'plan_QA_ANNUAL' || '' }}

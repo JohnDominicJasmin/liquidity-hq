@@ -241,6 +241,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (table === T('market_snapshot') && req.method === 'GET') return single ? noRow() : json(200, []);
   if (table === T('grok_usage') && req.method === 'GET') return single ? noRow() : json(200, []);
   if (table === T('app_config') && req.method === 'GET') return single ? noRow() : json(200, []);
+  /* ROW 388 (2 Jan 2027): the route reads the reader's own stricter-signals switch (anti_chop_enabled) so the strategy read uses the same rule as that reader's chart. No row = the switch is off (the default rule); a failed read also means the default rule. */
+  if (table === T('user_settings') && req.method === 'GET') return single ? noRow() : json(200, []);
   if (table === T('ai_call_log') && req.method === 'POST') { db.ledgerInserts++; return json(201, null); }
   /* The ban flag, read by every BILLED call (lib/authUser.ts isAccountBanned -> T.user_status). The stand-in did not know this path and
      THREW, which supabase-js reads as a network failure and retries about four times over some seven seconds - so one unmodelled read made

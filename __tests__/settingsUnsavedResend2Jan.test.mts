@@ -61,7 +61,7 @@ test('U5. a field the row no longer has is left as it is', () => {
 });
 test('U6. the page wires it: resend on the read, the time noted before the keys join, and the send sets what the device knew', () => {
   const p = readFileSync(new URL('../components/SettingsProvider.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(p, /const resend = unconfirmedToResend\(user\.id, s as unknown as Record<string, unknown>\); if \(resend\) void flushToDb\(resend\.partial as Partial<UserSettings>, undefined, resend\.asOf\);/, 'after a read of the row the unsaved change is sent again with its time');
+  assert.match(p, /const resend = unconfirmedToResend\(user\.id, s as unknown as Record<string, unknown>(, leftoverRef\.current\); leftoverRef\.current = new Set\(\)|\)); if \(resend\) void flushToDb\(resend\.partial as Partial<UserSettings>, undefined, resend\.asOf\);/, 'after a read of the row the unsaved change is sent again with its time');
   const notes = [...p.matchAll(/noteUnconfirmedAsOf\(unconfirmedUserId, unconfirmed, Object\.keys\(partial\), fieldUpdatedAtRef\.current\);/g)]; assert.equal(notes.length, 2, 'both edit paths note the time');
   assert.match(p, /if \(asOf\) flushChainRef\.current = flushChainRef\.current\.then\(\(\) => \{\n\s*const known = \{ \.\.\.fieldUpdatedAtRef\.current \};\n\s*for \(const \[k, ts\] of Object\.entries\(asOf\)\) \{ if \(ts\) known\[k\] = ts; else delete known\[k\]; \}/, 'the send sets the known times from asOf (null = none known)');
 });
