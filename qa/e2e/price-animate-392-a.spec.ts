@@ -1,0 +1,108 @@
+/* ROW 392 (owner, 2 Jan 2027: "add animation on the price changes by each coin"), PART A: cases 1 to 4, on the runner's own build of PR #3830 (a18a52f47 or later). Prices are FED BY THE TEST through the synthetic price socket; nothing else on the page moves (every other coin stays at one stable price).
+ *   1  the last digits that changed move, green for a rise and red for a fall (direction only here; the colours are measured in part B case 7): only the digits that differ from the old text; a price that does not change moves nothing; no digit box at rest. Arena head and watchlist row of BTC, 1280 dark and 390 light.
+ *   2  the text is always ONE real price: textContent and innerText are equal at every frame (also during a motion), it is a single price (no copy), it is a price really sent, and data-price is the same number.
+ *   3  NO motion: the first price on load, a change of coin (in-page), a change of timeframe, the return of a hidden tab, and after the browser was offline; each followed by a control that a normal change still moves afterwards.
+ *   4  a fast market: 10 prices a second for 5 seconds: a started motion plays to its end (every box lives at least 600 ms, no restart), the characters always show the newest price, then the motion can start again; after the stream the boxes are gone and the text is the last price sent.
+ * Local database run only (or any base URL); signed out; nothing is written. This cell proves no unit test. */
+import { test, expect, type Page } from '@playwright/test';
+import { BTC, openPage, waitTagged, tagBtc, snap, birthsInTag, changedDigits, SINGLE_PRICE, priceNum, decimalsOf, isSent, type Feed, diagOf } from './_price392';
+test.skip(!process.env.E2E_BASE_URL && !/Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? ''), 'hosted or local-database run');
+test.describe.configure({ retries: 0, timeout: 600_000, mode: 'serial' });
+test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one project is enough'); });
+const say = (s: string) => console.log(`[PRICE392A] ${s}`);
+const BASE = () => String(test.info().project.use.baseURL ?? process.env.E2E_BASE_URL ?? 'http://localhost:3000');
+const problems: string[] = []; const table: string[] = [];
+const SURFACES = [{ name: 'Arena head', url: '/arena?coin=btc&tf=1h', scope: 'body' }, { name: 'watchlist row', url: '/dashboard', scope: '[data-testid="csb2-coin-list"]' }];
+const VARIANTS = [{ width: 1280, theme: 'dark' as const }, { width: 390, theme: 'light' as const }];
+async function settleOn(page: Page, feed: Feed, scope: string, price: string) {
+  feed.map[BTC] = price; const ok = await waitTagged(page, scope, Number(price)); if (!ok) return false; await page.waitForTimeout(3500); await tagBtc(page, scope, Number(price)); await page.locator('[data-qa392]').first().scrollIntoViewIfNeeded().catch(() => undefined); await page.waitForTimeout(800); return true;   /* a price off the screen never moves, so the row is brought into view first */
+}
+async function waitBirth(page: Page, before: number, ms = 4000) { const end = Date.now() + ms; while (Date.now() < end) { if ((await birthsInTag(page)) > before) return true; await page.waitForTimeout(60); } return false; }
+
+for (const s of SURFACES) for (const v of VARIANTS) test(`1. ${s.name}, ${v.width} ${v.theme}: the changed digits move up and down, a same price moves nothing, nothing at rest`, async ({ browser }) => {
+  const label = `1 ${s.name} ${v.width}`; const { ctx, page, feed } = await openPage(browser, BASE(), { ...v, url: s.url });
+  try {
+    if (!(await settleOn(page, feed, s.scope, '64000.10'))) { problems.push(`${label}: no live price of 64000.10 on the page after 40 s (the page does not follow the fed price, or has no live price here); ${diagOf()}`); return; }
+    const pre = (await snap(page))!; if (pre.boxCount !== 0) problems.push(`${label}: a digit box at rest before any change (${pre.boxCount})`);
+    for (const [to, dir] of [['64041.20', 'up'], ['64013.05', 'down']] as const) {   /* tens and units change, so the Arena head (no decimals) shows a different price too */
+      const before = await birthsInTag(page); const prev = (await snap(page))!.text; feed.map[BTC] = to;
+      const got = await waitBirth(page, before); const a = await snap(page);
+      if (!got || !a) { problems.push(`${label}: after ${prev} -> ${to} no digit box appeared within 4 s`); await page.waitForTimeout(1500); continue; }
+      const want = changedDigits(prev, a.text); const offs = a.boxes.map((b) => b.offset);
+      table.push(`${label} ${prev} -> ${a.text} ${dir}: boxes at ${JSON.stringify(offs)} dirs ${JSON.stringify([...new Set(a.boxes.map((b) => b.dir))])}; digits that differ ${JSON.stringify(want)}`);
+      if (a.boxes.some((b) => b.dir !== dir)) problems.push(`${label}: a ${dir} change gave boxes of direction ${JSON.stringify(a.boxes.map((b) => b.dir))}`);
+      if (JSON.stringify(offs) !== JSON.stringify(want)) problems.push(`${label} ${prev} -> ${a.text}: the moving digits are at ${JSON.stringify(offs)}, the digits that differ are at ${JSON.stringify(want)}`);
+      await page.waitForTimeout(1300); const rest = (await snap(page))!; if (rest.boxCount !== 0) problems.push(`${label}: ${rest.boxCount} digit box(es) still there 1.3 s after the change (no digit box at rest)`);
+    }
+    const b0 = await birthsInTag(page); await page.waitForTimeout(3000); if ((await birthsInTag(page)) !== b0) problems.push(`${label}: a digit moved while the price stayed the same`);
+  } finally { await ctx.close().catch(() => undefined); }
+});
+
+for (const v of VARIANTS) test(`2. Arena head, ${v.width} ${v.theme}: the text is always one real price that was sent, at every frame, also during a motion`, async ({ browser }) => {
+  const label = `2 ${v.width}`; let k = 0; const { ctx, page, feed } = await openPage(browser, BASE(), { ...v, url: '/arena?coin=btc&tf=1h', everyMs: 150 });
+  try {
+    if (!(await settleOn(page, feed, 'body', '64000.10'))) { problems.push(`${label}: no live price of 64000.10; ${diagOf()}`); return; }
+    feed.sent.length = 0; feed.gen = (sym) => (sym === BTC ? (64000.3 + (k++) * 7.7).toFixed(2) : undefined);
+    const samples = await page.evaluate(() => new Promise<[string, string, string | null][]>((res) => { const out: [string, string, string | null][] = []; const t0 = performance.now(); const f = () => { const el = document.querySelector('[data-qa392]') as HTMLElement | null; if (el) out.push([el.textContent ?? '', el.innerText, el.getAttribute('data-price')]); if (performance.now() - t0 < 3000) requestAnimationFrame(f); else res(out); }; f(); }));
+    feed.gen = null; const sent = feed.sent.map(Number); const texts = new Set(samples.map((x) => x[0]));
+    say(`${label}: ${samples.length} frames, ${texts.size} distinct texts, ${new Set(sent).size} distinct prices sent`);
+    if (texts.size < 3) problems.push(`${label}: only ${texts.size} distinct price texts in 3 s of changing prices (the control that the price moves)`);
+    const bad = (why: string, x: string) => problems.push(`${label}: ${why}: ${JSON.stringify(x)}`);
+    for (const [t, i, p] of samples) { if (t !== i) { bad('textContent differs from innerText', `${t} | ${i}`); break; } if (!SINGLE_PRICE.test(t)) { bad('the text is not one single price', t); break; } if (!isSent(sent, t)) { bad('the text is a price that was never sent', t); break; } if (p == null || !sent.includes(Number(p))) { bad('data-price is not a price that was sent', String(p)); break; } if (Math.abs(priceNum(t) - Number(p)) > 0.5 * Math.pow(10, -decimalsOf(t)) + 1e-9) { bad('the text and data-price are different numbers', `${t} vs ${p}`); break; } }
+  } finally { await ctx.close().catch(() => undefined); }
+});
+
+test('3. Arena head, 1280 dark: no motion on the first price, a change of coin, a change of timeframe, the return of a hidden tab, or after offline; a normal change moves afterwards', async ({ browser }) => {
+  const { ctx, page, feed } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/arena?coin=btc&tf=1h' });
+  const born = () => page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born);
+  try {
+    if (!(await waitTagged(page, 'body', 64000.1))) { problems.push('3: no live price of 64000.10'); return; }
+    await page.waitForTimeout(6000);
+    if ((await born()) !== 0) problems.push(`3a first price: ${await born()} digit box(es) were born while the page opened and the price stayed constant`);
+    const control = async (name: string, price: string, coin = BTC) => { const b = await born(); feed.map[coin] = price; const end = Date.now() + 4000; while (Date.now() < end && (await born()) === b) await page.waitForTimeout(80); if ((await born()) === b) problems.push(`3 control after ${name}: a normal change to ${price} did not move (the case proves nothing)`); await page.waitForTimeout(1500); };
+    /* b. a change of coin, in the page (no reload) */
+    const hasRouter = await page.evaluate(() => typeof (window as unknown as { next?: { router?: { push?: unknown } } }).next?.router?.push === 'function');
+    if (!hasRouter) problems.push('3b/3c: the page has no window.next.router.push, so a coin and timeframe change in the page cannot be made by the test');
+    else {
+      let b = await born(); await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/arena?coin=eth&tf=1h')); await page.waitForTimeout(5000);
+      const onEth = await tagBtc(page, 'body', 3000.1); if (!onEth) problems.push(`3b: after the coin change no live price of 3000.10 (ETH) is on the page; live prices there: ${JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid="live-price"]')).map((e) => `${e.getAttribute('data-price')} "${e.textContent}"`).slice(0, 6)))}, url ${page.url().slice(-40)}`); if ((await born()) !== b) problems.push(`3b change of coin: ${(await born()) - b} digit box(es) appeared (BTC price to ETH price is not a price change)`);
+      if (onEth) await control('the coin change', '3012.20', 'ETHUSDT');
+      b = await born(); await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/arena?coin=eth&tf=4h')); await page.waitForTimeout(5000); if ((await born()) !== b) problems.push(`3c change of timeframe: ${(await born()) - b} digit box(es) appeared`);
+      await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/arena?coin=btc&tf=1h')); await page.waitForTimeout(5000); await tagBtc(page, 'body', 64000.1);
+    }
+    /* d. the return of a hidden tab */
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => (window as unknown as { __hid?: boolean }).__hid === true }); (window as unknown as { __hid: boolean }).__hid = true; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(400); await page.evaluate(() => { (window as unknown as { __hid: boolean }).__hid = false; document.dispatchEvent(new Event('visibilitychange')); });
+    let b = await born(); feed.map[BTC] = '64020.40'; await page.waitForTimeout(3500); if ((await born()) !== b) problems.push(`3d return of a hidden tab: ${(await born()) - b} digit box(es) appeared on the first price after the return`);
+    await control('the hidden tab', '64035.55');
+    /* e. after the browser was offline */
+    await ctx.setOffline(true); await page.waitForTimeout(700); await ctx.setOffline(false); await page.waitForTimeout(400);
+    b = await born(); feed.map[BTC] = '64050.70'; await page.waitForTimeout(3500); if ((await born()) !== b) problems.push(`3e after offline: ${(await born()) - b} digit box(es) appeared on the first price after the browser came back`);
+    await control('offline', '64061.85');
+  } finally { await ctx.close().catch(() => undefined); }
+});
+
+test('4. Arena head, 1280 dark: a fast market, 10 prices a second for 5 seconds: a started motion plays to its end, the text is always the newest price', async ({ browser }) => {
+  let k = 0; const { ctx, page, feed } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/arena?coin=btc&tf=1h', everyMs: 100 });
+  try {
+    if (!(await settleOn(page, feed, 'body', '64000.10'))) { problems.push('4: no live price of 64000.10'); return; }
+    feed.sent.length = 0; feed.gen = (sym) => (sym === BTC ? (64000.2 + (k++) * 3.3).toFixed(2) : undefined);
+    const r = await page.evaluate(() => new Promise<{ frames: number; off: number; maxBoxes: number }>((res) => { let frames = 0, off = 0, maxBoxes = 0; const t0 = performance.now(); const f = () => { const el = document.querySelector('[data-qa392]') as HTMLElement | null; if (el) { frames++; const txt = el.textContent ?? ''; const dec = (txt.split('.')[1] ?? '').length; const t = Number(txt.replace(/[$,\s]/g, '')), p = Number(el.getAttribute('data-price')); if (!(Math.abs(t - p) <= 0.5 * Math.pow(10, -dec) + 1e-9)) off++; maxBoxes = Math.max(maxBoxes, el.querySelectorAll('.live-price-digit').length); } if (performance.now() - t0 < 5000) requestAnimationFrame(f); else res({ frames, off, maxBoxes }); }; f(); }));
+    const sentN = feed.sent.length; feed.gen = null; feed.map[BTC] = (64000.2 + k * 3.3).toFixed(2); await page.waitForTimeout(2500);
+    const rec = await page.evaluate(() => { const lp = (window as unknown as { __lp: { births: { t: number; inTag: boolean }[]; lives: { life: number; inTag: boolean }[] } }).__lp; return { births: lp.births.filter((b) => b.inTag).map((b) => b.t), lives: lp.lives.filter((l) => l.inTag).map((l) => l.life) }; });
+    const starts: number[] = []; for (const t of rec.births) if (!starts.length || t - starts[starts.length - 1] > 40) starts.push(t);
+    const gaps = starts.slice(1).map((t, i) => Math.round(t - starts[i])); const minLife = rec.lives.length ? Math.round(Math.min(...rec.lives)) : -1; const maxLife = rec.lives.length ? Math.round(Math.max(...rec.lives)) : -1;
+    const fin = (await snap(page))!; const lastSent = feed.map[BTC]!;
+    say(`4: ${sentN} prices sent in 5 s; ${r.frames} frames; ${starts.length} motions; gaps between starts ${JSON.stringify(gaps)} ms; box lives min ${minLife} max ${maxLife} ms over ${rec.lives.length} boxes; frames with the text differing from data-price ${r.off}; after the stream ${fin.boxCount} boxes, text ${fin.text}`);
+    table.push(`4 fast market: ${sentN} sent, ${starts.length} motions, start gaps ${JSON.stringify(gaps)}, lives ${minLife}..${maxLife} ms, text differs ${r.off}`);
+    if (sentN < 30) problems.push(`4: only ${sentN} prices were sent in 5 s (the control that the market was fast)`);
+    if (starts.length < 1) problems.push('4: no motion at all under a fast market');
+    if (rec.lives.length && minLife < 600) problems.push(`4: a motion box lived only ${minLife} ms under a fast market (a started motion must play to its end, at least 600 ms)`);
+    if (gaps.some((g) => g < 600)) problems.push(`4: a new motion started ${Math.min(...gaps)} ms after the last one (a motion is not restarted inside its 700 ms)`);
+    if (r.off > 0) problems.push(`4: in ${r.off} frame(s) the text was not the newest price (data-price)`);
+    if (fin.boxCount !== 0) problems.push(`4: ${fin.boxCount} digit box(es) left after the stream ended`);
+    if (Math.abs(priceNum(fin.text) - Number(lastSent)) > 0.5 * Math.pow(10, -decimalsOf(fin.text)) + 1e-9) problems.push(`4: after the stream the text ${fin.text} is not the last price sent ${lastSent}`);
+  } finally { await ctx.close().catch(() => undefined); }
+});
+
+test('RESULT A', async () => { say('TABLE:\n' + table.join('\n')); const u = [...new Set(problems)]; say(`problems: ${JSON.stringify(u)}`); expect(u, u.join('\n')).toEqual([]); });
