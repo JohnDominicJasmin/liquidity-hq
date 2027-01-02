@@ -118,8 +118,10 @@ import { sentenceCase } from '@/lib/sentenceCase';
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
+import { subscribeJpy } from '@/lib/jpyRate';
 import { useKeptChoice } from '@/lib/useKeptChoice';
 import { arenaDefaultsStamp, arenaVisitChoice, readArenaVisit, writeArenaVisit } from '@/lib/arenaVisit';
+import { showNotice } from '@/lib/showNotice';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -922,6 +924,10 @@ function ArenaContent() {
      ChartAlert carries no coin, so when the coin changed and the fetch for the new one failed, the previous
      coin's lines stayed drawn on the new coin's chart at the old coin's prices. */
   const chartAlertsCoinRef = useRef<string | null>(null);
+  /* The coin on screen NOW, for an answer that arrives after a coin change (code review, PM 2 Jan 2027): a price alert saved for one coin was added to the lines of the
+     coin picked while the save was on its way, and drawn on that chart at the first coin's price. */
+  const shownCoinRef = useRef(selectedCoin);
+  shownCoinRef.current = selectedCoin;
 
   /* PRICE ALERTS COVER THE CURATED COINS ONLY: the alert cron prices nothing else, so an alert on any other coin is
      accepted and never fires. The server refuses it too (app/api/price-alerts/route.ts); this keeps the button from
@@ -982,8 +988,11 @@ function ArenaContent() {
         if (!found) throw e;
         alert = { id: String(found.id) };
       }
-      chartAlertsCoinRef.current = selectedCoin;
-      setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
+      /* only onto the chart of the coin it was saved for; another coin's lines are read from the server when that coin is shown (the load below) */
+      if (shownCoinRef.current === selectedCoin) {
+        chartAlertsCoinRef.current = selectedCoin;
+        setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
+      }
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(selectedCoin, alertDir);
       setAlertSuccess(true);
@@ -1209,17 +1218,8 @@ function ArenaContent() {
     return () => document.removeEventListener('mousedown', handler);
   }, [scannerOpen]);
 
-  /* Fetch USD/JPY via server proxy, refresh every 5 min */
-  useEffect(() => {
-    const load = () =>
-      fetch('/api/forex/jpy')
-        .then(r => r.json())
-        .then((d: { jpy?: number }) => { if (d?.jpy) setJpyUsd(d.jpy); })
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 5 * 60_000);
-    return () => clearInterval(t);
-  }, []);
+  /* USD/JPY from the tab's one shared read (lib/jpyRate.ts: every 5 min while visible, at once on return) */
+  useEffect(() => subscribeJpy(q => setJpyUsd(q.jpy)), []);
 
   // Derived - current coin's cached result (persists across coin switches)
   /* Keyed by coin AND language: a read written in another language is not shown (see CacheEntry). */
@@ -1612,12 +1612,8 @@ function ArenaContent() {
 
   const fireNotif = useCallback(async (title: string, body: string) => {
     if (!notifEnabled) return;
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      reg.showNotification(title, { body, icon: '/icons/icon-192.png', data: { url: `/arena?coin=${selectedCoin}` } });
-    } catch {
-      try { new Notification(title, { body }).onclick = () => window.focus(); } catch { /* */ }
-    }
+    /* lib/showNotice.ts: the unawaited showNotification could reject past this try, and `ready` never settles without a service worker. */
+    await showNotice(title, { body, url: `/arena?coin=${selectedCoin}` });
   }, [notifEnabled, selectedCoin]);
 
   useEffect(() => {

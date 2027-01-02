@@ -27,7 +27,7 @@ function world(startInMinutes: number) {
   const js = strip(code);
   const t = (k: string, v?: Record<string, string | number>) => interpolate(defaults[k] ?? `<<${k}>>`, v ?? {});
   const deps = {
-    Date: FakeDate, Notification: Note, window: { Notification: Note }, t, tRef: { current: t }, timeAgo: () => 'now', eventName,
+    Date: FakeDate, Notification: Note, window: { Notification: Note }, showNotice: (title: string) => { w.notices.push(title); return Promise.resolve(); },   /* 2 Jan 2027 (fix/news-alert-notice-on-phones): the notification is shown through lib/showNotice.ts; the stand-in records the title as the Notification stand-in did */ t, tRef: { current: t }, timeAgo: () => 'now', eventName,
     econEvents: [{ name: 'CPI', dt: new Date(START) }], ALERT_LIMIT: 50, SEEN_LIMIT: 500, seenRef: { current: new Set<string>() }, alertIdRef: { current: 1 },
     setAlerts: (f: (p: Alert[]) => Alert[]) => { w.alerts = f(w.alerts); }, setLatestHeadlines: () => {}, setLatestNews: () => {},
   };
