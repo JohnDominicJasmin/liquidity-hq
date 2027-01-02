@@ -25,7 +25,7 @@ enabled = true
 enabled = false
 
 [local_smtp]
-enabled = false
+enabled = true
 
 [storage]
 enabled = true   # started only when the workflow input storage is true (the workflow excludes storage-api otherwise)
@@ -47,7 +47,8 @@ enable_anonymous_sign_ins = false
 [auth.email]
 enable_signup = true
 double_confirm_changes = false
-enable_confirmations = false
+enable_confirmations = true
+max_frequency = "1s"
 
 # captcha is OFF locally (no [auth.captcha] block): the app is built with Cloudflare's always-pass test key and the token is not checked.
 
@@ -55,3 +56,27 @@ enable_confirmations = false
 [auth.hook.before_user_created]
 enabled = true
 uri = "pg-functions://postgres/public/hook_restrict_signup_velocity"
+
+[auth.rate_limit]
+email_sent = 200
+
+[auth.email.template.confirmation]
+subject = '{{ $l := printf "%v" .Data.lang }}{{ if eq $l "ko" }}LiquidityHQ 가입 확인{{ else if eq $l "zh" }}确认您的 LiquidityHQ 注册{{ else if eq $l "ru" }}Подтвердите регистрацию в LiquidityHQ{{ else }}Confirm your LiquidityHQ account{{ end }}'
+content_path = "./templates/confirm-signup.html"
+
+[auth.email.template.magic_link]
+subject = '{{ $l := printf "%v" .Data.lang }}{{ if eq $l "ko" }}LiquidityHQ 로그인 링크{{ else if eq $l "zh" }}LiquidityHQ 登录链接{{ else if eq $l "ru" }}Ссылка для входа в LiquidityHQ{{ else }}Your LiquidityHQ sign-in link{{ end }}'
+content_path = "./templates/magic-link.html"
+
+[auth.email.template.recovery]
+subject = '{{ $l := printf "%v" .Data.lang }}{{ if eq $l "ko" }}LiquidityHQ 비밀번호 재설정{{ else if eq $l "zh" }}重置 LiquidityHQ 密码{{ else if eq $l "ru" }}Сброс пароля LiquidityHQ{{ else }}Reset your LiquidityHQ password{{ end }}'
+content_path = "./templates/reset-password.html"
+
+[auth.email.template.email_change]
+subject = '{{ $l := printf "%v" .Data.lang }}{{ if eq $l "ko" }}LiquidityHQ 새 이메일 확인{{ else if eq $l "zh" }}确认 LiquidityHQ 新邮箱{{ else if eq $l "ru" }}Подтвердите новую почту для LiquidityHQ{{ else }}Confirm your new LiquidityHQ email{{ end }}'
+content_path = "./templates/change-email-address.html"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = '{{ $l := printf "%v" .Data.lang }}{{ if eq $l "ko" }}LiquidityHQ 비밀번호가 변경되었습니다{{ else if eq $l "zh" }}您的 LiquidityHQ 密码已更改{{ else if eq $l "ru" }}Пароль LiquidityHQ изменён{{ else }}Your LiquidityHQ password was changed{{ end }}'
+content_path = "./templates/password-changed.by-language.html"
