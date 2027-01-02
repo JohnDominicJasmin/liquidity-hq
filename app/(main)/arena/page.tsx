@@ -922,6 +922,10 @@ function ArenaContent() {
      ChartAlert carries no coin, so when the coin changed and the fetch for the new one failed, the previous
      coin's lines stayed drawn on the new coin's chart at the old coin's prices. */
   const chartAlertsCoinRef = useRef<string | null>(null);
+  /* The coin on screen NOW, for an answer that arrives after a coin change (code review, PM 2 Jan 2027): a price alert saved for one coin was added to the lines of the
+     coin picked while the save was on its way, and drawn on that chart at the first coin's price. */
+  const shownCoinRef = useRef(selectedCoin);
+  shownCoinRef.current = selectedCoin;
 
   /* PRICE ALERTS COVER THE CURATED COINS ONLY: the alert cron prices nothing else, so an alert on any other coin is
      accepted and never fires. The server refuses it too (app/api/price-alerts/route.ts); this keeps the button from
@@ -982,8 +986,11 @@ function ArenaContent() {
         if (!found) throw e;
         alert = { id: String(found.id) };
       }
-      chartAlertsCoinRef.current = selectedCoin;
-      setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
+      /* only onto the chart of the coin it was saved for; another coin's lines are read from the server when that coin is shown (the load below) */
+      if (shownCoinRef.current === selectedCoin) {
+        chartAlertsCoinRef.current = selectedCoin;
+        setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
+      }
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(selectedCoin, alertDir);
       setAlertSuccess(true);
