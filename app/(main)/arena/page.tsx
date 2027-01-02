@@ -118,6 +118,7 @@ import { sentenceCase } from '@/lib/sentenceCase';
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
+import { subscribeJpy } from '@/lib/jpyRate';
 import { useKeptChoice } from '@/lib/useKeptChoice';
 import { arenaDefaultsStamp, arenaVisitChoice, readArenaVisit, writeArenaVisit } from '@/lib/arenaVisit';
 
@@ -1205,17 +1206,8 @@ function ArenaContent() {
     return () => document.removeEventListener('mousedown', handler);
   }, [scannerOpen]);
 
-  /* Fetch USD/JPY via server proxy, refresh every 5 min */
-  useEffect(() => {
-    const load = () =>
-      fetch('/api/forex/jpy')
-        .then(r => r.json())
-        .then((d: { jpy?: number }) => { if (d?.jpy) setJpyUsd(d.jpy); })
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 5 * 60_000);
-    return () => clearInterval(t);
-  }, []);
+  /* USD/JPY from the tab's one shared read (lib/jpyRate.ts: every 5 min while visible, at once on return) */
+  useEffect(() => subscribeJpy(q => setJpyUsd(q.jpy)), []);
 
   // Derived - current coin's cached result (persists across coin switches)
   /* Keyed by coin AND language: a read written in another language is not shown (see CacheEntry). */
