@@ -57,6 +57,12 @@ const plexSans = localFont({
   src: [{ path: '../app/fonts/plex-sans-latin-var.woff2', weight: '400 700', style: 'normal' }],
   variable: '--font-sans-terminal',
   display: 'swap',
+  /* A FALLBACK WITH THE SAME WIDTHS ON EVERY SYSTEM (PM, 3 Jan 2027: the Arena header and the cookie line moved when the web font arrived, on a Linux browser).
+     next/font's own matched fallback reads only local("Arial"), which Linux and Android do not have, so there the unmatched system font was drawn first.
+     'LHQ Plex Sans Fallback' (app/globals.css) carries the same size-adjust and ascent / descent overrides next/font computes for this file, and also tries
+     Arial's metric twins (Liberation Sans, Arimo), which take the same values. */
+  adjustFontFallback: false,
+  fallback: ['LHQ Plex Sans Fallback'],
 });
 
 const plexMono = localFont({
