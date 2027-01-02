@@ -152,6 +152,6 @@ test('P4. all eleven Pro-only routes use requireProPlan (one read answers the ga
 test('P5. briefing and grok-chat take the tier from getUsageTierStatus (unknown = Pro count cap, dollar cap closed); GET /api/grok shows the Pro numbers for an unknown plan', () => {
   for (const r of ['grok-chat', 'briefing']) { const s = read(`app/api/${r}/route.ts`); assert.ok(s.includes('getUsageTierStatus(token, userId)') && s.includes("plan.failed ? 'pro' : plan.tier"), `${r}: an unknown plan is not served the Pro cap`); }
   for (const r of ['grok-chat', 'grok']) assert.equal(read(`app/api/${r}/route.ts`).split("const role: UsageTier = plan.failed ? 'pro' : plan.tier;").length - 1, 2, `${r}: the unknown-plan rule must hold in BOTH the usage display (GET) and the reservation (POST)`);
-  assert.ok(read('app/api/grok-chat/route.ts').includes('incrementUsageColumn(userId, role, column, limit, null, plan.failed)'), 'grok-chat does not pass unknownPlan to the reservation: the dollar cap would fail open');
+  assert.ok(read('app/api/grok-chat/route.ts').includes('incrementUsageColumn(userId, role, column, limit, null, plan.failed, today)'), 'grok-chat does not pass unknownPlan to the reservation: the dollar cap would fail open');
   const g = read('app/api/grok/route.ts'); assert.ok(g.includes("const role: UsageTier = plan.failed ? 'pro' : plan.tier;"), 'the usage display shows the Free numbers for an unknown plan again (5/3 disables the Arena buttons)');
 });
