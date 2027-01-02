@@ -248,10 +248,10 @@ for (const theme of THEMES) {
     '/dashboard': () => {
       const kids = [...document.querySelectorAll('.dash-right > *')]
         .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
-      if (kids.length < 4) return false;
+      if (kids.length < 3) return false;   /* 2 Jan 2027: the rail has one card fewer (the macro card stands in the centre column, under the Market Read) */
       const said = kids.filter(e => (e.textContent || '').replace(/\s+/g, '').length > 8).length;
       const pulse = kids.some(e => /BTC\.D\s*\d/i.test((e.textContent || '').replace(/\s+/g, ' ')));
-      return said >= 4 && pulse;          // every rail card has content, and it is real
+      return said >= 3 && pulse;          // every rail card has content, and it is real
     },
   };
   if (READY[ROUTE]) await page.waitForFunction(READY[ROUTE], { timeout: 90000 }).catch(() => {});
@@ -264,7 +264,7 @@ for (const theme of THEMES) {
   }, { timeout: 40000, polling: 1200 }).catch(() => {});
   const heads = canvasSections(ROUTE);
   await page.evaluate(h => { window.__QA_SECTIONS = h; }, heads
-    ? { main: heads.slice(0, 5), rail: heads.slice(5, 9) }
+    ? { main: [heads[0], heads[6], ...heads.slice(1, 5)].filter(Boolean), rail: heads.slice(5, 6) }   /* 2 Jan 2027: the canvas lists Macro backdrop last; the product has it second in the main column, so the rail is Coins only */
     : { main: [], rail: [] });
   out[theme] = await page.evaluate(PAGE_EVAL, { tokens: theme === 'light' ? LIGHT : DARK });
   out[theme].canvasSourced = !!heads;
