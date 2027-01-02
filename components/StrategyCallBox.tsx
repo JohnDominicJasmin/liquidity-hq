@@ -49,7 +49,8 @@ export default function StrategyCallBox({ def, state, coin, tf, onCoinLockOpen }
   const localTime = (ms: number) => new Date(ms).toLocaleString(dateLocale(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   /* WAITING FOR THE OTHER SIDE (PM 2026-12-28): with Buy and Sell alternating, the next signal after a Sell can only be a Buy and the other way round,
      so a wait with a last signal says so first; the strategy's own reason follows, read beside that last signal. */
-  const lastDir = r?.verdict === 'wait' ? state.lastSignal?.dir ?? null : null;
+  /* row 388 (e): an over signal no longer stands, so the wait names what the next signal needs (WAIT_*), never "still" (STILL_*) beside "is over" */
+  const lastDir = r?.verdict === 'wait' && !state.lastSignal?.turned ? state.lastSignal?.dir ?? null : null;
   const own = r ? strategyReasonText(def, r, t, sign, localTime, lastDir) : '';
   const reason = lastDir ? `${t(lastDir === 'long' ? 'STRAT_WAITING_FOR_SELL' : 'STRAT_WAITING_FOR_BUY')}${locale === 'zh' ? '' : ' '}${own}` : own;
   /* FLAT, ANSWER FIRST (owner, 2026-11-15, PM distill pass): no card inside the panel's card and no name heading (the dropdown above already shows it). Order: the call (verdict, reason, invalidation) in the
@@ -106,7 +107,10 @@ export default function StrategyCallBox({ def, state, coin, tf, onCoinLockOpen }
             {r.verdict === 'wait' && state.lastSignal
               /* RULE 8 (owner's order 2026-12-28): no new signal is due because the last one still stands, so the box says which one and since when, in the reader's
                  own clock, instead of a bare Wait; with no time when that direction started longer ago than the walk looks back. */
-              ? <span data-testid="strategy-call-last-signal" data-dir={state.lastSignal.dir}>{state.lastSignal.ts != null
+              ? <span data-testid="strategy-call-last-signal" data-dir={state.lastSignal.dir} data-over={state.lastSignal.turned ? '1' : undefined}>{state.lastSignal.turned && state.lastSignal.ts != null
+                  /* ROW 388 (e): the last signal is over: the trend turned and the chase limit gave no opposite signal */
+                  ? t(state.lastSignal.dir === 'long' ? 'SIGNAL_OVER_BUY' : 'SIGNAL_OVER_SELL', { time: signalTimeText(state.lastSignal.ts, dateLocale(locale), tf), time2: signalTimeText(state.lastSignal.turned.ts, dateLocale(locale), tf) })
+                  : state.lastSignal.ts != null
                   ? t(state.lastSignal.dir === 'long' ? 'STRAT_LAST_SIGNAL_BUY' : 'STRAT_LAST_SIGNAL_SELL', { time: signalTimeText(state.lastSignal.ts, dateLocale(locale), tf) })
                   : t(state.lastSignal.dir === 'long' ? 'STRAT_LAST_SIGNAL_BUY_NOTIME' : 'STRAT_LAST_SIGNAL_SELL_NOTIME')}</span>
               : t(r.verdict === 'buy' ? 'STRAT_VERDICT_BUY' : r.verdict === 'sell' ? 'STRAT_VERDICT_SELL' : 'STRAT_VERDICT_WAIT')}

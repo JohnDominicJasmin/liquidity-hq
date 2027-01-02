@@ -105,7 +105,7 @@ export function gateSignal(sig: StrategySignal, plan: SignalPlan | null, coin: s
     conditions: [],
     priceInValueZone: false,
     sl: null, tp: null,
-    signalTimestamp: null, signalAnchorPrice: null, signalDir: null,
+    signalTimestamp: null, signalAnchorPrice: null, signalDir: null, turned: null,
     signalLongs: [], signalShorts: [], pendingSetup: null,
     ...(sig.formingFrom ? { formingFrom: undefined } : {}),
     reversalWarnings: [],
