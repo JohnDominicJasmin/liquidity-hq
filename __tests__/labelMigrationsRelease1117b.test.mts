@@ -16,7 +16,7 @@ const fileList = readdirSync(dir).filter((f) => /^(2026(11(1[7-9]|[23]\d)|12\d\d
 /* A _dev / _prod PAIR IS ONE MIGRATION (2 Jan 2027, 20270103a_labels_stricter_switch): named BASE.sql here; its text is the PROD half then the DEV half, so every rule below reads it as it reads a one-file migration (Y1: the halves carry the same rows; Y4: each half upserts once). A pair with one half missing is red. */
 const halfOf = (f: string) => /^(.*)_(dev|prod)\.sql$/.exec(f);
 const files = [...new Set(fileList.map((f) => { const m = halfOf(f); return m ? m[1] + '.sql' : f; }))].sort();
-const sqlOf = (f: string) => { const base = f.replace(/\.sql$/, ''); const p = base + '_prod.sql', d = base + '_dev.sql'; if (fileList.includes(p) || fileList.includes(d)) { assert.ok(fileList.includes(p) && fileList.includes(d), `${f}: a pair needs BOTH halves (${p} and ${d})`); return readFileSync(new URL(p, dir), 'utf8') + '\n' + readFileSync(new URL(d, dir), 'utf8'); } return sqlOf(f); };
+const sqlOf = (f: string) => { const base = f.replace(/\.sql$/, ''); const p = base + '_prod.sql', d = base + '_dev.sql'; if (fileList.includes(p) || fileList.includes(d)) { assert.ok(fileList.includes(p) && fileList.includes(d), `${f}: a pair needs BOTH halves (${p} and ${d})`); return readFileSync(new URL(p, dir), 'utf8') + '\n' + readFileSync(new URL(d, dir), 'utf8'); } return readFileSync(new URL(f, dir), 'utf8'); };
 const defaults = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>;
 const keys = new Set<string>(LABEL_KEYS as readonly string[]);
 const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');

@@ -41,7 +41,7 @@ function parse(block: string): Rows {
 }
 function blocksOf(f: string) {
   if (isPair(f)) { const base = f.replace(/\.sql$/, ''); const d = base + '_dev.sql', p = base + '_prod.sql'; assert.ok(heldFiles.includes(d) && heldFiles.includes(p), `${f}: a pair needs BOTH halves (${d} and ${p}); found ${heldFiles.filter((h) => h.startsWith(base)).join(', ')}`); return { prod: parse(readFileSync(new URL(p, dir), 'utf8').replace(/\r\n/g, '\n')), dev: parse(readFileSync(new URL(d, dir), 'utf8').replace(/\r\n/g, '\n')) }; }
-  return blocksOf(f);
+  return blocks(readFileSync(new URL(f, dir), 'utf8'));
 }
 const sqlOf = (f: string) => (isPair(f) ? readFileSync(new URL(f.replace(/\.sql$/, '_prod.sql'), dir), 'utf8') + readFileSync(new URL(f.replace(/\.sql$/, '_dev.sql'), dir), 'utf8') : readFileSync(new URL(f, dir), 'utf8'));
 function blocks(sql: string) {
