@@ -65,21 +65,19 @@ test('3. Arena head, 1280 dark: no motion on the first price, a change of coin, 
     await page.evaluate(() => { const lp = (window as unknown as { __lp: { born: number; births: unknown[] } }).__lp; lp.born = 0; lp.births = []; }); await page.waitForTimeout(6000);
     if ((await born()) !== 0) problems.push(`3a first price: ${await born()} digit box(es) were born although the fed price stayed constant at 64000.10 for 6 s`);
     const control = async (name: string, price: string, coin = BTC) => { const b = await born(); feed.map[coin] = price; const end = Date.now() + 4000; while (Date.now() < end && (await born()) === b) await page.waitForTimeout(80); if ((await born()) === b) problems.push(`3 control after ${name}: a normal change to ${price} did not move (the case proves nothing)`); await page.waitForTimeout(1500); };
+    /* the element's own click: this case judges the digits, not how fast the open list answers a mouse (coin-list-load-392 measures that) */
+    const press = (sel: string) => page.locator(sel).first().evaluate((e) => (e as HTMLElement).click(), undefined, { timeout: 20_000 }).catch((e) => { problems.push(`3: ${sel} could not be pressed: ${String(e).slice(0, 160)}`); });
     /* b and c. a change of coin with the coin list, a change of timeframe with its button (the Arena reads its address once, when it opens) */
-    let b = await born(); await page.locator('[data-testid="scanner-trigger"]').first().click({ timeout: 8000 }).catch(() => undefined); const row = page.locator('[data-testid="scanner-row-eth"]').first();
+    let b = await born(); await press('[data-arena-part="coin-picker"]'); await page.waitForTimeout(1500); const row = page.locator('[data-testid="scanner-row-eth"]').first();
     if ((await row.count()) === 0) problems.push('3b: the coin list has no ETH row (scanner-row-eth), so a coin change cannot be made by the test');
     else {
-      await row.click({ timeout: 8000 }).catch(() => undefined); await page.waitForTimeout(5000);
+      await press('[data-testid="scanner-row-eth"]'); await page.waitForTimeout(5000);
       const onEth = await tagBtc(page, 'body', 3000.1); if (!onEth) problems.push(`3b: after the coin change no live price of 3000.10 (ETH) is on the page; the head says ${JSON.stringify((await page.evaluate(() => (document.body.innerText || '').slice(0, 240).replace(/\\s+/g, ' '))))}; ${diagOf()}`);
       if ((await born()) !== b) problems.push(`3b change of coin: ${(await born()) - b} digit box(es) appeared (BTC price to ETH price is not a price change)`);
       if (onEth) await control('the coin change', '3012.20', 'ETHUSDT');
       b = await born(); const tfBtn = page.locator('button, span, div').filter({ hasText: /^4h$/ }).first();
       if ((await tfBtn.count()) === 0) problems.push('3c: no 4h button on the chart, so a timeframe change cannot be made by the test'); else { await tfBtn.click({ timeout: 8000 }).catch(() => undefined); await page.waitForTimeout(5000); if ((await born()) !== b) problems.push(`3c change of timeframe: ${(await born()) - b} digit box(es) appeared`); }
-      /* as a person does it: the mouse leaves the bar first (a resting mouse opens the list by itself after 0.8 s, and a click then closes it), one click on the bar, one on the row; every step says what it found */
-      const steps: string[] = []; await page.mouse.move(640, 860); await page.waitForTimeout(600);
-      await page.locator('[data-arena-part="coin-picker"]').first().click({ timeout: 8000 }).then(() => steps.push('bar clicked'), (e) => steps.push(`bar: ${String(e).slice(0, 260)}`)); await page.waitForTimeout(800);
-      steps.push(`rows ${JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid^="scanner-row-"]')).slice(0, 6).map((e) => e.getAttribute('data-testid'))))}, open ${await page.locator('[data-arena-part="coin-picker"]').first().getAttribute('aria-expanded').catch(() => '?')}`);
-      await page.locator('[data-testid="scanner-row-btc"]').first().click({ timeout: 8000 }).then(() => steps.push('BTC clicked'), (e) => steps.push(`BTC row: ${String(e).slice(0, 260)}`)); say(`3b2 steps: ${steps.join(' | ')}`);
+      await press('[data-arena-part="coin-picker"]'); await page.waitForTimeout(1500); await press('[data-testid="scanner-row-btc"]');
       const back = await waitTagged(page, 'body', 64000.1, 20_000); table.push(`3 back to BTC: ${back}`); if (!back) problems.push(`3b2: the way back from ETH to BTC did not show BTC's price; ${diagOf()}`);
     }
   } finally { await ctx.close().catch(() => undefined); }
@@ -151,10 +149,11 @@ test('3h. Arena head, 1280 dark: the BACKUP FEED (the price socket refused from 
     const seq = await page.evaluate(() => { const w = window as unknown as { __seq: Seq; __lp: { births: { t: number; host: string | null }[] } }; return { ...w.__seq, births: w.__lp.births.map((x) => ({ t: x.t, host: x.host })) }; }); say(`3h sequence: ${JSON.stringify(seq)}`);
     if (seq.ok == null) problems.push('3h: the moment of "backup feed" was not seen, so the first change after it cannot be named');
     else {
-      const changes = seq.prices.slice(1), after = changes.filter((c) => c.t >= seq.ok! - 50), first = after[0]; table.push(`3h: ${changes.length} price change(s), ${after.length} after "backup feed"; the first: ${JSON.stringify(first ?? null)}`);
+      /* "after the feed is back" exists only for a head that already showed a price before it; a head whose FIRST price came later has had its one still price, and the next one is a real change */
+      const changes = seq.prices.slice(1), shownBefore = (seq.prices[0]?.t ?? Infinity) < seq.ok! - 50, after = changes.filter((c) => c.t >= seq.ok! - 50), first = shownBefore ? after[0] : undefined; if (seq.births.some((x) => Math.abs(x.t - (seq.prices[0]?.t ?? -1e9)) < 40)) problems.push('3h: the very first price on the page moved'); table.push(`3h: ${changes.length} price change(s), ${after.length} after "backup feed"; the first: ${JSON.stringify(first ?? null)}`);
       if (seq.births.some((x) => x.t < seq.ok! - 50)) problems.push(`3h: a digit moved before the feed was back (${JSON.stringify(seq.births)})`);
       if (first && seq.births.some((x) => Math.abs(x.t - first.t) < 60)) problems.push(`3h: the first change after the feed came back moved (${JSON.stringify(first)}, ${JSON.stringify(seq.births)})`);
-      if (b1 > 0 && after.length < 2) problems.push(`3h: ${b1} box(es) although only ${after.length} change(s) came after the feed was back`);
+      if (shownBefore && b1 > 0 && after.length < 2) problems.push(`3h: ${b1} box(es) although only ${after.length} change(s) came after the feed was back`);
     }
     if (!status) problems.push('3h: the page does not say "backup feed" although the socket was refused (the case may not be on the backup feed)');
     const end = Date.now() + 75_000; while (Date.now() < end && reads.length < 3) await page.waitForTimeout(1000);
