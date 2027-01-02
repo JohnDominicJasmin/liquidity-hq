@@ -2684,6 +2684,9 @@ async function checkStructureSignal(
         ? candles[candles.length - 1].time - candles[candles.length - 2].time
         : 0;
       if (barMs > 0 && lastBarTs - latest.timestamp > barMs * STRUCTURE_MAX_AGE_BARS) return;
+      /* ...and by the clock too: on a stale candle set (its newest bar itself old) a break near that bar is still old news, and its seen mark may already be
+         trimmed (SEEN_KEEP_BARS), so without this it could go out twice. One bar of give for the candle still forming. */
+      if (barMs > 0 && Date.now() - latest.timestamp > barMs * (STRUCTURE_MAX_AGE_BARS + 1)) return;
 
       // Identity dedup on the breaking candle, same shape as the EMA rule:
       // re-fires only on a genuinely new break, never every tick while the
