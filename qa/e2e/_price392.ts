@@ -2,6 +2,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import type { WebSocketRoute } from '@playwright/test';
 import { synthCombinedFrame } from '../syntheticMarket.mjs';
+import { signedInContext, gotoSignedIn } from './_auth';
 
 export const BTC = 'BTCUSDT';
 export type Feed = {
@@ -35,10 +36,11 @@ export const RECORDER = `(() => {
   const st = window.setTimeout; window.setTimeout = function (fn, ms, ...a) { if (w.__lp.hold && ms === 700) ms = 3600000; return st.call(window, fn, ms, ...a); };
 })();`;
 
-export type Opts = { width: number; theme: 'dark' | 'light'; url: string; reduced?: boolean; everyMs?: number; feed?: Partial<Feed>; /** runs on the page before it opens (routes of the case) */ before?: (page: Page, feed: Feed) => Promise<void> };
+export type Opts = { width: number; theme: 'dark' | 'light'; url: string; reduced?: boolean; everyMs?: number; /** opened as fixture account A: the calculator, the scanner and the journal send a signed-out visitor to the Dashboard */ signedIn?: boolean; feed?: Partial<Feed>; /** runs on the page before it opens (routes of the case) */ before?: (page: Page, feed: Feed) => Promise<void> };
 export async function openPage(browser: Browser, baseURL: string, o: Opts): Promise<{ ctx: BrowserContext; page: Page; feed: Feed }> {
   const feed: Feed = { map: { [BTC]: '64000.10', ETHUSDT: '3000.10' }, gen: null, sent: [], link: 'live', sockets: [], opened: 0, ...(o.feed ?? {}) };   /* BTC and ETH are fed their first price BEFORE the page opens: a page that first gets a stable price and then the case's price has seen a real change */
-  const ctx = await browser.newContext({ viewport: { width: o.width, height: o.width < 500 ? 844 : 900 }, baseURL, colorScheme: o.theme, reducedMotion: o.reduced ? 'reduce' : 'no-preference', ...(o.width < 500 ? { hasTouch: true, isMobile: true } : {}) });
+  const viewport = { width: o.width, height: o.width < 500 ? 844 : 900 };
+  const ctx = o.signedIn ? await signedInContext(browser, 'a', { viewport, theme: o.theme, context: { baseURL, colorScheme: o.theme, reducedMotion: o.reduced ? 'reduce' : 'no-preference' } }) : await browser.newContext({ viewport, baseURL, colorScheme: o.theme, reducedMotion: o.reduced ? 'reduce' : 'no-preference', ...(o.width < 500 ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();
   await page.addInitScript({ content: RECORDER });
   await page.addInitScript((t) => { try { localStorage.setItem('theme', t); localStorage.setItem('lhq-design-mode', 'terminal'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } }, o.theme);
@@ -63,6 +65,11 @@ export async function openPage(browser: Browser, baseURL: string, o: Opts): Prom
     else await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
   });
   await o.before?.(page, feed);
+  if (o.signedIn) {
+    await gotoSignedIn(page, '/dashboard'); await gotoSignedIn(page, o.url); const at = new URL(page.url()).pathname, want = o.url.split('?')[0];
+    if (at !== want) throw new Error(`signed in, ${want} opened ${at}: nothing here would be about ${want}`);
+    return { ctx, page, feed };
+  }
   const r = await page.goto(o.url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   if ((r?.status() ?? 0) !== 200) throw new Error(`the page did not open (HTTP ${r?.status()}) ${o.url}`);
   return { ctx, page, feed };
