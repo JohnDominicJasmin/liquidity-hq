@@ -11,6 +11,7 @@ import { onBackOnline } from '@/lib/reconnectDelay';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
+import { showNotice } from '@/lib/showNotice';
 
 // Push-based, not polled. A scheduled job (app/api/news/ingest and
 // app/api/econ-calendar/ingest, see docs/INFRASTRUCTURE.md §2) does the
@@ -276,18 +277,10 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
 
     // Only notify for articles < 15 min old - prevents stale articles re-firing on page refresh
     const ageMs = Date.now() - ts * 1000;
-    if (notify && 'Notification' in window && Notification.permission === 'granted' && ageMs < 15 * 60 * 1000) {
-      const shown = new Notification(headline, {
-        body: source + ', ' + timeAgo(ts, tRef.current),
-        requireInteraction: type === 'red',
-        tag: key,
-      });
-      // 142cg: the tap brings the app forward on the News page.
-      shown.onclick = () => {
-        window.focus();
-        if (window.location.pathname !== '/news') window.location.assign('/news');
-        shown.close();
-      };
+    /* lib/showNotice.ts: the service worker shows it (Android Chrome throws on the constructor, and this runs inside an effect, so a throw took the
+       whole app to the error screen around every economic event). 142cg: the tap still opens the News page. */
+    if (notify && ageMs < 15 * 60 * 1000) {
+      void showNotice(headline, { body: source + ', ' + timeAgo(ts, tRef.current), requireInteraction: type === 'red', tag: key, url: '/news' });
     }
   }, []);
 
