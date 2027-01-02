@@ -1,4 +1,5 @@
 'use client';
+import { waitAfterFailedRead } from './firstFailRetry.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoinId } from './marketStore.ts';
 import { fetchOHLCV, TF_BN, TF_BY, LONG_TFS, closedLong, isStandInSet } from './useEMAStrategy.ts';
@@ -140,6 +141,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
     let lastOkAt = Date.now();
     /* THE UNAVAILABLE STATE ONLY AFTER THE SECOND FAILED READ IN A ROW (failing-text sweep 2, owner's rule via PM 2026-11-20): the first failure with no earlier call keeps the loading skeleton and the 45 s retry runs; a second one shows it. A failure after a good call keeps that call (below). */
     let fails = 0;
+    /* whether a call has been shown for this coin, timeframe and strategy (lib/firstFailRetry.ts: only a first failure before that is read again sooner) */
+    let called = false;
+    const firstFail = { used: false };   // the short wait, once for this coin, timeframe and strategy
     /* ROW 375: A REFUSED INPUT IS READ AGAIN WITHIN A MINUTE. A taker, open interest or funding read the venue refused leaves the call as it is (its
        honest "needs" line) and the next read comes after 45 s instead of at the next candle close; at most INPUT_RETRIES_MAX times in a row, then the
        normal wait, so a long outage does not make every open tab read every 45 s. */
@@ -273,6 +277,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const short = periods.filter(n => n >= loaded.length);
           const linesMissing = short.length ? { tf, have: loaded.length, need: Math.max(...short) + 1, missingNames: short.map(n => `${def.lineOnlyMa?.includes(n) ? 'MA' : 'EMA'} ${n}`) } : undefined;
           setState({ result: carried.length ? { ...first, overlay: { ...first.overlay, history: carried } } : first, loading: false, error: false, ...(linesMissing ? { linesMissing } : {}), ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) });
+          called = true;
           /* The past marks over every loaded candle (chartDrawings.ts pastSignals), in slices: each slice that found more is drawn at once, so the
              newest arrows come first and the page never waits for the oldest. */
           /* MERGED, NOT REPLACED (PM): the carried marks stand for the part of the chart not yet worked out again (older than `workedFrom`), so a candle close
@@ -368,7 +373,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
          failed keeps its 45 s. */
       if (!cancelled) {
         const untilClose = Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
-        const wait = failed ? 45_000 : readSoon ? (longTf ? 45_000 : Math.min(45_000, untilClose)) : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : untilClose;
+        const wait = failed ? waitAfterFailedRead(firstFail, fails, called, 45_000) : readSoon ? (longTf ? 45_000 : Math.min(45_000, untilClose)) : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : untilClose;
         dueAt = Date.now() + wait;
         timer = setTimeout(run, wait);
       }
