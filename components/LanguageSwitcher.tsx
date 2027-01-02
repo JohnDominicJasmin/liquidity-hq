@@ -55,7 +55,7 @@ export default function LanguageSwitcher({ locale }: { locale: Locale }) {
       >
         <span className="lp-lang-full">{current.label}</span>
         <span className="lp-lang-short">{current.code.toUpperCase()}</span>
-        <span aria-hidden="true" style={{ fontSize: '0.6875rem', opacity: 0.6 }}>▾</span>
+        <span aria-hidden="true" style={{ fontSize: '0.6875rem' }}>▾</span>
       </button>
       {open && (
         <div className="lp-lang-menu" style={{
