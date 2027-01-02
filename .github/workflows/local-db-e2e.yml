@@ -162,6 +162,7 @@ jobs:
           QA_BYBIT_PAUSE_ARMED: ${{ inputs.base_url == '' && contains(inputs.spec, 'bybit-pause') && '1' || '' }}
           BREVO_API_KEY: ${{ inputs.base_url == '' && 'qa-standin-key-not-real' || '' }}
           BREVO_SENDER_EMAIL: ${{ inputs.base_url == '' && 'qa-sender@example.test' || '' }}
+          SPIKE_ALERT_RECIPIENTS: ${{ inputs.base_url == '' && 'ops-qa@example.test' || '' }}
           WHOP_WEBHOOK_SECRET: ${{ inputs.base_url == '' && 'ws_qa_practice_secret_not_real' || '' }}
           WHOP_PLAN_ID_MONTHLY: ${{ inputs.base_url == '' && 'plan_QA_MONTHLY' || '' }}
           WHOP_PLAN_ID_ANNUAL: ${{ inputs.base_url == '' && 'plan_QA_ANNUAL' || '' }}
