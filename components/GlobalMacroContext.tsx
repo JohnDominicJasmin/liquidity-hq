@@ -386,9 +386,9 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
               })}
             </div>
 
-            {/* THE TWO TEXTS SIDE BY SIDE WHEN THERE IS ROOM (PM, 2 Jan 2027): in the wide column the analysis and the implications stand next to each other, each kept to
+            {/* THE TWO TEXTS SIDE BY SIDE WHEN THERE IS ROOM (PM, 2 Jan 2027; 340 px per column so two fit in the card's ~774 px at 1280, 420 did not): in the wide column the analysis and the implications stand next to each other, each kept to
                 a readable line, and one under the other when there is not room; Watch and Refresh stay under both. In the rail this wrapper changes nothing. */}
-            <div style={wide ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', columnGap: 24 } : undefined}>
+            <div style={wide ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', columnGap: 24 } : undefined}>
             {isEarly && earlyWaits && (<div><SkeletonBar height={11} radius={4} style={{ marginBottom: 6 }} /><SkeletonBar width="80%" height={11} radius={4} /></div>)}
             {/* Analysis */}
             {d.analysis && (
