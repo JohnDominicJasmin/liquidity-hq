@@ -164,7 +164,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (m === 'network') throw new TypeError('fetch failed');
     if (m === 'http500') return new Response('upstream down', { status: 500 });
     if (m === 'noPrice') return json(200, { chart: { result: [{ meta: {} }] } });
-    return json(200, { chart: { result: [{ meta: { regularMarketPrice: net.macro.price[label], previousClose: MACRO_PREV, regularMarketTime: MACRO_TIME } }] } });
+    /* 2 Jan 2027 (Dev e50f1f3fc, PM's measurement): the route reads the PREVIOUS SESSION from the daily bars (their times and closes, lib/macroPrevClose.ts), not from meta.previousClose (kept here, unused, to show it is not what the change comes from). Bars: the day before the quote's own day, then the quote's day at the quote's price. */
+    return json(200, { chart: { result: [{ meta: { regularMarketPrice: net.macro.price[label], previousClose: MACRO_PREV, regularMarketTime: MACRO_TIME }, timestamp: [MACRO_TIME - 86_400, MACRO_TIME], indicators: { quote: [{ close: [MACRO_PREV, net.macro.price[label]] }] } }] } });
   }
   if (url.host === 'open.er-api.com') {
     if (net.jpy.er === 'network') throw new TypeError('fetch failed');
