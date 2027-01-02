@@ -1107,13 +1107,16 @@ function computeRSI(closes: number[], period = 14): number {
   return wilderRsi(closes, period) ?? 50;
 }
 
-async function checkRSI(stamp: string, queue: SignalEntry[], recipients: Recipient[], thresholdsByUser: Map<string, UserThresholds>, skipCounts: SkipCounts, prices: Record<string, number>): Promise<string[]> {
+async function checkRSI(stamp: string, queue: SignalEntry[], recipients: Recipient[], thresholdsByUser: Map<string, UserThresholds>, skipCounts: SkipCounts, prices: Record<string, number>, audienceIds?: readonly string[]): Promise<string[]> {
   const fired: string[] = [];
-  // Loosest (most sensitive) threshold across current recipients - a push
+  // Loosest (most sensitive) threshold across everyone an alert can reach - a push
   // happens whenever ANYONE would want it; exact per-recipient delivery is
   // decided later in flushSignals via passesThreshold.
-  const obValues = recipients.map(r => (thresholdsByUser.get(r.userId) ?? DEFAULT_THRESHOLDS).rsiOb);
-  const osValues = recipients.map(r => (thresholdsByUser.get(r.userId) ?? DEFAULT_THRESHOLDS).rsiOs);
+  /* PUSH PEOPLE COUNT TOO (code review, PM 2 Jan 2027): this read the Telegram recipients only, so a web push subscriber's looser threshold never
+     fired. `audienceIds` is the same audience as fullyMutedCoins (Telegram and push); left out, the Telegram recipients, as before. */
+  const ids = audienceIds ?? recipients.map(r => r.userId);
+  const obValues = ids.map(id => (thresholdsByUser.get(id) ?? DEFAULT_THRESHOLDS).rsiOb);
+  const osValues = ids.map(id => (thresholdsByUser.get(id) ?? DEFAULT_THRESHOLDS).rsiOs);
   const loosestOb = obValues.length ? Math.min(...obValues) : DEFAULT_THRESHOLDS.rsiOb;
   const loosestOs = osValues.length ? Math.max(...osValues) : DEFAULT_THRESHOLDS.rsiOs;
 
@@ -2082,12 +2085,14 @@ async function checkSqueezeAlerts(
   recipients: Recipient[],
   thresholdsByUser: Map<string, UserThresholds>,
   extras: Record<string, SqueezeExtra>,
+  audienceIds?: readonly string[],
 ): Promise<string[]> {
   const fired: string[] = [];
-  // Loosest (most sensitive) squeeze threshold across current recipients -
-  // mirrors checkRSI's approach; exact per-recipient delivery is decided
+  // Loosest (most sensitive) squeeze threshold across everyone an alert can reach -
+  // mirrors checkRSI's approach (push people too); exact per-recipient delivery is decided
   // later in flushSignals via passesThreshold.
-  const thValues = recipients.map(r => (thresholdsByUser.get(r.userId) ?? DEFAULT_THRESHOLDS).squeezeThreshold);
+  const ids = audienceIds ?? recipients.map(r => r.userId);
+  const thValues = ids.map(id => (thresholdsByUser.get(id) ?? DEFAULT_THRESHOLDS).squeezeThreshold);
   const loosestTh = thValues.length ? Math.min(...thValues) : DEFAULT_THRESHOLDS.squeezeThreshold;
 
   for (const coin of COINS) {
@@ -3198,6 +3203,9 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
     pushUserIds = [...new Set(((pushRows ?? []) as Array<{ user_id: string }>).map(r => r.user_id).filter(Boolean))];
   } catch { pushUserIds = null; }
   const audience = pushUserIds === null ? null : [...new Set([...recipients.map(r => r.userId), ...pushUserIds])];
+  /* The loosest RSI and squeeze thresholds are taken across the same audience. With the subscriptions unreadable, everyone with saved
+     thresholds counts as well, so a failed read can only make the checks more sensitive, never skip a push person's alert. */
+  const thresholdAudience = audience ?? [...new Set([...recipients.map(r => r.userId), ...thresholdsByUser.keys()])];
   const fullyMutedCoins = new Set(
     audience === null ? [] : COINS.filter(coin => audience.every(uid => mutedByUser.get(uid)?.has(`coin:${coin}`))),
   );
@@ -3265,7 +3273,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   });
   const afterFirstReads = <T,>(run: () => Promise<T>): Promise<T> => firstReadsDone.then(run);
   return Promise.allSettled([
-    afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices)),
+    afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices, thresholdAudience)),
     afterFirstReads(() => checkRapidMove(stamp, signalQueue, skipCounts, prices)),
     whalesRun,
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
@@ -3275,7 +3283,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
     checkCVD(stamp, signalQueue, skipCounts),
     checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser, skipCounts),       // already per-user (own table)
     checkSentimentExtremes(token, recipients, mutedByUser, stamp, frMap, skipCounts), // global - sends directly
-    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras),
+    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras, thresholdAudience),
     checkDistribution(stamp, frMap, signalQueue, fullyMutedCoins, skipCounts),
     ...EMA_SIGNAL_TFS.map(tf => checkEMASignal(stamp, signalQueue, fullyMutedTfs, tf)),
     ...STRUCTURE_TFS.map(tf => checkStructureSignal(stamp, signalQueue, tf, unusedStructureTfs)),
