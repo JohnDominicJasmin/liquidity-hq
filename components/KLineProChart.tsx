@@ -4142,14 +4142,19 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
                 timer = setTimeout(connect, delay);
               };
               ws.onmessage = (e: MessageEvent) => {
+                /* ONLY A REAL FRAME COUNTS AS LIFE (PM, 2 Jan 2027): a frame that is not JSON, or of a shape Bybit does not send, is dropped BEFORE it
+                   can tell the watchdog the stream is alive. A pong and the subscription answer still count (lib/streamWatch.ts: a quiet coin). */
+                let msg: { op?: string; topic?: string; data?: Array<Record<string, string | number>> };
+                try { msg = JSON.parse(e.data as string); } catch { return; }
+                if (!msg || typeof msg !== 'object') return;
+                const control = msg.op === 'subscribe' || msg.op === 'ping' || msg.op === 'pong';
+                const k0 = !control && msg.topic?.startsWith('kline.') && Array.isArray(msg.data) ? msg.data[0] : undefined;
+                if (!control && !(k0 && typeof k0 === 'object' && Number.isFinite(Number(k0.start)) && Number.isFinite(Number(k0.close)))) return;
                 lastMsgAt = Date.now();
                 if (suspect) { suspect = false; setWsStatus('live'); }
                 try {
-                  const msg = JSON.parse(e.data as string) as { op?: string; topic?: string; data?: Array<Record<string, string | number>> };
-                  if (msg.op === 'subscribe' || msg.op === 'ping') return; // subscription ack / pong, not a bar
-                  if (!msg.topic?.startsWith('kline.') || !Array.isArray(msg.data)) return;
-                  const k = msg.data[0];
-                  if (!k) return;
+                  if (control) return; // subscription ack / pong, not a bar
+                  const k = k0 as Record<string, string | number>;
                   // Raw, matching the history load above - the live bar must
                   // be on the same scale as the candles it is appended to
                   // (see the "raw contract price" note in getBars).
@@ -4235,6 +4240,13 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
                other venue for the whole visit, also for a quiet coin or a slow connection. A stream that errored, closed or never opened still hands over for
                good, as before; an OPEN but silent one is kept, a stand-in draws the live candle meanwhile, and Binance's first frame ends the stand-in. */
             let opened = false, broke = false;
+            /* ONE FRESH TRY PER "online" EVENT AFTER A HANDOVER (PM, 3 Jan 2027). A stream that closed or errored before its first candle used to hand the live
+               candle to the other venue for the whole visit, so a line that was only slow when the network dropped never got Binance back. Now the handover keeps
+               the other venue as a stand-in and pauses this stream's own retries; each `online` event (onOnline below) opens ONE new Binance socket. It takes over
+               only when it delivers a real candle (the stand-in ends as on the silent path); a try that fails or stays silent changes nothing on screen and
+               schedules no retry of its own. Not on any other signal: where Binance is blocked for good, only the browser's own "back online" asks again. */
+            let handedOver = false;
+            let handedKick: typeof wsKickRef.current = null;   // this stream's own resume check, put back when a fresh try takes over
             let standIn: { close: () => void } | null = null;
             let own: { close: () => void } | null = null;
             let fallbackBefore = false;   // the fallback flag as it was before the stand-in, put back when Binance takes over again
@@ -4243,16 +4255,18 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
               fallbackBefore = liveFallbackRef.current;
               liveFallbackRef.current = true;   // row 366: closed candles it draws are replaced by the marks' read
               if (firstFrameAction(opened, broke) === 'handover') {
-                wsRef.current?.close();
-                if (bybitSym) startBybit(bybitSym); else startServerFeed();
-                return;
+                handedOver = true;
+                if (timer) { clearTimeout(timer); timer = null; }
+                const dead = live; live = null;
+                if (dead) { dead.onclose = null; dead.onmessage = null; dead.onerror = null; try { dead.close(); } catch { /* already gone */ } }
               }
               own = wsRef.current;
               const ownKick = wsKickRef.current;
               if (bybitSym) startBybit(bybitSym); else startServerFeed();
               standIn = wsRef.current;
               wsRef.current = { close: () => { standIn?.close(); own?.close(); } };
-              wsKickRef.current = ownKick;   // the page's resume check keeps judging this stream
+              /* the page's resume check keeps judging this stream; after a handover it judges the stand-in, the live source, until a fresh try takes over */
+              if (handedOver) handedKick = ownKick; else wsKickRef.current = ownKick;
             }, BINANCE_LIVE_FIRST_FRAME_MS);
 
             /* RECONNECT (#306).
@@ -4395,6 +4409,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
               ws.onopen    = () => {
                 attempt = 0;
                 opened = true;
+                if (handedOver) return;   // a fresh try after a handover: nothing on screen changes until it delivers a candle
                 setWsStatus('live');
                 /* BACKFILL THE GAP (#313).
                  *
@@ -4409,11 +4424,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
                 void backfillGap(bnSym, iv, callback);   // T4: the first connect too
                 reconnected = true;
               };
-              ws.onerror   = () => { if (!gotFrame) broke = true; setWsStatus('error'); };
+              ws.onerror   = () => { if (!gotFrame) broke = true; if (!handedOver) setWsStatus('error'); };
               ws.onclose   = () => {
                 // Only `cancelled` is us. A clean close from the exchange is a dead feed too (#1572); a superseded socket stays quiet.
                 if (cancelled || ws !== live) return;
                 if (!gotFrame) broke = true;
+                if (handedOver) { live = null; return; }   // a failed fresh try: no retry of its own, the stand-in stays
                 setWsStatus('connecting');
                 attempt += 1;
                 const delay = reconnectDelayMs(attempt, linkState()); // same rule as the Bybit branch
@@ -4421,10 +4437,15 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
                 timer = setTimeout(connect, delay);
               };
               ws.onmessage = (e: MessageEvent) => {
+                /* ONLY A KLINE FRAME COUNTS (PM, 2 Jan 2027): a frame that is not JSON, or has no candle (`k`), is dropped BEFORE it can tell the
+                   watchdog the stream is alive, and never throws. Binance's /ws/<sym>@kline_<iv> stream sends nothing else. */
+                let k: Record<string, string | number> | undefined;
+                try { k = (JSON.parse(e.data as string) as { k?: Record<string, string | number> } | null)?.k; } catch { return; }
+                if (!k || typeof k !== 'object' || !Number.isFinite(Number(k.t)) || !Number.isFinite(Number(k.c))) return;
                 lastMsgAt = Date.now();
                 if (suspect) { suspect = false; setWsStatus('live'); }
-                const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
                 gotFrame = true;
+                if (handedOver) { handedOver = false; setWsStatus('live'); if (handedKick) { wsKickRef.current = handedKick; handedKick = null; } }   // the fresh try delivered a candle: this stream takes over again
                 /* Binance speaks again: the stand-in stops and this stream is the live candle's source once more. */
                 if (standIn) { const s = standIn; standIn = null; s.close(); if (own) wsRef.current = own; liveFallbackRef.current = fallbackBefore; }
                 /* ROW 346: in the coin's one unit, before it is held or applied (sats, tag, toshi, turbo are 10x or 1000x apart on the two venues) */
@@ -4450,6 +4471,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, strict
             window.addEventListener('online', onOnline);
 
             const watchdog = setInterval(() => {
+              if (handedOver) return;   // a fresh try is judged by its first candle only
               if (cancelled || !live || live.readyState === WebSocket.CLOSED || live.readyState === WebSocket.CLOSING) return;
               if (!suspect && live.readyState === WebSocket.OPEN && isStreamStalled(lastMsgAt, Date.now(), STREAM_SUSPECT_MS)) { suspect = true; setWsStatus('connecting'); }
               if (!isStreamStalled(lastMsgAt, Date.now())) return;
