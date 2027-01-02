@@ -9,14 +9,15 @@
 /** $500k single trade = whale. One definition for the sweep and the summary. */
 export const WHALE_USD_THRESHOLD = 500_000;
 
-export interface AggTrade { m: boolean; q: string; p: string; a: number }
+/** `T`: the trade's own time (ms), when the venue sent it (Binance's aggTrades always does; the Bybit fallback carries its `time`). */
+export interface AggTrade { m: boolean; q: string; p: string; a: number; T?: number }
 export interface AggSummary {
   buyVol: number;
   sellVol: number;
   /** The newest (largest) trade id in the window; null for an empty window. */
   maxId: number | null;
   /** Every trade at or above the whale threshold, with its id. */
-  whales: Array<{ a: number; m: boolean; q: number; p: number }>;
+  whales: Array<{ a: number; m: boolean; q: number; p: number; T?: number }>;
 }
 
 export function summarizeAggTrades(trades: readonly AggTrade[], whaleUsd = WHALE_USD_THRESHOLD): AggSummary {
@@ -29,7 +30,7 @@ export function summarizeAggTrades(trades: readonly AggTrade[], whaleUsd = WHALE
     /* A trade that does not parse counts for nothing, rather than turning the whole sum into NaN. */
     if (Number.isFinite(qty) && Number.isFinite(price)) {
       if (t.m) sellVol += qty; else buyVol += qty;
-      if (price * qty >= whaleUsd) whales.push({ a: t.a, m: t.m, q: qty, p: price });
+      if (price * qty >= whaleUsd) whales.push({ a: t.a, m: t.m, q: qty, p: price, ...(typeof t.T === 'number' && Number.isFinite(t.T) ? { T: t.T } : {}) });
     }
     if (typeof t.a === 'number' && (maxId === null || t.a > maxId)) maxId = t.a;
   }

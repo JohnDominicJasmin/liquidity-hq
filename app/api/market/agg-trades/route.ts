@@ -82,8 +82,8 @@ function synthesizeFallbackId(indexInBatch: number): number {
 
 function bybitTradesToAggShape(
   body: unknown, priceFactor: number,
-): Array<{ m: boolean; q: string; p: string; a: number }> | null {
-  const list = (body as { result?: { list?: Array<{ price: string; size: string; side: string }> } })
+): Array<{ m: boolean; q: string; p: string; a: number; T?: number }> | null {
+  const list = (body as { result?: { list?: Array<{ price: string; size: string; side: string; time?: string }> } })
     ?.result?.list;
   if (!Array.isArray(list)) return null;
   return list.map((t, i) => ({
@@ -91,6 +91,7 @@ function bybitTradesToAggShape(
     q: t.size,
     p: String(Number(t.price) * priceFactor),
     a: synthesizeFallbackId(i),
+    ...(Number.isFinite(Number(t.time)) && Number(t.time) > 0 ? { T: Number(t.time) } : {}),   // the trade's own time, as Binance's `T`
   }));
 }
 
