@@ -232,7 +232,9 @@ export default function WhaleTradesFeed() {
 
       function handleFailure() {
         if (!alive) return;
-        setStatus('error');
+        /* THE STAND-IN IS LIVE, SO THE FEED IS (code review, PM 2 Jan 2027): parked on Bybit, the background retry of Binance fails every few minutes, and each failure
+           set the feed to error while Bybit's trades were arriving. A Binance failure says error only when the Bybit stand-in is not open. */
+        if (!(active === 'bybit' && bbWs && bbWs.readyState === WebSocket.OPEN)) setStatus('error');
         if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
         bnRetries++;
         // #1059: Binance exhausted its retries - fail over to Bybit for the
