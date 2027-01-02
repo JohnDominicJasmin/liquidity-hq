@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { LabelKey } from '@/lib/labelKeys';
 import { loadLocalLocale, useLabels } from '@/lib/labels';
 import { sentenceCase } from '@/lib/sentenceCase';
@@ -70,10 +70,19 @@ export function ghostWords(t: TV, id: CellId, time?: string): string[] {
   }), ...(id === 'strategy' ? waitLast(t, time) : [])];
 }
 
-function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null) { fitHeadPure(ghost, ghostP, HEAD_FIT); }
+function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null): boolean { return fitHeadPure(ghost, ghostP, HEAD_FIT); }
 
-export default function ArenaHeadFit({ strategyPicked = false }: { strategyPicked?: boolean }) {
+/* `pickKnown`: whether the saved strategy is known yet (the account's settings answered, or nobody is signed in). Until then a browser whose cached settings hold a
+ * saved strategy (html[data-strat="1"], the pre-paint hint in components/RootDocument.tsx) counts the Strategy cell's "Wait, last Buy <time>" from the first paint
+ * (data-wp, drawn by globals.css), so the header does not change shape when the pick arrives with the settings (PM, 2 Jan 2027). */
+export default function ArenaHeadFit({ strategyPicked = false, pickKnown = true }: { strategyPicked?: boolean; pickKnown?: boolean }) {
   const { t, loading, locale } = useLabels();
+  /* ONCE COUNTED, THE WAIT WORDS STAY COUNTED FOR THE VISIT (PM, 2 Jan 2027, QA run 53278654328). A signed-in visitor whose cached settings do not say "no
+     strategy" (html[data-sess="1"]:not([data-strat-none]), warm or cold) counts "Wait, last Buy <time>" from the first paint (globals.css); read once when the
+     header mounts, before the strategy panel edits those hints, and kept for the visit, so the header never goes back to one line when the pick becomes known,
+     also when there turns out to be none. The next visit then has data-strat-none and gets one line from the start. Signed out: as before. */
+  const [waitHeld, setWaitHeld] = useState(false);
+  useLayoutEffect(() => { const h = document.documentElement; if (h.getAttribute('data-sess') === '1' && !h.hasAttribute('data-strat-none')) setWaitHeld(true); }, []);
   const ghostRef = useRef<HTMLDivElement>(null);
   const ghostPRef = useRef<HTMLDivElement>(null);
   /* THE FIT WAITS FOR THE VISITOR'S WORDS (PM, 2026-12-24). The page is first drawn in English when the language is stored only in the browser; a fit made from the English words then needs the Russian ones a second later and changes the header twice (80, 52, 80 px in QA's run). While the label table is still on its way the header keeps the shape it was drawn with (the first-paint shape in globals.css), and the fit runs once the words are there.
@@ -84,24 +93,26 @@ export default function ArenaHeadFit({ strategyPicked = false }: { strategyPicke
   useLayoutEffect(() => {
     const ghost = ghostRef.current; if (!ghost) return;
     const head = ghost.closest<HTMLElement>('.arena-head'); if (!head) return;
-    const run = () => { if (loadingRef.current) return; head.setAttribute('data-hfit-live', '1'); fitHead(ghost, ghostPRef.current); };
+    /* the first-paint script stops once data-hfit-live is set, so it is set only after a fit that measured (lib/arenaHeadFit.ts fitHeadPure returns false when nothing had a size) */
+    const run = () => { if (loadingRef.current) return; if (fitHead(ghost, ghostPRef.current)) head.setAttribute('data-hfit-live', '1'); };
     run();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(run) : null;
     ro?.observe(head); ro?.observe(ghost); if (ghostPRef.current) ro?.observe(ghostPRef.current);
     const row = head.querySelector<HTMLElement>('.arena-verdicts'); if (row) ro?.observe(row);
     window.addEventListener('resize', run); window.addEventListener('arena-headfit', run);
     return () => { ro?.disconnect(); window.removeEventListener('resize', run); window.removeEventListener('arena-headfit', run); };
-  }, [loading, locale, strategyPicked]);
+  }, [loading, locale, strategyPicked, pickKnown]);
   useLayoutEffect(() => {
     const head = ghostRef.current?.closest<HTMLElement>('.arena-head'); const row = head?.querySelector<HTMLElement>('.arena-verdicts');
     return () => { head?.removeAttribute('data-hfit'); head?.style.removeProperty('--vgap'); row?.removeAttribute('data-vfit'); };
   }, []);
-  const time = strategyPicked ? longestVerdictTime(dateLocale(locale)) : undefined;
+  const longest = longestVerdictTime(dateLocale(locale));
+  const time = strategyPicked ? longest : undefined;
   /* the words are in data attributes (drawn by CSS), not in the DOM text: nothing that looks for a word on the page can find the ghost */
   return (
     <>
       <div className="arena-vghost" aria-hidden="true" ref={ghostRef}>
-        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id, time).join('\n')} />)}
+        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id, time).join('\n')} data-wp={id === 'strategy' ? ghostWords(t, id, longest).join('\n') : undefined} data-wp-held={id === 'strategy' && waitHeld ? '' : undefined} />)}
       </div>
       <div className="arena-vghost-p" aria-hidden="true" ref={ghostPRef}>
         {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])}><span className="arena-vghost-ps">{phoneWords(t, id).map((w, i) => <span key={i} className="arena-vghost-pw" data-m={w} />)}</span></span>)}
