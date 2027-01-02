@@ -232,11 +232,15 @@ export async function PATCH(req: NextRequest) {
    * - extracted so QA can test it directly (#1223) rather than only through
    * one live two-device pass. See that file's own comment for the rule
    * itself and the correction PM/DevOps made to my first draft. */
-  const { data: existing } = await client
+  const { data: existing, error: readError } = await client
     .from(T.user_settings)
     .select('field_updated_at')
     .eq('user_id', user.id)
     .maybeSingle();
+  /* A FAILED READ IS NOT "NO TIMESTAMPS" (code review, PM 2 Jan 2027): taken as empty, every field was accepted, so an old device's value won
+     over a newer one, and the write replaced field_updated_at with this request's fields alone, wiping the time of every other field. The save
+     answers the same retryable error as a failed write; the client tries again and keeps the person's change (components/SettingsProvider.tsx). */
+  if (readError) return apiError('settings', readError);
   const serverTimestamps = (existing?.field_updated_at ?? {}) as Record<string, string>;
 
   const accepted: string[] = [];
@@ -272,7 +276,13 @@ export async function PATCH(req: NextRequest) {
     );
 
   /* A deploy that lands before the column and its grant (migration 20261214t) loses only the range, never the save: the write is tried again without it, and if that fails too its error is the one reported. */
-  if (error && 'account_range' in acceptedPayload) {   // a missing column or a missing grant: either way the range is not worth failing the save for
+  /* ONLY FOR A MISSING COLUMN OR GRANT (code review, PM 2 Jan 2027): any failed write used to be tried again without the range, so an unrelated failure that passed on
+     the second try saved everything but the range while the answer said it was saved. PGRST204 is PostgREST's "column not in the schema cache", 42703 Postgres's
+     undefined column, 42501 a missing grant. A range left out is answered as not saved (rejected), never as accepted. */
+  const rangeNotStorable = (e: { code?: string } | null) => !!e && (e.code === 'PGRST204' || e.code === '42703' || e.code === '42501');
+  let rangeDropped = false;
+  if (error && 'account_range' in acceptedPayload && rangeNotStorable(error)) {   // a missing column or a missing grant: either way the range is not worth failing the save for
+    rangeDropped = true;
     const { account_range: _dropped, ...rest } = acceptedPayload;
     const { account_range: _ts, ...tsRest } = newFieldTimestamps;
     void _dropped; void _ts;
@@ -285,5 +295,6 @@ export async function PATCH(req: NextRequest) {
   if (error) return apiError('settings', error);
 
   const { data } = await client.from(T.user_settings).select('*').eq('user_id', user.id).maybeSingle();
-  return NextResponse.json({ ok: true, accepted, rejected: [...rejected, ...dropped], settings: data });
+  const acceptedNow = rangeDropped ? accepted.filter(k => k !== 'account_range') : accepted;
+  return NextResponse.json({ ok: true, accepted: acceptedNow, rejected: [...rejected, ...(rangeDropped ? ['account_range'] : []), ...dropped], settings: data });
 }
