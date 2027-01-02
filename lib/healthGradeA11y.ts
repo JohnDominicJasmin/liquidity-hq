@@ -74,7 +74,10 @@ export function healthGradeName(
     : t('COIN_HEALTH_GRADE_ARIA', { grade, label: t(labelKey) });
 }
 
-/** The health chip's two paint values, so the four render sites cannot drift
+/** NO LONGER USED BY THE APP (2 Jan 2027: the watchlist draws every grade in its own ink, with no chip; components/DashboardTerminal.tsx). Kept only while
+ *  __tests__/healthGradeA11y.test.mts still imports it; it goes with those tests.
+ *
+ *  The health chip's two paint values, so the four render sites cannot drift
  *  apart again.
  *
  *  WHY A HELPER AND NOT FOUR INLINE TERNARIES. The chip renders in

@@ -365,27 +365,6 @@ export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): 
   score: number;
   grade: 'A' | 'B' | 'C' | 'D' | 'F';
   color: string;
-  /* Render the chip inverted - `color` becomes the GROUND and the letter is
-     painted --bg0 - instead of the usual ink-on-13.3%-self-tint.
-
-     WHY THIS EXISTS AND WHY IT IS NOT A COLOUR CHANGE (#926). C and F both
-     resolve to --txt2 and were pixel-identical: measured ΔE 0.0 in both
-     themes, across all ten grade pairs the only collision. It is a side
-     effect of #836 - F moved off --txt3 to clear AA and landed on C's token.
-
-     A sixth hue was the obvious fix and is the wrong one. The light column
-     is tight: A 4.89, C/F 4.64, B 4.26 before this change, three of five
-     within 0.4 of the AA line. And --red is unavailable for F because red is
-     DIRECTION in this app; a red F reads as a short signal rather than a bad
-     setup, which is colour carrying the wrong meaning rather than none.
-
-     So F stops sharing --txt2 by not being a text colour at all. C keeps
-     --txt2 unchanged. Inverted measures 6.12 dark / 6.23 light for the
-     letter, and the block itself sits at 5.6 against the card in both
-     themes, so it reads as a filled chip rather than a tint. This also
-     satisfies the handoff's "colour is never the only carrier" - F is the
-     one grade meaning "do not touch this" and should not depend on hue. */
-  invert: boolean;
   label: string;
   /* A stable discriminator for the label, for #874's accessible name.
      `label` alone cannot carry it: grade F has TWO meanings - "no clear
@@ -405,11 +384,11 @@ export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): 
   missing: Array<'rsi' | 'oi' | 'cvd'>;
 } {
   /* --txt2, not the bare #475569 it was: that hex adapts to neither theme nor
-     design, and it is grade F, so it has to invert like the other F. The two
+     design, and it is grade F, drawn in the same ink as the other F. The two
      F meanings stay distinguishable where it matters - labelKey still
      separates "no clear setup" from "no data" for the accessible name. */
   const none = {
-    score: 0, grade: 'F' as const, color: 'var(--txt2)', invert: true,
+    score: 0, grade: 'F' as const, color: 'var(--txt2)',
     label: 'No data', labelKey: healthLabelKey('F', false), hasData: false, mixed: false, partial: false, missing: [] as Array<'rsi' | 'oi' | 'cvd'>,
   };
   if (!coin?.price) return none;
@@ -546,9 +525,9 @@ export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): 
   const best = mixed ? Math.min(77, Math.min(100, pts + headroom)) : Math.min(100, pts + headroom);
   const partial = missing.length > 0 && gradeOf(best) !== grade;
   if (partial) {
-    return { score, grade, color: 'var(--txt2)', invert: false, label: 'Partial read', labelKey: 'COIN_HEALTH_PARTIAL', hasData: true, mixed, partial: true, missing };
+    return { score, grade, color: 'var(--txt2)', label: 'Partial read', labelKey: 'COIN_HEALTH_PARTIAL', hasData: true, mixed, partial: true, missing };
   }
-  return { score, grade, color, invert: grade === 'F', label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed, partial: false, missing };
+  return { score, grade, color, label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed, partial: false, missing };
 }
 
 /* ── Fibonacci Levels ── */
