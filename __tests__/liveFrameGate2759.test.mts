@@ -47,8 +47,9 @@ test('G2. markHistoryFailed mirrors the flag into the ref and the state; nothing
 
 test('G3. both live handlers ask the gate before they touch lastCloseRef / the EMA bar / callback(bar)', () => {
   assert.equal(count(src, 'if (!liveFrameAllowed()) return;'), 3, 'expected exactly three gates (Bybit handler, Binance handler and the server-feed step; the live-dot change split the server step check into its own line)');   /* 2 Jan 2027: was two */
-  for (const [name, marker] of [['Bybit', "if (!msg.topic?.startsWith('kline.')"], ['Binance', 'const { k } = JSON.parse(e.data as string)']] as const) {
-    const at = src.indexOf(marker); assert.ok(at > 0, `${name}: handler not found`); const block = src.slice(at, at + 1400);
+  /* REHEARSAL ONLY, never merged: the odd-frames change (fix/chart-live-candle-ignores-odd-frames) parses each frame first and drops a frame with no candle, so the two anchors moved up and the Bybit block is longer */
+  for (const [name, marker] of [['Bybit', "const k0 = !control && msg.topic?.startsWith('kline.')"], ['Binance', 'try { k = (JSON.parse(e.data as string)']] as const) {
+    const at = src.indexOf(marker); assert.ok(at > 0, `${name}: handler not found`); const block = src.slice(at, at + 1700);
     const g = block.indexOf('if (!liveFrameAllowed()) return;'), c = block.indexOf('callback(bar);'), l = block.indexOf('lastCloseRef.current = bar.close;'), u = block.indexOf('upsertEmaBar(bar);');
     assert.ok(g > 0 && c > 0 && l > 0 && u > 0, `${name}: gate / callback / lastClose / ema not all found in the handler`);
     assert.ok(g < l && g < u && g < c, `${name}: the gate comes after the live bar is used (a dropped frame must not move lastClose or the EMA either)`);
