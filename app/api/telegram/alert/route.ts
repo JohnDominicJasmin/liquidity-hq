@@ -2162,6 +2162,28 @@ async function checkSqueezeAlerts(
    skipped before fetching.
    ════════════════════════════════════════ */
 
+/* WHAT CHANGES ONCE AN HOUR IS READ ONCE AN HOUR: the top traders' long share (period=1h) is published once an hour, but the check runs every pass.
+   A value is held until the next full hour, when the exchange publishes the next one; the first pass after that reads again, and keeps reading on
+   every pass until the answer is newer than the held one (the exchange's own timestamp), so a new value is used on the first pass that can see it and
+   a held value never delays an alert. A refused or unreadable answer is never held. */
+const topRatio1hHeld = new Map<string, { v: number; ts: number; until: number }>();
+async function topRatio1h(sym: string): Promise<number | null> {
+  const now = Date.now();
+  const held = topRatio1hHeld.get(sym);
+  if (held && now < held.until) return held.v;
+  try {
+    const r = await exchangeFetch(`https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=${sym}&period=1h&limit=1`,
+      { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+    if (!r.ok) return null;
+    const top = await r.json() as Array<{ longAccount: string; timestamp?: number | string }>;
+    const v = parseFloat(top[0]?.longAccount ?? '');
+    if (!isFinite(v)) return null;
+    const ts = Number(top[0]?.timestamp);
+    if (Number.isFinite(ts) && (!held || ts > held.ts)) topRatio1hHeld.set(sym, { v, ts, until: Math.floor(now / 3_600_000) * 3_600_000 + 3_600_000 });
+    return v;
+  } catch { return null; }
+}
+
 async function checkDistribution(
   stamp: string,
   frMap: Record<string, number | null>,
@@ -2187,8 +2209,7 @@ async function checkDistribution(
         const [kRes, topRes, byOiRes, byKlRes] = await Promise.allSettled([
           exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=1h&limit=26`,
             { cache: 'no-store', signal: AbortSignal.timeout(8_000) }),
-          exchangeFetch(`https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=${sym}&period=1h&limit=1`,
-            { cache: 'no-store', signal: AbortSignal.timeout(8_000) }),
+          topRatio1h(sym),   // held within the hour (topRatio1h)
           bySym ? fetchBybitOi5m(bySym, skipCounts) : Promise.resolve(null), // #1651: shared with checkOISpike, one request per coin per pass
           bySym ? exchangeFetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=5&limit=20`,
             { cache: 'no-store', signal: AbortSignal.timeout(8_000) }) : Promise.resolve(null),
@@ -2237,12 +2258,7 @@ async function checkDistribution(
         }
 
         // Top-trader dollar-weighted long share
-        let whaleLongRatio: number | null = null;
-        if (topRes.status === 'fulfilled' && topRes.value.ok) {
-          const top = await topRes.value.json() as Array<{ longAccount: string }>;
-          const v = parseFloat(top[0]?.longAccount ?? '');
-          if (isFinite(v)) whaleLongRatio = v;
-        }
+        const whaleLongRatio: number | null = topRes.status === 'fulfilled' ? topRes.value : null;
 
         const avg20 = vols.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
         const fr = frMap[coin];
