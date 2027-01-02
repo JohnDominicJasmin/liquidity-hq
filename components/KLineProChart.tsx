@@ -4137,8 +4137,10 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             let opened = false, broke = false;
             let standIn: { close: () => void } | null = null;
             let own: { close: () => void } | null = null;
+            let fallbackBefore = false;   // the fallback flag as it was before the stand-in, put back when Binance takes over again
             const firstFrameTimer = setTimeout(() => {
               if (cancelled || gotFrame || (!bybitSym && !serverFeedCan)) return;
+              fallbackBefore = liveFallbackRef.current;
               liveFallbackRef.current = true;   // row 366: closed candles it draws are replaced by the marks' read
               if (firstFrameAction(opened, broke) === 'handover') {
                 wsRef.current?.close();
@@ -4324,7 +4326,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
                 gotFrame = true;
                 /* Binance speaks again: the stand-in stops and this stream is the live candle's source once more. */
-                if (standIn) { const s = standIn; standIn = null; s.close(); if (own) wsRef.current = own; }
+                if (standIn) { const s = standIn; standIn = null; s.close(); if (own) wsRef.current = own; liveFallbackRef.current = fallbackBefore; }
                 /* ROW 346: in the coin's one unit, before it is held or applied (sats, tag, toshi, turbo are 10x or 1000x apart on the two venues) */
                 const bar = toUnitOf({ timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) }, bnSym, bybitSym ?? bnSym);
                 if (!liveFrameAllowed()) return; // same gate as the Bybit handler above
