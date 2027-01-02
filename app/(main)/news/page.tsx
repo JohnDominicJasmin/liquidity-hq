@@ -592,8 +592,11 @@ export default function NewsPage() {
     crypto:  cryptoNews,
   };
 
+  /* ROW 389: the Top stories count is the number of cards the tab shows: its stories, the whale transfers it draws (at most 8) and the war and politics
+     stories no story already carries. It counted the red and amber stories and every whale transfer, so it did not match the cards. */
+  const topCount = topMarket.length + Math.min(8, whaleAlerts.length) + extraGeo.length;
   const hasBadge = (tabId: Tab) => {
-    if (tabId === 'foryou')   return (catalysts.length + whaleAlerts.length) > 0;
+    if (tabId === 'foryou')   return topCount > 0;
     if (tabId === 'breaking') return breaking.length > 0;
     return false;
   };
@@ -651,7 +654,7 @@ export default function NewsPage() {
               {t(tabItem.labelKey)}
               {hasBadge(tabItem.id) && (
                 <span className="ntab-count">
-                  {tabItem.id === 'breaking' ? breaking.length : topMarket.length + whaleAlerts.length}
+                  {tabItem.id === 'breaking' ? breaking.length : topCount}
                 </span>
               )}
             </button>
@@ -735,7 +738,7 @@ export default function NewsPage() {
           {tabContent.foryou.map((a, i) => <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />)}
 
           {/* Whale alerts */}
-          {whaleAlerts.slice(0, 8).map((w) => {
+          {whaleAlerts.slice(0, 8).map((w) => {   /* 8: the same number topCount counts */
             const isBuy = w.side === 'BUY';
             const col   = isBuy ? 'var(--green)' : 'var(--red)';
             return (
