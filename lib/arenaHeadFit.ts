@@ -9,9 +9,11 @@
 export const HEAD_FIT = { MIN_GAP: 12, ONE_LINE_GAP: 28, OWN_LINE_GAP: 26, COIN_BLOCK_MAX: 379, ICON_LINK: 28, PHONE_GAP: 6, TITLE_FALLBACK: 1.1, TITLE_PENDING: 124, FALLBACK_SUM: 1.07 };
 export type HeadFitConsts = typeof HEAD_FIT;
 
-export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: HeadFitConsts, scale?: number, pscale?: number): void {
+/* RETURNS WHETHER IT MEASURED (PM, 2 Jan 2027): false when the header, the row or the ghost had no size yet, so nothing was decided. components/ArenaHeadFit.tsx takes over from the
+ * first-paint script only after a fit that measured; taking over on a fit that measured nothing stopped that script and left the unfitted layout until the next resize. */
+export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: HeadFitConsts, scale?: number, pscale?: number): boolean {
   const head = ghost.closest('.arena-head') as HTMLElement | null;
-  if (!head) return;
+  if (!head) return false;
   const cs = getComputedStyle(head);
   const row = head.querySelector('.arena-verdicts') as HTMLElement | null;
   if (cs.display === 'contents') {
@@ -47,7 +49,7 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
           } else { row.removeAttribute('data-fit-k'); row.removeAttribute('data-fit-h'); }
           if (h > 0) { const v = h + 'px'; if (row.style.getPropertyValue('--vrow-h') !== v) row.style.setProperty('--vrow-h', v); } else row.style.removeProperty('--vrow-h');
         };
-        if (need <= rowW) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vcols'); hold('line', 0, liveH('line', '')); return; }
+        if (need <= rowW) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vcols'); hold('line', 0, liveH('line', '')); return true; }
         if (row.getAttribute('data-vfit') !== 'wrap') row.setAttribute('data-vfit', 'wrap');
         /* THE TWO ROWS' HEIGHT AND COLUMNS, MEASURED (PM, 2026-12-25: "reserve exactly what the row needs"; it was a fixed 120 px, 70 px more than Russian used at 360). The ghost is laid out for a moment exactly like the row
          * in this mode (the same width, two rows of three columns, every phrase of a cell stacked in one place) and put back before anything paints. Its height is what the row needs when every cell says its longest phrase, and
@@ -69,9 +71,10 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
         ghostP.removeAttribute('data-lay'); ghostP.style.removeProperty('width');
         if (cols && cols !== 'none' && row.style.getPropertyValue('--vcols') !== cols) row.style.setProperty('--vcols', cols);
         hold('wrap', gh, liveH('wrap', cols && cols !== 'none' ? cols : ''));
+        return true;
       }
     }
-    return;
+    return false;
   }
   if (row) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vrow-h'); row.style.removeProperty('--vcols'); }
   const inner = head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -88,7 +91,7 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
   const full = head.getAttribute('data-hfit') === 'one-icon' ? (link ? Number(link.getAttribute('data-full-w')) : 0) || 130 : w(link);
   if (link && head.getAttribute('data-hfit') !== 'one-icon' && full > C.ICON_LINK) link.setAttribute('data-full-w', String(Math.round(full)));
   const rest = titleW * (fontsPending ? C.TITLE_FALLBACK : 1) + Math.max(w(head.querySelector('[data-testid="scanner-trigger"]')), C.COIN_BLOCK_MAX) + 3 * colGap + 18;
-  if (!(inner > 0) || !(sum > 0)) return;
+  if (!(inner > 0) || !(sum > 0)) return false;
   const oneFull = Math.floor((inner - rest - full - sum - 2) / gaps);
   const oneIcon = Math.floor((inner - rest - C.ICON_LINK - sum - 2) / gaps);
   const own = Math.floor((inner - sum - 2) / gaps);
@@ -100,6 +103,7 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
   if (head.getAttribute('data-hfit') !== mode) head.setAttribute('data-hfit', mode);
   const g = gap + 'px';
   if (head.style.getPropertyValue('--vgap') !== g) head.style.setProperty('--vgap', g);
+  return true;
 }
 
 /* HOW MUCH WIDER THE LONGEST-WORD ROW IS IN A LANGUAGE THAN IN ENGLISH (the ghost row's total width, measured per language: ru 814 px, ko 512, zh 420, en 569). Used only for the first paint of a visitor whose language is stored in this browser but was not the one the server drew (see below). */
