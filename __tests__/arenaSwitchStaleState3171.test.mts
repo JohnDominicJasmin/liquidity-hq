@@ -18,7 +18,7 @@ function checkC(src: string): string[] {
   const c = code(src);
   const loader = c.slice(c.indexOf('if (timestamp == null) { callback([], false); return; }'));
   if (loader.length < 100) return ['C: the older-candles loader was not found'];
-  const end = loader.indexOf('if (!stale()) callback([], { forward: true });');   /* the end of this loader's fetch section */
+  const end = loader.indexOf('if (!stale()) { olderRefusedRef.current');   /* the end of this loader's fetch section (2 Jan 2027: the catch now remembers a refused page before it answers forward: true; Dev: the Binance page is read inside readPage, which decides nothing; the stale checks are readOnceMore's (lib/olderPage.ts) and the one right after it) */
   if (end < 0) return ['C: the end of the older-candles fetch section was not found'];
   const body = loader.slice(0, end);
   if (/if \(stale\(\)\) \{ callback\(\[\], false\); return; \}/.test(body)) out.push('C: a stale answer still calls callback([], false)');
