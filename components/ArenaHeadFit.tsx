@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { LabelKey } from '@/lib/labelKeys';
 import { loadLocalLocale, useLabels } from '@/lib/labels';
 import { sentenceCase } from '@/lib/sentenceCase';
@@ -77,6 +77,12 @@ function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null): boolean { retu
  * (data-wp, drawn by globals.css), so the header does not change shape when the pick arrives with the settings (PM, 2 Jan 2027). */
 export default function ArenaHeadFit({ strategyPicked = false, pickKnown = true }: { strategyPicked?: boolean; pickKnown?: boolean }) {
   const { t, loading, locale } = useLabels();
+  /* ONCE COUNTED, THE WAIT WORDS STAY COUNTED FOR THE VISIT (PM, 2 Jan 2027, QA run 53278654328). A signed-in visitor whose cached settings do not say "no
+     strategy" (html[data-sess="1"]:not([data-strat-none]), warm or cold) counts "Wait, last Buy <time>" from the first paint (globals.css); read once when the
+     header mounts, before the strategy panel edits those hints, and kept for the visit, so the header never goes back to one line when the pick becomes known,
+     also when there turns out to be none. The next visit then has data-strat-none and gets one line from the start. Signed out: as before. */
+  const [waitHeld, setWaitHeld] = useState(false);
+  useLayoutEffect(() => { const h = document.documentElement; if (h.getAttribute('data-sess') === '1' && !h.hasAttribute('data-strat-none')) setWaitHeld(true); }, []);
   const ghostRef = useRef<HTMLDivElement>(null);
   const ghostPRef = useRef<HTMLDivElement>(null);
   /* THE FIT WAITS FOR THE VISITOR'S WORDS (PM, 2026-12-24). The page is first drawn in English when the language is stored only in the browser; a fit made from the English words then needs the Russian ones a second later and changes the header twice (80, 52, 80 px in QA's run). While the label table is still on its way the header keeps the shape it was drawn with (the first-paint shape in globals.css), and the fit runs once the words are there.
@@ -106,7 +112,7 @@ export default function ArenaHeadFit({ strategyPicked = false, pickKnown = true 
   return (
     <>
       <div className="arena-vghost" aria-hidden="true" ref={ghostRef}>
-        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id, time).join('\n')} data-wp={id === 'strategy' && !pickKnown && !strategyPicked ? ghostWords(t, id, longest).join('\n') : undefined} />)}
+        {ORDER.map(id => <span key={id} className="arena-vghost-cell" data-l={t(LABEL[id])} data-w={ghostWords(t, id, time).join('\n')} data-wp={id === 'strategy' ? ghostWords(t, id, longest).join('\n') : undefined} data-wp-held={id === 'strategy' && waitHeld ? '' : undefined} />)}
       </div>
       <div className="arena-vghost-p" aria-hidden="true" ref={ghostPRef}>
         {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])}><span className="arena-vghost-ps">{phoneWords(t, id).map((w, i) => <span key={i} className="arena-vghost-pw" data-m={w} />)}</span></span>)}
