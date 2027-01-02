@@ -15,6 +15,7 @@
  * Whether dashboard's own curated-8 was ever correct is a separate, open
  * question (flagged to QA, not resolved here) - this file only answers it
  * for landing, where the spec is explicit. */
+import LivePrice from '@/components/LivePrice';
 import { useMarket, COINS, COIN_DEC, coinLabel, fmtPrice } from '@/lib/marketStore';
 import type { LandingDict } from '@/lib/i18n/dictionaries';
 
@@ -71,7 +72,7 @@ export default function LandingTicker({ mobile, dir, words }: { mobile: boolean;
             </span>
             {!mobile && (
               <span className="lpt-tk-price" style={{ fontSize: 11, color: 'var(--txt)', fontVariantNumeric: 'tabular-nums' }}>
-                {d?.price ? fmtPrice(d.price, COIN_DEC[id]) : gap()}
+                {d?.price ? <LivePrice value={d.price} text={fmtPrice(d.price, COIN_DEC[id])} resetKey={id} coin={id} /> : gap()}
               </span>
             )}
             <span style={{

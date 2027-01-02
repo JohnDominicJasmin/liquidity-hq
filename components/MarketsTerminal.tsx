@@ -1,4 +1,5 @@
 'use client';
+import LivePrice from '@/components/LivePrice';
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -379,7 +380,7 @@ export default function MarketsTerminal() {
               {/* Price */}
               <div className={`mkt-mono mkt-price${d?.price && ('$' + fmtPrice(d.price, dec)).length > 9 ? ' mkt-price-long' : ''}${d?.price ? '' : ' mkt-price-gap'}`} style={{ textAlign: 'right', fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)' }}>
                 {/* A MISSING QUOTE (#1651, PM, owner's "no failing data" order 2026-11-19): an ellipsis while the first read is still coming; once it is not coming the cell is EMPTY (a blank, not "No data"). Prod: bonk, pepe and xau carry no taker-buy ratio in the market snapshot, so the pressure cell said "No data" on those rows. */}
-                {d?.price ? '$' + fmtPrice(d.price, dec) : store.scannerFeed.universe === 'pending' ? '…' : ' '}
+                {d?.price ? <LivePrice value={d.price} text={'$' + fmtPrice(d.price, dec)} resetKey={id} coin={id} /> : store.scannerFeed.universe === 'pending' ? '…' : ' '}
               </div>
 
               {/* Change */}

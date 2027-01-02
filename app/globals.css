@@ -2813,6 +2813,25 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 .liq-card { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); overflow: hidden; margin-bottom: 12px; }
 .liq-insight-card { background: rgba(26,122,255,0.06); border: 0.5px solid rgba(26,122,255,0.2); border-radius: var(--radius-card); padding: 14px 16px; margin-bottom: 10px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+/* ROW 392: A LIVE PRICE SHOWS ITS CHANGE (components/LivePrice.tsx). Tabular digits, so a digit's width never changes. A changed digit rolls into place
+   (transform and opacity, 250 ms, --ease-settle) and its rise or fall colour (--green-fg / --red-fg: 6.4 or more against the rows in both themes) fades to
+   the normal ink until 700 ms: two animations on one box. On a coloured ground (data-plain, the heatmap) only the roll. Reduced motion: only the colour;
+   on a coloured ground the component starts no motion at all. */
+.live-price { font-variant-numeric: tabular-nums; }
+.live-price-digit { display: inline-block; }
+.live-price-digit[data-dir="up"] { animation: live-price-roll-up 250ms var(--ease-settle) both, live-price-tint-up 700ms linear both; }
+.live-price-digit[data-dir="down"] { animation: live-price-roll-down 250ms var(--ease-settle) both, live-price-tint-down 700ms linear both; }
+.live-price[data-plain] .live-price-digit[data-dir="up"] { animation: live-price-roll-up 250ms var(--ease-settle) both; }
+.live-price[data-plain] .live-price-digit[data-dir="down"] { animation: live-price-roll-down 250ms var(--ease-settle) both; }
+@keyframes live-price-roll-up { from { transform: translateY(0.45em); opacity: 0.35; } to { transform: none; opacity: 1; } }
+@keyframes live-price-roll-down { from { transform: translateY(-0.45em); opacity: 0.35; } to { transform: none; opacity: 1; } }
+@keyframes live-price-tint-up { from, 35% { color: var(--green-fg); } }
+@keyframes live-price-tint-down { from, 35% { color: var(--red-fg); } }
+@media (prefers-reduced-motion: reduce) {
+  .live-price-digit[data-dir="up"] { animation: live-price-tint-up 700ms linear both; }
+  .live-price-digit[data-dir="down"] { animation: live-price-tint-down 700ms linear both; }
+  .live-price[data-plain] .live-price-digit[data-dir] { animation: none; }
+}
 
 /* ── Skeleton loading (shared by components/LoadingState.tsx + Skeleton.tsx) ──
    Flat shimmer bar, no glow/gradient card frames (matches the app's flat

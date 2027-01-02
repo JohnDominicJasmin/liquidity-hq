@@ -68,7 +68,7 @@ test('priceLocale308 B4. call sites: the list rows and the Arena header follow t
   const routeCalls = [...route.matchAll(/fmtAlertPrice\(([^)]*)\)/g)];
   assert.ok(routeCalls.length >= 5, `CONTROL: the Telegram route formats prices (found ${routeCalls.length})`);
   assert.equal(routeCalls.filter((m) => m[1].includes(',')).length, 0, 'a Telegram message passes a locale: the server has no page language');
-  assert.ok(arena.includes('<ChartHeadPrice coin={selectedCoin} price={d0.price} locale={dateLocale(locale)} />') && arena.includes('{fmtPrice(useChartPrice(coin, price), locale)}'), 'the Arena header price does not follow the page language (1 Jan 2027, #3794: it goes through ChartHeadPrice, which takes the page\'s locale)');
+  assert.ok(arena.includes('<ChartHeadPrice coin={selectedCoin} price={d0.price} locale={dateLocale(locale)} />') && arena.includes('const p = useChartPrice(coin, price);') && arena.includes('text={fmtPrice(p, locale)}'), 'the Arena header price does not follow the page language (1 Jan 2027, #3794: it goes through ChartHeadPrice, which takes the page\'s locale)');
   for (const needle of ['@ ${currencyPrefix(selectedCoin)}${fmtPrice(le.price)}', 'SH ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingHigh)}', 'SL ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingLow)}']) assert.ok(arena.includes(needle), `the AI line ${needle} was changed (it must stay without a locale)`);
   assert.ok(ema.includes('const nloc = dateLocale(locale);'), 'the EMA card has no page-language locale');
   assert.ok(ema.includes("t('EMA_SIGNAL_ENTRY_LINE', { price: `${currencyPrefix(coin)}${fmt(signal.ema20_4h, 2, nloc)}` })"), 'the entry line on screen does not use nloc');
