@@ -75,7 +75,11 @@ test('3. Arena head, 1280 dark: no motion on the first price, a change of coin, 
       if (onEth) await control('the coin change', '3012.20', 'ETHUSDT');
       b = await born(); const tfBtn = page.locator('button, span, div').filter({ hasText: /^4h$/ }).first();
       if ((await tfBtn.count()) === 0) problems.push('3c: no 4h button on the chart, so a timeframe change cannot be made by the test'); else { await tfBtn.click({ timeout: 8000 }).catch(() => undefined); await page.waitForTimeout(5000); if ((await born()) !== b) problems.push(`3c change of timeframe: ${(await born()) - b} digit box(es) appeared`); }
-      await page.locator('[data-testid="scanner-trigger"]').first().click({ timeout: 8000 }).catch(() => undefined); await page.locator('[data-testid="scanner-row-btc"]').first().click({ timeout: 8000 }).catch(() => undefined);
+      /* as a person does it: the mouse leaves the bar first (a resting mouse opens the list by itself after 0.8 s, and a click then closes it), one click on the bar, one on the row; every step says what it found */
+      const steps: string[] = []; await page.mouse.move(640, 860); await page.waitForTimeout(600);
+      await page.locator('[data-arena-part="coin-picker"]').first().click({ timeout: 8000 }).then(() => steps.push('bar clicked'), (e) => steps.push(`bar: ${String(e).slice(0, 260)}`)); await page.waitForTimeout(800);
+      steps.push(`rows ${JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid^="scanner-row-"]')).slice(0, 6).map((e) => e.getAttribute('data-testid'))))}, open ${await page.locator('[data-arena-part="coin-picker"]').first().getAttribute('aria-expanded').catch(() => '?')}`);
+      await page.locator('[data-testid="scanner-row-btc"]').first().click({ timeout: 8000 }).then(() => steps.push('BTC clicked'), (e) => steps.push(`BTC row: ${String(e).slice(0, 260)}`)); say(`3b2 steps: ${steps.join(' | ')}`);
       const back = await waitTagged(page, 'body', 64000.1, 20_000); table.push(`3 back to BTC: ${back}`); if (!back) problems.push(`3b2: the way back from ETH to BTC did not show BTC's price; ${diagOf()}`);
     }
   } finally { await ctx.close().catch(() => undefined); }
@@ -137,11 +141,21 @@ test('3h. Arena head, 1280 dark: the BACKUP FEED (the price socket refused from 
   const reads: string[] = []; const PRICES = ['64000', '64015', '64032'];
   const { ctx, page } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/arena?coin=btc&tf=1h', feed: { link: 'down' }, before: async (pg) => { await pg.route(/\/api\/proxy\?type=binance-24hr/, async (route) => { const p = PRICES[Math.min(reads.length, PRICES.length - 1)]; reads.push(p); await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ symbol: 'BTCUSDT', lastPrice: p, priceChangePercent: '1.20', highPrice: '64100', lowPrice: '63800' }]) }); }); } });
   const born = () => page.evaluate(() => (window as unknown as { __lp: { born: number } }).__lp.born);
+  /* every price the Arena's head showed, with its time, and the moment the page first said "backup feed": the rule is that the FIRST change after the feed is back does not move, and the head's price can change more than once before the first backup read */
+  type Seq = { ok: number | null; prices: { t: number; p: string | null }[] };
   try {
+    await page.evaluate(() => { const w = window as unknown as { __seq: Seq }; w.__seq = { ok: null, prices: [] }; const f = () => { const q = w.__seq; const e = document.querySelector('[data-testid="live-price"]'); const p = e ? e.getAttribute('data-price') : null; if (e && (q.prices.length === 0 || q.prices[q.prices.length - 1].p !== p)) q.prices.push({ t: Math.round(performance.now()), p }); if (q.ok == null && /backup feed/i.test(document.body.innerText)) q.ok = Math.round(performance.now()); requestAnimationFrame(f); }; f(); });
     if (!(await waitTagged(page, 'body', 64000, 60_000))) { problems.push(`3h: no live price of 64000 from the backup feed (reads so far: ${JSON.stringify(reads)}); ${diagOf()}`); return; }
     await page.waitForTimeout(4000); const status = await page.evaluate(() => /backup feed/i.test(document.body.innerText));
     const b1 = await born(); table.push(`3h backup feed: first read ${reads[0]}: ${b1} box(es); the page says backup feed: ${status}`);
-    if (b1 !== 0) problems.push(`3h: the first read of the backup feed moved (${b1} box(es))`);
+    const seq = await page.evaluate(() => { const w = window as unknown as { __seq: Seq; __lp: { births: { t: number; host: string | null }[] } }; return { ...w.__seq, births: w.__lp.births.map((x) => ({ t: x.t, host: x.host })) }; }); say(`3h sequence: ${JSON.stringify(seq)}`);
+    if (seq.ok == null) problems.push('3h: the moment of "backup feed" was not seen, so the first change after it cannot be named');
+    else {
+      const changes = seq.prices.slice(1), after = changes.filter((c) => c.t >= seq.ok! - 50), first = after[0]; table.push(`3h: ${changes.length} price change(s), ${after.length} after "backup feed"; the first: ${JSON.stringify(first ?? null)}`);
+      if (seq.births.some((x) => x.t < seq.ok! - 50)) problems.push(`3h: a digit moved before the feed was back (${JSON.stringify(seq.births)})`);
+      if (first && seq.births.some((x) => Math.abs(x.t - first.t) < 60)) problems.push(`3h: the first change after the feed came back moved (${JSON.stringify(first)}, ${JSON.stringify(seq.births)})`);
+      if (b1 > 0 && after.length < 2) problems.push(`3h: ${b1} box(es) although only ${after.length} change(s) came after the feed was back`);
+    }
     if (!status) problems.push('3h: the page does not say "backup feed" although the socket was refused (the case may not be on the backup feed)');
     const end = Date.now() + 75_000; while (Date.now() < end && reads.length < 3) await page.waitForTimeout(1000);
     await page.waitForTimeout(3000); const b3 = await born();
