@@ -86,7 +86,7 @@ test('D3. nothing has a reading: no rows, Loading while pending, No data once fa
   noDash(failed);
   const src = readFileSync(path.join(TREE, 'components/MultiTFAlignment.tsx'), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
   /* 1 Jan 2027 (#3795): a coin outside the curated list (fromCandles) waits only for the EMA card's own candles; a listed coin keeps the 20 s grace or the failed feed */
-  assert.match(src, /const noDataShown = noData && \(fromCandles \? !candleRsiLoading : graceOver \|\| store\.pricesFailed\);/, 'the wait/failed rule changed'); assert.match(src, /setTimeout\(\(\) => setGraceOver\(true\), 20_000\)/, 'the 20 s wait changed');
+  assert.match(src, /const noDataShown = noData && \(fromCandles \? !candleRsiLoading : \(graceOver && !rsiPending\) \|\| capOver \|\| store\.pricesFailed\);/, 'the wait/failed rule changed'); assert.match(src, /setTimeout\(\(\) => setGraceOver\(true\), 20_000\)/, 'the 20 s wait changed');
   const ret = src.indexOf('if (noDataShown) return null;'); assert.ok(ret > 0, 'the card is no longer left out after the wait'); assert.equal(/\buse(State|Effect|Memo|Callback|Ref|Market|Labels|Entitlement|Auth|Grace|Now)[A-Za-z]*\(/.test(src.slice(ret)), false, 'a hook is called AFTER the early return (rules of hooks: the card would crash when the wait ends)');
   const empty = render({});
   assert.deepEqual(rows(empty), []);
