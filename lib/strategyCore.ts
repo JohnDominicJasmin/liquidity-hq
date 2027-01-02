@@ -383,6 +383,10 @@ export const RIBBON_ALTERNATE_LOOKBACK = 500;
 export interface DetectedSignals {
   signalLongs:  SignalEvent[];
   signalShorts: SignalEvent[];
+  /** ROW 388 (e): the last shown mark is OVER. The first candle since it on which the opposite signal met the rule but the chase limit hid it (a Sell after the
+   *  fall, a Buy after the pump): the trend turned, and no opposite mark was given. It falls away when a new mark is shown, or when the last mark's own
+   *  direction meets its rule again. Read on closed candles; a later candle changes it only by one of those two events. Null when neither holds. */
+  turned?: { ts: number; dir: 'long' | 'short' } | null;
 }
 
 /** The 9/20 gap the default rule wants, in ATR(14): the EMA 9 that far beyond the EMA 20, or the close that far beyond the EMA 20 (row 364). */
@@ -449,15 +453,22 @@ export function detectEMASignals(
   const signalLongs:  SignalEvent[] = [];
   const signalShorts: SignalEvent[] = [];
   let lastDir: 'long' | 'short' | null = null;
+  let turned: { ts: number; dir: 'long' | 'short' } | null = null;
   for (let k = Math.max(2, RIBBON_MIN_INDEX); k < candles.length; k++) {
+    /* row 388 (e): the last mark's own direction meets its rule again, so it is not over */
+    if (turned && lastDir && meets(k, lastDir === 'long' ? 1 : -1)) turned = null;
     for (const d of [1, -1] as const) {
       const dir = d === 1 ? 'long' : 'short';
       if (dir === lastDir || !meets(k, d)) continue;
-      if (isChased(candles, k, dir, chaseLimitAtr, atr14)) continue;   // hidden, and not counted as given
+      if (isChased(candles, k, dir, chaseLimitAtr, atr14)) {   // hidden, and not counted as given
+        if (lastDir && !turned) turned = { ts: candles[k].time, dir };   // row 388 (e): the opposite signal came, too late to be given
+        continue;
+      }
       lastDir = dir;
+      turned = null;
       (d === 1 ? signalLongs : signalShorts).push(mkSignal(k, dir));
       break;
     }
   }
-  return { signalLongs, signalShorts };
+  return { signalLongs, signalShorts, turned };
 }

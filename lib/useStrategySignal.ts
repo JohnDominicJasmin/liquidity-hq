@@ -5,6 +5,7 @@ import { fetchOHLCV, TF_BN, TF_BY, LONG_TFS, closedLong, isStandInSet } from './
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
 import { EMPTY_OVERLAY, candlesWanted, historyEnds, strategyModeKey } from './strategies/types.ts';
+import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, type OHLCV } from './strategyCore.ts';
 import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
@@ -40,7 +41,7 @@ export interface StrategySignalState {
   outdated?: boolean;
   /** Rule 8 (owner's order 2026-12-28): the signal that still stands while the call is a wait: its direction and when that direction was first shown,
    *  null when that was more than the walk's look-back ago (lib/strategyAlternate.ts lastShown). Absent until worked out, or when none is found. */
-  lastSignal?: { dir: 'long' | 'short'; ts: number | null };
+  lastSignal?: { dir: 'long' | 'short'; ts: number | null; /** ROW 388 (e): the signal is over (DetectedSignals.turned), for a strategy that reads the ribbon's rule */ turned?: { ts: number; dir: 'long' | 'short' } | null };
   /** Row 370: set by gateStrategyState (lib/signalCoinGate.ts) when the coin rule locks this coin's signals for the viewer's plan. */
   coinLock?: 'signed_out' | 'free' | 'trial';
 }
@@ -287,7 +288,13 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             const key = `${standing.dir}:${ts}`;
             if (key === lastKey) return;
             lastKey = key;
-            const lastSignal = { dir: standing.dir, ts };
+            /* ROW 388 (e): the EMA strategy reads the ribbon's rule, so the ribbon's detection on the same closed candles says whether its last signal is over; only
+               when that detection's own last mark is the one named here */
+            const det = def.followsStrictSwitch ? detectEMASignals(loaded as OHLCV[], tf, strictOn ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS) : null;
+            const detLast = det ? [...det.signalLongs, ...det.signalShorts].sort((x, y) => y.timestamp - x.timestamp)[0] : undefined;
+            const turned = det?.turned && detLast && detLast.dir === standing.dir && (ts == null || detLast.timestamp === ts) ? det.turned : null;
+            /* an over signal whose own candle the walk did not reach is named by the detection's candle (the same rule, so the same mark) */
+            const lastSignal = { dir: standing.dir, ts: ts ?? (turned && detLast ? detLast.timestamp : null), ...(turned ? { turned } : {}) };
             setState(prev => (prev.result?.overlay && (prev.result === first || prev.result.overlay.formingFrom === formingFrom) ? { ...prev, lastSignal } : prev));
           };
           const showPast = (past: PastSignal[], workedFrom: number) => {

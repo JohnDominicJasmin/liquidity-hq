@@ -1284,7 +1284,9 @@ function ArenaContent() {
       coin: selectedCoin, tf: readTf, strategyId: pickedStrategyId,
       read: result && !selectionChanged && result.tf === readTf
         ? { signal: result.signal, confidence: result.confidence, reasoning: result.reasoning, analyzedAt: result.analyzedAt, tf: result.tf } : null,
-      strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t, currencyPrefix(selectedCoin)) } : null,
+      strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t, currencyPrefix(selectedCoin))
+        /* row 388 (e): the chat hears that the last signal is over, in the words the box shows */
+        + (sr.verdict === 'wait' && strategyState.lastSignal?.turned && strategyState.lastSignal.ts != null ? ' ' + t(strategyState.lastSignal.dir === 'long' ? 'SIGNAL_OVER_BUY' : 'SIGNAL_OVER_SELL', { time: new Date(strategyState.lastSignal.ts).toISOString().slice(0, 16).replace('T', ' ') + ' UTC', time2: new Date(strategyState.lastSignal.turned.ts).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' }) : '') } : null,
       marker,
     });
   }, [selectedCoin, readTf, pickedStrategyId, result, selectionChanged, strategyState, emaSignal, t, tfReady]);
@@ -3235,7 +3237,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: false, text: w.text, tone: w.tone };   // row 368: the ribbon runs on 1W and 1M
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && (strategySelection.length > 0 || customPicked), locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && (strategySelection.length > 0 || customPicked), locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal?.turned ? null /* row 388 (e): an over signal is no longer named here; the wait word stays */ : strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
         }}
       />
       <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />

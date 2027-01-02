@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
 import { dateLocale } from '@/lib/dateLocale';
+import { signalTimeText } from '@/lib/signalTimeText';
 import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS, type StrategyCondition } from '@/lib/useEMAStrategy';
 import { CoinId, useMarket } from '@/lib/marketStore';
 import { arenaPriceUnit, currencyPrefix } from '@/lib/coins';
@@ -299,9 +300,12 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
       {!signal.loading && signal.verdict !== 'LOADING' && signal.signalBarsAgo != null && signal.signalDir && (
         <div className="ema-age" style={{
           fontSize: 'var(--fs-caption)', marginBottom: 10, lineHeight: 1.4,
-          color: signal.signalBarsAgo >= SIGNAL_OLD_BARS ? 'var(--amber)' : 'var(--txt3)',
+          color: signal.turned ? 'var(--txt3)' : signal.signalBarsAgo >= SIGNAL_OLD_BARS ? 'var(--amber)' : 'var(--txt3)',
         }}>
-          {signal.signalBarsAgo >= SIGNAL_OLD_BARS
+          {/* ROW 388 (e): the last signal is over (the trend turned and the chase limit gave no opposite signal): the line says so instead of its age */}
+          {signal.turned && signal.signalTimestamp != null
+            ? <span data-testid="ema-signal-over">{t(signal.signalDir === 'long' ? 'SIGNAL_OVER_BUY' : 'SIGNAL_OVER_SELL', { time: signalTimeText(signal.signalTimestamp, nloc, tf), time2: signalTimeText(signal.turned.ts, nloc, tf) })}</span>
+            : signal.signalBarsAgo >= SIGNAL_OLD_BARS
             ? t('EMA_SIGNAL_AGE_OLD', { dir: t(signal.signalDir === 'long' ? 'CALC_SIZER_LONG_WORD' : 'CALC_SIZER_SHORT_WORD'), bars: String(signal.signalBarsAgo) })
             : t('EMA_SIGNAL_AGE', { dir: t(signal.signalDir === 'long' ? 'CALC_SIZER_LONG_WORD' : 'CALC_SIZER_SHORT_WORD'), bars: String(signal.signalBarsAgo) })}
         </div>

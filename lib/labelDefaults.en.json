@@ -1410,6 +1410,8 @@
   "STRAT_EMASTACK_WAIT_STRICT": "Waiting for a close beyond the EMA 9, the EMA 20 and the EMA 50, with the EMA 9 on that side of the EMA 20.",
   "STRAT_EMASTACK_WAIT_BULL_STRICT": "EMA 20, 50, 100 and the MA 200 are in bullish order. A Buy needs a close above the EMA 9, the EMA 20 and the EMA 50, with the EMA 9 above the EMA 20.",
   "STRAT_EMASTACK_WAIT_BEAR_STRICT": "EMA 20, 50, 100 and the MA 200 are in bearish order. A Sell needs a close below the EMA 9, the EMA 20 and the EMA 50, with the EMA 9 below the EMA 20.",
+  "SIGNAL_OVER_BUY": "The Buy of {time} is over: the trend turned down on {time2}. No Sell was given, the price had already moved too far.",
+  "SIGNAL_OVER_SELL": "The Sell of {time} is over: the trend turned up on {time2}. No Buy was given, the price had already moved too far.",
   "ARENA_ANTICHOP_ON_HINT": "Rejects tangled-ribbon and marginal EMA50 crosses",
   "ARENA_ANTICHOP_OFF_HINT": "Signals on a close beyond EMA 9 and 20, with the EMA 9 turned that way",
   "ARENA_MARKET_SNAPSHOT_HEADER": "Market snapshot",
