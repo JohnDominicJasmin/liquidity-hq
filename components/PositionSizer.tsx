@@ -9,7 +9,7 @@ import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcPositionSize } from '@/lib/positionSizer';
-import { liveFill } from '@/lib/liveFill';
+import { liveFill, filledForAnotherCoin } from '@/lib/liveFill';
 import { fmtBreakeven } from '@/lib/riskReward';
 
 function fmtUSD(v: number) {
@@ -48,7 +48,8 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p == null) return;
+    /* No price yet: the old coin's app-filled price does not stay in the box meanwhile (lib/liveFill.ts filledForAnotherCoin). */
+    if (p == null) { if (filledForAnotherCoin('calc_ps_fill', coin, entry)) setEntry(''); return; }
     const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
     fillPrevCoin.current = coin;
     const next = liveFill('calc_ps_fill', coin, String(p), entry, byHand, false);

@@ -6,7 +6,7 @@ import {
   UserSettings, SettingsContext, SettingsLoadStatus,
   DEFAULT_SETTINGS, loadLocalSettings, saveLocalSettings, forgetCachedArenaStrategy, rowToSettings,
   clearLocalSettings, localSettingsOwner, markLocalSettingsOwner,
-  loadUnconfirmed, saveUnconfirmed, dropLegacyUnconfirmedKey,
+  loadUnconfirmed, saveUnconfirmed, dropLegacyUnconfirmedKey, noteUnconfirmedAsOf, unconfirmedToResend, type UnconfirmedAsOf,
 } from '@/lib/settings';
 import { T } from '@/lib/tables';
 import { retryWithBackoff } from '@/lib/retryWithBackoff';
@@ -301,7 +301,14 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
      overlapped (an edit made while the first was still sending or backing off, up to about 3 s) both carried the OLD timestamp: the second was rejected by the server as a conflict with the first, the user's newer edit was reverted to
      the older value and a conflict toast showed. A save now waits for the one before it, so it starts from the timestamp that save produced. */
   const flushChainRef = useRef<Promise<unknown>>(Promise.resolve());
-  const flushToDb = useCallback((partial: Partial<UserSettings>, signal?: AbortSignal): Promise<boolean> => {
+  const flushToDb = useCallback((partial: Partial<UserSettings>, signal?: AbortSignal, asOf?: UnconfirmedAsOf): Promise<boolean> => {
+    /* `asOf`: an unsaved edit sent again after a read carries what this device knew when it was made (lib/settings.ts unconfirmedToResend). The screen keeps this
+       device's value for those fields, so that is what it knows of them until the server answers; the answer's row then sets the times again. */
+    if (asOf) flushChainRef.current = flushChainRef.current.then(() => {
+      const known = { ...fieldUpdatedAtRef.current };
+      for (const [k, ts] of Object.entries(asOf)) { if (ts) known[k] = ts; else delete known[k]; }
+      fieldUpdatedAtRef.current = known;
+    });
     const run = flushChainRef.current.then(() => flushNow(partial, signal));
     flushChainRef.current = run.catch(() => false);
     return run;
@@ -467,6 +474,9 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
             noteChosen(Object.keys(fieldUpdatedAtRef.current));
           }
           applyDbSettings(user.id, s);
+          /* AN UNSAVED CHANGE IS SENT AGAIN (code review, PM 2 Jan 2027): it was laid over the server's value above and never sent after a reload. Sent with what the device
+             knew when it was made, so a newer edit from another device still wins (and is then shown here). */
+          { const resend = unconfirmedToResend(user.id, s as unknown as Record<string, unknown>); if (resend) void flushToDb(resend.partial as Partial<UserSettings>, undefined, resend.asOf); }
 
           // One-time migration: Arena's Anti-Chop Filter toggle used to be a
           // localStorage-only setting the server (Telegram alerts) could
@@ -675,6 +685,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     // this key's pre-#1202 behaviour exactly for that one case.
     const unconfirmedUserId = user?.id ?? 'anon';
     const unconfirmed = loadUnconfirmed(unconfirmedUserId);
+    noteUnconfirmedAsOf(unconfirmedUserId, unconfirmed, Object.keys(partial), fieldUpdatedAtRef.current);   // what this device knew when the edit was made
     for (const [key, val] of Object.entries(partial)) unconfirmed[key] = val;
     saveUnconfirmed(unconfirmedUserId, unconfirmed);
 
@@ -704,6 +715,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     });
     const unconfirmedUserId = user?.id ?? 'anon';
     const unconfirmed = loadUnconfirmed(unconfirmedUserId);
+    noteUnconfirmedAsOf(unconfirmedUserId, unconfirmed, Object.keys(partial), fieldUpdatedAtRef.current);
     for (const [key, val] of Object.entries(partial)) unconfirmed[key] = val;
     saveUnconfirmed(unconfirmedUserId, unconfirmed);
     if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }

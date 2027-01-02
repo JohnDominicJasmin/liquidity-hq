@@ -9,7 +9,7 @@ import { useNoticeToast } from '@/components/NoticeToast';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
 import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
 import Link from 'next/link';
 import { useNow } from '@/lib/useNow';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
@@ -588,6 +588,10 @@ function ArenaContent() {
      setStrategySelection (batched), so the comparison has one honest state to read: not yet known. A
      failed settings read never seeds, so it stays false and the banner never claims a change. */
   const [selectionSeeded, setSelectionSeeded] = useState(false);
+  /* THE PHONE ROW KEEPS THE WAIT WORDS' ROOM FROM THE FIRST PAINT (PM, 2 Jan 2027, QA run 53278654328: +16 px at 390 on a warm load when the pick arrived):
+     the same visitors as the header (components/ArenaHeadFit.tsx waitHeld), read once before the strategy panel edits the hints, and kept for the visit. */
+  const [verdictWaitHeld, setVerdictWaitHeld] = useState(false);
+  useLayoutEffect(() => { const h = document.documentElement; if (h.getAttribute('data-sess') === '1' && !h.hasAttribute('data-strat-none')) setVerdictWaitHeld(true); }, []);
   /* Per-indicator edited parameter values (#1008) - lives here for the same
      reason strategySelection does: the chart needs it and lives outside
      StrategyPanel. Keyed by indicator id then param key; an indicator with
@@ -3201,7 +3205,7 @@ function ArenaContent() {
         coin={selectedCoin}
         label={t('ARENA_VERDICT_ROW_LABEL')}
         onOpenTab={setDtab}
-        fit={findStrategy(arenaStrategy) ? { key: `${selectedCoin}|${readTf}|${arenaStrategy}|${locale}`, time: longestVerdictTime(dateLocale(locale)) } : undefined}
+        fit={findStrategy(arenaStrategy) || verdictWaitHeld ? { key: `${selectedCoin}|${readTf}|${verdictWaitHeld ? 'held' : arenaStrategy}|${locale}`, time: longestVerdictTime(dateLocale(locale)) } : undefined}
         onOpenCell={id => { if (id === 'confluence' && confluenceLocked) setProCardOpen(true); setPtab(id === 'ai' ? 'ai-read' : id === 'confluence' ? 'signals' : id === 'ema' ? 'ribbon' : id === 'timeframes' ? 'times' : 'strategy'); }}
         inputs={{
           t,
@@ -3229,7 +3233,7 @@ function ArenaContent() {
           strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && (strategySelection.length > 0 || customPicked), locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
         }}
       />
-      <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />
+      <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} pickKnown={selectionSeeded || settingsLoadStatus === 'error' || (!authLoading && !user)} />
       </div>
 
       {/* ── TRADFI NOTE: what this instrument is, and the one fact that is easy to get wrong ──

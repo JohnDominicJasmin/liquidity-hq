@@ -1171,6 +1171,17 @@ body::after {
    that did not sat flush against the border. A container that paints an edge
    owns the gap to that edge; the alternative is this bug once per new card. */
 .macro-rail-card { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: 10px; padding: 12px 14px; }
+/* THE MACRO CARD IN THE MAIN COLUMN KEEPS ITS PLACE FROM THE FIRST PAINT (the owner, 2 Jan 2027; components/GlobalMacroContext.tsx `wide`). Its AI text arrives late,
+   and in the middle of the page that would push every card below it down. While it loads, the card holds the height it will have: the loaded card's for a visitor
+   who may be Pro, the locked card's where the pre-paint hint (components/RootDocument.tsx) says Free or nobody is signed in. The heights are MEASURED on a deployed
+   build (PM/QA), per width, and set here; until they are, nothing is reserved (0px), which is the old behaviour in its new place.
+   MEASURED (QA run 53277508556, 2 Jan 2027): the locked card (Free and signed out) settles at 98 px at 1280 and at 390; its first paint was 158 and 194, so the
+   page jumped up by 60 and 96 px. 98 px is now the first paint of everyone NOT known as Pro or trial (PM); the Pro height follows from QA's next run. */
+.macro-main-card { --macro-hold: 98px; }
+html[data-sess][data-plan="pro"] .macro-main-card { --macro-hold: var(--macro-hold-ready, 0px); }
+.macro-main-card[data-state="loading"] { min-height: var(--macro-hold); }
+/* the loading placeholder is taller than the locked card (158 / 194 px), so a min-height alone kept the jump: not known as Pro, the loading card IS the locked card's height */
+html:not([data-sess]) .macro-main-card[data-state="loading"], html[data-sess]:not([data-plan="pro"]) .macro-main-card[data-state="loading"] { height: 98px; overflow: hidden; }
 
 /* ── COLLAPSE TOGGLE - shared style for breakdown/show-more buttons ── */
 
@@ -10412,6 +10423,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-vghost-cell { display: flex; flex-direction: column; min-height: 48px; justify-content: center; }
   .arena-vghost-cell::before { content: attr(data-l); font-size: 11px; line-height: 1.35; height: 1.35em; overflow: hidden; white-space: pre; }
   .arena-vghost-cell::after { content: attr(data-w); font-size: 15px; line-height: 1.3; font-weight: 600; height: 1.3em; overflow: hidden; white-space: pre; }
+  /* A saved strategy in this browser's cached settings (RootDocument's pre-paint hint): the Strategy cell is measured with its wait phrases from the first paint, until the pick is known (components/ArenaHeadFit.tsx). */
+  /* row 388 follow-up (PM, 2 Jan 2027): from the first paint for a stored session without "no strategy", and for the whole visit once counted (data-wp-held, components/ArenaHeadFit.tsx) */
+  html[data-sess="1"]:not([data-strat-none]) .arena-vghost-cell[data-wp]::after, .arena-vghost-cell[data-wp][data-wp-held]::after { content: attr(data-wp); }
   /* THE FIT (set by ArenaVerdictRow's fitHead): "two" and "wrap" = the verdict row takes its own line, as 981 to 1199 px always did. "one" = one line with the gaps it can afford (--vgap, 12 to 28 px). */
   .arena-head[data-hfit="one-icon"] [data-page-hint] { min-width: 28px; justify-content: center; padding-inline: 4px; }
   .arena-head[data-hfit="one-icon"] [data-page-hint] > span:last-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

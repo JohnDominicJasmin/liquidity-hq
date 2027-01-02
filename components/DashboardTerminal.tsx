@@ -32,7 +32,7 @@ import SpotlightTour from '@/components/SpotlightTour';
 import Tip from '@/components/Tip';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
-import { healthGradeA11y, healthChipStyle } from '@/lib/healthGradeA11y';
+import { healthGradeA11y } from '@/lib/healthGradeA11y';
 import Sparkline24h from '@/components/Sparkline24h';
 import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
@@ -293,7 +293,8 @@ function TCoinSidebar() {
                 style={{
                 fontWeight: 800, lineHeight: 1,
                 padding: '2px 4px', borderRadius: 0,
-                ...healthChipStyle(health.color, health.invert),
+                /* THE LETTER IN ITS OWN INK, NO CHIP (PM, 2 Jan 2027): the chip's ground is taken away (globals.css, the Dashboard polish block), so every grade is its own readable ink on the row; grade F in --txt2, like the "-" of a partial read. It was the one inverted grade, drawn in --bg0 for a ground that no longer shows: nearly black on black. */
+                color: health.color,
                 border: `1px solid var(--bdr)`,
                 flexShrink: 0,
               }}>
@@ -665,6 +666,9 @@ export default function DashboardTerminal() {
       <div className="dash-main">
         <SetupProgressRow />
         <MarketRead />
+        {/* THE MACRO CARD IN THE MIDDLE (the owner, 2 Jan 2027: "It should be on the center. Easy to see", for everyone): right under the Market Read, the same card and
+            frame as in the right column before; `wide` lays its six readings out across the column and keeps its text to a readable line. */}
+        <GlobalMacroContext frame wide />
 
         <TPanel id="tour-best-setup">
           {/* No marginTop override (#743). Owner: "I want to add spacing
@@ -696,7 +700,6 @@ export default function DashboardTerminal() {
         <TCoinSidebar />
         <TMarketPulseStrip />
         <PerpSpotCard />
-        <GlobalMacroContext frame />
       </aside>
     </div>
   );
