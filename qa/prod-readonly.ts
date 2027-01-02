@@ -93,6 +93,9 @@ export type Needs = 'none' | 'pro' | 'free';
 /** Specs that may run against production. `needs` is the account tier the spec signs in as
  *  (fixture A is Pro, B is free); 'none' is anonymous. */
 export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; note?: string }> = [
+  { spec: 'watchlist-letter-contrast-390', needs: 'none', note: 'signed out, GET navigation; measures text colours in the page (a row is cloned in the page only); writes nothing' },
+  { spec: 'contrast-sweep-dark', needs: 'none', note: 'signed out, GET navigation; measures text colours in the page (a row is cloned in the page only); writes nothing' },
+  { spec: 'contrast-sweep-light', needs: 'none', note: 'signed out, GET navigation; measures text colours in the page (a row is cloned in the page only); writes nothing' },
   { spec: 'site-sweep-bar-control', needs: 'none', note: 'control of the sweep bottom-bar check: GETs of public pages, then removes padding in the page with a style tag (nothing is sent); no write' },
   { spec: 'site-sweep-public', needs: 'none', note: 'the whole-site sweep, the public pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'site-sweep-app-out', needs: 'none', note: 'the whole-site sweep, the app pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
