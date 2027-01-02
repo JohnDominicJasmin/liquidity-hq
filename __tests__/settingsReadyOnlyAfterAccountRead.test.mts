@@ -142,7 +142,8 @@ test('T4. the same key edited again after the reload gives ONE save, with the ne
   const patches = saves.filter((s) => s.method === 'PATCH');
   assert.equal(patches.length, 1, `one save, got ${JSON.stringify(patches.map((p) => p.body))}`);
   assert.equal(patches[0].body.default_tf, '30m', 'the newer value is the one saved, never the left-over one');
-  assert.deepEqual(patches[0].body.knownAsOf, { default_tf: OLD_KNOWN }, 'it carries the time the device knew BEFORE the reload (decided by PM)');
+  /* WHY THE TIME OF THE READ JUST MADE (PM, 2 Jan 2027): an edit made on this page before the first read waits for that read (readGateRef, Q3) and goes out with the time it has just learned: the existing rule for every early edit, so the customer's newest edit wins over an older change from another device. Only a change nobody touched again after the reload (T3) goes out with its OLD time. */
+  assert.deepEqual(patches[0].body.knownAsOf, { default_tf: ROW_NOW }, 'the edit goes out with the time of the read just made');
   assert.equal(settings().default_tf, '30m');
   await finish(h);
 });
