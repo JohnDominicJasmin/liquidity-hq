@@ -8,6 +8,7 @@ import { EMPTY_OVERLAY, candlesWanted, historyEnds, strategyModeKey } from './st
 import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, type OHLCV } from './strategyCore.ts';
 import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
+import { btcUpTo } from './strategies/supplyDemand.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
 import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative, type ReadNote } from './strategies/liveInputs.ts';
 
@@ -148,6 +149,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        isStandInSet), the call is shown as usual and the next read comes after 45 s, at most INPUT_RETRIES_MAX times per candle, so the strategy and the
        chart read one venue again within about a minute of the first venue answering. */
     let standInCandle: number | null = null, standInRetries = 0;
+    /* ROW 397: reads whose BTC set ended before the coin's newest closed candle, for this candle (read again soon, like the stand-in reads above) */
+    let btcBehindRetries = 0;
     /* ROW 376: the venue of the last read (stand-in or first). When it changes, the past marks' answers (pastCache) are worked out again: answers from the
        other venue's candles are never reused. The marks already drawn stay until the new walk replaces them. */
     let lastReadStandIn: boolean | null = null;
@@ -193,7 +196,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         const loaded = closedOf(raw);
         const closed = loaded.length > wanted ? loaded.slice(-wanted) : loaded;   // the call's own window, as before
         const newestClosed = closed.length ? closed[closed.length - 1].time : null;
-        if (newestClosed !== standInCandle) { standInCandle = newestClosed; standInRetries = 0; }
+        if (newestClosed !== standInCandle) { standInCandle = newestClosed; standInRetries = 0; btcBehindRetries = 0; }
         const standIn = isStandInSet(raw) || isStandInSet(btcRaw);
         /* a NEW map, never a cleared one: the walk of the read before keeps its own map and cannot write into this one. Every stand-in read gets its own
            (two stand-in venues are possible, and isStandInSet does not tell them apart). */
@@ -201,6 +204,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         lastReadStandIn = standIn;
         const cacheForRead = pastCache;
         if (standIn && standInRetries < INPUT_RETRIES_MAX) { readSoon = true; standInRetries += 1; }   // row 376: the coin's set or BTC's beside it
+        /* ROW 397: the call reads BTC on the coin's own newest closed candle; a BTC set that ends earlier is not read on an older one (the strategy says it cannot check BTC) and is read again soon */
+        const btcBehind = !!def.needsBtc && coin !== 'btc' && newestClosed != null && !!btcCandles?.length && !btcUpTo(btcCandles, newestClosed);
+        if (btcBehind && btcBehindRetries < INPUT_RETRIES_MAX) { readSoon = true; btcBehindRetries += 1; }
         late = !longTf && endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
@@ -231,11 +237,11 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
              be read again as an earlier candle's answer one candle later. */
           const newestLoaded = loaded.length - 1;
           const noLiveBefore = def.needsLive ? { fundingClass: undefined, fundingPct: undefined, fundingPinned: undefined, oiChange6Pct: null, oiExtreme: null } : null;
-          const ctxAt = (k: number) => ({ ...ctx, ...(noLiveBefore && k < newestLoaded ? noLiveBefore : {}), historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcCandles?.filter(c => c.time <= loaded[k].time) });
+          const ctxAt = (k: number) => ({ ...ctx, ...(noLiveBefore && k < newestLoaded ? noLiveBefore : {}), historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcUpTo(btcCandles, loaded[k].time) });
           const walk: WalkOptions = { window: wanted, ctxAt, cache: def.needsLive ? undefined : cacheForRead, isCancelled: stale };
           const keepAnswers = !standIn && !def.needsLive;
           const loadedIndex = new Map(loaded.map((c, i) => [c.time, i]));
-          const raw = def.detect(closed, ctx);
+          const raw = def.detect(closed, def.needsBtc && coin !== 'btc' ? { ...ctx, btcCandles: btcUpTo(btcCandles, closed[closed.length - 1].time) } : ctx);
           let standingDir: 'long' | 'short' | null = raw.verdict !== 'wait' && raw.signalDir ? raw.signalDir : null;
           const altKey = `${coin}|${tf}|${strategyModeKey(def, strictOn)}|${closed[closed.length - 1].time}`;
           let shown = true;

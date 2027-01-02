@@ -32,6 +32,12 @@ export function gapTarget(candles: readonly OHLCV[], i: number, entry: number, s
   return cand.length ? Math.max(...cand) : null;
 }
 
+/** ROW 397: a gap worth returning to, the one size rule for the detector and for the gaps drawn while it waits (lib/strategies/chartDrawings.ts): at least
+ *  MIN_GAP_ATR ATRs tall, the ATR read on the 14 candles up to the gap's third candle `i`. */
+export function gapBigEnough(candles: readonly OHLCV[], i: number, top: number, bot: number): boolean {
+  return top - bot >= MIN_GAP_ATR * atr14(candles.slice(Math.max(0, i - 14), i + 1), 14);
+}
+
 export function detectFairValueGap(candles: readonly OHLCV[], _ctx: StrategyContext): StrategyResult {
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
@@ -44,7 +50,7 @@ export function detectFairValueGap(candles: readonly OHLCV[], _ctx: StrategyCont
     if (!bull && !bear) continue;
     const top = bull ? candles[i].low : candles[i - 2].low;
     const bot = bull ? candles[i - 2].high : candles[i].high;
-    if (top - bot < MIN_GAP_ATR * atr14(candles.slice(Math.max(0, i - 14), i + 1), 14)) continue;   // a tiny gap
+    if (!gapBigEnough(candles, i, top, bot)) continue;   // a tiny gap
     let first = -1, filled = false;
     for (let j = i + 1; j <= k; j++) {
       if (bull ? candles[j].close < bot : candles[j].close > top) { filled = true; break; }

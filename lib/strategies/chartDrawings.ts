@@ -2,6 +2,8 @@ import { lastSwing } from './liquiditySweepMss.ts';
 import { RANGE_MIN, nyOpenUtc } from './nyOpenBreakout.ts';
 import { RANGE_BARS, currentRange } from './rangeBounce.ts';
 import { srPrices, swingPivots3 } from './shared.ts';
+import { btcUpTo } from './supplyDemand.ts';
+import { gapBigEnough } from './fairValueGap.ts';
 import { lineValueAt } from '../chartStructures.ts';
 import { bollingerBandsArr, emaArr, type OHLCV } from '../strategyCore.ts';
 import { priceText } from '../numberFormat.ts';
@@ -58,7 +60,7 @@ function bandLines(candles: readonly OHLCV[]): OverlayLine[] {
 }
 
 /** The newest gap box whatever its state (open, returned to or filled), or null when there is none in the lookback. */
-function latestGapBox(candles: readonly OHLCV[]): OverlayZone | null {
+function latestGapBox(candles: readonly OHLCV[], sized = false): OverlayZone | null {
   const k = candles.length - 1;
   for (let i = k - 1; i >= Math.max(2, k - FVG_LOOKBACK); i--) {
     const bull = candles[i - 2].high < candles[i].low;
@@ -66,13 +68,15 @@ function latestGapBox(candles: readonly OHLCV[]): OverlayZone | null {
     if (!bull && !bear) continue;
     const top = bull ? candles[i].low : candles[i - 2].low;
     const bot = bull ? candles[i - 2].high : candles[i].high;
+    if (sized && !gapBigEnough(candles, i, top, bot)) continue;   // row 397: the fair value gap strategy's own size rule
     return { top, bottom: bot, fromTs: candles[i].time, toTs: candles[k].time, kind: bull ? 'demand' : 'supply', labelKey: 'STRAT_OV_FVG' };
   }
   return null;
 }
 
 /** The gap boxes no candle has returned into yet and none has closed through: what a fair value gap strategy is waiting for price to come back to. The nearest few to the last close. */
-function openGapBoxes(candles: readonly OHLCV[]): OverlayZone[] {
+/* `sized` (ROW 397): only the gaps the fair value gap strategy itself would trade (gapBigEnough, its MIN_GAP_ATR); the break-of-structure drawing keeps every gap. */
+function openGapBoxes(candles: readonly OHLCV[], sized = false): OverlayZone[] {
   const k = candles.length - 1;
   const boxes: OverlayZone[] = [];
   for (let i = k - 1; i >= Math.max(2, k - FVG_LOOKBACK); i--) {
@@ -81,6 +85,7 @@ function openGapBoxes(candles: readonly OHLCV[]): OverlayZone[] {
     if (!bull && !bear) continue;
     const top = bull ? candles[i].low : candles[i - 2].low;
     const bot = bull ? candles[i - 2].high : candles[i].high;
+    if (sized && !gapBigEnough(candles, i, top, bot)) continue;
     let touched = false;
     for (let j = i + 1; j <= k; j++) {
       if (bull ? candles[j].close < bot : candles[j].close > top) { touched = true; break; }   // closed through it: filled
@@ -124,9 +129,9 @@ export function watchedDrawing(id: string, candles: readonly OHLCV[], ctx: Strat
       break;
     }
     case 'fvg': {
-      out.zones = openGapBoxes(candles);
+      out.zones = openGapBoxes(candles, true);
       /* NO OPEN GAP: the most recent gap, already returned to or filled, is still drawn so the chart shows what the strategy is about (PM, 2026-11-20). */
-      if (!out.zones.length) { const g = latestGapBox(candles); if (g) out.zones = [g]; }
+      if (!out.zones.length) { const g = latestGapBox(candles, true); if (g) out.zones = [g]; }
       break;
     }
     case 'bos_fvg': {
@@ -217,7 +222,7 @@ export function withWatchedDrawing(def: StrategyDef, result: StrategyResult, can
   if (result.verdict !== 'wait' || !empty(result.overlay)) return base;
   const w = watchedDrawing(def.id, candles, ctx);
   /* A FAIR VALUE GAP WITH NO OPEN GAP says so (QA drawings audit #1263: fvg 1h drew only past arrows and no box): every recent gap has been returned to or filled, so the call box reads "No open gap..." instead of a bare wait. */
-  if (def.id === 'fvg' && openGapBoxes(candles).length === 0) return { ...(w ? { ...base, overlay: w } : base), params: { ...base.params, none: true } };
+  if (def.id === 'fvg' && openGapBoxes(candles, true).length === 0) return { ...(w ? { ...base, overlay: w } : base), params: { ...base.params, none: true } };
   return w ? { ...base, overlay: w } : base;
 }
 
@@ -238,7 +243,7 @@ export function recentSignals(def: StrategyDef, candles: readonly OHLCV[], ctx: 
     if (now() - t0 > budgetMs) break;
     const upTo = candles.slice(0, k + 1);
     const at = candles[k].time;
-    const r = def.detect(upTo, { ...ctx, prefixMemo, btcCandles: ctx.btcCandles?.filter(c => c.time <= at) });
+    const r = def.detect(upTo, { ...ctx, prefixMemo, btcCandles: btcUpTo(ctx.btcCandles, at) });
     if (r.verdict === 'wait' || r.signalTimestamp == null || !r.signalDir) continue;
     const id = `${r.signalDir}:${r.signalTimestamp}`;
     if (seen.has(id)) continue;
@@ -319,7 +324,7 @@ export async function pastSignals(
         ...ctx,
         ...(from === 0 ? { prefixMemo } : {}),
         historyComplete: from === 0 ? opts.historyComplete === true : false,
-        btcCandles: ctx.btcCandles?.filter(c => c.time <= at),
+        btcCandles: btcUpTo(ctx.btcCandles, at),
       });
       const sig: PastSignal | null = r.verdict !== 'wait' && r.signalTimestamp != null && r.signalDir ? { ts: r.signalTimestamp, dir: r.signalDir } : null;
       /* a wait whose data was missing (no taker data, no live inputs, no BTC reading) is not an answer to keep (lib/strategyAlternate.ts missingData) */

@@ -10,7 +10,7 @@ import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type Strategy
 import { strategyUnavailable } from './strategies/availability.ts';
 import { ALTERNATE_LOOKBACK, sharedRawCache, shownResult } from './strategyAlternate.ts';
 import type { StrategyDef } from './strategies/types.ts';
-import type { OHLCV } from './strategyCore.ts';
+import { btcUpTo } from './strategies/supplyDemand.ts';
 
 /** The strategies among `defs` whose newest signal repeats the last shown direction (lib/strategyAlternate.ts): each read on its own window, then walked
  *  back. Only a strategy that HAS a signal on the newest candle walks, so a quiet read costs one detector call per strategy. */
@@ -65,7 +65,7 @@ async function repeatedIds(defs: readonly StrategyDef[], inp: StrategyInputs): P
     const wantsBtc = !!def.needsBtc && inp.coin !== 'btc';
     const ctxAt = (k: number) => ({
       coin: inp.coin, tf: inp.tf, tfMs, ...(inp.strict ? { strict: true } : {}), historyComplete: k + 1 - wanted <= 0 ? inp.historyComplete === true : false,
-      ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles.filter((c: OHLCV) => c.time <= candles[k].time) } : {}),
+      ...(wantsBtc && inp.btcCandles ? { btcCandles: btcUpTo(inp.btcCandles, candles[k].time) } : {}),   // row 397: BTC on the same candle, or not at all
       ...(inp.taker ? { taker: inp.taker } : {}),
     });
     try {
