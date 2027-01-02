@@ -5,7 +5,7 @@ import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/m
 import EmptyState from '@/components/EmptyState';
 import { useLabels } from '@/lib/labels';
 import { useKeptJson, useKeptText, readKeptText } from '@/lib/useKeptChoice';
-import { liveFill } from '@/lib/liveFill';
+import { liveFill, filledForAnotherCoin } from '@/lib/liveFill';
 
 interface Entry { price: string; qty: string; }
 
@@ -44,7 +44,8 @@ export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    /* R1: no price yet: nothing is marked; this runs again when it arrives. The old coin's app-filled price does not stay in the box meanwhile. */
+    if (p == null) { if (filledForAnotherCoin('calc_dca_fill', coin, readKeptText('calc_dca_price') ?? '')) setCurrentPrice(''); return; }
     const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
     fillPrevCoin.current = coin;
     const next = liveFill('calc_dca_fill', coin, String(p), readKeptText('calc_dca_price') ?? '', byHand);
