@@ -40,7 +40,7 @@ export default function PaymentFailedBanner() {
 
   if (!paying || !userId || failedFor !== userId) return null;
   return (
-    <div role="alert" data-testid="payment-failed-banner" className="notice-row notice-row-warn">
+    <div role="alert" data-testid="payment-failed-banner" data-notice-now="" className="notice-row notice-row-warn">
       <span className="notice-row-text">{
         /* X3, one story with the mail and Telegram: after the grace Pro has ended and the card update still lets the renewal through; before it, the date
            Pro ends if it stays unpaid, in the reader's own clock. */
