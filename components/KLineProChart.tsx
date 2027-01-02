@@ -1353,6 +1353,9 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
   /* ROW 366: the live candle is coming from a fallback (Bybit linear for a Binance futures chart, or our server). While it is, every closed candle it
      drew is replaced by the candle the marks' own read gives for that time (emaSignal.closedTail), so no closed candle stays from another venue. */
   const liveFallbackRef = useRef(false);
+  /* ROW 377: the fallback feed's history re-read after a pause, ONCE per coin, timeframe and candle for the series, not per feed: its reload ends in a new
+     subscription and a new feed, so a key held inside the feed would start empty and reload again every time. */
+  const feedGapReadRef = useRef<string | null>(null);
   /* The subscribeBar callback of the series on screen: re-applying its newest bar repaints the chart and its indicators after closed bars were replaced. */
   const liveCbRef = useRef<((bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void) | null>(null);
   /* A candle more than 5 % off the one on screen is left alone: a wrong unit must never be written over a right one. The marks' candles are in the
@@ -3917,7 +3920,12 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
              already established for #306. */
           /* ROW 366: THE LAST-RESORT LIVE FEED, when no stream gives a candle: the chart's own market (Binance futures) from our server at a slower step.
              It reads the 1m candles (a short, shared cache entry per coin) and folds the newest into the forming candle of this timeframe. Each candle
-             it draws is replaced by the marks' read once it closes (liveFallbackRef). */
+             it draws is replaced by the marks' read once it closes (liveFallbackRef).
+             ROW 377, AFTER A PAUSE: (a) when the newest candle on the chart is 2 or more candles behind the one this step would draw (a sleep with the
+             tab left visible: its steps did not run), the candles in between are read first, by the chart's own history load (once per coin, timeframe
+             and candle, feedGapReadRef), and nothing is added meanwhile, so no gap closes up on the time axis; when that read still ends behind, the gap
+             is the venue's own and the candle is drawn; (b) the feed reports itself like the two streams (wsKickRef): open while it
+             runs, with the time of its last good step, and its "reconnect" is one step now. So a short return to the tab reads no history. */
           /* Where our server's feed can run at all: a Binance futures symbol and a fixed step (TF_MS has no 1w or 1M). Elsewhere nothing hands over to it,
              so the stream in use keeps reconnecting as before. */
           const serverFeedCan = !!bnSym && !!TF_MS[tf];
@@ -3926,6 +3934,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
             if (!bnSym || !ms) return;
             liveFallbackRef.current = true;
             let stopped = false;
+            let lastGoodAt: number | null = null;
             const step = async () => {
               try {
                 const r = await fetch(`/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=1m&limit=2`, { signal: deadlineSignal(10_000) });
@@ -3937,6 +3946,18 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 const bucket = Math.floor(m.timestamp / ms) * ms;
                 const last = chartRef.current?.getDataList()?.at(-1);
                 if (last && last.timestamp > bucket) return;
+                const gapKey = `${bnSym}|${tf}|${bucket}`;
+                if (last && bucket - last.timestamp >= 2 * ms && feedGapReadRef.current !== gapKey) {
+                  /* row 377 (a): candles are missing between the chart's newest one and now; the history is read again before anything is added. Once per
+                     candle for the series: when the history read for this candle still ends behind, the gap is the venue's own and the candle is drawn. */
+                  feedGapReadRef.current = gapKey;
+                  const chart = chartRef.current;
+                  if (!chart) return;
+                  console.warn('[chart] fallback feed: candles missing after a pause, reading the history again');
+                  loadGenRef.current += 1; loadBumpedAtRef.current = Date.now(); historyRetryRef.current = 0;
+                  chart.resetData();
+                  return;
+                }
                 const bar = last && last.timestamp === bucket
                   ? { ...last, high: Math.max(last.high, m.high), low: Math.min(last.low, m.low), close: m.close }
                   : { timestamp: bucket, open: m.open, high: m.high, low: m.low, close: m.close, volume: 0 };
@@ -3944,12 +3965,18 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                 lastBarTsRef.current = bar.timestamp;
                 upsertEmaBar(bar);
                 callback(bar);
+                lastGoodAt = Date.now();
                 setWsStatus('live');
               } catch { /* the next step tries again */ }
             };
             void step();
             const h = setInterval(() => { void step(); }, SERVER_LIVE_STEP_MS);
-            wsRef.current = { close: () => { stopped = true; clearInterval(h); } };
+            /* row 377 (b): the resume check reads the feed the way it reads a stream */
+            wsKickRef.current = {
+              state: () => ({ open: !stopped, lastMsgAt: lastGoodAt }),
+              reconnect: () => { if (!stopped) void step(); },
+            };
+            wsRef.current = { close: () => { stopped = true; clearInterval(h); wsKickRef.current = null; } };
           };
           const startBybit = (bybitSym: string) => {
             const iv = periodToBybitInterval(period);
