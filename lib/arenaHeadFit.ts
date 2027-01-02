@@ -95,7 +95,20 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
   const oneFull = Math.floor((inner - rest - full - sum - 2) / gaps);
   const oneIcon = Math.floor((inner - rest - C.ICON_LINK - sum - 2) / gaps);
   const own = Math.floor((inner - sum - 2) / gaps);
-  const mode = oneFull >= C.MIN_GAP ? 'one' : oneIcon >= C.MIN_GAP ? 'one-icon' : own >= C.MIN_GAP ? 'two' : 'wrap';
+  const fitMode = oneFull >= C.MIN_GAP ? 'one' : oneIcon >= C.MIN_GAP ? 'one-icon' : own >= C.MIN_GAP ? 'two' : 'wrap';
+  /* THE SHAPE IS KEPT WHEN THE FONT ARRIVES (PM, 3 Jan 2027, cls-arena-gate OUT at 1280 on the qa site: one load in six moved the verdict row from its own line up
+   * into the title line at 2.9 s, layout shift 0.379). The fit before the web font measures the fallback font, and the guess that the font is still pending
+   * (TITLE_PENDING) holds only where the fallback is narrower than the web font; where it is wider (a Linux fallback), the row goes on its own line and the fit
+   * after the font moved it up. So for the same window and the same words (`data-hfit-k`: the window's width, the page language, every ghost cell's words and
+   * whether the wait words are counted) the header never goes to FEWER lines than the shape it already has: a new fit may only keep it or give it more room. A
+   * resize, another language or other words decide afresh. Written without optional chaining or `??`: this function also runs as the first-paint script. */
+  const rank = (m: string | null) => (m === 'one' ? 0 : m === 'one-icon' ? 1 : m === 'two' ? 2 : m === 'wrap' ? 3 : -1);
+  const de = document.documentElement;
+  const fitKey = window.innerWidth + '|' + (de.getAttribute('lang') || '') + '|' + (de.getAttribute('data-sess') === '1' && !de.hasAttribute('data-strat-none') ? 'S' : '') + '|'
+    + cells.map(c => (c.getAttribute('data-l') || '') + '~' + (c.getAttribute('data-w') || '') + '~' + (c.hasAttribute('data-wp-held') ? 'H' : '')).join('|');
+  const heldMode = head.getAttribute('data-hfit-k') === fitKey ? head.getAttribute('data-hfit') : null;
+  const mode = heldMode && rank(heldMode) > rank(fitMode) ? heldMode : fitMode;
+  if (head.getAttribute('data-hfit-k') !== fitKey) head.setAttribute('data-hfit-k', fitKey);
   const gap = mode === 'one' ? Math.min(C.ONE_LINE_GAP, oneFull) : mode === 'one-icon' ? Math.min(C.ONE_LINE_GAP, oneIcon) : mode === 'two' ? Math.min(C.OWN_LINE_GAP, own) : C.MIN_GAP;
   /* the link's tooltip when only its "?" shows */
   const btn = head.querySelector('[data-page-hint]') as HTMLElement | null;
