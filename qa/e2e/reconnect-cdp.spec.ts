@@ -85,6 +85,10 @@ test.describe('chart reconnects after a socket drop', () => {
     const reopenedFeeds = () => feedsBefore.filter(f => attempts.some(a => a.feed === f && !a.refused && a.t >= liftedAt));
 
     /* PER FEED: every feed that was live must be re-opened. Poll so a fast recovery does not cost the budget. */
+    /* REHEARSAL ONLY, never merged: name the feeds still down when the poll gives up */
+    const t0 = Date.now(); while (Date.now() - t0 < RECOVERY_BUDGET_MS && reopenedFeeds().length < feedsBefore.length) await page.waitForTimeout(1000);
+    // eslint-disable-next-line no-console
+    console.log(`[reconnect-cdp] after ${Math.round((Date.now() - liftedAt) / 1000)} s: still down=[${feedsBefore.filter(f => !reopenedFeeds().includes(f)).join(', ')}]; attempts after the lift: ${JSON.stringify(attempts.filter(x => x.t >= liftedAt).map(x => x.feed + (x.refused ? ' (refused)' : '')))}`);
     await expect.poll(() => reopenedFeeds().length, {
       timeout: RECOVERY_BUDGET_MS,
       intervals: [1_000],
