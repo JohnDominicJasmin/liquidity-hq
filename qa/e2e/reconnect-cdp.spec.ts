@@ -54,7 +54,10 @@ test.describe('chart reconnects after a socket drop', () => {
       if (/bybit|bytick/.test(ws.url())) { ws.onClose(gone); return; }   // held open and silent: the claim is the reopen
       const streams = (() => { try { return new URL(ws.url()).searchParams.get('streams') ?? ''; } catch { return ''; } })();
       const syms = streams.split('/').filter(x => x.includes('@ticker')).map(x => x.split('@')[0].toUpperCase());
-      const emit = () => { for (const sym of (syms.length ? syms : ['BTCUSDT'])) { try { ws.send(synthCombinedFrame(sym)); } catch { /* closed */ } } };
+      /* REHEARSAL ONLY, never merged: the chart's own candle socket (/ws/<sym>@kline_<iv>) gets a candle frame, as Binance sends on it, not a ticker frame */
+      const kline = /@kline_/.test(ws.url());
+      const klineFrame = () => { const t = Math.floor(Date.now() / 3_600_000) * 3_600_000; const c = (90_000 + (Date.now() % 100)).toFixed(2); return JSON.stringify({ e: 'kline', E: Date.now(), s: 'BTCUSDT', k: { t, T: t + 3_599_999, s: 'BTCUSDT', i: '1h', o: '90000.00', c, h: '90200.00', l: '89800.00', v: '12.5', x: false } }); };
+      const emit = () => { if (kline) { try { ws.send(klineFrame()); } catch { /* closed */ } return; } for (const sym of (syms.length ? syms : ['BTCUSDT'])) { try { ws.send(synthCombinedFrame(sym)); } catch { /* closed */ } } };
       emit();
       const timer = setInterval(emit, 1000);
       ws.onClose(() => { clearInterval(timer); gone(); });
