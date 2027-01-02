@@ -350,9 +350,11 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
       /* rows 375 and 376: a read that answered but should come again soon (a refused input, stand-in candles) takes the same 45 s wait. It is not a failed read:
          its call was set as usual above, and nothing else reads this flag. */
-      if (readSoon) failed = readSoon;
+      /* The same 45 s, or the next candle close if that comes sooner (as useEMAStrategy does): on 1m a flat 45 s could pass the next close. A read that really
+         failed keeps its 45 s. */
       if (!cancelled) {
-        const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        const untilClose = Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        const wait = failed ? 45_000 : readSoon ? (longTf ? 45_000 : Math.min(45_000, untilClose)) : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : untilClose;
         dueAt = Date.now() + wait;
         timer = setTimeout(run, wait);
       }
