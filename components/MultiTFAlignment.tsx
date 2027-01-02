@@ -162,6 +162,9 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
 
 /* ROW 366: a coin outside the curated list has no reading from /api/market/rsi. Its RSI comes from the candles the Arena already read for it
    (`candleRsi`, lib/rsiFromCandles.ts): no wait for a reading that is not coming, and no request of its own. */
+/** How long the card waits for a first RSI answer that does not come before it says there is no data. */
+const RSI_READ_CAP_MS = 60_000;
+
 export default function MultiTFAlignment({ coin: coinProp, candleRsi, candleRsiLoading = false }: { coin?: string; candleRsi?: Partial<Record<RsiTf, number>>; candleRsiLoading?: boolean }) {
   const { t } = useLabels();
   const { store } = useMarket();
@@ -231,8 +234,19 @@ export default function MultiTFAlignment({ coin: coinProp, candleRsi, candleRsiL
     const id = setTimeout(() => setGraceOver(true), 20_000);
     return () => clearTimeout(id);
   }, [noData, coin]);
+  /* THE GRACE COUNTS ONLY ONCE THE RSI READ HAS ANSWERED OR FAILED (PM, 2 Jan 2027): a cold server fill can take longer than 20 s, and the card said
+     "Unavailable" for readings still on their way, then the verdict a few seconds later. While the read is out the card says loading; a first
+     read that never answers counts as failed after RSI_READ_CAP_MS, so the card cannot wait for ever. */
+  const rsiPending = !fromCandles && store.rsiRead === 'pending';
+  const [capOver, setCapOver] = useState(false);
+  useEffect(() => {
+    setCapOver(false);
+    if (!noData || !rsiPending) return;
+    const id = setTimeout(() => setCapOver(true), RSI_READ_CAP_MS);
+    return () => clearTimeout(id);
+  }, [noData, rsiPending, coin]);
   /* A coin read from its own candles waits only for that read (row 366), never for the route's grace. */
-  const noDataShown = noData && (fromCandles ? !candleRsiLoading : graceOver || store.pricesFailed);
+  const noDataShown = noData && (fromCandles ? !candleRsiLoading : (graceOver && !rsiPending) || capOver || store.pricesFailed);
   const loadingState = noData && !noDataShown;
 
   /* ALIGNED MEANS NONE AGAINST (row 241, PM 2026-12-28): a majority with even one timeframe the other way is "Conflicting", not Bullish or Bearish - the same rule
