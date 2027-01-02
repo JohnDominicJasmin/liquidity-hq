@@ -117,8 +117,12 @@ export async function POST(req: Request) {
       byKey.set(r.dedup_key, r);
     };
 
+    /* A feed with a story refused for a time in the future keeps no validator this run: it must be read in full again until that story's time has come
+       (an unchanged feed would answer 304 and the story would never be seen). */
+    const futureFeeds = new Set<string>();
     for (const item of rss) {
       const v = judgeTs(item.pubDate, nowSec);
+      if (v === 'too_new') futureFeeds.add(item.source);
       if (v !== 'ok') { note(v, `rss:${item.source}`); continue; }
       // Crypto-category items are newsworthy even when no keyword fires, which
       // is why they fall back to 'purple' rather than being dropped.
@@ -226,7 +230,7 @@ export async function POST(req: Request) {
       }
     }
     await finish(true, `${inserted} new of ${rows.length} checked`, inserted);
-    keepFeedValidators(feeds.validators);   // stored: the next run may ask these feeds for changes only (lib/newsFeeds.ts)
+    keepFeedValidators(feeds.validators.filter(v => !futureFeeds.has(v.source)));   // stored: the next run may ask these feeds for changes only (lib/newsFeeds.ts)
 
     // Rows older than the client's display window are unreachable - prune so
     // the table stays a rolling buffer rather than growing forever.
