@@ -1,0 +1,26 @@
+{{ $l := printf "%v" .Data.lang }}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f9;padding:40px 0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+  <tr><td align="center">
+    <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;border:1px solid #e5e7ef;max-width:480px;width:100%;">
+      <tr><td style="padding:32px 32px 24px;">
+        <div style="font-size:20px;font-weight:700;color:#12131a;letter-spacing:-0.3px;">Liquidity<span style="color:#5a6aff;">HQ</span></div>
+      </td></tr>
+      <tr><td style="padding:0 32px 8px;">
+        <h1 style="margin:0;font-size:20px;font-weight:700;color:#12131a;">{{ if eq $l "ko" }}새 이메일을 확인하세요{{ else if eq $l "zh" }}确认新邮箱{{ else if eq $l "ru" }}Подтвердите новую почту{{ else }}Confirm your new email{{ end }}</h1>
+      </td></tr>
+      <tr><td style="padding:0 32px 24px;">
+        <p style="margin:0;font-size:15px;line-height:1.6;color:#4b4f5a;">
+          {{ if eq $l "ko" }}LiquidityHQ 계정 이메일을 <strong style="color:#12131a;">{{ .Email }}</strong>에서 <strong style="color:#12131a;">{{ .NewEmail }}</strong>(으)로 바꾸려면 확인해 주세요.{{ else if eq $l "zh" }}请确认将您的 LiquidityHQ 账户邮箱从 <strong style="color:#12131a;">{{ .Email }}</strong> 更改为 <strong style="color:#12131a;">{{ .NewEmail }}</strong>。{{ else if eq $l "ru" }}Подтвердите смену почты аккаунта LiquidityHQ с <strong style="color:#12131a;">{{ .Email }}</strong> на <strong style="color:#12131a;">{{ .NewEmail }}</strong>.{{ else }}Confirm you want to change your LiquidityHQ account email from <strong style="color:#12131a;">{{ .Email }}</strong> to <strong style="color:#12131a;">{{ .NewEmail }}</strong>.{{ end }}
+        </p>
+      </td></tr>
+      <tr><td style="padding:0 32px 32px;">
+        <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#5a6aff;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:12px 24px;border-radius:10px;">{{ if eq $l "ko" }}새 이메일 확인{{ else if eq $l "zh" }}确认新邮箱{{ else if eq $l "ru" }}Подтвердить новую почту{{ else }}Confirm new email{{ end }}</a>
+      </td></tr>
+      <tr><td style="padding:0 32px 32px;border-top:1px solid #eef0f5;">
+        <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#8a8f9c;">
+          {{ if eq $l "ko" }}변경을 요청하지 않으셨다면 고객 지원팀에 문의하거나 이 메일을 무시하세요. 확인하기 전에는 이메일이 바뀌지 않습니다.{{ else if eq $l "zh" }}如果您没有申请此更改，请联系支持团队或忽略这封邮件。未经确认，您的邮箱不会更改。{{ else if eq $l "ru" }}Если вы не запрашивали эту смену, свяжитесь с поддержкой или проигнорируйте письмо: без подтверждения почта не изменится.{{ else }}If you didn't request this change, contact support or ignore this email - your email won't change unless confirmed.{{ end }}
+        </p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
