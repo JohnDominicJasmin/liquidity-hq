@@ -117,7 +117,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        weekly candle is closed 7 days after it opened, a monthly one when the next UTC month has begun (closedLong), and the read repeats hourly. */
     const longTf = LONG_TFS.has(tf);
     const tfMs = longTf ? (tf === '1w' ? 7 : 30) * 86_400_000 : TF_MS[tf];
-    if (!def || !tfMs || !TF_BN[tf]) { setState({ result: null, loading: false, error: false, unsupportedTf: !!def }); return; }
+    /* ON 1w AND 1M ONLY A STRATEGY MADE FOR THEM GIVES A CALL (callOnLongTf; the lines-only strategies are handled above). TF_BN holds 1w and 1M since
+       row 368 for the ribbon, and without this every other strategy gave Buy and Sell calls and past marks there; they say they are not available there. */
+    if (!def || !tfMs || !TF_BN[tf] || (longTf && !def.callOnLongTf)) { setState({ result: null, loading: false, error: false, unsupportedTf: !!def }); return; }
     const na = strategyUnavailable(def.id, coin, tfMs);
     if (na) { setState({ result: null, loading: false, error: false, unavailable: na }); return; }
     let cancelled = false;
