@@ -3024,12 +3024,17 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   const proUserIds = new Set<string>();
   // #1630 GO-LIVE 2: the users on a TRIAL (entitled, not paid). They get the Free coin ladder (BTC / ETH / SOL) here too, see below.
   const trialUserIds = new Set<string>();
+  /* A FAILED READ IS NOT "NOBODY" (code review, PM 2 Jan 2027): the plan rows or the connected chats unreadable left no recipients, yet the run went on and
+     its cooldown marks were committed, so the alerts of that pass were lost for everyone. The run now ends like an unreadable mute or threshold read (B6):
+     every staged mark is dropped, a health row says why, the next tick tries again. The plan lapse and plan back notices do not run on a failed read either. */
+  let recipientsUnreadable: string | null = null;
   try {
     const admin = getSupabaseAdmin();
     // Paged (#1397) - a plain read stops at 1000 rows, and a Pro user past
     // that point was treated as free and dropped from every alert.
-    const { data } = await selectAllRows('alert:user_subscriptions', 'user_id', () =>
+    const { data, error: subsErr } = await selectAllRows('alert:user_subscriptions', 'user_id', () =>
       admin.from(T.user_subscriptions).select(`user_id, ${PLAN_ROW_COLUMNS}`));
+    if (subsErr) recipientsUnreadable = 'plans';
     const now = Date.now();
     for (const row of data ?? []) {
       // #1630 GO-LIVE 1: paid Pro ends with the paid time (period end + 48 h), not only in the AI routes. One shared rule, lib/paidPeriod.ts.
@@ -3037,8 +3042,10 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
       if (kind !== 'free') proUserIds.add(row.user_id as string);
       if (kind === 'trial') trialUserIds.add(row.user_id as string);
     }
-    void sendPlanLapseNotices(token, data ?? [], now); // one "plan ended" message per lapse (lib/planLapse.ts); never throws
-    void sendPlanBackNotices(token, data ?? [], now); // X3: one "alerts are on again" line when Pro is back after the pause message; never throws
+    if (!subsErr) {
+      void sendPlanLapseNotices(token, data ?? [], now); // one "plan ended" message per lapse (lib/planLapse.ts); never throws
+      void sendPlanBackNotices(token, data ?? [], now); // X3: one "alerts are on again" line when Pro is back after the pause message; never throws
+    }
   } catch { /* admin key not configured - allChatIds falls back to the env var below */ }
   alertPhase = 'held-users';
   HELD_USERS = await loadHeldUserIds(Date.now());
@@ -3049,11 +3056,12 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   try {
     const admin = getSupabaseAdmin();
     // Paged (#1397) - a plain read stops at 1000 connected chats.
-    const { data } = await selectAllRows('alert:recipients', 'user_id', () => admin
+    const { data, error: chatsErr } = await selectAllRows('alert:recipients', 'user_id', () => admin
       .from(T.user_settings)
       .select('user_id, telegram_chat_id, timezone, language')
       .not('telegram_chat_id', 'is', null)
       .neq('telegram_chat_id', ''));
+    if (chatsErr) recipientsUnreadable = recipientsUnreadable ? `${recipientsUnreadable} and chats` : 'chats';
     // Rebuilt every run - see the note on CHAT_TZ above.
     CHAT_TZ.clear();
     CHAT_LANG.clear();
@@ -3069,6 +3077,11 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
       }
     }
   } catch { /* admin key not configured - fall through to env var */ }
+  if (recipientsUnreadable) {
+    discardStagedMarks();
+    reportHealth('alert:recipients', 'delivery', false, `${recipientsUnreadable} could not be read; signal and price alerts skipped this run, nothing marked as sent`);
+    return NextResponse.json({ ok: true, skipped: 'recipients_unreadable', fired: [], delivery: { sent: sendTally.ok, failed: sendTally.failed, reasons: [...sendTally.reasons] } });
+  }
 
   // Env var fallback (legacy / single-user installs) - not a per-user row,
   // predates the Pro gate. Has no user_id, so it can't be muted per-rule and
