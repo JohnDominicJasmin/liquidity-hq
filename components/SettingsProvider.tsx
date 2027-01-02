@@ -89,6 +89,9 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef  = useRef<Partial<UserSettings> | null>(null);
+  /* ROW 391 (PM, 2 Jan 2027): whether an account read has answered in this session (a row applied, or "no row yet"). Until then a re-read whose answer is
+     thrown away must not say "ready": the Arena would seed its coin, time frame and strategy from the defaults. */
+  const accountReadRef = useRef(false);
   const saveEpochRef = useRef(0);   // W1: bumped by every edit and save, so a slower re-read can tell it is out of date
   // #1202 core: the last server-confirmed write timestamp per field, as of
   // the most recent DB read (sign-in fetch, refresh(), or a PATCH response).
@@ -442,6 +445,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     // in one session would leave settingsLoadStatus 'ready' from the old
     // account for the instant before the new read resolves.
     setSettingsLoadStatus('loading');
+    accountReadRef.current = false;   // row 391: a new account has not been read yet
     let openGate: () => void = () => {};
     readGateRef.current = new Promise<void>((resolve) => { openGate = resolve; });
     const gateTimer = setTimeout(() => openGate(), 15_000);
@@ -509,6 +513,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
         // `data` with no `error` (a real row) and no `data` with no `error`
         // (genuinely new user, nothing saved yet) are both honest 'ready'
         // outcomes; only a real `error` is not.
+        if (!error) accountReadRef.current = true;
         setSettingsLoadStatus(error ? 'error' : 'ready');
       }, () => { readSettled(); setLoading(false); setSettingsLoadStatus('error'); });
   }, [user?.id, authLoading]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -535,7 +540,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // data. 'error' means "we have never successfully read this," which is
   // only true the first time this fails, before anything has landed - the
   // functional setState form checks that rather than overwriting blindly.
-  const refresh = useCallback(async (): Promise<boolean> => {
+  const refresh = useCallback(async (again?: unknown): Promise<boolean> => {   // `again` is true only for the one read-once-more below (a click handler may pass an event)
     if (!user) return false;
     const sb = getSupabase();
     if (!sb) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return false; }
@@ -547,7 +552,12 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       .eq('user_id', user.id)
       .maybeSingle();
     if (error) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return false; }
-    if (saveEpochRef.current !== epoch) { setSettingsLoadStatus('ready'); return false; }
+    /* ROW 391: the answer is thrown away (an edit or a save landed meanwhile). "ready" only once an account read has answered this session; before that the
+       status stays as it is and the account is read once more (a second thrown-away answer leaves it to the sign-in read, which is still running). */
+    if (saveEpochRef.current !== epoch) {
+      if (accountReadRef.current) { setSettingsLoadStatus('ready'); return false; }
+      return again === true ? false : refresh(true);
+    }
     if (data) {
       const row = data as Record<string, unknown>;
       const s = rowToSettings(row);
@@ -559,6 +569,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     }
     // A successful refresh always confirms 'ready', whether or not a row
     // came back - never a demotion, so unconditional is correct here.
+    accountReadRef.current = true;
     setSettingsLoadStatus('ready');
     return !!data;
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
