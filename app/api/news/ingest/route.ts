@@ -5,7 +5,7 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { apiError } from '@/lib/apiError';
 import { classifyNews, GEO_KEYWORDS, hasAnyKeyword } from '@/lib/classify';
-import { fetchAllFeeds, fetchFinnhubCategory } from '@/lib/newsFeeds';
+import { fetchAllFeeds, fetchFinnhubCategory, keepFeedValidators } from '@/lib/newsFeeds';
 import { recordApiHealth, healthError, type HealthReport } from '@/lib/apiHealth';
 import { dedupKey, identitiesOf } from '@/lib/newsDedup';
 import { heldIdentities, rememberStored } from '@/lib/newsHeld';
@@ -226,6 +226,7 @@ export async function POST(req: Request) {
       }
     }
     await finish(true, `${inserted} new of ${rows.length} checked`, inserted);
+    keepFeedValidators(feeds.validators);   // stored: the next run may ask these feeds for changes only (lib/newsFeeds.ts)
 
     // Rows older than the client's display window are unreachable - prune so
     // the table stays a rolling buffer rather than growing forever.
