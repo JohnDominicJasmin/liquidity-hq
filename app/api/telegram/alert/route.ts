@@ -186,6 +186,13 @@ interface SignalEntry {
   pushKey?: { key: string; ms: number };
 }
 
+/* PUSH KEEPS ITS OWN MARK FOR EVERY ENTRY (code review, PM 2 Jan 2027): rapid move, whales, open interest, CVD and distribution were marked only through the run's staged
+   cooldown marks, which a run with no Telegram delivery drops (B2), so push, sent after, repeated the same alert on every run while Telegram failed. Each now carries
+   pushKey with its own cooldown key and wait, the per-person push mark EMA and structure already use.
+   THE PUSH WAIT IS A LITTLE SHORTER THAN THE SHARED ONE (PM's review): the shared mark is set during the check and the push mark only after the send, so when the
+   same condition comes back exactly one wait later the push mark could still have seconds left, the alert was dropped for that person and they waited a whole
+   wait more (these alerts are queued once per wait, there is no second chance a few minutes later). Each site writes it as Math.max(wait - 120_000, wait / 2):
+   two minutes is well under one run and well over one pass. Written at the site, not as a helper, so the checks can be cut out and run on their own (QA's harnesses). */
 /* Prices in alert bodies - entry, stop, take profit, broken swing level.
    Was `n.toFixed(4)` below 1000, which prints PEPE and BONK at their real
    per-token price (~0.0000027) as "0.0000". That went unnoticed only because
@@ -1238,7 +1245,7 @@ async function checkRapidMove(stamp: string, queue: SignalEntry[], skipCounts: S
           const sign     = pct > 0 ? '+' : '';
           const emoji    = pct > 0 ? '📈' : '📉';
 
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD[cd] - 120_000, CD[cd] / 2) },
             // The move's own direction, so the "Long / Short signals" mutes on /alerts apply to it (a dump is a short signal).
             coin, dir: pct > 0 ? 'long' : 'short', ruleKey: 'rapid_move', name: `${label} rapid ${dir} ${sign}${pct.toFixed(1)}% (${tfLabel})`,
             title: `Rapid ${pct > 0 ? 'Rise' : 'Fall'} ${sign}${pct.toFixed(1)}% (${tfLabel})`,
@@ -1325,7 +1332,7 @@ async function checkWhales(stamp: string, queue: SignalEntry[], skipCounts: Skip
           const usdFmt   = usd >= 1_000_000 ? `$${(usd / 1_000_000).toFixed(2)}M` : `$${(usd / 1000).toFixed(0)}K`;
           const price    = parseFloat(t.price) * pf;
           const priceStr = fmtSignalPrice(price);
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.whale - 120_000, CD.whale / 2) },
             coin, dir: side === 'BUY' ? 'long' : 'short', ruleKey: 'whales', name: `${label} whale ${side} ${usdFmt}`, price,
             title: `Large ${side} trade ${usdFmt}`,
             body: side === 'BUY'
@@ -1362,7 +1369,7 @@ async function checkWhales(stamp: string, queue: SignalEntry[], skipCounts: Skip
           const usdFmt   = usd >= 1_000_000 ? `$${(usd / 1_000_000).toFixed(2)}M` : `$${(usd / 1000).toFixed(0)}K`;
           const price    = parseFloat(t.p);
           const priceStr = fmtSignalPrice(price);
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.whale - 120_000, CD.whale / 2) },
             coin, dir: side === 'BUY' ? 'long' : 'short', ruleKey: 'whales', name: `${label} whale ${side} ${usdFmt}`, price,
             title: `Large ${side} trade ${usdFmt}`,
             body: side === 'BUY'
@@ -1480,7 +1487,7 @@ async function checkOISpike(stamp: string, prices: Record<string, number>, queue
           const key = `oi_${dir}_${coin}`;
           if (onCooldown(key, CD.oi)) return;
           const priceDir = await oiWindowPriceDir(sym, 'linear');
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.oi - 120_000, CD.oi / 2) },
             coin, dir: priceDir, ruleKey: 'oi_spike', name: `${label} OI ${dir} ${pct.toFixed(1)}%`,
             title: `Open Interest ${pct > 0 ? 'Spike' : 'Drop'} ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% (1h)`,
             body: `📈 <b>${label} Open Interest ${pct > 0 ? 'Spike' : 'Drop'} - ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% in 1h</b>\n\n` +
@@ -1515,7 +1522,7 @@ async function checkOISpike(stamp: string, prices: Record<string, number>, queue
           if (onCooldown(key, CD.oi)) return;
           const fetMarket = bybitSpotOrLinear(coin); // FET has a Bybit spot listing (no Bybit perp), see bybitSpotOrLinear
           const priceDir = fetMarket ? await oiWindowPriceDir(fetMarket.symbol, fetMarket.category) : undefined;
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.oi - 120_000, CD.oi / 2) },
             coin, dir: priceDir, ruleKey: 'oi_spike', name: `${label} OI ${dir} ${pct.toFixed(1)}%`,
             title: `Open Interest ${pct > 0 ? 'Spike' : 'Drop'} ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% (1h)`,
             body: `📈 <b>${label} Open Interest ${pct > 0 ? 'Spike' : 'Drop'} - ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% in 1h</b>\n\n` +
@@ -1551,7 +1558,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
       const label  = LABELS[coin];
 
       if (div === 'bearish' && !onCooldown(`cvd_bear_${coin}`, CD.cvd)) {
-        queue.push({
+        queue.push({ pushKey: { key: `cvd_bear_${coin}`, ms: Math.max(CD.cvd - 120_000, CD.cvd / 2) },
           coin, dir: 'short', ruleKey: 'cvd', name: `${label} bearish CVD divergence`,
           title: `Bearish CVD Divergence`,
           body: `⚠️ <b>${label} Bearish CVD Divergence</b>\n\nPrice: <b>+${priceChangePct.toFixed(1)}%</b> in 1h\nNet taker volume: <b>selling</b> over the same hour\nPrice rose while net taker volume was selling.\n\n<i>${stamp}</i>`,
@@ -1559,7 +1566,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
         markSent(`cvd_bear_${coin}`); fired.push(`${label} bearish CVD divergence`);
       }
       if (div === 'bullish' && !onCooldown(`cvd_bull_${coin}`, CD.cvd)) {
-        queue.push({
+        queue.push({ pushKey: { key: `cvd_bull_${coin}`, ms: Math.max(CD.cvd - 120_000, CD.cvd / 2) },
           coin, dir: 'long', ruleKey: 'cvd', name: `${label} bullish CVD divergence`,
           title: `Bullish CVD Divergence`,
           body: `⚡ <b>${label} Bullish CVD Divergence</b>\n\nPrice: <b>${priceChangePct.toFixed(1)}%</b> in 1h\nNet taker volume: <b>buying</b> over the same hour\nPrice fell while net taker volume was buying.\n\n<i>${stamp}</i>`,
@@ -2299,7 +2306,7 @@ async function checkDistribution(
 
         const label = LABELS[coin];
 
-        queue.push({
+        queue.push({ pushKey: { key: key, ms: Math.max(CD.distribution - 120_000, CD.distribution / 2) },
           coin, dir: 'short', ruleKey: 'distribution', name: `${label} distribution (${res.score}/100)`, price,
           title: `Possible distribution - Score ${res.score}/100`,
           body:
