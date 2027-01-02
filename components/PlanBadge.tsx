@@ -84,10 +84,20 @@ export default function PlanBadge() {
      same width in every language) holds its place in the bar. It shows only when this browser's last known plan is Free (html[data-sess][data-plan="free"], set before the
      first paint, globals.css); for everyone else it is display:none, so the bar is unchanged. It is not a link and not read out. */
   if (loading || (user && entitlementsLoading)) {
+    /* THE PRO CHIP'S ROOM TOO (PM, 2 Jan 2027, .work/NAV-ROOM-PLAN.md): a second hidden copy, the PRO chip with its own words, shown only for a browser whose last
+       known plan is Pro (html[data-sess][data-plan="pro"]); the Free copy only for "free". Each is display:none for everyone else (globals.css). */
     return (
-      <span className="plan-badge plan-badge-free plan-badge-link plan-badge-hold" aria-hidden="true">
-        <span>{t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`${locale === 'zh' ? '，' : ', '}${t('TNAV_UPGRADE_LABEL')}`}</span></span>
-      </span>
+      <>
+        <span className="plan-badge plan-badge-free plan-badge-link plan-badge-hold plan-badge-hold-free" aria-hidden="true">
+          <span>{t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`${locale === 'zh' ? '，' : ', '}${t('TNAV_UPGRADE_LABEL')}`}</span></span>
+        </span>
+        <span className="plan-badge plan-badge-pro plan-badge-hold plan-badge-hold-pro" aria-hidden="true">
+          <svg className="plan-badge-pro-star" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path d="M10,1 12.06,7.17 18.56,7.22 13.33,11.08 15.29,17.28 10,13.5 4.71,17.28 6.67,11.08 1.44,7.22 7.94,7.17 Z" />
+          </svg>
+          {t('PLAN_BADGE_PRO_TEXT')}
+        </span>
+      </>
     );
   }
   if (!user) return null;
