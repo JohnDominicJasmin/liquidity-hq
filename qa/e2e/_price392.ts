@@ -36,7 +36,7 @@ export const RECORDER = `(() => {
   const st = window.setTimeout; window.setTimeout = function (fn, ms, ...a) { if (w.__lp.hold && ms === 700) ms = 3600000; return st.call(window, fn, ms, ...a); };
 })();`;
 
-export type Opts = { width: number; theme: 'dark' | 'light'; url: string; reduced?: boolean; everyMs?: number; /** opened as fixture account A: the calculator, the scanner and the journal send a signed-out visitor to the Dashboard */ signedIn?: boolean; feed?: Partial<Feed>; /** runs on the page before it opens (routes of the case) */ before?: (page: Page, feed: Feed) => Promise<void> };
+export type Opts = { width: number; theme: 'dark' | 'light'; url: string; reduced?: boolean; everyMs?: number; /** opened as fixture account A: the Arena as a Pro member sees it, every coin open */ signedIn?: boolean; feed?: Partial<Feed>; /** runs on the page before it opens (routes of the case) */ before?: (page: Page, feed: Feed) => Promise<void> };
 export async function openPage(browser: Browser, baseURL: string, o: Opts): Promise<{ ctx: BrowserContext; page: Page; feed: Feed }> {
   const feed: Feed = { map: { [BTC]: '64000.10', ETHUSDT: '3000.10' }, gen: null, sent: [], link: 'live', sockets: [], opened: 0, ...(o.feed ?? {}) };   /* BTC and ETH are fed their first price BEFORE the page opens: a page that first gets a stable price and then the case's price has seen a real change */
   const viewport = { width: o.width, height: o.width < 500 ? 844 : 900 };

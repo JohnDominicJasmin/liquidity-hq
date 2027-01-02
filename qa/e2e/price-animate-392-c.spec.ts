@@ -44,8 +44,8 @@ test('9. a price marked old does not move (a Binance-only coin with the last-goo
 });
 
 /* 10 */
-test('10. CONTROL: levels, entries and calculator fields never animate (Arena, Calc, Alerts, Journal, every price moving)', async ({ browser }) => {
-  for (const url of ['/arena?coin=btc&tf=1h', '/calc', '/alerts', '/journal']) {
+test('10. CONTROL: levels, entries and fields never animate (Arena, Alerts, every price moving)', async ({ browser }) => {
+  for (const url of ['/arena?coin=btc&tf=1h', '/alerts']) {
     const { ctx, page } = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url, signedIn: true, everyMs: 500, feed: { gen: moving() } });
     try {
       await page.waitForTimeout(9000);
@@ -60,23 +60,7 @@ test('10. CONTROL: levels, entries and calculator fields never animate (Arena, C
   }
 });
 
-/* 11 */
-test('11. the heatmap tiles (Scanner), 1280: reduced motion: no digit box at all; control with motion allowed: the prices move in their own ink', async ({ browser }) => {
-  const r1 = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/scanner', signedIn: true, reduced: true, everyMs: 600, feed: { gen: moving() } });
-  try {
-    await r1.page.waitForTimeout(10_000); const tiles = await r1.page.evaluate(() => document.querySelectorAll('[data-testid="live-price"][data-plain]').length);
-    if (tiles < 3) { problems.push(`11: only ${tiles} heatmap tile price(s) (data-plain) on /scanner (the case needs the tiles)`); }
-    else { const b = await born(r1.page, false); await r1.page.waitForTimeout(6000); const d = (await born(r1.page, false)) - b; table.push(`11 reduced motion: ${tiles} tiles, ${d} digit box(es) in 6 s of moving prices (born before the window ${b})`); if (b > 0 || d > 0) problems.push(`11: ${b + d} digit box(es) on the heatmap under reduced motion (it must start no motion at all)`); }
-  } finally { await r1.ctx.close().catch(() => undefined); }
-  const r2 = await openPage(browser, BASE(), { width: 1280, theme: 'dark', url: '/scanner', signedIn: true, everyMs: 600, feed: { gen: moving() } });
-  try {
-    await r2.page.evaluate(() => { (window as unknown as { __lp: { hold: boolean } }).__lp.hold = true; }); await r2.page.waitForTimeout(12_000);
-    const c = await r2.page.evaluate(() => { const box = document.querySelector('[data-testid="live-price"][data-plain] .live-price-digit') as HTMLElement | null; if (!box) return null; box.getAnimations().forEach((a) => { a.pause(); a.currentTime = 100; }); const host = box.closest('[data-testid="live-price"]') as HTMLElement; return { boxes: document.querySelectorAll('[data-plain] .live-price-digit').length, box: getComputedStyle(box).color, host: getComputedStyle(host).color, anims: box.getAnimations().map((a) => (a as CSSAnimation).animationName) }; });
-    if (!c) problems.push('11 control: with motion allowed no digit box appeared on a heatmap tile in 12 s (the control that the tiles move)');
-    else { table.push(`11 control: ${c.boxes} boxes on tiles; box colour ${c.box} vs its tile text ${c.host}; animations ${JSON.stringify(c.anims)}`); if (c.box !== c.host) problems.push(`11 control: a digit on a coloured tile is ${c.box}, not the tile's own ink ${c.host} (no rise / fall colour there)`); if (c.anims.some((n) => /tint/.test(n))) problems.push(`11 control: a tile digit runs a colour animation (${c.anims.join(', ')})`); }
-  } finally { await r2.ctx.close().catch(() => undefined); }
-});
-
+/* 11 (the heatmap tiles) is left out: they are drawn only on /scanner, which lib/hiddenRoutes.ts sends to the Dashboard for everybody, as it does /calc and /journal. It comes back with the page. */
 /* 12 */
 for (const width of [1280, 390]) test(`12. watchlist, ${width}: the list's and the page's scroll height are the same with and without moving prices`, async ({ browser }) => {
   const seen: Record<string, { list: number[]; page: number[] }> = {};
