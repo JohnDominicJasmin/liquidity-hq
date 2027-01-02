@@ -368,6 +368,9 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
               })}
             </div>
 
+            {/* THE TWO TEXTS SIDE BY SIDE WHEN THERE IS ROOM (PM, 2 Jan 2027): in the wide column the analysis and the implications stand next to each other, each kept to
+                a readable line, and one under the other when there is not room; Watch and Refresh stay under both. In the rail this wrapper changes nothing. */}
+            <div style={wide ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', columnGap: 24 } : undefined}>
             {/* Analysis */}
             {d.analysis && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, marginBottom: 6, ...(wide ? WIDE_TEXT : {}) }}>
@@ -382,6 +385,7 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap', ...(wide ? WIDE_TEXT : {}) }}>{d.implications}</div>
               </div>
             )}
+            </div>
 
             {/* Watch level */}
             {d.watchLevel && (

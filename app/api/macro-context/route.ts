@@ -57,7 +57,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 // one of the 5 that ever worked.
 async function fetchYFOnce(symbol: string): Promise<{ price: number; prev: number | null; asOf: number | null; ycp: number | null } | null> {
   /* 5 days, not 2: a holiday or a weekend still leaves the session before the quote's own in the answer (PM, 2 Jan 2027). */
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=5d&interval=1d`;
+  /* one month: gold and oil futures answer 5d with no bars at all (PM, 2 Jan 2027, measured); the previous session is picked by market day */
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=1mo&interval=1d`;
   const res = await fetch(url, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -76,23 +77,15 @@ async function fetchYFOnce(symbol: string): Promise<{ price: number; prev: numbe
   const meta = result?.meta;
   if (!meta?.regularMarketPrice) throw new Error(`YF ${symbol}: no regularMarketPrice in response`);
 
-  /* THE PRIOR BAR, WHEN `meta.previousClose` IS ABSENT - and `null` when neither exists.
-   *
-   * The request asks for `range=2d&interval=1d`, so the response carries two daily closes even
-   * when the meta block omits `previousClose`. The older of the two IS the previous close, so
-   * reading it recovers the figure rather than giving up on it.
-   *
-   * `?? null` and never a guess: a price whose prior close we cannot establish has an UNKNOWN
-   * change, and `pctChange` now returns null for it. The old code passed `undefined` into a
-   * division and produced NaN, which `?? null` does not catch, so "NaN%" went into the prompt a
-   * paid Pro call reasons from and the card rendered +0.00%. */
+  /* A price whose previous close cannot be established has an UNKNOWN change: `pctChange` returns null for it, never NaN (which once reached the prompt as "NaN%"). */
   /* The quote's OWN time (ms), so the card can say "Thu close" for a value from an earlier session (#1651). Null when Yahoo sent none. */
   const asOf = typeof meta.regularMarketTime === 'number' && meta.regularMarketTime > 0 ? meta.regularMarketTime * 1000 : null;
-  /* THE SAME RULE AS /api/macro (PM, 2 Jan 2027, #1665): the close of the session strictly before the quote's own (lib/macroPrevClose.ts), then Yahoo's previousClose,
-     then its own change; with none of them the change is unknown. The bar before the last was the same session on a holiday (VIX -0.00% for a +5.2% day). */
+  /* THE SAME RULE AS /api/macro (PM, 2 Jan 2027, #1665): the close of the session strictly before the quote's own (lib/macroPrevClose.ts), then Yahoo's own change;
+     with neither the change is unknown. The bar before the last was the same session on a holiday (VIX -0.00% for a +5.2% day). */
   const closes = result?.indicators?.quote?.[0]?.close ?? [];
   const strict = previousSessionClose(result?.timestamp, closes, asOf);
-  const prev = strict ?? (typeof meta.previousClose === 'number' && meta.previousClose > 0 ? meta.previousClose : null);
+  /* not meta.previousClose: on these answers it is the quote's own session again for VIX and DXY (PM, 2 Jan 2027, measured) */
+  const prev = strict;
   const ycp = typeof meta.regularMarketChangePercent === 'number' && Number.isFinite(meta.regularMarketChangePercent) ? meta.regularMarketChangePercent : null;
   return { price: meta.regularMarketPrice, prev, asOf, ycp };
 }
