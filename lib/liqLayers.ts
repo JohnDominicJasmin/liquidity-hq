@@ -94,7 +94,7 @@ export function buildLiqLevels(
   return out;
 }
 
-export interface PlacedLiq { y: number; labelY: number; kind: LiqLevelKind; side: LiqLevel['side']; usd: number; count: number }
+export interface PlacedLiq { y: number; labelY: number; kind: LiqLevelKind; side: LiqLevel['side']; usd: number; count: number; /** The pane has no free place left for this tag: its line is drawn, its tag is not. */ hidden?: true }
 
 /** Where each tag goes, in the chart's own pixels, so no two tags print on top of each other at any zoom.
  *  Levels of the SAME kind whose lines are closer than `mergePx` become one line (their dollars added, placed at the weighted position).
@@ -152,5 +152,23 @@ export function placeLiqLabels(
       pos[r] = hit + step;
     }
   }
-  return merged.map((m, r) => ({ ...m, labelY: Number.isFinite(hi) ? Math.min(pos[r], hi) : pos[r] }));
+  /* THE TAGS FIT THE PANE (a phone chart is short): from the bottom up, a tag past the pane's bottom, or past the tag below it, moves up just far enough,
+     and steps above any other layer's tag it would land on. A tag that finds no place below the top keeps its line and drops its tag, rather than
+     printing on another one (it used to be pinned to the bottom edge, where several could stack on one spot). */
+  const hidden = new Set<number>();
+  if (Number.isFinite(hi)) {
+    let cap = hi;
+    for (let r = n - 1; r >= 0; r--) {
+      let y = Math.min(pos[r], cap);
+      for (let guard = 0; guard < 8; guard++) {
+        const hit = obstacles.find(o => Math.abs(y - o) < step);
+        if (hit === undefined) break;
+        y = hit - step;
+      }
+      if (y < lo) { hidden.add(r); continue; }
+      pos[r] = y;
+      cap = y - step;
+    }
+  }
+  return merged.map((m, r) => ({ ...m, labelY: pos[r], ...(hidden.has(r) ? { hidden: true as const } : {}) }));
 }
