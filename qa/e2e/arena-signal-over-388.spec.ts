@@ -27,7 +27,7 @@ for (const c of CASES) test(`O. ${c.coin.toUpperCase()} ${c.tf}, switch ${c.stri
     await gotoSignedIn(page, `/arena?coin=${c.coin}&tf=${c.tf}`); await page.waitForTimeout(9000); await pickStrategy(page, 'ema_stack'); await page.waitForTimeout(5000);
     const sw = page.getByRole('switch', { name: /fewer, stricter (EMA )?signals/i }).first(); if ((await sw.count()) === 0) { problems.push(`${label}: the strict switch is not on the page`); return; }
     if (((await sw.getAttribute('aria-checked')) === 'true') !== c.strict) { await sw.click(); await page.waitForTimeout(6000); }
-    const s = await snap(page); const closed = s.candles.slice(0, -1).map((k) => ({ timestamp: k.timestamp, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume ?? 0 }));
+    const s = await snap(page); const closed = s.candles.slice(0, -1).map((k) => ({ time: k.timestamp, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume ?? 0 }));
     const d = detectEMASignals(closed as never, c.tf, c.strict ? STRICT_FILTER_PARAMS : DEFAULT_FILTER_PARAMS); const turned = d.turned ?? null;
     const newest = [...d.signalLongs, ...d.signalShorts].sort((a, b) => a.timestamp - b.timestamp).pop();
     const box = page.locator('[data-testid="strategy-call-last-signal"]').first(); const ribbon = page.locator('[data-testid="ema-signal-over"]').first();

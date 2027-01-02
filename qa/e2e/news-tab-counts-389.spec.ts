@@ -6,10 +6,23 @@ test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one proj
 const say = (s: string) => console.log(`[NEWS389] ${s}`);
 const BASE = () => String(test.info().project.use.baseURL ?? process.env.E2E_BASE_URL ?? 'http://localhost:3000');
 const problems: string[] = []; const table: string[] = [];
+/* STAND-IN STORIES (PM, 2 Jan 2027: the test sites have none): /api/news/recent answers 22 made stories, crypto and market stories in red, amber and purple, war and politics stories with no severity, one of them two days old, so that more than 10 cards stand in Top stories. The page's own rules (ticker eligibility, the geo picker, the 12 h window, TOP_MARKET_MAX, the whale cap) decide what each tab counts and shows. The route is the browser's own fetch: nothing is written anywhere. */
+const NOW = Date.now(); const mk = (i: number, head: string, severity: string | null, minsAgo: number) => ({ dedup_key: `qa389-${i}`, headline: head, source: 'QA stand-in', published_at: new Date(NOW - minsAgo * 60_000).toISOString(), severity, cat: severity ? 'crypto' : 'geo', link: null, image: null });
+const ROWS = [
+  mk(1, 'Bitcoin ETF outflows top $1 billion as the Fed rate decision nears', 'red', 5), mk(2, 'Ethereum liquidations pass $400 million as BTC drops below support', 'red', 12), mk(3, 'SEC delays the spot Ethereum ETF decision again', 'red', 25),
+  mk(4, 'US CPI comes in hotter than expected, Treasury yields jump', 'amber', 35), mk(5, 'Bitcoin funding turns negative across major exchanges', 'amber', 48), mk(6, 'Solana network outage ends after two hours, SOL recovers', 'amber', 62),
+  mk(7, 'Bitcoin miners sell 3,000 BTC as hashrate hits a new high', 'purple', 75), mk(8, 'Coinbase lists a new token, shares of COIN rise', 'purple', 88), mk(9, 'Binance reports record open interest in Bitcoin futures', 'purple', 101), mk(10, 'XRP jumps after a court ruling on the SEC case', 'purple', 114),
+  mk(11, 'Ethereum staking inflows reach a monthly high', 'purple', 130), mk(12, 'Tether mints another $1 billion USDT', 'purple', 150),
+  mk(13, 'Russia launches missile strikes on Ukrainian energy sites, oil prices rise', null, 20), mk(14, 'Iran and Israel exchange fire as sanctions talks collapse', null, 55), mk(15, 'US announces new tariffs on Chinese imports, markets fall', null, 95),
+  mk(16, 'NATO leaders warn of escalation after a drone attack near the border', null, 130), mk(17, 'China holds military drills near Taiwan as the war of words grows', null, 200), mk(18, 'Strait of Hormuz tension lifts crude oil prices', null, 260),
+  mk(19, 'Ceasefire talks stall as sanctions on Russia are extended', null, 330), mk(20, 'Middle East conflict widens as missiles hit a port city', null, 400), mk(21, 'Election result in a major economy shakes currency markets', null, 500),
+  mk(22, 'Bitcoin dips as an old headline from two days ago', 'purple', 2 * 24 * 60),
+];
 for (const width of [1280, 390]) test(`N. /news ${width}: every tab's number equals the cards it shows`, async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: BASE(), viewport: { width, height: width < 500 ? 844 : 900 }, ...(width < 500 ? { hasTouch: true, isMobile: true } : {}) });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   const page = await ctx.newPage();
+  await page.route(/\/api\/news\/recent/, async (route) => { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: ROWS, stale: false, readAt: Date.now() }) }); });
   try {
     const r = await page.goto('/news', { waitUntil: 'domcontentloaded', timeout: 60_000 }); if ((r?.status() ?? 0) !== 200) { problems.push(`${width}: /news answered HTTP ${r?.status()}`); return; }
     await page.locator('.ntab-btn').first().waitFor({ state: 'attached', timeout: 40_000 }); await page.waitForTimeout(15_000);
