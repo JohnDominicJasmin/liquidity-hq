@@ -86,7 +86,11 @@ function chgStr(chg: number) {
   return (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%';
 }
 
-export default function GlobalMacroContext({ frame = false }: { frame?: boolean } = {}) {
+/* `wide`: the card in the Dashboard's main column (the owner, 2 Jan 2027). The readings stand in one row when they fit (the same cells), and the text keeps a readable
+   line length instead of running the width of the column. Nothing else changes. */
+const WIDE_GRID = 'repeat(auto-fit, minmax(96px, 1fr))';
+const WIDE_TEXT: React.CSSProperties = { maxWidth: '72ch' };
+export default function GlobalMacroContext({ frame = false, wide = false }: { frame?: boolean; wide?: boolean } = {}) {
   const { t, locale } = useLabels();
   const router = useRouter();
   const pathname = usePathname();   // the way back after a free sign-up from the locked card (PM, item M)
@@ -295,7 +299,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
           <span className="sr-only">{t('GLOBAL_MACRO_CONTEXT_FETCHING_SR')}</span>
           {/* The read is built by an AI call on the server and can take a while: say so (honest progress) instead of a bare skeleton. Same 20 px row as the pill it replaces, so nothing moves. */}
           <div style={{ height: 20, marginBottom: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: '20px' }}>{t('GLOBAL_MACRO_CONTEXT_PREPARING')}</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px 8px', marginBottom: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: wide ? WIDE_GRID : '1fr 1fr 1fr', gap: '8px 8px', marginBottom: 10 }}>
             {[0, 1, 2, 3, 4, 5].map(i => (
               <SkeletonBar key={i} height={28} radius={4} />
             ))}
@@ -335,7 +339,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
             </div>
 
             {/* Data grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px 8px', marginBottom: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: wide ? WIDE_GRID : '1fr 1fr 1fr', gap: '4px 8px', marginBottom: 8 }}>
               {rows.map(r => {
                 const stampDate = r.value != null ? macroStampDate(d.asOf?.[r.id as keyof NonNullable<MacroData['asOf']>], Date.now()) : null;
                 return (
@@ -363,7 +367,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
 
             {/* Analysis */}
             {d.analysis && (
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, marginBottom: 6 }}>
+              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, marginBottom: 6, ...(wide ? WIDE_TEXT : {}) }}>
                 {d.analysis}
               </div>
             )}
@@ -372,7 +376,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
             {d.implications && (
               <div style={{ borderTop: '0.5px solid var(--bdr)', paddingTop: 5, marginBottom: 5 }}>
                 <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 3 }}>{t('GLOBAL_MACRO_CONTEXT_IMPLICATIONS_TITLE')}</div>
-                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{d.implications}</div>
+                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap', ...(wide ? WIDE_TEXT : {}) }}>{d.implications}</div>
               </div>
             )}
 
@@ -395,5 +399,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
       })()}
     </div>
   );
-  return frame ? <div className="macro-rail-card">{body}</div> : body;
+  /* data-state: which of its states the card is in, so the page can keep the card's place from the first paint (globals.css, .macro-main-card) */
+  const stateKind = state === 'loading' || state === 'locked' ? state : 'ready';
+  return frame ? <div className={wide ? 'macro-rail-card macro-main-card' : 'macro-rail-card'} data-state={wide ? stateKind : undefined}>{body}</div> : body;
 }
