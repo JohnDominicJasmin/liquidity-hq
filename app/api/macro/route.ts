@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { previousSessionClose } from '@/lib/macroPrevClose';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { cached, cachedPeek } from '@/lib/apiCache';
@@ -26,7 +27,7 @@ type YFMeta = {
 
 function extract(json: unknown): { price: number; chg: number | null; asOf: number | null } | null {
   try {
-    const r0 = (json as { chart?: { result?: Array<{ meta?: YFMeta; indicators?: { quote?: Array<{ close?: Array<number | null> }> } }> } })
+    const r0 = (json as { chart?: { result?: Array<{ meta?: YFMeta; timestamp?: Array<number | null>; indicators?: { quote?: Array<{ close?: Array<number | null> }> } }> } })
       ?.chart?.result?.[0];
     const result = r0?.meta;
     if (!result) return null;
@@ -41,7 +42,9 @@ function extract(json: unknown): { price: number; chg: number | null; asOf: numb
        back to Yahoo's previousClose, then its regularMarketChangePercent (which matched the S&P and ^TNX exactly); with neither the change
        is UNKNOWN (null). It used to be 0, which the prompt printed as "+0bp 1d". */
     const bars = r0?.indicators?.quote?.[0]?.close ?? [];
-    const strict = bars.length >= 2 ? bars[bars.length - 2] : null;
+    /* STRICTLY BEFORE THE QUOTE'S OWN SESSION, by market day (PM, 2 Jan 2027): the bar before the last can be the same session on a holiday (lib/macroPrevClose.ts). */
+    const quoteMs = typeof result.regularMarketTime === 'number' && result.regularMarketTime > 0 ? result.regularMarketTime * 1000 : null;
+    const strict = previousSessionClose(r0?.timestamp, bars, quoteMs);
     const prev = typeof strict === 'number' && strict > 0 ? strict
       : typeof result.previousClose === 'number' && result.previousClose > 0 ? result.previousClose
       : null;

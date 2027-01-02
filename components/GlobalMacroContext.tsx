@@ -10,7 +10,7 @@ import Tip from './Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
-import { macroStampDate } from '@/lib/macroStamp';
+import { macroStampDay } from '@/lib/macroStamp';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
 import { dateLocale } from '@/lib/dateLocale';
@@ -83,7 +83,9 @@ function chgColor(chg: number, invertBullish = false) {
 }
 
 function chgStr(chg: number) {
-  return (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%';
+  /* a change that rounds to zero is 0.00%, no sign (PM, 2 Jan 2027: it printed -0.00%); chgColor gives it the neutral colour */
+  if (Math.abs(chg) < 0.005) return '0.00%';
+  return (chg > 0 ? '+' : '') + chg.toFixed(2) + '%';
 }
 
 /* `wide`: the card in the Dashboard's main column (the owner, 2 Jan 2027). The readings stand in one row when they fit (the same cells), and the text keeps a readable
@@ -312,13 +314,14 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
         const d = state;
         // #1309 item 11: `value: null` renders as "unavailable" below,
         // never a fabricated number for a feed that failed to fetch.
-        const allRows: { id: string; label: string; value: string | null; chg: number; invertBullish?: boolean; asOf?: number | null }[] = [
-          { id: 'dxy',    label: t('GLOBAL_MACRO_CONTEXT_ROW_DXY'),      value: d.dxy  != null ? d.dxy.toFixed(2) : null, chg: d.dxyChg ?? 0, invertBullish: true },
-          { id: 'vix',    label: t('GLOBAL_MACRO_CONTEXT_ROW_VIX'),      value: d.vix  != null ? d.vix.toFixed(1) : null, chg: d.vixChg ?? 0, invertBullish: true },
-          { id: 'gold',   label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD'),     value: d.gold != null ? '$' + d.gold.toLocaleString('en-US', { maximumFractionDigits: 0 }) : null, chg: d.goldChg ?? 0 },
-          { id: 'oil',    label: t('GLOBAL_MACRO_CONTEXT_ROW_OIL'),      value: d.oil  != null ? '$' + d.oil.toFixed(1) : null, chg: d.oilChg ?? 0 },
-          { id: 'tnx',    label: t('GLOBAL_MACRO_CONTEXT_ROW_10Y_YIELD'), value: d.tnx  != null ? d.tnx.toFixed(2) + '%' : null, chg: d.tnxChg ?? 0, invertBullish: true },
-          { id: 'goldoil', label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD_OIL'), value: d.goldOilRatio != null ? d.goldOilRatio.toFixed(1) + 'x' : null, chg: 0 },
+        /* chg null = unknown (no previous close): nothing is printed. It used to become 0, which hid a change that was known to be small and one that was not known alike. */
+        const allRows: { id: string; label: string; value: string | null; chg: number | null; invertBullish?: boolean; asOf?: number | null }[] = [
+          { id: 'dxy',    label: t('GLOBAL_MACRO_CONTEXT_ROW_DXY'),      value: d.dxy  != null ? d.dxy.toFixed(2) : null, chg: d.dxyChg ?? null, invertBullish: true },
+          { id: 'vix',    label: t('GLOBAL_MACRO_CONTEXT_ROW_VIX'),      value: d.vix  != null ? d.vix.toFixed(1) : null, chg: d.vixChg ?? null, invertBullish: true },
+          { id: 'gold',   label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD'),     value: d.gold != null ? '$' + d.gold.toLocaleString('en-US', { maximumFractionDigits: 0 }) : null, chg: d.goldChg ?? null },
+          { id: 'oil',    label: t('GLOBAL_MACRO_CONTEXT_ROW_OIL'),      value: d.oil  != null ? '$' + d.oil.toFixed(1) : null, chg: d.oilChg ?? null },
+          { id: 'tnx',    label: t('GLOBAL_MACRO_CONTEXT_ROW_10Y_YIELD'), value: d.tnx  != null ? d.tnx.toFixed(2) + '%' : null, chg: d.tnxChg ?? null, invertBullish: true },
+          { id: 'goldoil', label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD_OIL'), value: d.goldOilRatio != null ? d.goldOilRatio.toFixed(1) + 'x' : null, chg: null },
         ];
         /* A feed that did not arrive is left out, not drawn as "Unavailable" (#1185 D14). */
         const rows = allRows.filter(r => r.value != null);
@@ -341,7 +344,7 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
             {/* Data grid */}
             <div style={{ display: 'grid', gridTemplateColumns: wide ? WIDE_GRID : '1fr 1fr 1fr', gap: '4px 8px', marginBottom: 8 }}>
               {rows.map(r => {
-                const stampDate = r.value != null ? macroStampDate(d.asOf?.[r.id as keyof NonNullable<MacroData['asOf']>], Date.now()) : null;
+                const stampDay = r.value != null ? macroStampDay(d.asOf?.[r.id as keyof NonNullable<MacroData['asOf']>], Date.now(), dateLocale(locale)) : null;
                 return (
                 <div key={r.id} style={{ display: 'flex', flexDirection: 'column' }}>
                   <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginBottom: 1 }}>{r.label}</span>
@@ -352,10 +355,10 @@ export default function GlobalMacroContext({ frame = false, wide = false }: { fr
                   {r.value != null ? (
                     <>
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt)', fontFamily: 'var(--font-mono), monospace' }}>{r.value}</span>
-                      {r.chg !== 0 && (
+                      {r.chg != null && Number.isFinite(r.chg) && (
                         <span style={{ fontSize: 'var(--fs-caption)', color: chgColor(r.chg, r.invertBullish), fontFamily: 'var(--font-mono), monospace' }}>{chgStr(r.chg)}</span>
                       )}
-                      {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</span>}
+                      {stampDay && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDay })}</span>}
                     </>
                   ) : (
                     <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>
