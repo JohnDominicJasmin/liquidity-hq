@@ -17,7 +17,14 @@ import { NOTICE_HOLD_KEY, NOTICE_HOLD_MAX_MS, noticeHoldSkipped, noticeReadDone,
  * html[data-notice-hold], --notice-hold and --notice-h when this device's account, width and language still match), so the page does not move when
  * the rows arrive about a second later. The hold ends, in the same frame as the real height is written, as soon as the rows are decided (session
  * known, plan read answered or failed) and after NOTICE_HOLD_MAX_MS at the latest. Once decided, the rows' height is remembered for the next load
- * (and forgotten when it is 0: closed with its x, or no row any more). */
+ * (and forgotten when it is 0: closed with its x, or no row any more).
+ *
+ * ROW 395: A ROW NEVER PUSHES A PAGE THAT IS ALREADY PAINTED (PM, 2 Jan 2027; cls-arena-gate FREE-CLOSED at 1280, run 53301752011: the no-trial row
+ * moved the Arena 62 px about a second after each load). When the rows arrive into a page that held no room for them (nothing remembered yet on this
+ * device: the first load in a browser, or another width or language), they wait: the wrapper keeps no room and shows nothing (data-notice-wait,
+ * app/globals.css), their height is remembered for the next load as above, and they are shown with the next page the person opens, in the same
+ * frame as that page (a route change) or from the first paint (a load, through the held room). Rows that arrive with a route change are shown at
+ * once. The same rows, text, look and x; only the moment they first appear changes. */
 export default function NoticeRows({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const { user, loading, entitlementsLoading, isPro, paidLapsed } = useAuth();
@@ -33,6 +40,17 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
   const memo = useRef({ decided, uid: user?.id ?? null, locale, skipped: noticeHoldSkipped(pathname, AVAILABLE_LOCALES) });
   memo.current = { decided, uid: user?.id ?? null, locale, skipped: noticeHoldSkipped(pathname, AVAILABLE_LOCALES) };
   const lastH = useRef(-1);
+  /* ROW 395: true while rows that arrived after the paint wait for the next page; routeFrame is true in the frame of a route change, when they may show */
+  const waiting = useRef(false);
+  const routeFrame = useRef(false);
+  /* the rows' own height, also while the wrapper keeps no room for them (their boxes still lay out inside it) */
+  const rowsHeight = (el: HTMLDivElement) => {
+    const kids = el.children ? Array.from(el.children) : null;
+    if (!kids) return Math.ceil(el.getBoundingClientRect().height);
+    if (kids.length === 0) return 0;
+    const top = el.getBoundingClientRect().top;
+    return Math.ceil(Math.max(...kids.map(k => k.getBoundingClientRect().bottom)) - top);
+  };
 
   const remember = (h: number) => {
     const m = memo.current;
@@ -45,14 +63,19 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
   const measure = () => {
     const el = ref.current;
     if (!el) return;
+    const holding = document.documentElement.hasAttribute('data-notice-hold');
+    const rows = rowsHeight(el);
+    /* ROW 395: rows appearing where no room was shown or held (lastH 0), outside a route change, wait; rows that are gone stop waiting */
+    if (waiting.current && rows === 0) { waiting.current = false; el.removeAttribute?.('data-notice-wait'); }
+    else if (!waiting.current && !holding && !routeFrame.current && lastH.current === 0 && rows > 0) { waiting.current = true; el.setAttribute?.('data-notice-wait', ''); }
     /* Whole pixels rounded up, written only when the height changed, so the chart's resize and this observer cannot set each other off. */
-    const h = Math.ceil(el.getBoundingClientRect().height);
+    const h = waiting.current ? 0 : Math.ceil(el.getBoundingClientRect().height);
     if (h !== lastH.current) {
       lastH.current = h;
       document.documentElement.style.setProperty('--notice-h', `${h}px`);
     }
     /* while the room is held, the measured height is the held one, not the rows': nothing to remember yet */
-    if (!document.documentElement.hasAttribute('data-notice-hold')) remember(h);
+    if (!holding) remember(waiting.current ? rows : h);
   };
   /* Ends the hold and writes the real height in the same frame (a layout effect or a timer callback, before the next paint). */
   const release = () => {
@@ -76,7 +99,18 @@ export default function NoticeRows({ children }: { children: ReactNode }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* the rows are decided (React has rendered them, or nothing, in this same commit): the hold ends now */
   useLayoutEffect(() => { if (decided) release(); }, [decided]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* ROW 395: a route change shows waiting rows with the new page, in the same frame (a layout effect runs before the paint) */
+  const lastPath = useRef(pathname);
+  useLayoutEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    routeFrame.current = true;
+    if (waiting.current) { waiting.current = false; ref.current?.removeAttribute('data-notice-wait'); }
+    measure();
+    const id = requestAnimationFrame(() => { routeFrame.current = false; });
+    return () => { cancelAnimationFrame(id); routeFrame.current = false; };
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   /* another page or language: the remembered height follows the rows as they are now */
-  useEffect(() => { if (decided && !document.documentElement.hasAttribute('data-notice-hold')) remember(lastH.current); }, [decided, pathname, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (decided && !document.documentElement.hasAttribute('data-notice-hold')) remember(waiting.current && ref.current ? rowsHeight(ref.current) : lastH.current); }, [decided, pathname, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div ref={ref} className="notice-rows">{children}</div>;
 }
