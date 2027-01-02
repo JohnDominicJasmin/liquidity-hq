@@ -1,4 +1,5 @@
 'use client';
+import { waitAfterFailedRead } from './firstFailRetry.ts';
 import { fmtPrice } from './marketStore.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { useState, useEffect, useRef } from 'react';
@@ -1109,6 +1110,9 @@ export function useEMAStrategy(
     const bnInterval = TF_BN[tf] ?? '4h';
     const byInterval = TF_BY[tf] ?? '240';
 
+    /* lib/firstFailRetry.ts: failed reads in a row, whether a read failed (not "too few candles", which is an answer), and whether a signal has been shown */
+    let failsInRow = 0, readFailed = false, hadSignal = false;
+    const firstFail = { used: false };   // the short wait, once for this coin and timeframe
     const load = async (): Promise<boolean> => {
       /* ROW 216: the moment the request started; a load that was running when the device fell asleep answers with candles from before it (see the cutoff below). */
       const requestedAt = Date.now();
@@ -1153,9 +1157,11 @@ export function useEMAStrategy(
         staleSinceRef.current = null;
         parkedSigRef.current = null;   // row 216: a good load replaces the parked signal before it computes the new one
         computeRef.current();
+        failsInRow = 0; hadSignal = true;
         return true;
       } catch (err) {
         if (cancelled || !mountedRef.current) return false;
+        failsInRow += 1; readFailed = true;
         // #1058: same as the compute-path catch above - log before stringifying.
         console.error('[useEMAStrategy] kline fetch failed:', err);
         /* A FAILED REFRESH KEEPS THE PREVIOUS SIGNAL (audit A15, owner's feature-freeze order): it used to replace verdict, levels and record with the loading object plus an error, and the Confluence score silently dropped its EMA factor. With a good signal on screen it stays, marked with the time it was last confirmed (the retry runs within a minute); the failure state only shows when there never was one. */
@@ -1195,7 +1201,9 @@ export function useEMAStrategy(
       if (!ok && parked) setSig({ ...parked, staleSince: parked.staleSince ?? lastGoodAtRef.current });
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
-      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok && readSoon ? Math.min(untilClose, STAND_IN_REREAD_MS) : ok ? untilClose : Math.min(untilClose, 60_000);
+      const usualFail = Math.min(untilClose, 60_000);
+      const wait = ok && lateLoad ? LATE_REPEAT_MS : ok && readSoon ? Math.min(untilClose, STAND_IN_REREAD_MS) : ok ? untilClose : readFailed ? Math.min(usualFail, waitAfterFailedRead(firstFail, failsInRow, hadSignal, usualFail)) : usualFail;
+      readFailed = false;
       if (ok && lateLoad) lateLoad = false;
       readSoon = false;
       dueAt = Date.now() + wait;
