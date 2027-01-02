@@ -754,6 +754,40 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE 2 JANUARY RELEASE. Date and tag are the UTC day of the release merge; they move if the merge day moves. One line per change a customer can
+       notice; changes with nothing new to see add no line. */
+    date: '2027-01-02',
+    tag: 'v2027.01.02',
+    items: [
+      "The EMA ribbon gives a Buy when a candle closes above the EMA 9 and the EMA 20 with the EMA 9 turned up, and a Sell the other way round.",
+      "With the stricter setting on, a Buy or Sell also needs the close beyond the EMA 50, and the chart says when it leaves marks out.",
+      "The EMA 9/20/50/100 + MA 200 strategy gives its Buy and Sell by the same rule as the EMA ribbon.",
+      "The EMA ribbon and the EMA 9/20/50/100 + MA 200 strategy give Buy and Sell on the 1W and 1M charts too.",
+      "Each Buy and Sell mark stands on the candle where the signal came, and stays there.",
+      "Buy and Sell marks on neighbouring candles no longer cover each other.",
+      "On the 1D, 1W and 1M charts the last signal shows its date with the year.",
+      "A strategy that could not get its market data tries again within a minute.",
+      "The Funding + OI squeeze strategy shows its Buy and Sell signals again, and no longer names a last signal that did not happen.",
+      "Strategy Buy and Sell signals in the Arena now follow the coins of your plan: BTC, ETH and SOL on Free and the trial, every coin on paid Pro.",
+      "The chart, its Buy and Sell marks and your alerts read the same candles, and the price at the top of the Arena is the chart's own price.",
+      "The Buy and Sell marks on the chart and your alerts come from the same market, also right after a candle closes.",
+      "Draw Structure finds chart patterns such as triangles, wedges, flags, channels and head and shoulders on every timeframe from 1H to 1M, coloured by the name they show.",
+      "The Timeframes panel shows its readings for every coin in the Arena, and the note under the strategy menu says which timeframe the last AI read was for.",
+      "Names on the chart keep clear of the Buy and Sell marks, of each other and of the chart's highest and lowest price, and stay inside the chart at its edges, in the order of their prices.",
+      "A trend line's name stands next to its line, the trade box's Entry name next to its own, a zone's name off the candles, and two nearly equal trend lines are drawn as one.",
+      "On a phone, a tap on a Buy or Sell mark shows the price it came at, and a tap on an RSI mark opens its text.",
+      "One slow check no longer holds your other alerts back.",
+      "An empty chart shows its candles sooner, and the notices at the top of a page no longer move the page when they appear.",
+      "Buy and Sell marks a few candles apart keep their words.",
+      "After a lost connection, the chart reads the candles it missed again when the first try fails.",
+      "Top stories on the News page starts with the newest crypto and market stories, and Bullish or Bearish shows only on a story about the market or a coin.",
+      "The News page and the AI read's data come back by themselves when you are back online.",
+      "After you change an indicator or its settings, Run again makes a new AI read straight away.",
+      "The Arena's score and its factors have one name each in Korean and Russian, everywhere they appear.",
+      "The home page's copyright line shows the current year, and liquidity-hq.com/pricing opens the pricing page.",
+    ],
+  },
+  {
     /* THE NEXT RELEASE (#3778, the landing trial line and the EMA stack's lines). Date and tag are the UTC day of the release merge, 1 Jan 2027 (PM); they move if the merge day moves. One line per change a
        customer can notice; changes with nothing new to see add no line. */
     date: '2027-01-01',
