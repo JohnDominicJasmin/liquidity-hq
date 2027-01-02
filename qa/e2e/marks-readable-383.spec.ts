@@ -22,7 +22,7 @@ const BTC15: Row[] = JSON.parse(readFileSync('qa/fixtures/btc-klines-2027-01-01/
 /* the data set the page is given: BTC 15m (the real case of 1 Jan) or ETH 15m (31 Dec, Dev's phone window: a Buy of 12:30Z that dev draws as an arrow and #3814 moves) */
 let DS = { sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 };
 let REC: Row[] = DS.rows; let IV15 = TF_MS['15m'];
-const useSet = (d: typeof DS) => { DS = d; REC = d.rows; IV15 = TF_MS[d.tf]; };
+const pickSet = (d: typeof DS) => { DS = d; REC = d.rows; IV15 = TF_MS[d.tf]; };
 let cutK = REC.length - 1, shift = 0;
 /** the rows up to row k re-timed so row k is the newest CLOSED candle and the next one (row k + 1, or a flat one) the running candle */
 const served = () => { const nowOpen = Math.floor(Date.now() / IV15) * IV15; shift = nowOpen - IV15 - REC[cutK][0]; const rows = REC.slice(0, cutK + 2).map((r) => [r[0] + shift, r[1], r[2], r[3], r[4], r[5], r[6] + shift] as Row); return rows; };
@@ -109,7 +109,7 @@ const verdict = (marks: Awaited<ReturnType<typeof readMarks>>, problems: string[
 };
 
 test('R1. BTC 15m, the EMA strategy, 1 Jan 12:15 Sell, 13:15 Buy, 14:00 Sell: at 1456 px every mark in view is a readable word and the sides alternate', async ({ browser }) => {
-  useSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); const k = REC.findIndex((r) => r[0] === T(14, 0)); expect(k, 'CONTROL: the 14:00Z candle is in the fixture').toBeGreaterThan(0);
+  pickSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); const k = REC.findIndex((r) => r[0] === T(14, 0)); expect(k, 'CONTROL: the 14:00Z candle is in the fixture').toBeGreaterThan(0);
   const { ctx, page } = await open(browser, 1456, 900, 'ema_stack', k, REC[k + 1][4]); const problems: string[] = [];
   try {
     const marks = await readMarks(page); const sh = (h: number, m: number) => T(h, m) + shift;
@@ -121,7 +121,7 @@ test('R1. BTC 15m, the EMA strategy, 1 Jan 12:15 Sell, 13:15 Buy, 14:00 Sell: at
 });
 
 test('R3. the same real case at 390 px (the picture for the phone): every mark in view is a readable word or a backed arrow and the sides alternate', async ({ browser }) => {
-  useSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); const k = REC.findIndex((r) => r[0] === T(14, 0)); expect(k, 'CONTROL: the 14:00Z candle is in the fixture').toBeGreaterThan(0);
+  pickSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); const k = REC.findIndex((r) => r[0] === T(14, 0)); expect(k, 'CONTROL: the 14:00Z candle is in the fixture').toBeGreaterThan(0);
   const { ctx, page } = await open(browser, 390, 844, 'ema_stack', k, REC[k + 1][4]); const problems: string[] = [];
   try {
     const marks = await readMarks(page); expect(marks.length, 'CONTROL: marks are in view at 390 px').toBeGreaterThan(0); verdict(marks, problems, 'R3');
@@ -132,7 +132,7 @@ test('R3. the same real case at 390 px (the picture for the phone): every mark i
 });
 
 test('R4. the real case at 1456 px in the LIGHT theme: every mark is a readable word, the sides alternate, and the chart ground the backing is filled with is a light colour', async ({ browser }) => {
-  useSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); const k = REC.findIndex((r) => r[0] === T(14, 0)); expect(k, 'CONTROL: the 14:00Z candle is in the fixture').toBeGreaterThan(0);
+  pickSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); const k = REC.findIndex((r) => r[0] === T(14, 0)); expect(k, 'CONTROL: the 14:00Z candle is in the fixture').toBeGreaterThan(0);
   const { ctx, page } = await open(browser, 1456, 900, 'ema_stack', k, REC[k + 1][4], 'light'); const problems: string[] = [];
   try {
     const theme = await page.evaluate(() => ({ attr: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), body: getComputedStyle(document.body).backgroundColor }));
@@ -145,7 +145,7 @@ test('R4. the real case at 1456 px in the LIGHT theme: every mark is a readable 
   } finally { await ctx.close(); }
   expect(problems, problems.join('\\n')).toEqual([]);
 });test('R2. ETH 15m at 390 px, Dev\'s window of 31 Dec ending 20:00Z (ONE try): marks held and in view are printed; every mark in view is readable or a backed arrow, the sides alternate, the Buy of 12:30Z is a word', async ({ browser }) => {
-  useSet({ sym: 'ETHUSDT', coin: 'eth', tf: '15m', keys: ['15m', '15'], rows: ETH15 }); const k = REC.findIndex((r) => r[0] === Date.UTC(2026, 11, 31, 20, 0)); expect(k, 'CONTROL: the 20:00Z candle is in the fixture').toBeGreaterThan(0);
+  pickSet({ sym: 'ETHUSDT', coin: 'eth', tf: '15m', keys: ['15m', '15'], rows: ETH15 }); const k = REC.findIndex((r) => r[0] === Date.UTC(2026, 11, 31, 20, 0)); expect(k, 'CONTROL: the 20:00Z candle is in the fixture').toBeGreaterThan(0);
   const { ctx, page } = await open(browser, 390, 844, 'ema_stack', k, REC[k + 1][4]); const problems: string[] = [];
   try {
     const held = async (tag: string) => { const s2 = await snap(page); const ov = (s2?.overlays ?? []).filter((o) => o.name === 'strategyMarker'); const cw = (await words(page))[0]?.cw ?? 0; const xs = ov.map((o) => o.pixels?.[0]?.x).filter((x): x is number => typeof x === 'number'); const cands = (s2 as unknown as { candles?: Array<{ timestamp: number }> } | null)?.candles ?? []; say(`R2 ${tag}: the chart holds ${cands.length} candles (${cands.length ? new Date(cands[0].timestamp - shift).toISOString() + ' to ' + new Date(cands[cands.length - 1].timestamp - shift).toISOString() : 'none'}, un-shifted) and ${ov.length} strategy marks; mark x positions ${JSON.stringify(xs.map((x) => Math.round(x)).slice(-12))}; canvas width ${Math.round(cw)}; strategy ${JSON.stringify((s2 as unknown as { strategy?: string } | null)?.strategy ?? null)}`); return ov.length; };
@@ -155,7 +155,7 @@ test('R4. the real case at 1456 px in the LIGHT theme: every mark is a readable 
     const buy = marks.find((x) => x.ts === Date.UTC(2026, 11, 31, 12, 30) + shift); say(`R2: the Buy of 12:30Z: ${buy ? buy.readable + ' at x ' + Math.round(buy.x) + ' y ' + Math.round(buy.y) : 'NOT IN VIEW'}`);
     if (!buy) problems.push('R2: the Buy of 12:30Z is not among the marks in view at 390 px'); else if (buy.readable !== 'word') problems.push(`R2: the Buy of 12:30Z is ${buy.readable}, not a word`);
     await picture(page, 'marks383-phone-390-eth15m');
-  } finally { await ctx.close(); useSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); }
+  } finally { await ctx.close(); pickSet({ sym: 'BTCUSDT', coin: 'btc', tf: '15m', keys: ['15m', '15'], rows: BTC15 }); }
   expect(problems, problems.join('\\n')).toEqual([]);
 });
 

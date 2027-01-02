@@ -754,6 +754,160 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE SECOND JANUARY BATCH (groups 1 to 5, rows 388 and 389): PM's twelve accepted lines. Date and tag are the UTC day of the release merge; they move if the
+       merge day moves. The Korean, Chinese and Russian are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
+    date: '2027-01-03',
+    tag: 'v2027.01.03',
+    items: [
+      "The Arena keeps its shape while it loads.",
+      "The chart's candles come first when you open the Arena.",
+      "After your computer wakes, the chart fills in the candles in between.",
+      "Strategy names and liquidation tags keep clear of each other, also on a phone.",
+      "The VWAP reclaim strategy reads the 1-minute chart all day.",
+      "The stricter signals switch now also covers the EMA strategy.",
+      "When a trend has turned after a signal, the Arena says that signal is over.",
+      "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
+      "Whale trades show the time they happened.",
+      "A price alert you edit after it fired is set again at its new level.",
+      "Each push alert arrives once.",
+      "RSI and squeeze alerts follow your own thresholds, also by push only.",
+      "A chat answer stays in the conversation that asked.",
+      "Journal notes you change on one device are the same on your others.",
+    ],
+    groups: [
+      { title: "Arena and chart", items: [
+        "The Arena keeps its shape while it loads.",
+        "The chart's candles come first when you open the Arena.",
+        "After your computer wakes, the chart fills in the candles in between.",
+        "Strategy names and liquidation tags keep clear of each other, also on a phone.",
+        "The VWAP reclaim strategy reads the 1-minute chart all day.",
+        "The stricter signals switch now also covers the EMA strategy.",
+        "When a trend has turned after a signal, the Arena says that signal is over.",
+      ] },
+      { title: "Dashboard", items: [
+        "Global Macro Context stands in the centre, under the Market Read, with the day's change for gold and oil.",
+        "Whale trades show the time they happened.",
+      ] },
+      { title: "Alerts", items: [
+        "A price alert you edit after it fired is set again at its new level.",
+        "Each push alert arrives once.",
+        "RSI and squeeze alerts follow your own thresholds, also by push only.",
+      ] },
+      { title: "AI and notes", items: [
+        "A chat answer stays in the conversation that asked.",
+        "Journal notes you change on one device are the same on your others.",
+      ] },
+    ],
+    translations: {
+      ko: [
+        { title: "아레나와 차트", items: [
+          "아레나가 로딩되는 동안에도 화면 모양이 그대로 유지됩니다.",
+          "아레나를 열면 차트의 캔들이 가장 먼저 표시됩니다.",
+          "컴퓨터가 절전에서 깨어나면 차트가 그사이의 캔들을 채워 넣습니다.",
+          "전략 이름과 청산 태그가 휴대폰에서도 서로 겹치지 않습니다.",
+          "VWAP 리클레임 전략이 하루 종일 1분 차트를 읽습니다.",
+          "더 엄격한 신호 스위치가 이제 EMA 전략에도 적용됩니다.",
+          "신호 뒤에 추세가 바뀌면, 아레나가 그 신호가 끝났다고 알려줍니다.",
+        ] },
+        { title: "대시보드", items: [
+          "글로벌 매크로 컨텍스트가 마켓 리드 아래 가운데에 놓이며, 금과 유가의 하루 변동을 보여줍니다.",
+          "고래 거래가 실제로 체결된 시각을 보여줍니다.",
+        ] },
+        { title: "알림", items: [
+          "발동한 뒤에 수정한 가격 알림은 새 가격으로 다시 설정됩니다.",
+          "푸시 알림은 한 번씩만 도착합니다.",
+          "RSI와 스퀴즈 알림이 푸시로만 받을 때도 직접 정한 기준을 따릅니다.",
+        ] },
+        { title: "AI와 노트", items: [
+          "채팅 답변은 질문한 대화 안에 남습니다.",
+          "한 기기에서 바꾼 저널 노트가 다른 기기에서도 똑같이 보입니다.",
+        ] },
+      ],
+      zh: [
+        { title: "Arena 与图表", items: [
+          "Arena 加载时页面布局保持不变。",
+          "打开 Arena 时，图表的 K 线最先显示。",
+          "电脑从睡眠中唤醒后，图表会补上中间缺失的 K 线。",
+          "策略名称和清算标签互不重叠，在手机上也是如此。",
+          "VWAP 回收策略全天都能读取 1 分钟图表。",
+          "更严格信号开关现在也作用于 EMA 策略。",
+          "信号之后趋势已经转向时，Arena 会说明该信号已结束。",
+        ] },
+        { title: "仪表盘", items: [
+          "全球宏观背景位于页面中央、市场解读下方，并显示黄金和原油的当日涨跌。",
+          "巨鲸交易显示其实际成交的时间。",
+        ] },
+        { title: "提醒", items: [
+          "价格提醒触发后再修改，会按新价格重新设置。",
+          "每条推送提醒只送达一次。",
+          "只用推送接收时，RSI 和挤压提醒也按你自己设定的阈值发送。",
+        ] },
+        { title: "AI 与笔记", items: [
+          "聊天回答会留在提问的那个对话中。",
+          "在一台设备上修改的交易日志笔记，在你的其他设备上也一样。",
+        ] },
+      ],
+      ru: [
+        { title: "Арена и график", items: [
+          "Арена сохраняет свой вид, пока загружается.",
+          "При открытии Арены первыми появляются свечи графика.",
+          "Когда компьютер выходит из сна, график дорисовывает пропущенные свечи.",
+          "Названия стратегий и метки ликвидаций не налезают друг на друга, в том числе на телефоне.",
+          "Стратегия VWAP reclaim читает 1-минутный график весь день.",
+          "Переключатель более строгих сигналов теперь действует и на стратегию EMA.",
+          "Если после сигнала тренд развернулся, Арена говорит, что этот сигнал больше не действует.",
+        ] },
+        { title: "Dashboard", items: [
+          "Global Macro Context стоит в центре, под Market Read, и показывает дневное изменение золота и нефти.",
+          "Сделки китов показывают время, когда они прошли.",
+        ] },
+        { title: "Оповещения", items: [
+          "Ценовое оповещение, изменённое после срабатывания, снова ставится на новый уровень.",
+          "Каждое push-оповещение приходит один раз.",
+          "Оповещения RSI и сжатия следуют вашим собственным порогам, даже если вы получаете их только через push.",
+        ] },
+        { title: "AI и заметки", items: [
+          "Ответ в чате остаётся в том разговоре, где был задан вопрос.",
+          "Заметки журнала, изменённые на одном устройстве, совпадают на остальных.",
+        ] },
+      ],
+    },
+  },
+  {
+    /* THE 2 JANUARY RELEASE. Date and tag are the UTC day of the release merge; they move if the merge day moves. One line per change a customer can
+       notice; changes with nothing new to see add no line. */
+    date: '2027-01-02',
+    tag: 'v2027.01.02',
+    items: [
+      "The EMA ribbon gives a Buy when a candle closes above the EMA 9 and the EMA 20 with the EMA 9 turned up, and a Sell the other way round.",
+      "With the stricter setting on, a Buy or Sell also needs the close beyond the EMA 50, and the chart says when it leaves marks out.",
+      "The EMA 9/20/50/100 + MA 200 strategy gives its Buy and Sell by the same rule as the EMA ribbon.",
+      "The EMA ribbon and the EMA 9/20/50/100 + MA 200 strategy give Buy and Sell on the 1W and 1M charts too.",
+      "Each Buy and Sell mark stands on the candle where the signal came, and stays there.",
+      "Buy and Sell marks on neighbouring candles no longer cover each other.",
+      "On the 1D, 1W and 1M charts the last signal shows its date with the year.",
+      "A strategy that could not get its market data tries again within a minute.",
+      "The Funding + OI squeeze strategy shows its Buy and Sell signals again, and no longer names a last signal that did not happen.",
+      "Strategy Buy and Sell signals in the Arena now follow the coins of your plan: BTC, ETH and SOL on Free and the trial, every coin on paid Pro.",
+      "The chart, its Buy and Sell marks and your alerts read the same candles, and the price at the top of the Arena is the chart's own price.",
+      "The Buy and Sell marks on the chart and your alerts come from the same market, also right after a candle closes.",
+      "Draw Structure finds chart patterns such as triangles, wedges, flags, channels and head and shoulders on every timeframe from 1H to 1M, coloured by the name they show.",
+      "The Timeframes panel shows its readings for every coin in the Arena, and the note under the strategy menu says which timeframe the last AI read was for.",
+      "Names on the chart keep clear of the Buy and Sell marks, of each other and of the chart's highest and lowest price, and stay inside the chart at its edges, in the order of their prices.",
+      "A trend line's name stands next to its line, the trade box's Entry name next to its own, a zone's name off the candles, and two nearly equal trend lines are drawn as one.",
+      "On a phone, a tap on a Buy or Sell mark shows the price it came at, and a tap on an RSI mark opens its text.",
+      "One slow check no longer holds your other alerts back.",
+      "An empty chart shows its candles sooner, and the notices at the top of a page no longer move the page when they appear.",
+      "Buy and Sell marks a few candles apart keep their words.",
+      "After a lost connection, the chart reads the candles it missed again when the first try fails.",
+      "Top stories on the News page starts with the newest crypto and market stories, and Bullish or Bearish shows only on a story about the market or a coin.",
+      "The News page and the AI read's data come back by themselves when you are back online.",
+      "After you change an indicator or its settings, Run again makes a new AI read straight away.",
+      "The Arena's score and its factors have one name each in Korean and Russian, everywhere they appear.",
+      "The home page's copyright line shows the current year, and liquidity-hq.com/pricing opens the pricing page.",
+    ],
+  },
+  {
     /* THE NEXT RELEASE (#3778, the landing trial line and the EMA stack's lines). Date and tag are the UTC day of the release merge, 1 Jan 2027 (PM); they move if the merge day moves. One line per change a
        customer can notice; changes with nothing new to see add no line. */
     date: '2027-01-01',

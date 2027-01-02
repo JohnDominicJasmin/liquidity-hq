@@ -126,7 +126,7 @@ function buildConditionPrompt(t: Translate, label: string, pass: boolean | null,
 
 /* `headerAction`: a control drawn at the card's top right on a desktop (the stricter-signals switch, approved Arena layout 2026-12-22); never drawn below 981 px, where the switch sits under the chart as before. */
 /* `pullbackWarning`: the Market tab's pullback warning as ONE line, drawn where the counter-trend line is (approved Arena layout follow-up, PM 2026-12-22); absent when there is no warning. */
-interface Props { signal: StrategySignal; tf?: string; coin?: CoinId; aboveCeiling?: boolean; headerAction?: ReactNode; pullbackWarning?: string | null }
+interface Props { signal: StrategySignal; tf?: string; coin?: CoinId; headerAction?: ReactNode; pullbackWarning?: string | null }
 
 /* The signal coin gate's locked state (lib/signalCoinGate.ts): in place of the verdict, the checklist and the levels. */
 /* FREE: no row of its own - the name joins the page's one "With Pro:" row (owner, 2026-11-17). */
@@ -153,7 +153,7 @@ function LockedSignal({ lock, coin, tf }: { lock: 'signed_out' | 'free'; coin?: 
   );
 }
 
-export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = false, headerAction, pullbackWarning = null }: Props) {
+export default function EMASignal({ signal, tf = '4h', coin, headerAction, pullbackWarning = null }: Props) {
   const { t, locale } = useLabels();
   const nloc = dateLocale(locale);
   /* From 981 px the checklist table is folded behind "See all N checks" (approved Arena layout, 2026-12-22); on a phone it is open, as it always was. The summary above it (the count, the lean, the bar) is always there. */
@@ -172,20 +172,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
     return () => clearTimeout(id);
   }, [signal.loading, coin, tf]);
 
-  /* ABOVE THE ANALYSIS CEILING (#1263): the chart is on a weekly or monthly timeframe, which the EMA
-     signal, the AI read and Draw Structure do not operate at (owner's scope: those stay <= 1d). The
-     panel says so rather than showing a 1d verdict under a weekly chart - the same honesty the rest
-     of this page applies to a reading it does not have. Placed before every other branch because none of them apply at this timeframe. */
-  if (aboveCeiling) {
-    return (
-      <div data-testid="signal-above-ceiling" style={{ background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 10, padding: '12px 14px', marginBottom: 10 }}>
-        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{t('EMA_SIGNAL_TITLE')}</div>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.5 }}>
-          {t('EMA_SIGNAL_ABOVE_CEILING', { tf: tf.toUpperCase() })}
-        </div>
-      </div>
-    );
-  }
   const v   = signal.verdict;
   const isSetup = v === 'LONG_SETUP' || v === 'SHORT_SETUP';
   /* THE ENTRY ONLY WHILE THE PRICE IS IN THE ZONE (row 241 C3, PM 2026-12-28). The setup is judged on the last closed candle; the live price usually leaves the

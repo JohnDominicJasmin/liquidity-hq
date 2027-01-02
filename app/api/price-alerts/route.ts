@@ -208,6 +208,22 @@ export async function PATCH(req: NextRequest) {
   /* AN EDITED ALERT IS ARMED AGAIN FROM THE EDIT (B5). The evaluator treats created_at as "set after": a wick from before the alert was set must not fire it. Editing the target or direction changes what the alert is, so a
      1-minute candle that touched the NEW level before the edit must not fire it either. */
   if (patch.target_price !== undefined || patch.direction !== undefined) patch.created_at = new Date().toISOString();
+  /* AN ALERT THAT FIRED WHILE IT WAS BEING EDITED IS SET AGAIN AT ITS NEW LEVEL (code review, PM 2 Jan 2027). A new target or direction is a new alert, so a
+     fired one (inactive, with a triggered_at) is armed again, under the same active-alert cap as a new one. It used to answer 200 and stay off, while the page
+     and the chart showed it as set. A note alone does not re-arm it (it stays in what fired). */
+  if (patch.created_at !== undefined) {
+    const { data: row, error: rowErr } = await sb(token).from(T.price_alerts).select('active, triggered_at').eq('id', id).eq('user_id', user.id).maybeSingle();
+    if (rowErr) return apiError('price-alerts', rowErr);
+    if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!row.active && row.triggered_at) {
+      const { count: activeNow, error: capErr } = await sb(token).from(T.price_alerts)
+        .select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('active', true);
+      if (capErr) return apiError('price-alerts', capErr);
+      if ((activeNow ?? 0) >= ACTIVE_ALERT_CAP) return NextResponse.json({ error: 'ALERT_LIMIT', message: `You can have up to ${ACTIVE_ALERT_CAP} active price alerts. Delete one to add another.` }, { status: 400 });
+      patch.active = true;
+      patch.triggered_at = null;
+    }
+  }
 
   /* maybeSingle, not single - see the same fix in app/api/hypotheses/[id].
      .eq('user_id') is the ownership filter, so patching someone else's alert
@@ -222,7 +238,11 @@ export async function PATCH(req: NextRequest) {
     .select()
     .maybeSingle();
 
-  if (error) return apiError('price-alerts', error);
+  if (error) {
+    const refusal = limitRefusal(error);   // the database's own cap, for an alert armed again at the same moment as another one
+    if (refusal) return NextResponse.json({ error: refusal.error, message: refusal.message }, { status: refusal.status });
+    return apiError('price-alerts', error);
+  }
   // 404 rather than 403 so the response is not an existence oracle for ids.
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return NextResponse.json({ alert: data });

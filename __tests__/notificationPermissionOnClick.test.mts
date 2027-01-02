@@ -91,6 +91,9 @@ test('N3. both handlers are called from a click, not from a render or an effect'
 
 test('N4. a news notification still shows when permission was already granted - removing the prompt did not remove the feature', () => {
   const src = code('components/NewsProvider.tsx');
-  assert.match(src, /Notification\.permission === 'granted'/, 'NewsProvider no longer checks for an existing grant before showing a news notification');
-  assert.match(src, /new Notification\(/, 'NewsProvider no longer shows a news notification at all');
+  /* RE-ANCHORED 2 Jan 2027 (fix/news-alert-notice-on-phones): the notification is shown by lib/showNotice.ts (service worker first, constructor fallback, never throws); NewsProvider calls it */
+  assert.match(src, /showNotice\(headline, \{/, 'NewsProvider no longer shows a news notification through showNotice');
+  const notice = code('lib/showNotice.ts');
+  assert.match(notice, /Notification\.permission !== 'granted'/, 'showNotice no longer checks for an existing grant before showing a notification');
+  assert.match(notice, /new Notification\(/, 'showNotice no longer has the constructor fallback');
 });

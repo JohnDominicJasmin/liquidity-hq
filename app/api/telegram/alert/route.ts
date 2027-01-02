@@ -186,6 +186,13 @@ interface SignalEntry {
   pushKey?: { key: string; ms: number };
 }
 
+/* PUSH KEEPS ITS OWN MARK FOR EVERY ENTRY (code review, PM 2 Jan 2027): rapid move, whales, open interest, CVD and distribution were marked only through the run's staged
+   cooldown marks, which a run with no Telegram delivery drops (B2), so push, sent after, repeated the same alert on every run while Telegram failed. Each now carries
+   pushKey with its own cooldown key and wait, the per-person push mark EMA and structure already use.
+   THE PUSH WAIT IS A LITTLE SHORTER THAN THE SHARED ONE (PM's review): the shared mark is set during the check and the push mark only after the send, so when the
+   same condition comes back exactly one wait later the push mark could still have seconds left, the alert was dropped for that person and they waited a whole
+   wait more (these alerts are queued once per wait, there is no second chance a few minutes later). Each site writes it as Math.max(wait - 120_000, wait / 2):
+   two minutes is well under one run and well over one pass. Written at the site, not as a helper, so the checks can be cut out and run on their own (QA's harnesses). */
 /* Prices in alert bodies - entry, stop, take profit, broken swing level.
    Was `n.toFixed(4)` below 1000, which prints PEPE and BONK at their real
    per-token price (~0.0000027) as "0.0000". That went unnoticed only because
@@ -1107,13 +1114,16 @@ function computeRSI(closes: number[], period = 14): number {
   return wilderRsi(closes, period) ?? 50;
 }
 
-async function checkRSI(stamp: string, queue: SignalEntry[], recipients: Recipient[], thresholdsByUser: Map<string, UserThresholds>, skipCounts: SkipCounts, prices: Record<string, number>): Promise<string[]> {
+async function checkRSI(stamp: string, queue: SignalEntry[], recipients: Recipient[], thresholdsByUser: Map<string, UserThresholds>, skipCounts: SkipCounts, prices: Record<string, number>, audienceIds?: readonly string[]): Promise<string[]> {
   const fired: string[] = [];
-  // Loosest (most sensitive) threshold across current recipients - a push
+  // Loosest (most sensitive) threshold across everyone an alert can reach - a push
   // happens whenever ANYONE would want it; exact per-recipient delivery is
   // decided later in flushSignals via passesThreshold.
-  const obValues = recipients.map(r => (thresholdsByUser.get(r.userId) ?? DEFAULT_THRESHOLDS).rsiOb);
-  const osValues = recipients.map(r => (thresholdsByUser.get(r.userId) ?? DEFAULT_THRESHOLDS).rsiOs);
+  /* PUSH PEOPLE COUNT TOO (code review, PM 2 Jan 2027): this read the Telegram recipients only, so a web push subscriber's looser threshold never
+     fired. `audienceIds` is the same audience as fullyMutedCoins (Telegram and push); left out, the Telegram recipients, as before. */
+  const ids = audienceIds ?? recipients.map(r => r.userId);
+  const obValues = ids.map(id => (thresholdsByUser.get(id) ?? DEFAULT_THRESHOLDS).rsiOb);
+  const osValues = ids.map(id => (thresholdsByUser.get(id) ?? DEFAULT_THRESHOLDS).rsiOs);
   const loosestOb = obValues.length ? Math.min(...obValues) : DEFAULT_THRESHOLDS.rsiOb;
   const loosestOs = osValues.length ? Math.max(...osValues) : DEFAULT_THRESHOLDS.rsiOs;
 
@@ -1238,7 +1248,7 @@ async function checkRapidMove(stamp: string, queue: SignalEntry[], skipCounts: S
           const sign     = pct > 0 ? '+' : '';
           const emoji    = pct > 0 ? '📈' : '📉';
 
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD[cd] - 120_000, CD[cd] / 2) },
             // The move's own direction, so the "Long / Short signals" mutes on /alerts apply to it (a dump is a short signal).
             coin, dir: pct > 0 ? 'long' : 'short', ruleKey: 'rapid_move', name: `${label} rapid ${dir} ${sign}${pct.toFixed(1)}% (${tfLabel})`,
             title: `Rapid ${pct > 0 ? 'Rise' : 'Fall'} ${sign}${pct.toFixed(1)}% (${tfLabel})`,
@@ -1325,7 +1335,7 @@ async function checkWhales(stamp: string, queue: SignalEntry[], skipCounts: Skip
           const usdFmt   = usd >= 1_000_000 ? `$${(usd / 1_000_000).toFixed(2)}M` : `$${(usd / 1000).toFixed(0)}K`;
           const price    = parseFloat(t.price) * pf;
           const priceStr = fmtSignalPrice(price);
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.whale - 120_000, CD.whale / 2) },
             coin, dir: side === 'BUY' ? 'long' : 'short', ruleKey: 'whales', name: `${label} whale ${side} ${usdFmt}`, price,
             title: `Large ${side} trade ${usdFmt}`,
             body: side === 'BUY'
@@ -1362,7 +1372,7 @@ async function checkWhales(stamp: string, queue: SignalEntry[], skipCounts: Skip
           const usdFmt   = usd >= 1_000_000 ? `$${(usd / 1_000_000).toFixed(2)}M` : `$${(usd / 1000).toFixed(0)}K`;
           const price    = parseFloat(t.p);
           const priceStr = fmtSignalPrice(price);
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.whale - 120_000, CD.whale / 2) },
             coin, dir: side === 'BUY' ? 'long' : 'short', ruleKey: 'whales', name: `${label} whale ${side} ${usdFmt}`, price,
             title: `Large ${side} trade ${usdFmt}`,
             body: side === 'BUY'
@@ -1423,7 +1433,7 @@ async function checkNews(
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = (type === 'red' ? chatId : macroChatId).filter(c => !newsOwedTo || newsOwedTo.has(c));
       if (to.length === 0) continue;
-      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`, null, [escapeHtml(String(item.headline)), ...(item.source ? [escapeHtml(String(item.source))] : [])]);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run). The headline and the source are the publisher's words, not ours: taken out before the broken-number guard (a headline may say "Infinity" or "NaN") (code review, PM 2 Jan 2027)
       { const t = newsRes as Partial<TgResult>; clearOwed(`news:${item.id}`, t.delivered ?? []); addOwed(`news:${item.id}`, t.notReceived ?? [], item.datetime * 1000 + 60 * 60_000); }
       if (newsRes.sent === 0) continue;   // marked only when it reached someone (PM's review, 2026-12-25)
       if (!newsOwedTo) markSent(key);
@@ -1480,7 +1490,7 @@ async function checkOISpike(stamp: string, prices: Record<string, number>, queue
           const key = `oi_${dir}_${coin}`;
           if (onCooldown(key, CD.oi)) return;
           const priceDir = await oiWindowPriceDir(sym, 'linear');
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.oi - 120_000, CD.oi / 2) },
             coin, dir: priceDir, ruleKey: 'oi_spike', name: `${label} OI ${dir} ${pct.toFixed(1)}%`,
             title: `Open Interest ${pct > 0 ? 'Spike' : 'Drop'} ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% (1h)`,
             body: `📈 <b>${label} Open Interest ${pct > 0 ? 'Spike' : 'Drop'} - ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% in 1h</b>\n\n` +
@@ -1515,7 +1525,7 @@ async function checkOISpike(stamp: string, prices: Record<string, number>, queue
           if (onCooldown(key, CD.oi)) return;
           const fetMarket = bybitSpotOrLinear(coin); // FET has a Bybit spot listing (no Bybit perp), see bybitSpotOrLinear
           const priceDir = fetMarket ? await oiWindowPriceDir(fetMarket.symbol, fetMarket.category) : undefined;
-          queue.push({
+          queue.push({ pushKey: { key: key, ms: Math.max(CD.oi - 120_000, CD.oi / 2) },
             coin, dir: priceDir, ruleKey: 'oi_spike', name: `${label} OI ${dir} ${pct.toFixed(1)}%`,
             title: `Open Interest ${pct > 0 ? 'Spike' : 'Drop'} ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% (1h)`,
             body: `📈 <b>${label} Open Interest ${pct > 0 ? 'Spike' : 'Drop'} - ${pct > 0 ? '+' : ''}${pct.toFixed(1)}% in 1h</b>\n\n` +
@@ -1551,7 +1561,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
       const label  = LABELS[coin];
 
       if (div === 'bearish' && !onCooldown(`cvd_bear_${coin}`, CD.cvd)) {
-        queue.push({
+        queue.push({ pushKey: { key: `cvd_bear_${coin}`, ms: Math.max(CD.cvd - 120_000, CD.cvd / 2) },
           coin, dir: 'short', ruleKey: 'cvd', name: `${label} bearish CVD divergence`,
           title: `Bearish CVD Divergence`,
           body: `⚠️ <b>${label} Bearish CVD Divergence</b>\n\nPrice: <b>+${priceChangePct.toFixed(1)}%</b> in 1h\nNet taker volume: <b>selling</b> over the same hour\nPrice rose while net taker volume was selling.\n\n<i>${stamp}</i>`,
@@ -1559,7 +1569,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
         markSent(`cvd_bear_${coin}`); fired.push(`${label} bearish CVD divergence`);
       }
       if (div === 'bullish' && !onCooldown(`cvd_bull_${coin}`, CD.cvd)) {
-        queue.push({
+        queue.push({ pushKey: { key: `cvd_bull_${coin}`, ms: Math.max(CD.cvd - 120_000, CD.cvd / 2) },
           coin, dir: 'long', ruleKey: 'cvd', name: `${label} bullish CVD divergence`,
           title: `Bullish CVD Divergence`,
           body: `⚡ <b>${label} Bullish CVD Divergence</b>\n\nPrice: <b>${priceChangePct.toFixed(1)}%</b> in 1h\nNet taker volume: <b>buying</b> over the same hour\nPrice fell while net taker volume was buying.\n\n<i>${stamp}</i>`,
@@ -1603,7 +1613,7 @@ async function checkPriceAlerts(
       selectAllRows('alert:price_alerts', 'id', () =>
         admin.from(T.price_alerts).select('*').eq('active', true)),
       selectAllRows('alert:price_alert_chat_ids', 'user_id', () =>
-        admin.from(T.user_settings).select('user_id, telegram_chat_id')),
+        admin.from(T.user_settings).select('user_id, telegram_chat_id').not('telegram_chat_id', 'is', null)),   // only the people a price alert can reach
     ]);
 
     if (!alertsRes.data?.length) return [];
@@ -2082,12 +2092,14 @@ async function checkSqueezeAlerts(
   recipients: Recipient[],
   thresholdsByUser: Map<string, UserThresholds>,
   extras: Record<string, SqueezeExtra>,
+  audienceIds?: readonly string[],
 ): Promise<string[]> {
   const fired: string[] = [];
-  // Loosest (most sensitive) squeeze threshold across current recipients -
-  // mirrors checkRSI's approach; exact per-recipient delivery is decided
+  // Loosest (most sensitive) squeeze threshold across everyone an alert can reach -
+  // mirrors checkRSI's approach (push people too); exact per-recipient delivery is decided
   // later in flushSignals via passesThreshold.
-  const thValues = recipients.map(r => (thresholdsByUser.get(r.userId) ?? DEFAULT_THRESHOLDS).squeezeThreshold);
+  const ids = audienceIds ?? recipients.map(r => r.userId);
+  const thValues = ids.map(id => (thresholdsByUser.get(id) ?? DEFAULT_THRESHOLDS).squeezeThreshold);
   const loosestTh = thValues.length ? Math.min(...thValues) : DEFAULT_THRESHOLDS.squeezeThreshold;
 
   for (const coin of COINS) {
@@ -2162,6 +2174,30 @@ async function checkSqueezeAlerts(
    skipped before fetching.
    ════════════════════════════════════════ */
 
+/* WHAT CHANGES ONCE AN HOUR IS READ ONCE AN HOUR: the top traders' long share (period=1h) is published once an hour, but the check runs every pass.
+   The exchange labels each hourly entry with the start of its hour, and the current hour's entry appears shortly after the full hour. So an answer is
+   held, until the next full hour, only when its entry carries the current hour (or later); an older entry (the exchange has not published yet, a
+   restart just after the hour, a gap of hours) is used for this pass and read again on the next one. A new value is therefore used on the first pass
+   that can see it, and a held value never delays an alert. A refused or unreadable answer is never held. */
+const topRatio1hHeld = new Map<string, { v: number; ts: number; until: number }>();
+async function topRatio1h(sym: string): Promise<number | null> {
+  const now = Date.now();
+  const held = topRatio1hHeld.get(sym);
+  if (held && now < held.until) return held.v;
+  try {
+    const r = await exchangeFetch(`https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=${sym}&period=1h&limit=1`,
+      { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+    if (!r.ok) return null;
+    const top = await r.json() as Array<{ longAccount: string; timestamp?: number | string }>;
+    const v = parseFloat(top[0]?.longAccount ?? '');
+    if (!isFinite(v)) return null;
+    const ts = Number(top[0]?.timestamp);
+    const hourStart = Math.floor(now / 3_600_000) * 3_600_000;
+    if (Number.isFinite(ts) && ts >= hourStart) topRatio1hHeld.set(sym, { v, ts, until: hourStart + 3_600_000 });
+    return v;
+  } catch { return null; }
+}
+
 async function checkDistribution(
   stamp: string,
   frMap: Record<string, number | null>,
@@ -2187,8 +2223,7 @@ async function checkDistribution(
         const [kRes, topRes, byOiRes, byKlRes] = await Promise.allSettled([
           exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=1h&limit=26`,
             { cache: 'no-store', signal: AbortSignal.timeout(8_000) }),
-          exchangeFetch(`https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=${sym}&period=1h&limit=1`,
-            { cache: 'no-store', signal: AbortSignal.timeout(8_000) }),
+          topRatio1h(sym),   // held within the hour (topRatio1h)
           bySym ? fetchBybitOi5m(bySym, skipCounts) : Promise.resolve(null), // #1651: shared with checkOISpike, one request per coin per pass
           bySym ? exchangeFetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=5&limit=20`,
             { cache: 'no-store', signal: AbortSignal.timeout(8_000) }) : Promise.resolve(null),
@@ -2237,12 +2272,7 @@ async function checkDistribution(
         }
 
         // Top-trader dollar-weighted long share
-        let whaleLongRatio: number | null = null;
-        if (topRes.status === 'fulfilled' && topRes.value.ok) {
-          const top = await topRes.value.json() as Array<{ longAccount: string }>;
-          const v = parseFloat(top[0]?.longAccount ?? '');
-          if (isFinite(v)) whaleLongRatio = v;
-        }
+        const whaleLongRatio: number | null = topRes.status === 'fulfilled' ? topRes.value : null;
 
         const avg20 = vols.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
         const fr = frMap[coin];
@@ -2299,7 +2329,7 @@ async function checkDistribution(
 
         const label = LABELS[coin];
 
-        queue.push({
+        queue.push({ pushKey: { key: key, ms: Math.max(CD.distribution - 120_000, CD.distribution / 2) },
           coin, dir: 'short', ruleKey: 'distribution', name: `${label} distribution (${res.score}/100)`, price,
           title: `Possible distribution - Score ${res.score}/100`,
           body:
@@ -2468,12 +2498,14 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
   const privKey = process.env.VAPID_PRIVATE_KEY;
   const email   = process.env.VAPID_EMAIL;
   if (!pubKey || !privKey || !email) return;
+  /* Nothing queued this run, nothing to push: the subscriptions are not read at all (they were read in full on every run). */
+  if (!queue.length) return;
 
   const admin = getSupabaseAdmin();
   // Paged (#1397) - a plain read stops at 1000 subscriptions. Ordered by
-  // endpoint, the column push/subscribe upserts on, so it is unique.
+  // endpoint, the column push/subscribe upserts on, so it is unique. Only the four columns a send uses.
   const { data: allSubs } = await selectAllRows('alert:push_subscriptions', 'endpoint', () =>
-    admin.from(T.push_subscriptions).select('*'));
+    admin.from(T.push_subscriptions).select('endpoint, p256dh, auth, user_id'));
   if (!allSubs?.length) return;
 
   // Signal alerts are a Pro feature. Telegram delivery already filters on
@@ -2682,6 +2714,9 @@ async function checkStructureSignal(
         ? candles[candles.length - 1].time - candles[candles.length - 2].time
         : 0;
       if (barMs > 0 && lastBarTs - latest.timestamp > barMs * STRUCTURE_MAX_AGE_BARS) return;
+      /* ...and by the clock too: on a stale candle set (its newest bar itself old) a break near that bar is still old news, and its seen mark may already be
+         trimmed (SEEN_KEEP_BARS), so without this it could go out twice. One bar of give for the candle still forming. */
+      if (barMs > 0 && Date.now() - latest.timestamp > barMs * (STRUCTURE_MAX_AGE_BARS + 1)) return;
 
       // Identity dedup on the breaking candle, same shape as the EMA rule:
       // re-fires only on a genuinely new break, never every tick while the
@@ -2732,6 +2767,27 @@ async function checkStructureSignal(
 
 let structureDedupHydrated = false;
 
+/* THE SEEN MARKS KEEP ONLY WHAT A CHECK CAN STILL USE, AND ARE WRITTEN ONLY WHEN THEY CHANGE. A mark is read only against a signal of its own key, and a
+   signal more than 3 candles old is never sent (EMA: the age rule in checkEMASignal; structure: STRUCTURE_MAX_AGE_BARS), so a mark older than
+   SEEN_KEEP_BARS candles of its timeframe cannot stop anything and is dropped; a key whose timeframe is not known is kept. Without this both maps only
+   grew (a coin taken off the list kept its marks) and were written whole on every run. */
+const SEEN_KEEP_BARS = 6;
+function keyTfMs(key: string): number | undefined {
+  for (const part of key.split('_').slice(1)) if (TF_MS[part]) return TF_MS[part];
+  return undefined;
+}
+function pruneSeen(map: Map<string, number>, nowMs: number): void {
+  for (const [k, ts] of map) { const ms = keyTfMs(k); if (ms && nowMs - ts > SEEN_KEEP_BARS * ms) map.delete(k); }
+}
+/** The last value saved per app_config key, so an unchanged value is not written again. */
+const savedConfigJson = new Map<string, string>();
+async function saveConfigIfChanged(key: string, value: unknown): Promise<void> {
+  const json = JSON.stringify(value);
+  if (savedConfigJson.get(key) === json) return;
+  const { error } = await getSupabaseAdmin().from(T.app_config).upsert({ key, value }, { onConflict: 'key' });
+  if (!error) savedConfigJson.set(key, json);
+}
+
 async function hydrateStructureDedup(): Promise<void> {
   if (structureDedupHydrated) return;
   structureDedupHydrated = true;
@@ -2740,17 +2796,66 @@ async function hydrateStructureDedup(): Promise<void> {
     const { data } = await admin.from(T.app_config).select('value').eq('key', 'structure_signal_dedup').maybeSingle();
     const saved = data?.value as Record<string, number> | undefined;
     if (saved) for (const [k, v] of Object.entries(saved)) structureLastTs.set(k, v);
+    if (saved) savedConfigJson.set('structure_signal_dedup', JSON.stringify(saved));
   } catch { /* fail open - worst case this run behaves like a fresh process */ }
 }
 
 async function persistStructureDedup(): Promise<void> {
   try {
-    const admin = getSupabaseAdmin();
-    await admin.from(T.app_config).upsert(
-      { key: 'structure_signal_dedup', value: Object.fromEntries(structureLastTs) },
-      { onConflict: 'key' },
-    );
+    pruneSeen(structureLastTs, Date.now());
+    await saveConfigIfChanged('structure_signal_dedup', Object.fromEntries(structureLastTs));
   } catch { /* best-effort - a missed persist just re-derives next run */ }
+}
+
+/* ── Push owed past the deadline (app_config 'push_owed') ──────────────────────
+   PUSH WAS SKIPPED AFTER THE PASS'S DEADLINE while the marks of what Telegram delivered were committed (code review, PM 2 Jan 2027), so the next run did not
+   queue those alerts again and a push subscriber never got them. The entries of a pass whose push did not start are kept here, with what push needs to judge
+   each person (no Telegram-only parts), and the next pass pushes them first. Each person's own push mark (cooldown or pushKey) still stops a second send,
+   and an entry older than PUSH_OWED_MS is dropped: an alert that late is no longer news. */
+const PUSH_OWED_MS = 10 * 60_000;
+const PUSH_OWED_MAX = 100;
+type PushOwed = Omit<SignalEntry, 'onSent' | 'owed'> & { until: number };
+let pushOwed: PushOwed[] = [];
+let pushOwedHydrated = false;
+let pushOwedSaved = '[]';   // the list as it stands in app_config, so it is written only when it changed
+async function hydratePushOwed(): Promise<void> {
+  if (pushOwedHydrated) return;
+  pushOwedHydrated = true;
+  try {
+    const { data } = await getSupabaseAdmin().from(T.app_config).select('value').eq('key', 'push_owed').maybeSingle();
+    const saved = Array.isArray(data?.value) ? data.value as PushOwed[] : [];
+    pushOwedSaved = JSON.stringify(saved);   // what is stored now: an emptied list is then written (PM's review)
+    const now = Date.now();
+    pushOwed = saved.filter(e => e && typeof e.title === 'string' && typeof e.body === 'string' && typeof e.ruleKey === 'string' && Number(e.until) > now).slice(-PUSH_OWED_MAX);
+  } catch { /* fail open: a lost list means an owed push is not sent, never sent twice */ }
+}
+/* An owed entry keeps the time it first became owed through a pass (PM's review): owed again by a pass that also runs late, it keeps that first `until`, so an
+   alert does not stay news for ever across a run of slow passes. */
+const owedUntil = new WeakMap<SignalEntry, number>();
+/** The entries still owed to push, taken out of the list (the caller pushes them now, or owes them again). */
+function takePushOwed(now: number): SignalEntry[] {
+  const out = pushOwed.filter(e => e.until > now).map(e => { const c: Record<string, unknown> = { ...e }; delete c.until; const entry = c as unknown as SignalEntry; owedUntil.set(entry, e.until); return entry; });
+  pushOwed = [];
+  return out;
+}
+/* ONE ENTRY PER PUSH MARK AND COIN (PM's review): a pass that hit the deadline with nothing delivered on Telegram drops its marks, so the next pass queues the
+   same alert again while the owed copy is still here; both would be pushed and read as "2 signals aligned". The newer one is kept. */
+function oncePerMark(list: readonly SignalEntry[]): SignalEntry[] {
+  const byKey = new Map<string, SignalEntry>();
+  for (const e of list) { const m = e.cooldown ?? e.pushKey; byKey.set(`${m ? m.key : `${e.ruleKey}|${e.title}`}|${e.coin}`, e); }
+  return [...byKey.values()];
+}
+function owePush(entries: readonly SignalEntry[], now: number): void {
+  const keep = entries.map(e => { const c: Record<string, unknown> = { ...e, until: owedUntil.get(e) ?? now + PUSH_OWED_MS }; delete c.onSent; delete c.owed; return c as unknown as PushOwed; });
+  pushOwed = [...pushOwed.filter(e => e.until > now), ...keep.filter(e => e.until > now)].slice(-PUSH_OWED_MAX);
+}
+async function persistPushOwed(): Promise<void> {
+  const value = JSON.stringify(pushOwed);
+  if (value === pushOwedSaved) return;   // written only when it changed
+  try {
+    await getSupabaseAdmin().from(T.app_config).upsert({ key: 'push_owed', value: pushOwed }, { onConflict: 'key' });
+    pushOwedSaved = value;
+  } catch { /* best effort, like the owed ledger */ }
 }
 
 /* ── Owed per chat (app_config 'telegram_owed') ──────────────────────────────
@@ -2805,7 +2910,7 @@ async function persistOwed(): Promise<void> {
   try {
     const now = Date.now();
     const value: Record<string, { chats: Record<string, number>; until: number }> = {};
-    for (const [k, o] of owedLedger) if (o.until > now && o.chats.size) value[k] = { chats: Object.fromEntries(o.chats), until: o.until };
+    for (const [k, o] of owedLedger) { if (o.until > now && o.chats.size) value[k] = { chats: Object.fromEntries(o.chats), until: o.until }; else owedLedger.delete(k); }   // an expired entry goes from memory too
     await getSupabaseAdmin().from(T.app_config).upsert({ key: 'telegram_owed', value }, { onConflict: 'key' });
   } catch { /* best effort, like the seen marks */ }
 }
@@ -2833,14 +2938,14 @@ async function hydrateEMASignalDedup(): Promise<void> {
     const { data } = await admin.from(T.app_config).select('value').eq('key', 'ema_signal_dedup').maybeSingle();
     const saved = data?.value as Record<string, number> | undefined;
     if (saved) for (const [k, v] of Object.entries(saved)) emaSignalLastTs.set(k, v);
+    if (saved) savedConfigJson.set('ema_signal_dedup', JSON.stringify(saved));
   } catch { /* fail open - worst case this run behaves like a fresh process */ }
 }
 
 async function persistEMASignalDedup(): Promise<void> {
   try {
-    const admin = getSupabaseAdmin();
-    const value = Object.fromEntries(emaSignalLastTs);
-    await admin.from(T.app_config).upsert({ key: 'ema_signal_dedup', value }, { onConflict: 'key' });
+    pruneSeen(emaSignalLastTs, Date.now());
+    await saveConfigIfChanged('ema_signal_dedup', Object.fromEntries(emaSignalLastTs));
   } catch { /* best-effort - a missed persist just re-derives correctly next run */ }
 }
 
@@ -2890,6 +2995,7 @@ async function hydrateAlertCooldown(): Promise<boolean> {
     if (error) throw error;
     const saved = data?.value as Record<string, number> | undefined;
     if (saved) importCooldownState(saved);
+    if (saved) savedConfigJson.set('alert_cooldown', JSON.stringify(saved));
     cooldownHydrateOk = true;
     // #1278/#1279 fix: latch ONLY on success. This was set unconditionally
     // before the read - one failed read then latched `cooldownHydrateOk:
@@ -2909,11 +3015,7 @@ async function hydrateAlertCooldown(): Promise<boolean> {
 
 async function persistAlertCooldown(): Promise<void> {
   try {
-    const admin = getSupabaseAdmin();
-    await admin.from(T.app_config).upsert(
-      { key: 'alert_cooldown', value: exportCooldownState() },
-      { onConflict: 'key' },
-    );
+    await saveConfigIfChanged('alert_cooldown', exportCooldownState());   // old marks dropped, and written only on a change
   } catch { /* best-effort - a missed persist here just means the NEXT restart
                (not this run) risks the resend this feature exists to stop;
                this run's own sends already went out correctly either way. */ }
@@ -2980,12 +3082,17 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   const proUserIds = new Set<string>();
   // #1630 GO-LIVE 2: the users on a TRIAL (entitled, not paid). They get the Free coin ladder (BTC / ETH / SOL) here too, see below.
   const trialUserIds = new Set<string>();
+  /* A FAILED READ IS NOT "NOBODY" (code review, PM 2 Jan 2027): the plan rows or the connected chats unreadable left no recipients, yet the run went on and
+     its cooldown marks were committed, so the alerts of that pass were lost for everyone. The run now ends like an unreadable mute or threshold read (B6):
+     every staged mark is dropped, a health row says why, the next tick tries again. The plan lapse and plan back notices do not run on a failed read either. */
+  let recipientsUnreadable: string | null = null;
   try {
     const admin = getSupabaseAdmin();
     // Paged (#1397) - a plain read stops at 1000 rows, and a Pro user past
     // that point was treated as free and dropped from every alert.
-    const { data } = await selectAllRows('alert:user_subscriptions', 'user_id', () =>
+    const { data, error: subsErr } = await selectAllRows('alert:user_subscriptions', 'user_id', () =>
       admin.from(T.user_subscriptions).select(`user_id, ${PLAN_ROW_COLUMNS}`));
+    if (subsErr) recipientsUnreadable = 'plans';
     const now = Date.now();
     for (const row of data ?? []) {
       // #1630 GO-LIVE 1: paid Pro ends with the paid time (period end + 48 h), not only in the AI routes. One shared rule, lib/paidPeriod.ts.
@@ -2993,8 +3100,10 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
       if (kind !== 'free') proUserIds.add(row.user_id as string);
       if (kind === 'trial') trialUserIds.add(row.user_id as string);
     }
-    void sendPlanLapseNotices(token, data ?? [], now); // one "plan ended" message per lapse (lib/planLapse.ts); never throws
-    void sendPlanBackNotices(token, data ?? [], now); // X3: one "alerts are on again" line when Pro is back after the pause message; never throws
+    if (!subsErr) {
+      void sendPlanLapseNotices(token, data ?? [], now); // one "plan ended" message per lapse (lib/planLapse.ts); never throws
+      void sendPlanBackNotices(token, data ?? [], now); // X3: one "alerts are on again" line when Pro is back after the pause message; never throws
+    }
   } catch { /* admin key not configured - allChatIds falls back to the env var below */ }
   alertPhase = 'held-users';
   HELD_USERS = await loadHeldUserIds(Date.now());
@@ -3005,11 +3114,12 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   try {
     const admin = getSupabaseAdmin();
     // Paged (#1397) - a plain read stops at 1000 connected chats.
-    const { data } = await selectAllRows('alert:recipients', 'user_id', () => admin
+    const { data, error: chatsErr } = await selectAllRows('alert:recipients', 'user_id', () => admin
       .from(T.user_settings)
       .select('user_id, telegram_chat_id, timezone, language')
       .not('telegram_chat_id', 'is', null)
       .neq('telegram_chat_id', ''));
+    if (chatsErr) recipientsUnreadable = recipientsUnreadable ? `${recipientsUnreadable} and chats` : 'chats';
     // Rebuilt every run - see the note on CHAT_TZ above.
     CHAT_TZ.clear();
     CHAT_LANG.clear();
@@ -3025,6 +3135,11 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
       }
     }
   } catch { /* admin key not configured - fall through to env var */ }
+  if (recipientsUnreadable) {
+    discardStagedMarks();
+    reportHealth('alert:recipients', 'delivery', false, `${recipientsUnreadable} could not be read; signal and price alerts skipped this run, nothing marked as sent`);
+    return NextResponse.json({ ok: true, skipped: 'recipients_unreadable', fired: [], delivery: { sent: sendTally.ok, failed: sendTally.failed, reasons: [...sendTally.reasons] } });
+  }
 
   // Env var fallback (legacy / single-user installs) - not a per-user row,
   // predates the Pro gate. Has no user_id, so it can't be muted per-rule and
@@ -3068,6 +3183,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   // an existing structure break as brand new and re-announce it.
   await hydrateStructureDedup();
   await hydrateOwed();   // the chats still owed a signal or a headline (owedLedger)
+  await hydratePushOwed();   // the alerts a pass past its deadline did not push (pushOwed)
   // #1278: unlike the two above, a failed read here aborts the WHOLE run -
   // see hydrateAlertCooldown's own comment for why this ledger gets the
   // stricter rule. Every check below reads onCooldown, so this must resolve
@@ -3159,6 +3275,9 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
     pushUserIds = [...new Set(((pushRows ?? []) as Array<{ user_id: string }>).map(r => r.user_id).filter(Boolean))];
   } catch { pushUserIds = null; }
   const audience = pushUserIds === null ? null : [...new Set([...recipients.map(r => r.userId), ...pushUserIds])];
+  /* The loosest RSI and squeeze thresholds are taken across the same audience. With the subscriptions unreadable, everyone with saved
+     thresholds counts as well, so a failed read can only make the checks more sensitive, never skip a push person's alert. */
+  const thresholdAudience = audience ?? [...new Set([...recipients.map(r => r.userId), ...thresholdsByUser.keys()])];
   const fullyMutedCoins = new Set(
     audience === null ? [] : COINS.filter(coin => audience.every(uid => mutedByUser.get(uid)?.has(`coin:${coin}`))),
   );
@@ -3226,7 +3345,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   });
   const afterFirstReads = <T,>(run: () => Promise<T>): Promise<T> => firstReadsDone.then(run);
   return Promise.allSettled([
-    afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices)),
+    afterFirstReads(() => checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices, thresholdAudience)),
     afterFirstReads(() => checkRapidMove(stamp, signalQueue, skipCounts, prices)),
     whalesRun,
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
@@ -3236,7 +3355,7 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
     checkCVD(stamp, signalQueue, skipCounts),
     checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser, skipCounts),       // already per-user (own table)
     checkSentimentExtremes(token, recipients, mutedByUser, stamp, frMap, skipCounts), // global - sends directly
-    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras),
+    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras, thresholdAudience),
     checkDistribution(stamp, frMap, signalQueue, fullyMutedCoins, skipCounts),
     ...EMA_SIGNAL_TFS.map(tf => checkEMASignal(stamp, signalQueue, fullyMutedTfs, tf)),
     ...STRUCTURE_TFS.map(tf => checkStructureSignal(stamp, signalQueue, tf, unusedStructureTfs)),
@@ -3292,7 +3411,10 @@ async function runAlerts(token: string, pass: AlertPass = newAlertPass(), passSt
   // Web Push - fire-and-forget, never let it block or throw
   // The push marks are written after the persist above, so the record is saved once more when push has finished (PM's review of #3581): a restart in between kept no mark.
   /* row 354: not after the deadline; no new send starts then */
-  if (!deadlineReached) void dispatchPush(queue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
+  const pushQueue = oncePerMark([...takePushOwed(Date.now()), ...queue]);   // what an earlier pass past its deadline owes push goes first; one entry per mark and coin
+  if (!deadlineReached) void dispatchPush(pushQueue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
+  else owePush(pushQueue, Date.now());   // past the deadline no send starts: push gets them on the next pass
+  await persistPushOwed();
 
   // Still derived, but no longer published anywhere user-facing: it used to
   // also feed recordFires() and the app-wide "Recently Fired" list on /alerts,

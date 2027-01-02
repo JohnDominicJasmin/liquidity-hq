@@ -16,7 +16,7 @@ test('M1/M2. MTF: Loading for 20 s or until the feed fails, then No data; a late
   assert.match(s, /setTimeout\(\(\) => setGraceOver\(true\), 20_000\)/);
   assert.match(s, /\}, \[noData, coin\]\);/, 'the grace timer must restart per coin and when the data state flips');
   assert.match(s, /return \(\) => clearTimeout\(id\)/);
-  assert.match(s, /const noDataShown = noData && \(fromCandles \? !candleRsiLoading : graceOver \|\| store\.pricesFailed\);/);   /* 1 Jan 2027 (#3795): a coin outside the list waits for its own candles; a listed coin keeps the 20 s grace or the failed feed */
+  assert.match(s, /const noDataShown = noData && \(fromCandles \? !candleRsiLoading : \(graceOver && !rsiPending\) \|\| capOver \|\| store\.pricesFailed\);/);   /* 1 Jan 2027 (#3795): a coin outside the list waits for its own candles; a listed coin keeps the 20 s grace or the failed feed */
   assert.match(s, /const loadingState = noData && !noDataShown;/);
   assert.match(s, /verdictLabel = loadingState \? t\('EMA_PHASE_LOADING'\) : noData \? t\('MULTI_TF_ALIGNMENT_VERDICT_NO_DATA'\)/, 'loading must come before no data, and no data before any verdict');
   assert.match(s, /footerText = loadingState\s*\? ''\s*:\s*noData\s*\? t\('MULTI_TF_ALIGNMENT_FOOTER_NO_DATA'\)/);

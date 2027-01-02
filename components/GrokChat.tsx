@@ -25,6 +25,7 @@ import { Warn } from '@/components/icons';
 import { getAuthToken } from '@/lib/supabase';
 import { nextResetLocalTime } from '@/lib/resetTime';
 import { putBack } from '@/lib/undoRestore';
+import { chatAnswerTarget } from '@/lib/chatAnswerTarget';
 import { withAlpha } from '@/lib/color';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal } from '@/lib/priceAction';
@@ -498,6 +499,8 @@ export default function GrokChat() {
 
   /* ── Send message ── */
   /* 142ar: a question that was not answered is not the customer's to retype. It goes back into the box and out of the thread, and Try again sends it as it was. */
+  /* Which conversation the answer on its way belongs to: the thinking line shows only there. */
+  const [askingId, setAskingId] = useState<string | null>(null);
   const [failedAsk, setFailedAsk] = useState<{ text: string; coin?: CoinId; display?: string; origin?: QuestionOrigin } | null>(null);
   /* THE QUESTION WE FILLED IN (item V): sent as it is, it is ours and keeps its origin; once the reader changes it, it is theirs ('typed'). */
   const prefillRef = useRef<{ text: string; origin: QuestionOrigin } | null>(null);
@@ -532,7 +535,14 @@ export default function GrokChat() {
     setError('');
     setRateLimited(false);
     setFailedAsk(null);
+    /* THE ANSWER BELONGS TO THE CONVERSATION THAT ASKED (code review, PM 2 Jan 2027): New chat, opening another conversation or deleting this one
+       while the answer is on its way must never put it, the handed-back question or the error into another conversation (lib/chatAnswerTarget.ts). */
+    const askId = currentIdRef.current;
+    const onScreen = () => currentIdRef.current === askId;
+    setAskingId(askId);
     const putBack = (canRetry: boolean) => {
+      /* Another conversation is on screen: the question stays in the asking conversation's saved copy, nothing is handed back into this one. */
+      if (!onScreen()) return;
       setMsgs(prev => prev.filter(m => m !== userMsg));
       // A prompt the app wrote for them (display) is not typed text: only Try again brings it back.
       if (!display) setInput(typed => typed || text);
@@ -591,7 +601,7 @@ export default function GrokChat() {
           setRateLimited(true);
           putBack(false);
           // F4: which limit was hit (the x-ai-reason header): a monthly cap is never worded as today's.
-          setError(res.headers.get('x-ai-reason') === 'pro_monthly' ? t('AI_CAP_PRO_MONTHLY') : res.headers.get('x-ai-reason') === 'free_monthly' ? t('AI_CAP_FREE_MONTHLY', { date: poolReopensOn(locale) }) : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
+          if (onScreen()) setError(res.headers.get('x-ai-reason') === 'pro_monthly' ? t('AI_CAP_PRO_MONTHLY') : res.headers.get('x-ai-reason') === 'free_monthly' ? t('AI_CAP_FREE_MONTHLY', { date: poolReopensOn(locale) }) : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }
@@ -615,16 +625,28 @@ export default function GrokChat() {
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
         ? j.followUps.filter((q: unknown): q is string => typeof q === 'string').slice(0, 3)
         : [];
-      setMsgs(prev => [...prev, { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
+      const answer: Msg = { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) };
+      const target = chatAnswerTarget(askId, currentIdRef.current, convosRef.current.map(c => c.id));
+      if (target === 'screen') setMsgs(prev => [...prev, answer]);
+      else if (target === 'saved') {
+        const owner = historyOwnerRef.current;
+        const saved = loadHistory(owner);
+        if (saved.some(c => c.id === askId)) {
+          const add = (c: SavedConvo) => (c.id === askId ? { ...c, messages: [...c.messages, answer], ts: Date.now() } : c);
+          persistHistory(owner, saved.map(add));
+          setConvos(prev => prev.map(add));
+        }
+      }
     } catch (e) {
       putBack(true);
       /* Only the product failing is reported: a timeout, an unreadable answer, or the service being off. A plain limit or a plan lock is the customer's own situation. */
       if (e instanceof DOMException && e.name === 'TimeoutError') reportShownError('ai-chat', 'CHAT_TIMEOUT', { source: 'timeout' });
       else if (!(e instanceof LocalizedError)) reportShownError('ai-chat', 'CHAT_UNKNOWN_ERROR', { source: 'network' });
       else if (e.message === t('AI_ERR_UNAVAILABLE')) reportShownError('ai-chat', 'AI_ERR_UNAVAILABLE', { source: 'server' });
-      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
+      if (onScreen()) setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
     } finally {
       setLoading(false);
+      setAskingId(null);
       setPendingText(null);
     }
   }, [msgs, coin, liveActive, searchExhausted, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
@@ -1249,7 +1271,7 @@ export default function GrokChat() {
                 </div>
               ))}
 
-              {loading && (
+              {loading && askingId === currentIdRef.current && (
                 <div className="gchat-msg gchat-msg-assistant">
                   <div className="gchat-grok-label">{t('CHAT_AI_LABEL')}, {t('CHAT_THINKING')}</div>
                   <div className="gchat-bubble gchat-thinking">

@@ -500,7 +500,12 @@ async function handle(req: NextRequest, waited: boolean) {
     const setCoin = BN_SYM_TO_COIN[symbol];
     if (setCoin && (EMA_SIGNAL_TFS as readonly string[]).includes(interval)) {
       const set = await getClosedCandles({ coin: setCoin, tf: interval as EMASignalTF, limit: Math.min(limitRaw + 1, LONG_SET_LIMIT), caller: 'visitor' });
-      if (set) {
+      /* A SHORTER SET IS NOT THE WHOLE HISTORY: when the set holds fewer closed candles than asked for and the history has not ended there (the longer read
+         was refused and the held short set came back), it is not answered as if it were all there is; the read goes to the path below, as a set that was
+         not there. Otherwise a strategy said "needs 601, has 498" until the next candle. Two candles of give: right after a close the set can hold one
+         fewer for a moment (the note at the top of lib/ribbonCandles.ts), and that is still the whole set. */
+      const whole = !!set && (set.historyEnded || set.candles.length >= Math.min(limitRaw, LONG_SET_LIMIT - 1) - 2);
+      if (set && whole) {
         const f = set.venue === 'binance-futures' ? 1 : symbolDenominationFactor(symbol) || 1;
         const rows = set.candles.slice(-limitRaw).map(c => [c.time, c.open / f, c.high / f, c.low / f, c.close / f, c.volume]);
         return NextResponse.json(rows, { headers: {

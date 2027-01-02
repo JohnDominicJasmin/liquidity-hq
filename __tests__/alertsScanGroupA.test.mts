@@ -180,7 +180,7 @@ test('A3b / PM-d2. a push-only person keeps a coin and a timeframe alive for the
   assert.ok(from > 0 && tfsAt > from, 'CONTROL: the pre-filter was not found');
   const code = ROUTE.slice(from, ROUTE.indexOf('\n  );', tfsAt) + '\n  );'.length);
   const sets = async (read: { data: unknown; error: unknown }) => run<Promise<{ coins: Set<string>; tfs: Set<string> }>>(`${strip(`async function f(): Promise<unknown> { ${code}\n return { coins: fullyMutedCoins, tfs: fullyMutedTfs }; }`)}\nreturn f();`, scopeOf({
-    recipients: [], COINS: ['btc', 'eth'], EMA_SIGNAL_TFS: ['1h', '4h'], T: { push_subscriptions: 'ps' }, getSupabaseAdmin: () => ({ from: () => ({ select: () => ({}) }) }), selectAllRows: async () => read,
+    recipients: [], thresholdsByUser: new Map(), COINS: ['btc', 'eth'], EMA_SIGNAL_TFS: ['1h', '4h'], T: { push_subscriptions: 'ps' }, getSupabaseAdmin: () => ({ from: () => ({ select: () => ({}) }) }), selectAllRows: async () => read,
     mutedByUser: new Map([['u9', new Set(['coin:eth', 'ema_signal_4h'])]]),
   }));
   const ok = await sets({ data: [{ endpoint: 'e', user_id: 'u9' }], error: null });
@@ -188,6 +188,16 @@ test('A3b / PM-d2. a push-only person keeps a coin and a timeframe alive for the
   assert.deepEqual([...ok.tfs].sort(), ['4h'], `timeframes skipped for everybody: [${[...ok.tfs]}] (the push person has 1h on)`);
   const bad = await sets({ data: null, error: { message: 'down' } });
   assert.deepEqual([[...bad.coins], [...bad.tfs]], [[], []], 'an unreadable subscription list skipped coins or timeframes');
+});
+/* 2 Jan 2027 (fix/alert-thresholds-count-push-people, Dev 8af7e65b3): the loosest RSI and squeeze thresholds are taken across the SAME audience as the muted-coin pre-filter (Telegram recipients plus push users); with the subscriptions unreadable, everyone with saved thresholds counts too (only more sensitive, never less). THE CELLS: a) push readable: tg at squeeze 70 and push-only p at 40 give thresholdAudience [tg, p]; b) push unreadable: a user x with saved thresholds who is neither a recipient nor a push user is in the audience with tg; c) BTC muted by tg and p stays in fullyMutedCoins, and the audience does not change the mute set. */
+test('A3c. the threshold audience: push people count; an unreadable subscription list adds the users with saved thresholds; the mute set is unchanged', async () => {
+  const from = ROUTE.indexOf('let pushUserIds'); const tfsAt = ROUTE.indexOf('const fullyMutedTfs = new Set('); assert.ok(from > 0 && tfsAt > from, 'CONTROL: the pre-filter was not found');
+  const code = ROUTE.slice(from, ROUTE.indexOf('\n  );', tfsAt) + '\n  );'.length);
+  const out = async (read: { data: unknown; error: unknown }, recipients: Array<{ userId: string }>, thresholds: Map<string, unknown>, muted: Map<string, Set<string>>) => run<Promise<{ audience: string[]; coins: string[] }>>(`${strip(`async function f(): Promise<unknown> { ${code}\n return { audience: thresholdAudience, coins: [...fullyMutedCoins] }; }`)}\nreturn f();`, scopeOf({ recipients, thresholdsByUser: thresholds, COINS: ['btc', 'eth'], EMA_SIGNAL_TFS: ['1h', '4h'], T: { push_subscriptions: 'ps' }, getSupabaseAdmin: () => ({ from: () => ({ select: () => ({}) }) }), selectAllRows: async () => read, mutedByUser: muted }));
+  const tg = [{ userId: 'tg' }]; const th = new Map<string, unknown>([['tg', { squeeze: 70 }], ['p', { squeeze: 40 }]]);
+  const a = await out({ data: [{ endpoint: 'e', user_id: 'p' }], error: null }, tg, th, new Map()); assert.deepEqual([...a.audience].sort(), ['p', 'tg'], 'a) the push-only person is in the threshold audience');
+  const b = await out({ data: null, error: { message: 'down' } }, tg, new Map<string, unknown>([['x', { squeeze: 40 }]]), new Map()); assert.deepEqual([...b.audience].sort(), ['tg', 'x'], 'b) unreadable subscriptions: the recipients and every user with saved thresholds'); assert.deepEqual(b.coins, [], 'b) nothing is muted for everybody when the list is unreadable');
+  const c = await out({ data: [{ endpoint: 'e', user_id: 'p' }], error: null }, tg, th, new Map([['tg', new Set(['coin:btc'])], ['p', new Set(['coin:btc'])]])); assert.deepEqual(c.coins, ['btc'], 'c) BTC muted by both stays skipped'); assert.deepEqual([...c.audience].sort(), ['p', 'tg'], 'c) the audience is not changed by the mutes');
 });
 test('A4. one headline is one alert: the same headline seen again 6 minutes later (the cooldown in the New York session is 5 minutes, a run reads a 10-minute window) is not sent twice', async (t) => {
   const candidates = ['Bitcoin crashes as exchange hack drains hot wallet', 'Breaking: war escalates, markets plunge, bitcoin crash', 'Fed emergency rate cut shocks markets', 'SEC sues major crypto exchange, bitcoin plunges'];

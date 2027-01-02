@@ -26,13 +26,12 @@ import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText } from '@/lib/apiErrorText';
 import { fngWord } from '@/lib/shortWords';
 import type { LabelKey } from '@/lib/labelKeys';
-import { macroStampDate } from '@/lib/macroStamp';
+import { macroStampDay } from '@/lib/macroStamp';
 import { useGraceElapsed } from '@/lib/useGrace';
 import ReadingGap from '@/components/ReadingGap';
 import { formatRsi } from '@/lib/rsi';
 import { signedUsd } from '@/lib/numberFormat';
 import AiDisclaimer from '@/components/AiDisclaimer';
-import { onPageResume } from '@/lib/socketResume';
 import { useSettings } from '@/lib/settings';
 import { describeIndicatorSettings } from '@/lib/indicatorSettingsText';
 import { dateLocale } from '@/lib/dateLocale';
@@ -41,6 +40,7 @@ import { GEO_TAG_KEYS } from '@/lib/newsGeoLabels';
 import { notableSignals, type Notable } from '@/lib/briefingSignals';
 import { BRIEFING_TOP_SETUP_MIN } from '@/lib/briefingContext';
 import { poolReopensOn } from '@/lib/aiErrorText';
+import { subscribeJpy } from '@/lib/jpyRate';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
 
@@ -193,20 +193,8 @@ export default function BriefingTerminal() {
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    const load = () =>
-      fetch('/api/forex/jpy')
-        .then(r => r.json())
-        .then((d: { jpy?: number; asOf?: number; source?: string }) => {
-          /* The age shown is the RATE'S own time (asOf from the route), not the moment this page fetched it. */
-          if (d?.jpy) { setJpyUsd(d.jpy); setJpyUpdated(typeof d.asOf === 'number' && d.asOf > 0 ? new Date(d.asOf) : null); setJpySource(d.source === 'yahoo' ? 'Yahoo Finance' : d.source === 'er-api' ? 'ExchangeRate-API' : null); }
-        })
-        .catch(() => {});
-    load();
-    const timer = setInterval(load, 5 * 60_000);
-    const offResume = onPageResume(load);   // back from an idle tab: re-read now, not at the next 5-minute tick (owner sweep 2026-11-18)
-    return () => { clearInterval(timer); offResume(); };
-  }, []);
+  /* USD/JPY from the tab's one shared read (lib/jpyRate.ts: every 5 min while visible, at once on return). The age shown is the RATE'S own time (asOf from the route), not the moment this page fetched it. */
+  useEffect(() => subscribeJpy(d => { setJpyUsd(d.jpy); setJpyUpdated(d.asOf != null ? new Date(d.asOf) : null); setJpySource(d.source === 'yahoo' ? 'Yahoo Finance' : d.source === 'er-api' ? 'ExchangeRate-API' : null); }), []);
 
   /* THE READER'S LANGUAGE AND CLOCK (path 13 hunt): the weekday, month and hour format follow the page language; the zone is the reader's own, named by its abbreviation. */
   const dl = dateLocale(locale);
@@ -331,7 +319,7 @@ export default function BriefingTerminal() {
   const fngDateStr = store.fngAsOf != null ? new Date(store.fngAsOf).toLocaleDateString(dateLocale(locale), { month: 'short', day: 'numeric', timeZone: 'UTC' }) : null;
   const dxyChg    = store.dxyChg;
   /* A DXY value whose own time is old (weekend, overnight) says "Fri close" (#1651). */
-  const dxyStampDate = macroStampDate(store.macroAsOf.dxy, nowMs);
+  const dxyStampDay = macroStampDay(store.macroAsOf.dxy, nowMs, dl);
   const dxySig    = dxyChg == null    ? ''   // no 24 h change: an empty line, never a dash (QA review of #2562)
     : dxyChg > 0.2  ? t('BRIEFING_DXY_HEADWIND')
     : dxyChg < -0.2 ? t('BRIEFING_DXY_TAILWIND')
@@ -564,7 +552,7 @@ export default function BriefingTerminal() {
             <div className="mb-macro-val">{store.dxy != null ? store.dxy.toFixed(2) : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: dxyColor }}>{store.dxy != null ? dxySig : ''}</div>
             {store.dxy == null && <><div className="mb-macro-sub" style={{ marginTop: 0 }} aria-hidden="true">{'\u00A0'}</div><div className="mb-macro-sub" aria-hidden="true">{'\u00A0'}</div></>}
-            {dxyStampDate && store.dxy != null && <div className="mb-macro-sub" data-testid="macro-stamp" style={{ color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: dxyStampDate.toLocaleDateString(dl, { weekday: 'short' }) })}</div>}
+            {dxyStampDay && store.dxy != null && <div className="mb-macro-sub" data-testid="macro-stamp" style={{ color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: dxyStampDay })}</div>}
           </div>
           )}
           {/* NEVER AN UNDATED FIGURE (PM 2026-11-19, #1651 L117): the ETF flow is shown only with the day it belongs to ("Latest: Nov 13" when the source lags), and goes to the AI read the same way. A figure whose date is unknown is left out, not shown as if it were today's. */}

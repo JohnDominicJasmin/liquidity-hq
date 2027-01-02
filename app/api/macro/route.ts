@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { previousSessionClose } from '@/lib/macroPrevClose';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { cached, cachedPeek } from '@/lib/apiCache';
@@ -26,7 +27,7 @@ type YFMeta = {
 
 function extract(json: unknown): { price: number; chg: number | null; asOf: number | null } | null {
   try {
-    const r0 = (json as { chart?: { result?: Array<{ meta?: YFMeta; indicators?: { quote?: Array<{ close?: Array<number | null> }> } }> } })
+    const r0 = (json as { chart?: { result?: Array<{ meta?: YFMeta; timestamp?: Array<number | null>; indicators?: { quote?: Array<{ close?: Array<number | null> }> } }> } })
       ?.chart?.result?.[0];
     const result = r0?.meta;
     if (!result) return null;
@@ -38,12 +39,14 @@ function extract(json: unknown): { price: number; chg: number | null; asOf: numb
     // The newest bar is the latest session (its close can still be null mid-session): compare with the session STRICTLY before it.
     /* PM audit of #1665: skipping a null previous close compared with the session before THAT - a two-day change again, and for gold a
        flipped sign (GC=F closes [4181.1, 4160.1, null, 4148.4]: -0.28% where Yahoo's own change was +0.14%). A missing previous close falls
-       back to Yahoo's previousClose, then its regularMarketChangePercent (which matched the S&P and ^TNX exactly); with neither the change
+       back to Yahoo's regularMarketChangePercent (which matched the S&P and ^TNX exactly; its previousClose is not used, 2 Jan 2027); with neither the change
        is UNKNOWN (null). It used to be 0, which the prompt printed as "+0bp 1d". */
     const bars = r0?.indicators?.quote?.[0]?.close ?? [];
-    const strict = bars.length >= 2 ? bars[bars.length - 2] : null;
+    /* STRICTLY BEFORE THE QUOTE'S OWN SESSION, by market day (PM, 2 Jan 2027): the bar before the last can be the same session on a holiday (lib/macroPrevClose.ts). */
+    const quoteMs = typeof result.regularMarketTime === 'number' && result.regularMarketTime > 0 ? result.regularMarketTime * 1000 : null;
+    const strict = previousSessionClose(r0?.timestamp, bars, quoteMs);
     const prev = typeof strict === 'number' && strict > 0 ? strict
-      : typeof result.previousClose === 'number' && result.previousClose > 0 ? result.previousClose
+      /* meta.previousClose is NOT used (PM, 2 Jan 2027, measured): on these answers it is the quote's own session again for VIX and DXY */
       : null;
     const ycp = result.regularMarketChangePercent;
     const chg = prev != null ? ((price - prev) / prev) * 100
@@ -95,8 +98,9 @@ async function fetchYf(sym: string, label: string): Promise<{ price: number; chg
   const timer = setTimeout(() => controller.abort(), 8000);
   const source = `yahoo:${label}`;
   try {
-    // 5 days of daily bars so a weekend or holiday still leaves two closes to compare (#1631 C).
-    const res = await fetch(`${YF_BASE}/${sym}?interval=1d&range=5d`, {
+    /* ONE MONTH of daily bars (PM, 2 Jan 2027, measured at Yahoo): gold and oil futures answer range=5d (and 1d) with no bar times and no closes at all, 1mo gives every day.
+       The previous session is then picked by market day (lib/macroPrevClose.ts); the other symbols' last days are the same as in 5d. */
+    const res = await fetch(`${YF_BASE}/${sym}?interval=1d&range=1mo`, {
       cache: 'no-store',
       signal: controller.signal,
       headers: {

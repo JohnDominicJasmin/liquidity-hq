@@ -16,6 +16,8 @@ import { pastSignals, withWatchedDrawing, PAST_MARKS_CANDLES, PAST_MARKS_CAP, ty
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { wakeWhenOverdue, newerCandleClosed } from './candleWake.ts';
 import { ALTERNATE_LOOKBACK, alternateMarks, isShown, lastShown, repeatedAsWait, type WalkOptions } from './strategyAlternate.ts';
+/** The most candles one /api/market/klines read may ask for (the route answers 400 above it; fetchTakerMap below is capped the same). */
+const KLINE_REQUEST_MAX = 1500;
 
 export interface StrategySignalState {
   result: StrategyResult | null;
@@ -117,7 +119,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
        weekly candle is closed 7 days after it opened, a monthly one when the next UTC month has begun (closedLong), and the read repeats hourly. */
     const longTf = LONG_TFS.has(tf);
     const tfMs = longTf ? (tf === '1w' ? 7 : 30) * 86_400_000 : TF_MS[tf];
-    if (!def || !tfMs || !TF_BN[tf]) { setState({ result: null, loading: false, error: false, unsupportedTf: !!def }); return; }
+    /* ON 1w AND 1M ONLY A STRATEGY MADE FOR THEM GIVES A CALL (callOnLongTf; the lines-only strategies are handled above). TF_BN holds 1w and 1M since
+       row 368 for the ribbon, and without this every other strategy gave Buy and Sell calls and past marks there; they say they are not available there. */
+    if (!def || !tfMs || !TF_BN[tf] || (longTf && !def.callOnLongTf)) { setState({ result: null, loading: false, error: false, unsupportedTf: !!def }); return; }
     const na = strategyUnavailable(def.id, coin, tfMs);
     if (na) { setState({ result: null, loading: false, error: false, unavailable: na }); return; }
     let cancelled = false;
@@ -166,7 +170,10 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
            larger of the two; the CALL is still worked out on the strategy's own `wanted` newest candles, exactly as before and as the fire log reads it, and
            each past mark on the `wanted` candles that ended at its own candle (pastSignals `window`). */
         /* BUY AND SELL ALTERNATE (lib/strategyAlternate.ts): the walk back needs ALTERNATE_LOOKBACK candles before the call's own window. */
-        const fetchN = Math.max(wanted + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES);
+        /* AT MOST WHAT ONE CANDLE READ MAY ASK (code review, PM 2 Jan 2027): /api/market/klines refuses more than KLINE_REQUEST_MAX, so VWAP reclaim on 1m
+           (the day so far plus the walk back) asked more from 16:40 UTC, was refused, ran on the stand-in market and was read again every 45 s until midnight.
+           The call's own window is at most a day of 1m candles, within the cap; only the walk back gets shorter late in the day. */
+        const fetchN = Math.min(KLINE_REQUEST_MAX, Math.max(wanted + ALTERNATE_LOOKBACK, PAST_MARKS_CANDLES));
         /* ROW 216: the moment the request STARTED. A read that was running when the device fell asleep answers with candles from before the sleep; a
            cutoff taken after the answer would count the candle that was still forming at the request as closed, with unfinished numbers. */
         const requestedAt = Date.now();
@@ -214,20 +221,28 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           /* ALTERNATE (owner's order 2026-12-28): a signal in the same direction as the last shown one is a wait that says so. Every earlier cut-off is read on
              its own window, so the answer does not depend on how many candles were loaded; the answers are shared with the past marks (pastCache). */
           const loadedComplete = historyEnds(loaded.length, fetchN);
-          const ctxAt = (k: number) => ({ ...ctx, historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcCandles?.filter(c => c.time <= loaded[k].time) });
-          const walk: WalkOptions = { window: wanted, ctxAt, cache: cacheForRead, isCancelled: stale };
+          /* ROW 386: AN EARLIER CANDLE IS NOT JUDGED WITH TODAY'S FUNDING. The live inputs (funding, open interest) are readings of now and exist for the
+             newest closed candle only; an earlier cut-off gets none, so the strategy answers "needs live data", rawRead makes that UNKNOWN and the walk ends
+             there like the end of the data: each signal counts as shown, as the signal log counts it (app/api/strategies/track/route.ts). No answer of such
+             a strategy is kept either (the walk's cache, the tab's kept answers): one read on the newest candle is kept under that candle's time and would
+             be read again as an earlier candle's answer one candle later. */
+          const newestLoaded = loaded.length - 1;
+          const noLiveBefore = def.needsLive ? { fundingClass: undefined, fundingPct: undefined, fundingPinned: undefined, oiChange6Pct: null, oiExtreme: null } : null;
+          const ctxAt = (k: number) => ({ ...ctx, ...(noLiveBefore && k < newestLoaded ? noLiveBefore : {}), historyComplete: k + 1 - wanted <= 0 ? loadedComplete : false, btcCandles: btcCandles?.filter(c => c.time <= loaded[k].time) });
+          const walk: WalkOptions = { window: wanted, ctxAt, cache: def.needsLive ? undefined : cacheForRead, isCancelled: stale };
+          const keepAnswers = !standIn && !def.needsLive;
           const loadedIndex = new Map(loaded.map((c, i) => [c.time, i]));
           const raw = def.detect(closed, ctx);
           let standingDir: 'long' | 'short' | null = raw.verdict !== 'wait' && raw.signalDir ? raw.signalDir : null;
           const altKey = `${coin}|${tf}|${def.id}|${closed[closed.length - 1].time}`;
           let shown = true;
           if (raw.verdict !== 'wait' && raw.signalTimestamp != null && raw.signalDir) {
-            const known = standIn ? undefined : altRead(altKey).shown;
+            const known = keepAnswers ? altRead(altKey).shown : undefined;
             if (known !== undefined) shown = known;
             else {
               shown = await isShown(def, loaded, { ts: raw.signalTimestamp, dir: raw.signalDir }, walk);
               if (stale()) return;   // a walk stopped by a newer read may answer "shown": never stored or shown
-              if (!standIn) altWrite(altKey, { shown });
+              if (keepAnswers) altWrite(altKey, { shown });
             }
           }
           if (cancelled) return;
@@ -315,8 +330,8 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
             .then(past => showPast(past, -Infinity));
           void marks();
           if (read.verdict === 'wait') {
-            const known = standIn ? undefined : altRead(altKey).last;
-            void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!stale() && !standIn) altWrite(altKey, { last: l }); return l; })).then(last => {
+            const known = keepAnswers ? altRead(altKey).last : undefined;
+            void (known !== undefined ? Promise.resolve(known) : lastShown(def, loaded, walk).then(l => { if (!stale() && keepAnswers) altWrite(altKey, { last: l }); return l; })).then(last => {
               if (stale()) return;
               standing = last;
               if (last) {
@@ -340,9 +355,11 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
       /* rows 375 and 376: a read that answered but should come again soon (a refused input, stand-in candles) takes the same 45 s wait. It is not a failed read:
          its call was set as usual above, and nothing else reads this flag. */
-      if (readSoon) failed = readSoon;
+      /* The same 45 s, or the next candle close if that comes sooner (as useEMAStrategy does): on 1m a flat 45 s could pass the next close. A read that really
+         failed keeps its 45 s. */
       if (!cancelled) {
-        const wait = failed ? 45_000 : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        const untilClose = Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000);
+        const wait = failed ? 45_000 : readSoon ? (longTf ? 45_000 : Math.min(45_000, untilClose)) : late ? LATE_REPEAT_MS : longTf ? 3_600_000 : untilClose;
         dueAt = Date.now() + wait;
         timer = setTimeout(run, wait);
       }

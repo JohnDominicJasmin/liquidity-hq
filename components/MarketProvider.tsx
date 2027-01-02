@@ -933,7 +933,7 @@ export default function MarketProvider(
         if (!enabledRef.current) return;   // P5a
         if (res.status === 401) res = await fetch('/api/market/rsi');
       }
-      if (!res.ok) return;
+      if (!res.ok) { setStore(s => (s.rsiRead === 'pending' ? { ...s, rsiRead: 'failed' } : s)); return; }
       const body = await res.json() as {
         rsi?: Record<string, Partial<Record<
           'rsi5m' | 'rsi1h' | 'rsi4h' | 'rsiDaily' | 'rsiWeekly' | 'rsiMonthly', number
@@ -944,7 +944,8 @@ export default function MarketProvider(
           updateCoin(coin as CoinId, fields);
         }
       }
-    } catch { /* */ }
+      setStore(s => (s.rsiRead === 'answered' ? s : { ...s, rsiRead: 'answered' }));
+    } catch { setStore(s => (s.rsiRead === 'pending' ? { ...s, rsiRead: 'failed' } : s)); }
   }, [updateCoin]);
 
   /* ── Whale detection (all Binance coins + HYPE via Bybit) ──
@@ -980,7 +981,8 @@ export default function MarketProvider(
             if (w.a > lastSeenId) {
               const usd = w.p * w.q;
               window.dispatchEvent(new CustomEvent('whale-trade', {
-                detail: { id: w.a, symbol: coin.toUpperCase(), side: w.m ? 'SELL' : 'BUY', usdValue: usd, price: w.p, qty: w.q, ts: Math.floor(Date.now() / 1000) },
+                /* THE TRADE'S OWN TIME (code review, PM 2 Jan 2027): it was the time of the poll, up to a minute later; `T` when the server sent it */
+                detail: { id: w.a, symbol: coin.toUpperCase(), side: w.m ? 'SELL' : 'BUY', usdValue: usd, price: w.p, qty: w.q, ts: Math.floor((typeof w.T === 'number' ? w.T : Date.now()) / 1000) },
               }));
             }
           }
@@ -1008,7 +1010,7 @@ export default function MarketProvider(
           if (!res.ok) return;
           const data = await res.json();
           // Bybit linear recent-trade fields: price, size, side (NOT p/v/S - those are spot fields)
-          const trades: Array<{ side: string; size: string; price: string }> = data.result?.list;
+          const trades: Array<{ side: string; size: string; price: string; time?: string }> = data.result?.list;
           if (!Array.isArray(trades)) return;
           trades.forEach(t => {
             const qty = parseFloat(t.size);
@@ -1016,8 +1018,12 @@ export default function MarketProvider(
             if (!isFinite(qty) || !isFinite(usd)) return;
             // Whale detection for HYPE
             if (usd >= WHALE_USD_THRESHOLD) {
+              /* THE TRADE'S OWN ID AND TIME (code review, PM 2 Jan 2027): the id was the time of the poll, so the listeners' seen-id check let the same trade through again
+                 on every poll, each time as a new whale. A stable id from the trade's own time (negative, so it never meets a Binance id), and that time as `ts`. */
+              const tradeMs = Number(t.time);
+              if (!Number.isFinite(tradeMs) || tradeMs <= 0) return;
               window.dispatchEvent(new CustomEvent('whale-trade', {
-                detail: { id: Date.now(), symbol: 'HYPE', side: t.side === 'Buy' ? 'BUY' : 'SELL', usdValue: usd, price: parseFloat(t.price), qty, ts: Math.floor(Date.now() / 1000) },
+                detail: { id: -tradeMs, symbol: 'HYPE', side: t.side === 'Buy' ? 'BUY' : 'SELL', usdValue: usd, price: parseFloat(t.price), qty, ts: Math.floor(tradeMs / 1000) },
               }));
             }
           });
@@ -1459,7 +1465,7 @@ export default function MarketProvider(
         spx:  { price: number; chg: number | null; asOf?: number | null } | null;
         gold: { price: number; chg: number | null; asOf?: number | null } | null;
         jpy:  { price: number; chg: number | null } | null;
-        tnx:  { price: number; chg: number | null } | null;
+        tnx:  { price: number; chg: number | null; asOf?: number | null } | null;
         real10y: RealYield | null;
       } = await res.json();
       /* #1631 C: a yield moves in basis points, not percent of itself (4.10% -> 4.13% is +3bp, which is also +0.7%). The route gives
@@ -1468,7 +1474,7 @@ export default function MarketProvider(
 
       setStore(s => ({
         ...s,
-        macroAsOf: { dxy: d.dxy?.asOf ?? null, spx: d.spx?.asOf ?? null, gold: d.gold?.asOf ?? null, oil: d.oil?.asOf ?? null },
+        macroAsOf: { dxy: d.dxy?.asOf ?? null, spx: d.spx?.asOf ?? null, gold: d.gold?.asOf ?? null, oil: d.oil?.asOf ?? null, tnx: d.tnx?.asOf ?? null },
         /* PM audit A7: only ^TNX was cleared on a failed read. DXY, S&P, gold, oil and yen kept their LAST value with no age, so a blocked quote
            source left an old DXY on the page indefinitely. Every reading is now unavailable when its read fails, the same rule as the 10Y below. */
         ...(d.oil  ? { oilPrice: d.oil.price, oilChg: d.oil.chg }        : { oilPrice: null, oilChg: null }),
@@ -1477,7 +1483,7 @@ export default function MarketProvider(
         ...(d.gold ? { gold: d.gold.price, goldChg: d.gold.chg  }       : { gold: null, goldChg: null }),
         ...(d.jpy  ? { jpy:  d.jpy.price,  jpyChg:  d.jpy.chg  }       : { jpy: null, jpyChg: null }),
         // PM audit of #1665: a failed ^TNX read is "unavailable", not the last yield shown as current with no age.
-        ...(d.tnx  ? { bonds10y: d.tnx.price, bonds10yChgBp: tnxBp }   : { bonds10y: null, bonds10yChgBp: null }),
+        ...(d.tnx  ? { bonds10y: d.tnx.price, bonds10yChgBp: tnxBp, bonds10yChg: d.tnx.chg } : { bonds10y: null, bonds10yChgBp: null, bonds10yChg: null }),
         // No truthiness guard: the route always returns an object, and its
         // `unknown` state is information we want to keep rather than skip.
         ...(d.real10y ? { real10y: d.real10y } : {}),

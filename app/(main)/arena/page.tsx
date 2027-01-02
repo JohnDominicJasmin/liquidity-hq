@@ -9,7 +9,7 @@ import { useNoticeToast } from '@/components/NoticeToast';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
 import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
 import Link from 'next/link';
 import { useNow } from '@/lib/useNow';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
@@ -118,8 +118,10 @@ import { sentenceCase } from '@/lib/sentenceCase';
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
+import { subscribeJpy } from '@/lib/jpyRate';
 import { useKeptChoice } from '@/lib/useKeptChoice';
 import { arenaDefaultsStamp, arenaVisitChoice, readArenaVisit, writeArenaVisit } from '@/lib/arenaVisit';
+import { showNotice } from '@/lib/showNotice';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -586,6 +588,10 @@ function ArenaContent() {
      setStrategySelection (batched), so the comparison has one honest state to read: not yet known. A
      failed settings read never seeds, so it stays false and the banner never claims a change. */
   const [selectionSeeded, setSelectionSeeded] = useState(false);
+  /* THE PHONE ROW KEEPS THE WAIT WORDS' ROOM FROM THE FIRST PAINT (PM, 2 Jan 2027, QA run 53278654328: +16 px at 390 on a warm load when the pick arrived):
+     the same visitors as the header (components/ArenaHeadFit.tsx waitHeld), read once before the strategy panel edits the hints, and kept for the visit. */
+  const [verdictWaitHeld, setVerdictWaitHeld] = useState(false);
+  useLayoutEffect(() => { const h = document.documentElement; if (h.getAttribute('data-sess') === '1' && !h.hasAttribute('data-strat-none')) setVerdictWaitHeld(true); }, []);
   /* Per-indicator edited parameter values (#1008) - lives here for the same
      reason strategySelection does: the chart needs it and lives outside
      StrategyPanel. Keyed by indicator id then param key; an indicator with
@@ -600,6 +606,9 @@ function ArenaContent() {
   /* ARENA STRATEGY (owner decision 2026-11-14, option A: ONE strategy menu). The saved strategy id lives here next to the chips: the Strategy set menu writes BOTH in one save, and touching a chip by hand
      leaves the strategy (the menu then shows Custom). Persisted on the user's own action only, never echoed by the seed. */
   const [arenaStrategy, setArenaStrategyState] = useState<string | null>(null);
+  /* "CUSTOM" PICKED WITH NO CHIP ON YET has nothing saved to derive it from, so the page keeps it, ONE answer for the strategy row, the
+     Strategy panel and the top row (each kept its own before, so a tap on the row changed the row only). Cleared by "Let the read choose" or a strategy. */
+  const [customPicked, setCustomPicked] = useState(false);
   /* Row 243: the chips the picked strategy switched on (and on Free the chip it replaced), so a strategy change or Custom takes exactly those back (lib/strategyChips.ts). */
   const [strategyChips, setStrategyChips] = useState<StrategyChips | null>(null);
   /* THE PLAN IS STILL BEING READ (signed in, auth or entitlements loading). Until it is known (loading, or unknown after a failed read), chip taps and strategy picks are NO-OPS: they used to run the FREE branch (swap to one chip, or one chip added) and then SAVE the result, so a paying Pro user who tapped before the plan arrived (2.4-5 s after load, longer on a phone) had a saved multi-indicator selection cut to one. Nothing computed under an unknown plan is applied or persisted. The panel shows the same state (chips disabled, 'Checking your plan…'). */
@@ -630,6 +639,7 @@ function ArenaContent() {
      the chips alone. Touching a chip while a strategy is picked keeps the strategy. One request per change. */
   const handleStrategyMenuPick = useCallback((id: string) => {
     if (settingsLoadStatus !== 'ready' || planUnsettled) return;
+    setCustomPicked(id === CUSTOM_SET_ID);
     /* 'Let the read choose' clears the strategy AND the chips (the AI picks), in one save: with chips left on the menu derived 'Custom' and snapped back. 'Custom' clears only the strategy and keeps the chips. */
     if (id === AUTO_SET_ID) {
       if (arenaStrategy === null && strategySelection.length === 0 && strategyChips === null) return;
@@ -918,6 +928,10 @@ function ArenaContent() {
      ChartAlert carries no coin, so when the coin changed and the fetch for the new one failed, the previous
      coin's lines stayed drawn on the new coin's chart at the old coin's prices. */
   const chartAlertsCoinRef = useRef<string | null>(null);
+  /* The coin on screen NOW, for an answer that arrives after a coin change (code review, PM 2 Jan 2027): a price alert saved for one coin was added to the lines of the
+     coin picked while the save was on its way, and drawn on that chart at the first coin's price. */
+  const shownCoinRef = useRef(selectedCoin);
+  shownCoinRef.current = selectedCoin;
 
   /* PRICE ALERTS COVER THE CURATED COINS ONLY: the alert cron prices nothing else, so an alert on any other coin is
      accepted and never fires. The server refuses it too (app/api/price-alerts/route.ts); this keeps the button from
@@ -978,8 +992,11 @@ function ArenaContent() {
         if (!found) throw e;
         alert = { id: String(found.id) };
       }
-      chartAlertsCoinRef.current = selectedCoin;
-      setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
+      /* only onto the chart of the coin it was saved for; another coin's lines are read from the server when that coin is shown (the load below) */
+      if (shownCoinRef.current === selectedCoin) {
+        chartAlertsCoinRef.current = selectedCoin;
+        setChartAlerts(prev => [...prev, { id: alert.id, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }]);
+      }
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(selectedCoin, alertDir);
       setAlertSuccess(true);
@@ -1205,17 +1222,8 @@ function ArenaContent() {
     return () => document.removeEventListener('mousedown', handler);
   }, [scannerOpen]);
 
-  /* Fetch USD/JPY via server proxy, refresh every 5 min */
-  useEffect(() => {
-    const load = () =>
-      fetch('/api/forex/jpy')
-        .then(r => r.json())
-        .then((d: { jpy?: number }) => { if (d?.jpy) setJpyUsd(d.jpy); })
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 5 * 60_000);
-    return () => clearInterval(t);
-  }, []);
+  /* USD/JPY from the tab's one shared read (lib/jpyRate.ts: every 5 min while visible, at once on return) */
+  useEffect(() => subscribeJpy(q => setJpyUsd(q.jpy)), []);
 
   // Derived - current coin's cached result (persists across coin switches)
   /* Keyed by coin AND language: a read written in another language is not shown (see CacheEntry). */
@@ -1608,12 +1616,8 @@ function ArenaContent() {
 
   const fireNotif = useCallback(async (title: string, body: string) => {
     if (!notifEnabled) return;
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      reg.showNotification(title, { body, icon: '/icons/icon-192.png', data: { url: `/arena?coin=${selectedCoin}` } });
-    } catch {
-      try { new Notification(title, { body }).onclick = () => window.focus(); } catch { /* */ }
-    }
+    /* lib/showNotice.ts: the unawaited showNotification could reject past this try, and `ready` never settles without a service worker. */
+    await showNotice(title, { body, url: `/arena?coin=${selectedCoin}` });
   }, [notifEnabled, selectedCoin]);
 
   useEffect(() => {
@@ -3201,7 +3205,7 @@ function ArenaContent() {
         coin={selectedCoin}
         label={t('ARENA_VERDICT_ROW_LABEL')}
         onOpenTab={setDtab}
-        fit={findStrategy(arenaStrategy) ? { key: `${selectedCoin}|${readTf}|${arenaStrategy}|${locale}`, time: longestVerdictTime(dateLocale(locale)) } : undefined}
+        fit={findStrategy(arenaStrategy) || verdictWaitHeld ? { key: `${selectedCoin}|${readTf}|${verdictWaitHeld ? 'held' : arenaStrategy}|${locale}`, time: longestVerdictTime(dateLocale(locale)) } : undefined}
         onOpenCell={id => { if (id === 'confluence' && confluenceLocked) setProCardOpen(true); setPtab(id === 'ai' ? 'ai-read' : id === 'confluence' ? 'signals' : id === 'ema' ? 'ribbon' : id === 'timeframes' ? 'times' : 'strategy'); }}
         inputs={{
           t,
@@ -3226,10 +3230,10 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: false, text: w.text, tone: w.tone };   // row 368: the ribbon runs on 1W and 1M
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && (strategySelection.length > 0 || customPicked), locked: !!strategyState.coinLock, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState), last: strategyState.lastSignal ?? null, timeText: (ms: number) => signalTimeText(ms, dateLocale(locale), readTf) },
         }}
       />
-      <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} />
+      <ArenaHeadFit strategyPicked={!!findStrategy(arenaStrategy)} pickKnown={selectionSeeded || settingsLoadStatus === 'error' || (!authLoading && !user)} />
       </div>
 
       {/* ── TRADFI NOTE: what this instrument is, and the one fact that is easy to get wrong ──
@@ -3306,7 +3310,7 @@ function ArenaContent() {
         </div>
         <div className="arena-strat-wrap" data-arena-part="strategy-picker">
           {settingsLoadStatus === 'error' && <ArenaSettingsError onRetry={refreshSettings} />}
-          <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} selectedCount={strategySelection.length} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
+          <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} customPicked={customPicked} selectedCount={strategySelection.length} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
         </div>
         <div className="arena-tabs-row">
           <ArenaTabs variant="narrow" tab={ptab} onTab={setPtab} />
@@ -3329,7 +3333,7 @@ function ArenaContent() {
           disables at all for that click, on a signed-in account, during the
           one window this matters. */}
       <div className="arena-ws-strat" id="arena-panel-strategy" data-ptp="strategy" role="tabpanel" aria-labelledby="arena-tab-strategy">
-      <StrategyPanel lastReadTf={result?.tf ?? null} overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} trendNode={findStrategy(arenaStrategy) ? <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} part="trend" /> : null} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} paramsReset={paramsReset} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} onCoinLockOpen={() => lockedClick(t('ARENA_VERDICT_STRATEGY'))} />
+      <StrategyPanel lastReadTf={result?.tf ?? null} customPicked={customPicked} overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} trendNode={findStrategy(arenaStrategy) ? <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} part="trend" /> : null} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} paramsReset={paramsReset} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} onCoinLockOpen={() => lockedClick(t('ARENA_VERDICT_STRATEGY'))} />
       </div>
       {/* Directly under the chart, on the owner's request (#370). The read
           refers to what the chart shows - "price below EMAs", "closing below

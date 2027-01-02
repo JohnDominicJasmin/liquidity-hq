@@ -1,8 +1,8 @@
 # Auth mail templates: subjects and how to apply
 
-Four of the templates in this folder (all but the password-changed notification, see below) pick their text by the language saved at sign-up (`user_metadata.lang`, which the sign-in page sends for ko, zh and ru). Any other value, or none, gives English. `printf "%v"` turns a missing or non-string value into a string first, so the comparison can never fail and stop a mail.
+Four of the templates in this folder (all but the password-changed notification, see below) pick their text by the language saved on the account (`user_metadata.lang`): the sign-in page sends it at sign-up for ko, zh and ru, and every language picked while signed in writes it again, English included (lib/useSaveLanguage.ts). Any other value, or none, gives English. `printf "%v"` turns a missing or non-string value into a string first, so the comparison can never fail and stop a mail.
 
-Who gets English: anyone who signed up in English, signed up with Google (no `lang` is saved there), or changed the language after signing up. The mail follows the language chosen at sign-up, not the current one.
+Who gets English: anyone whose last language picked is English, and anyone who signed up with Google and has not picked a language while signed in since (no `lang` is saved at a Google sign-up). The mail follows the last language picked while signed in, not only the one chosen at sign-up.
 
 The magic-link mail no longer offers a code: no screen in the app takes one.
 

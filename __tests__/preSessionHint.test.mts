@@ -108,7 +108,9 @@ test('H8. the CSS rule the hint feeds: the signed-in reserve is the rule data-st
   const css = read('app/globals.css');
   assert.ok(/html\[data-sess="1"\]:not\(\[data-strat\]\):not\(\[data-strat-none\]\)\s+\.strat-call-host\s*\{\s*min-height:/.test(css), 'the signed-in reserve rule no longer ends on data-strat / data-strat-none');
   const rules = css.split('\n').filter((l) => /\[data-strat-none\]/.test(l) && !/^\s*\/\*/.test(l));
-  assert.equal(rules.length, 1, `data-strat-none is used by more than the one reserve rule: ${rules.join(' | ').slice(0, 300)}`);
+  /* RE-ANCHORED 2 Jan 2027 (#3823, the phone row): a SECOND rule uses it, the verdict ghost cell's wait words (content: attr(data-wp): a reserve of text, it hides nothing). Exactly these two: the call box reserve and the wait words. */
+  const reserve = rules.filter((l) => /\.strat-call-host\s*\{\s*min-height:/.test(l)), waitWords = rules.filter((l) => /\.arena-vghost-cell\[data-wp\]::after/.test(l) && /content:\s*attr\(data-wp\)/.test(l));
+  assert.equal(reserve.length, 1, `the call box reserve rule: ${reserve.length}`); assert.equal(waitWords.length, 1, `the wait words rule: ${waitWords.length}`); assert.equal(rules.length, 2, `data-strat-none is used by more than the reserve rule and the wait words rule: ${rules.join(' | ').slice(0, 300)}`);
   assert.equal(/\[data-strat-none\][^{]*\{[^}]*(display\s*:\s*none|visibility\s*:\s*hidden)/.test(css), false, 'data-strat-none hides something');
 });
 

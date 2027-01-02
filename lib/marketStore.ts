@@ -183,6 +183,9 @@ export type MarketStore = {
    *  any source - the WebSocket or the REST fallback - delivers a price, so a recovery heals the
    *  display without a reload. */
   pricesFailed: boolean;
+  /** Whether the multi-timeframe RSI read (/api/market/rsi) has answered yet: 'pending' until its first answer, 'answered' once one arrived,
+   *  'failed' when the first read failed. A cold server fill can take longer than a fixed wait, so the timeframe card waits for this, not a clock. */
+  rsiRead: 'pending' | 'answered' | 'failed';
   /** THE STATE OF THE TWO READS THAT PRICE THE SCANNER'S NON-CURATED ROWS (#1263), so a cell can say loading, failed or no-quote instead of a bare dash.
    *  universe    - the Bybit bulk ticker (every instrument Bybit lists).
    *  binanceOnly - the small Binance request for the rows Bybit does not list.
@@ -205,6 +208,7 @@ export type MarketStore = {
   oilChg: number | null;         // its 1-day change in % (#1631 A)
   bonds10y: number | null;       // US 10Y Treasury yield, nominal, % (Yahoo ^TNX via /api/macro), #1631 C
   bonds10yChgBp: number | null;  // its 1-day change in basis points
+  bonds10yChg: number | null;    // the same change in % of the yield, as the macro card prints it
   etfNetFlow: number | null;     // BTC spot ETF total net flow today in $M
   ethEtfNetFlow: number | null;  // ETH spot ETF total net flow today in $M
   etfFlowDays: Array<{ date: string; flowM: number }> | null;     // BTC, last 3 US trading days, newest first, $M (#1631 A)
@@ -225,7 +229,7 @@ export type MarketStore = {
   /* Google Trends */
   /* Macro correlations */
   /** The quote's OWN time (ms) per macro reading, from /api/macro; null when unknown. Lets a surface say "Fri close" for a weekend value instead of showing it as current (#1651). */
-  macroAsOf: { dxy: number | null; spx: number | null; gold: number | null; oil: number | null };
+  macroAsOf: { dxy: number | null; spx: number | null; gold: number | null; oil: number | null; tnx?: number | null };
   dxy: number | null;        // US Dollar Index
   dxyChg: number | null;     // 24h % change
   jpy: number | null;        // USD/JPY spot
@@ -281,6 +285,7 @@ export const defaultStore: MarketStore = {
   fngAsOf: null,
   wsStatus: 'Connecting...',
   pricesFailed: false,
+  rsiRead: 'pending',
   scannerFeed: { universe: 'pending', binanceOnly: 'pending' },
   binanceOnlyStaleAt: null,
   snapshotStatus: 'loading',
@@ -289,6 +294,7 @@ export const defaultStore: MarketStore = {
   oilChg: null,
   bonds10y: null,
   bonds10yChgBp: null,
+  bonds10yChg: null,
   etfNetFlow: null,
   ethEtfNetFlow: null,
   etfFlowDays: null,
@@ -361,27 +367,6 @@ export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): 
   score: number;
   grade: 'A' | 'B' | 'C' | 'D' | 'F';
   color: string;
-  /* Render the chip inverted - `color` becomes the GROUND and the letter is
-     painted --bg0 - instead of the usual ink-on-13.3%-self-tint.
-
-     WHY THIS EXISTS AND WHY IT IS NOT A COLOUR CHANGE (#926). C and F both
-     resolve to --txt2 and were pixel-identical: measured ΔE 0.0 in both
-     themes, across all ten grade pairs the only collision. It is a side
-     effect of #836 - F moved off --txt3 to clear AA and landed on C's token.
-
-     A sixth hue was the obvious fix and is the wrong one. The light column
-     is tight: A 4.89, C/F 4.64, B 4.26 before this change, three of five
-     within 0.4 of the AA line. And --red is unavailable for F because red is
-     DIRECTION in this app; a red F reads as a short signal rather than a bad
-     setup, which is colour carrying the wrong meaning rather than none.
-
-     So F stops sharing --txt2 by not being a text colour at all. C keeps
-     --txt2 unchanged. Inverted measures 6.12 dark / 6.23 light for the
-     letter, and the block itself sits at 5.6 against the card in both
-     themes, so it reads as a filled chip rather than a tint. This also
-     satisfies the handoff's "colour is never the only carrier" - F is the
-     one grade meaning "do not touch this" and should not depend on hue. */
-  invert: boolean;
   label: string;
   /* A stable discriminator for the label, for #874's accessible name.
      `label` alone cannot carry it: grade F has TWO meanings - "no clear
@@ -401,11 +386,11 @@ export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): 
   missing: Array<'rsi' | 'oi' | 'cvd'>;
 } {
   /* --txt2, not the bare #475569 it was: that hex adapts to neither theme nor
-     design, and it is grade F, so it has to invert like the other F. The two
+     design, and it is grade F, drawn in the same ink as the other F. The two
      F meanings stay distinguishable where it matters - labelKey still
      separates "no clear setup" from "no data" for the accessible name. */
   const none = {
-    score: 0, grade: 'F' as const, color: 'var(--txt2)', invert: true,
+    score: 0, grade: 'F' as const, color: 'var(--txt2)',
     label: 'No data', labelKey: healthLabelKey('F', false), hasData: false, mixed: false, partial: false, missing: [] as Array<'rsi' | 'oi' | 'cvd'>,
   };
   if (!coin?.price) return none;
@@ -542,9 +527,9 @@ export function computeCoinHealth(coin: CoinData | undefined, coinId?: CoinId): 
   const best = mixed ? Math.min(77, Math.min(100, pts + headroom)) : Math.min(100, pts + headroom);
   const partial = missing.length > 0 && gradeOf(best) !== grade;
   if (partial) {
-    return { score, grade, color: 'var(--txt2)', invert: false, label: 'Partial read', labelKey: 'COIN_HEALTH_PARTIAL', hasData: true, mixed, partial: true, missing };
+    return { score, grade, color: 'var(--txt2)', label: 'Partial read', labelKey: 'COIN_HEALTH_PARTIAL', hasData: true, mixed, partial: true, missing };
   }
-  return { score, grade, color, invert: grade === 'F', label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed, partial: false, missing };
+  return { score, grade, color, label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed, partial: false, missing };
 }
 
 /* ── Fibonacci Levels ── */

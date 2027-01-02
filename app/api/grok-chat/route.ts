@@ -153,7 +153,8 @@ export async function POST(req: NextRequest) {
   // TOCTOU race the old read-then-upsert pattern had between concurrent requests.
   const column = isSearch ? 'chat_search_count' : 'chat_count';
   const limit  = isSearch ? searchLimit : chatLimit;
-  const usageResult = await incrementUsageColumn(userId, role, column, limit, null, plan.failed);
+  /* the same UTC day as the refund below (giveBack), as /api/grok and /api/briefing pass theirs: a chat that straddles 00:00 UTC refunded a day row it never reserved on (code review, PM 2 Jan 2027, #1631 U12) */
+  const usageResult = await incrementUsageColumn(userId, role, column, limit, null, plan.failed, today);
   if (usageResult.blocked) {
     const label = isSearch ? 'live search messages' : 'chat messages';
     return blockedResponse(usageResult.reason, rateLimitMessage(usageResult.reason, limit, label), {

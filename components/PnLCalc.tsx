@@ -6,7 +6,7 @@ import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcPnl, type PnLDir } from '@/lib/pnlCalc';
 import { useKeptChoice, useKeptText, readKeptText } from '@/lib/useKeptChoice';
-import { liveFill } from '@/lib/liveFill';
+import { liveFill, filledForAnotherCoin } from '@/lib/liveFill';
 
 type Dir = PnLDir;
 
@@ -37,7 +37,8 @@ export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    /* R1: no price yet: nothing is marked; this runs again when it arrives. The old coin's app-filled price does not stay in the box meanwhile. */
+    if (p == null) { if (filledForAnotherCoin('calc_pnl_fill', coin, readKeptText('calc_pnl_entry') ?? '')) setEntry(''); return; }
     const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
     fillPrevCoin.current = coin;
     const next = liveFill('calc_pnl_fill', coin, String(p), readKeptText('calc_pnl_entry') ?? '', byHand);

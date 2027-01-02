@@ -32,7 +32,7 @@ async function guarded<T>(f: () => Promise<T>): Promise<T> {
 }
 const SAVE = cutFn('async function saveArenaAlert() {');
 const MOVE = cutFn('async function handleAlertMove(id: string, newPrice: number) {');
-const SAVE_NAMES = ['alertPrice', 'user', 'alertCoinCovered', 'setAlertSaving', 'setAlertError', 'getAuthToken', 'fetch', 'selectedCoin', 'alertDir', 'alertLabel', 'chartAlerts', 'chartAlertsCoinRef', 'setChartAlerts', 'arenaPriceUnit', 't', 'track', 'alertPriceDraft', 'alertLabelDraft', 'setAlertSuccess', 'setAlertFormOpen', 'alertUnreachable', 'alertErrorText', 'window', 'CustomEvent', 'setTimeout', 'deadlineSignal', 'isTimeout', 'findAdded', 'readPriceAlerts'];
+const SAVE_NAMES = ['alertPrice', 'user', 'alertCoinCovered', 'setAlertSaving', 'setAlertError', 'getAuthToken', 'fetch', 'selectedCoin', 'alertDir', 'alertLabel', 'chartAlerts', 'chartAlertsCoinRef', 'setChartAlerts', 'arenaPriceUnit', 't', 'track', 'alertPriceDraft', 'alertLabelDraft', 'setAlertSuccess', 'setAlertFormOpen', 'alertUnreachable', 'alertErrorText', 'window', 'CustomEvent', 'setTimeout', 'deadlineSignal', 'isTimeout', 'findAdded', 'readPriceAlerts', 'shownCoinRef'];
 const MOVE_NAMES = ['id', 'newPrice', 'chartAlerts', 'setChartAlerts', 'getAuthToken', 'fetch', 'selectedCoin', 'store', 'arenaPriceUnit', 'deadlineSignal', 'isTimeout', 'editTook', 'readPriceAlerts'];
 
 type Row = { id: string | number; coin: string; target_price: number; direction: string };
@@ -58,7 +58,7 @@ async function runSave(m: Mode, o: { coin?: string; typed?: string; had?: Line[]
   const log = { errors: [] as string[], tracks: [] as string[][], events: [] as string[], saving: [] as boolean[], success: [] as boolean[], cleared: 0, ref: { current: null as string | null } };
   const env: Record<string, unknown> = {
     alertPrice: o.typed ?? '70000', user: { id: 'u' }, alertCoinCovered: true, setAlertSaving: (b: boolean) => { log.saving.push(b); }, setAlertError: (s: string) => { log.errors.push(s); },
-    getAuthToken: async () => (m.write === 'notoken' ? null : 'tok'), fetch: n.f, selectedCoin: coin, alertDir: 'above', alertLabel: '', chartAlerts: state.get(), chartAlertsCoinRef: log.ref, setChartAlerts: state.set,
+    getAuthToken: async () => (m.write === 'notoken' ? null : 'tok'), fetch: n.f, selectedCoin: coin, shownCoinRef: { current: coin }, alertDir: 'above', alertLabel: '', chartAlerts: state.get(), chartAlertsCoinRef: log.ref, setChartAlerts: state.set,
     arenaPriceUnit, t: (k: string) => k, track: { alertCreated: (c: string, d: string) => { log.tracks.push([c, d]); } },
     alertPriceDraft: { clear: () => { log.cleared++; } }, alertLabelDraft: { clear: () => { log.cleared++; } }, setAlertSuccess: (b: boolean) => { log.success.push(b); }, setAlertFormOpen: () => undefined,
     alertUnreachable: { current: false }, alertErrorText: (_t: unknown, status: number, code: string | undefined, key: string) => `${key}:${status}:${code}`,

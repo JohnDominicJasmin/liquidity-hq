@@ -274,7 +274,7 @@ test('U12-smc. smc-snapshot: midnight passes DURING the reserve RPC: increment a
 });
 
 /* ===== S1 source pin: every caller passes the day ===== */
-test('S1. every incrementToolUsage / incrementUsageColumn caller passes the day it refunds against, except grok-chat (the documented exception)', () => {
+test('S1. every incrementToolUsage / incrementUsageColumn caller passes the day it refunds against (no exception left: grok-chat passes it since 2 Jan 2027, #1631 U12)', () => {
   const root = new URL('../app/api/', import.meta.url);
   const files: string[] = [];
   const walk = (d: URL) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const u = new URL(e.name + (e.isDirectory() ? '/' : ''), d); if (e.isDirectory()) walk(u); else if (e.name === 'route.ts') files.push(u.pathname); } };
@@ -286,8 +286,7 @@ test('S1. every incrementToolUsage / incrementUsageColumn caller passes the day 
       const args = m[2];
       const want = m[1] === 'incrementToolUsage' ? 4 : 7;
       const n = args.split(',').length;
-      if (n < want && !f.includes('grok-chat')) missing.push(`${f.split('/api/')[1]}: ${m[0].slice(0, 100)}`);
-      if (n >= want && f.includes('grok-chat')) missing.push(`grok-chat now passes the day (widen the pin): ${m[0]}`);
+      if (n < want) missing.push(`${f.split('/api/')[1]}: ${m[0].slice(0, 100)}`);
     }
   }
   assert.deepEqual(missing, []);

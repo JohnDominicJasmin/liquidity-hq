@@ -52,9 +52,13 @@ export function markSent(key: string): void {
   (staging ?? lastSent).set(key, Date.now());
 }
 
+/** How long a mark can still be read by anything: the longest cooldown (23 h, Fear & Greed), the push window of a 1d signal (4 candles, 4 days) and the
+ *  daily summary's "sent today" (a day), with room to spare. An older mark answers "not on cooldown" to every reader either way, so it is dropped when the
+ *  ledger is saved or loaded: without that the ledger only grew (one key per headline, one per person per pushed signal) and was saved whole each run. */
+export const COOLDOWN_KEEP_MS = 8 * 86_400_000;
+
 /** Clears the cooldown ledger. Exported for tests only (#1227) - a real
- *  caller has no reason to ever reset this; every key keeps its history for
- *  the life of the process by design. */
+ *  caller has no reason to ever reset this; a key older than COOLDOWN_KEEP_MS is dropped when the ledger is saved. */
 export function _resetAlertCooldownState(): void {
   lastSent.clear();
 }
@@ -62,7 +66,8 @@ export function _resetAlertCooldownState(): void {
 /** Serializes the ledger for persistence (#1278) - the route layer decides
  *  where it's stored; this module only knows how to save/restore its own
  *  state, the same separation apiHealth.ts's Map keeps from its callers. */
-export function exportCooldownState(): Record<string, number> {
+export function exportCooldownState(nowMs: number = Date.now()): Record<string, number> {
+  for (const [k, v] of lastSent) if (!(nowMs - v <= COOLDOWN_KEEP_MS)) lastSent.delete(k);
   return Object.fromEntries(lastSent);
 }
 
@@ -71,8 +76,9 @@ export function exportCooldownState(): Record<string, number> {
  *  can never shorten a cooldown that's already running in this process
  *  (it would only ever run before any check has fired in a fresh process
  *  anyway, but merging is the same cost as replacing and strictly safer). */
-export function importCooldownState(saved: Record<string, number>): void {
+export function importCooldownState(saved: Record<string, number>, nowMs: number = Date.now()): void {
   for (const [k, v] of Object.entries(saved)) {
+    if (!(nowMs - v <= COOLDOWN_KEEP_MS)) continue;   // too old for any reader
     const existing = lastSent.get(k);
     if (existing === undefined || v > existing) lastSent.set(k, v);
   }

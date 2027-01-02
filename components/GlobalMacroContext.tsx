@@ -10,11 +10,12 @@ import Tip from './Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
-import { macroStampDate } from '@/lib/macroStamp';
+import { macroStampDay } from '@/lib/macroStamp';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
 import { dateLocale } from '@/lib/dateLocale';
 import { planWasPro, rememberPlan } from '@/lib/lastKnownPlan';
+import { useMarket } from '@/lib/marketStore';
 
 interface MacroData {
   // #1309 item 11: null (not a fallback number) means that feed's fetch
@@ -83,10 +84,19 @@ function chgColor(chg: number, invertBullish = false) {
 }
 
 function chgStr(chg: number) {
-  return (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%';
+  /* a change that rounds to zero is 0.00%, no sign (PM, 2 Jan 2027: it printed -0.00%); chgColor gives it the neutral colour */
+  if (Math.abs(chg) < 0.005) return '0.00%';
+  return (chg > 0 ? '+' : '') + chg.toFixed(2) + '%';
 }
 
-export default function GlobalMacroContext({ frame = false }: { frame?: boolean } = {}) {
+/* `wide`: the card in the Dashboard's main column (the owner, 2 Jan 2027). The readings stand in one row when they fit (the same cells), and the text keeps a readable
+   line length instead of running the width of the column. Nothing else changes. */
+const WIDE_GRID = 'repeat(auto-fit, minmax(96px, 1fr))';
+/* THE AI'S CODE WORDS ARE NOT SHOWN (PM, 2 Jan 2027): a read can say "points squarely to RISK_OFF". In the analysis and the implications they read "risk off" and "risk on",
+   at display time, so a copy stored before this reads right too. The signal line above keeps its own label. */
+const plainSignals = (text: string) => text.replace(/\bRISK_OFF\b/g, 'risk off').replace(/\bRISK_ON\b/g, 'risk on');
+const WIDE_TEXT: React.CSSProperties = { maxWidth: '72ch' };
+export default function GlobalMacroContext({ frame = false, wide = false }: { frame?: boolean; wide?: boolean } = {}) {
   const { t, locale } = useLabels();
   const router = useRouter();
   const pathname = usePathname();   // the way back after a free sign-up from the locked card (PM, item M)
@@ -270,9 +280,21 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
     ? (state.signal.match(/^(RISK_ON|RISK_OFF|NEUTRAL)/)?.[1] ?? 'NEUTRAL')
     : 'NEUTRAL';
   const sm = SIGNAL_META[signalKey] ?? SIGNAL_META.NEUTRAL;
+  /* THE NUMBERS FIRST (PM, 2 Jan 2027): in the centre, a Pro reader's numbers need no AI, and the page already holds them from /api/macro. While the AI text is on its way
+     they stand in the same cells (VIX, which that read does not carry, keeps its placeholder) and the text's place is held. Free keeps the locked card. If the AI read
+     FAILS the card stays with its numbers and Refresh (no placeholder, VIX left out), so nothing below it jumps up; only with no number at all is it left out. */
+  const { store: mk } = useMarket();
+  const anyNumber = mk.dxy != null || mk.gold != null || mk.oilPrice != null || mk.bonds10y != null;
+  const early: MacroData | null = (state === 'loading' || state === 'error') && wide && entitlementStatus === 'entitled' && anyNumber ? {
+    dxy: mk.dxy, dxyChg: mk.dxyChg, vix: null, vixChg: null, gold: mk.gold, goldChg: mk.goldChg, oil: mk.oilPrice, oilChg: mk.oilChg,
+    tnx: mk.bonds10y, tnxChg: mk.bonds10yChg, goldOilRatio: mk.gold != null && mk.oilPrice ? mk.gold / mk.oilPrice : null,
+    asOf: { dxy: mk.macroAsOf.dxy, gold: mk.macroAsOf.gold, oil: mk.macroAsOf.oil, tnx: mk.macroAsOf.tnx ?? null }, signal: '', analysis: '', implications: '', watchLevel: '',
+  } : null;
+  const shown = typeof state === 'object' && state !== null ? state : early;
+  const earlyWaits = early != null && state === 'loading';   // false once the read failed: the numbers stay, without the placeholders
 
   /* Nothing to show and nothing earlier to keep: the card is hidden (with its frame on the dashboard), not a failure line. It comes back when a retry lands. */
-  if (state === 'error') return null;
+  if (state === 'error' && !early) return null;
 
   const body = (
     <div>
@@ -290,12 +312,12 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
           signUpBack={hereNow(pathname) ?? '/dashboard'}   // row 307: the page with its query, read when the card renders
         />
       )}
-      {state === 'loading' && (
+      {!early && state === 'loading' && (
         <div style={{ padding: '4px 0' }} role="status" aria-live="polite">
           <span className="sr-only">{t('GLOBAL_MACRO_CONTEXT_FETCHING_SR')}</span>
           {/* The read is built by an AI call on the server and can take a while: say so (honest progress) instead of a bare skeleton. Same 20 px row as the pill it replaces, so nothing moves. */}
           <div style={{ height: 20, marginBottom: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: '20px' }}>{t('GLOBAL_MACRO_CONTEXT_PREPARING')}</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px 8px', marginBottom: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: wide ? WIDE_GRID : '1fr 1fr 1fr', gap: '8px 8px', marginBottom: 10 }}>
             {[0, 1, 2, 3, 4, 5].map(i => (
               <SkeletonBar key={i} height={28} radius={4} />
             ))}
@@ -304,20 +326,22 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
           <SkeletonBar width="80%" height={11} radius={4} />
         </div>
       )}
-      {typeof state === 'object' && state !== null && (() => {
-        const d = state;
+      {shown && (() => {
+        const d = shown;
+        const isEarly = d === early;
         // #1309 item 11: `value: null` renders as "unavailable" below,
         // never a fabricated number for a feed that failed to fetch.
-        const allRows: { id: string; label: string; value: string | null; chg: number; invertBullish?: boolean; asOf?: number | null }[] = [
-          { id: 'dxy',    label: t('GLOBAL_MACRO_CONTEXT_ROW_DXY'),      value: d.dxy  != null ? d.dxy.toFixed(2) : null, chg: d.dxyChg ?? 0, invertBullish: true },
-          { id: 'vix',    label: t('GLOBAL_MACRO_CONTEXT_ROW_VIX'),      value: d.vix  != null ? d.vix.toFixed(1) : null, chg: d.vixChg ?? 0, invertBullish: true },
-          { id: 'gold',   label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD'),     value: d.gold != null ? '$' + d.gold.toLocaleString('en-US', { maximumFractionDigits: 0 }) : null, chg: d.goldChg ?? 0 },
-          { id: 'oil',    label: t('GLOBAL_MACRO_CONTEXT_ROW_OIL'),      value: d.oil  != null ? '$' + d.oil.toFixed(1) : null, chg: d.oilChg ?? 0 },
-          { id: 'tnx',    label: t('GLOBAL_MACRO_CONTEXT_ROW_10Y_YIELD'), value: d.tnx  != null ? d.tnx.toFixed(2) + '%' : null, chg: d.tnxChg ?? 0, invertBullish: true },
-          { id: 'goldoil', label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD_OIL'), value: d.goldOilRatio != null ? d.goldOilRatio.toFixed(1) + 'x' : null, chg: 0 },
+        /* chg null = unknown (no previous close): nothing is printed. It used to become 0, which hid a change that was known to be small and one that was not known alike. */
+        const allRows: { id: string; label: string; value: string | null; chg: number | null; invertBullish?: boolean; asOf?: number | null; pending?: boolean }[] = [
+          { id: 'dxy',    label: t('GLOBAL_MACRO_CONTEXT_ROW_DXY'),      value: d.dxy  != null ? d.dxy.toFixed(2) : null, chg: d.dxyChg ?? null, invertBullish: true },
+          { id: 'vix',    label: t('GLOBAL_MACRO_CONTEXT_ROW_VIX'),      value: d.vix  != null ? d.vix.toFixed(1) : null, chg: d.vixChg ?? null, invertBullish: true, pending: isEarly && earlyWaits },
+          { id: 'gold',   label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD'),     value: d.gold != null ? '$' + d.gold.toLocaleString('en-US', { maximumFractionDigits: 0 }) : null, chg: d.goldChg ?? null },
+          { id: 'oil',    label: t('GLOBAL_MACRO_CONTEXT_ROW_OIL'),      value: d.oil  != null ? '$' + d.oil.toFixed(1) : null, chg: d.oilChg ?? null },
+          { id: 'tnx',    label: t('GLOBAL_MACRO_CONTEXT_ROW_10Y_YIELD'), value: d.tnx  != null ? d.tnx.toFixed(2) + '%' : null, chg: d.tnxChg ?? null, invertBullish: true },
+          { id: 'goldoil', label: t('GLOBAL_MACRO_CONTEXT_ROW_GOLD_OIL'), value: d.goldOilRatio != null ? d.goldOilRatio.toFixed(1) + 'x' : null, chg: null },
         ];
         /* A feed that did not arrive is left out, not drawn as "Unavailable" (#1185 D14). */
-        const rows = allRows.filter(r => r.value != null);
+        const rows = allRows.filter(r => r.value != null || r.pending);
         return (
           <>
             {/* #656 item 4: five stacked sections (signal / grid / analysis /
@@ -329,15 +353,16 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                 each. Six gaps compressed this way is where the height
                 actually was, more than any single section. */}
 
-            {/* Signal badge */}
+            {/* Signal badge (while the numbers stand early: the "preparing" line in its place; after a failed read, no signal at all, never a guessed Neutral) */}
+            {isEarly ? (earlyWaits ? <div role="status" style={{ height: 20, marginBottom: 6, fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: '20px' }}>{t('GLOBAL_MACRO_CONTEXT_PREPARING')}</div> : null) : (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
               <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: sm.col }}>{t(sm.labelKey)}</span>
-            </div>
+            </div>)}
 
             {/* Data grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px 8px', marginBottom: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: wide ? WIDE_GRID : '1fr 1fr 1fr', gap: '4px 8px', marginBottom: 8 }}>
               {rows.map(r => {
-                const stampDate = r.value != null ? macroStampDate(d.asOf?.[r.id as keyof NonNullable<MacroData['asOf']>], Date.now()) : null;
+                const stampDay = r.value != null ? macroStampDay(d.asOf?.[r.id as keyof NonNullable<MacroData['asOf']>], Date.now(), dateLocale(locale)) : null;
                 return (
                 <div key={r.id} style={{ display: 'flex', flexDirection: 'column' }}>
                   <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginBottom: 1 }}>{r.label}</span>
@@ -348,12 +373,12 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                   {r.value != null ? (
                     <>
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt)', fontFamily: 'var(--font-mono), monospace' }}>{r.value}</span>
-                      {r.chg !== 0 && (
+                      {r.chg != null && Number.isFinite(r.chg) && (
                         <span style={{ fontSize: 'var(--fs-caption)', color: chgColor(r.chg, r.invertBullish), fontFamily: 'var(--font-mono), monospace' }}>{chgStr(r.chg)}</span>
                       )}
-                      {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</span>}
+                      {stampDay && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDay })}</span>}
                     </>
-                  ) : (
+                  ) : r.pending ? <SkeletonBar height={28} radius={4} /> : (
                     <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>
                   )}
                 </div>
@@ -361,10 +386,14 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
               })}
             </div>
 
+            {/* THE TWO TEXTS SIDE BY SIDE WHEN THERE IS ROOM (PM, 2 Jan 2027; 340 px per column so two fit in the card's ~774 px at 1280, 420 did not): in the wide column the analysis and the implications stand next to each other, each kept to
+                a readable line, and one under the other when there is not room; Watch and Refresh stay under both. In the rail this wrapper changes nothing. */}
+            <div style={wide ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', columnGap: 24 } : undefined}>
+            {isEarly && earlyWaits && (<div><SkeletonBar height={11} radius={4} style={{ marginBottom: 6 }} /><SkeletonBar width="80%" height={11} radius={4} /></div>)}
             {/* Analysis */}
             {d.analysis && (
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, marginBottom: 6 }}>
-                {d.analysis}
+              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, marginBottom: 6, ...(wide ? WIDE_TEXT : {}) }}>
+                {plainSignals(d.analysis)}
               </div>
             )}
 
@@ -372,9 +401,10 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
             {d.implications && (
               <div style={{ borderTop: '0.5px solid var(--bdr)', paddingTop: 5, marginBottom: 5 }}>
                 <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 3 }}>{t('GLOBAL_MACRO_CONTEXT_IMPLICATIONS_TITLE')}</div>
-                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{d.implications}</div>
+                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap', ...(wide ? WIDE_TEXT : {}) }}>{plainSignals(d.implications)}</div>
               </div>
             )}
+            </div>
 
             {/* Watch level */}
             {d.watchLevel && (
@@ -384,10 +414,10 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
               </div>
             )}
 
-            <button onClick={fetchData} disabled={refreshing} className="hit44" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: 'none', cursor: refreshing ? 'default' : 'pointer', padding: 0 }}>
+            {!(isEarly && earlyWaits) && <button onClick={fetchData} disabled={refreshing} className="hit44" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: 'none', cursor: refreshing ? 'default' : 'pointer', padding: 0 }}>
               {t('GLOBAL_MACRO_CONTEXT_REFRESH_BUTTON')}
-            </button>
-            {staleTs != null && now - staleTs > SHOW_AGE_AFTER_MS && (
+            </button>}
+            {!isEarly && staleTs != null && now - staleTs > SHOW_AGE_AFTER_MS && (
               <span data-testid="macro-age" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{', '}{ageLabel(now - staleTs, t)}</span>
             )}
           </>
@@ -395,5 +425,8 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
       })()}
     </div>
   );
-  return frame ? <div className="macro-rail-card">{body}</div> : body;
+  /* data-state: which of its states the card is in, so the page can keep the card's place from the first paint (globals.css, .macro-main-card) */
+  /* `numbers`: the early numbers stand (a Pro or trial reader): not the placeholder, so the not-known-as-Pro clip to the locked height does not apply */
+  const stateKind = early ? 'numbers' : state === 'loading' || state === 'locked' ? state : 'ready';
+  return frame ? <div className={wide ? 'macro-rail-card macro-main-card' : 'macro-rail-card'} data-state={wide ? stateKind : undefined}>{body}</div> : body;
 }

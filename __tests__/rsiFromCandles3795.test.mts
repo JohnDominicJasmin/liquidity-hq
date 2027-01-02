@@ -84,7 +84,7 @@ test('T5. too few candles: no reading', () => {
 
 test('T6. the panel: a listed coin waits 20 s or until the feed fails; a coin outside the list waits for its own candles only', () => {
   const src = read('components/MultiTFAlignment.tsx');
-  assert.ok(src.includes('const noDataShown = noData && (fromCandles ? !candleRsiLoading : graceOver || store.pricesFailed);'), 'the wait rule changed'); assert.ok(/setTimeout\(\(\) => setGraceOver\(true\), 20_000\)/.test(src), 'the 20 s wait of a listed coin changed');
+  assert.ok(src.includes('const noDataShown = noData && (fromCandles ? !candleRsiLoading : (graceOver && !rsiPending) || capOver || store.pricesFailed);'), 'the wait rule changed');   /* RE-ANCHORED 2 Jan 2027 (Timeframes wait for the reading): the 20 s grace counts only once the RSI read has answered or failed; a read that never answers is cut after 60 s */ assert.ok(/setTimeout\(\(\) => setGraceOver\(true\), 20_000\)/.test(src), 'the 20 s wait of a listed coin changed');
   assert.ok(src.includes("const fromCandles = !(COINS as readonly string[]).includes(coin);") && src.includes('const cr = fromCandles ? candleRsi ?? {} : null;'), 'the coin outside the list is not the one read from candles');
   assert.ok(/candleRsiLoading = false/.test(src), 'a missing loading flag is not "loaded"'); const ret = src.indexOf('if (noDataShown) return null;'); assert.ok(ret > 0);
 });

@@ -102,9 +102,9 @@ test('OS5. the S/R and Liq switches live in ONE place (the Arena page); the char
 });
 
 test('OS6. the panel is given overlays derived by overlayStates() from the same showSR and showLiq the chart receives, never a hand-built object', () => {
-  const at = anchorOnce(PAGE, '<StrategyPanel lastReadTf={result?.tf ?? null} overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi,', 'the panel is fed overlayStates(the DRAWN S/R and Liq states, showEma, showRsi, ...)');
+  const at = anchorOnce(PAGE, '<StrategyPanel lastReadTf={result?.tf ?? null} customPicked={customPicked} overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi,', 'the panel is fed overlayStates(the DRAWN S/R and Liq states, showEma, showRsi, ...)');
   assert.ok(at > 0);
-  /* RE-ANCHORED 1 Jan 2027 (#3793): the panel also gets lastReadTf (the timeframe of the read on screen, for the strategy note), before overlays. */
+  /* RE-ANCHORED 1 Jan 2027 (#3793): the panel also gets lastReadTf (the timeframe of the read on screen, for the strategy note), before overlays. RE-ANCHORED 2 Jan 2027 (#3820): and customPicked (the page's one answer for the Custom pick), between the two. */
   /* The chart and the panel get the SAME drawn states: the switch AND not locked (Free / signed-out on a coin other than BTC, ETH, SOL: layersLocked); the EMA ribbon and RSI switches too. */
   assert.match(PAGE, /const showSRDrawn = showSR && !layersLocked;/); assert.match(PAGE, /const showLiqDrawn = showLiq && !layersLocked;/);
   assert.match(PAGE, /<KLineProChart [^>]*\bshowSR=\{showSRDrawn\}/, 'the chart is not handed the drawn S/R state');
