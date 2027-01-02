@@ -2552,7 +2552,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                   attrs: { coordinates: [{ x: 0, y: p.y }, { x: rightX, y: p.y }] },
                   styles: { style: 'dashed', color: ink.bg, size: 1, dashedValue: p.kind === 'estimated' ? [6, 4] : [1, 4] },
                 },
-                {
+                ...(p.hidden ? [] : [{
                   type: 'text',
                   attrs: { x: rightX - 6, y: p.labelY, text: tpl.replace('@@USD@@', fmtLiqUsd(p.usd)), align: 'right', baseline: 'bottom' },
                   styles: {
@@ -2561,7 +2561,7 @@ export default function KLineProChart({ hold = false, ribbonMarks = true, ribbon
                     backgroundColor: ink.bg,
                     borderRadius: radius,
                   },
-                },
+                }]),
               );
             }
             return figures;
